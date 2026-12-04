@@ -132,6 +132,11 @@ else
     private async Task VerifyAsync()
     {
         var result = await Profiles.StartReenrollAsync(HttpContext, Password, CurrentCode, HttpContext.RequestAborted);
+        if (EndedSession(result))
+        {
+            return;
+        }
+
         if (result.Ticket is null)
         {
             _message = ProfileMessages.For(L, result, Options.Value.Password.MinLength);
@@ -145,6 +150,11 @@ else
     private async Task ConfirmAsync()
     {
         var result = await Profiles.ConfirmReenrollAsync(HttpContext, _ticket, Code, HttpContext.RequestAborted);
+        if (EndedSession(result))
+        {
+            return;
+        }
+
         if (result.RecoveryCodes is not null)
         {
             _codes = result.RecoveryCodes;
@@ -159,6 +169,18 @@ else
         }
 
         _message = ProfileMessages.For(L, result, Options.Value.Password.MinLength);
+    }
+
+    // A revoked session is signed out: back to the login page.
+    private bool EndedSession(AdminProfileResult result)
+    {
+        if (result.Outcome != AdminProfileOutcome.SessionEnded)
+        {
+            return false;
+        }
+
+        Navigation.NavigateTo(AdminSignInService.LoginAgain(HttpContext));
+        return true;
     }
 
     private async Task ShowSecretAsync()

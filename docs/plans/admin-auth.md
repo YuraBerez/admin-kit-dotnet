@@ -900,6 +900,13 @@ and PR 4.
   out other sessions" renew the stamp and sign the current session in again with the same
   `auth_time` (the absolute limit does not restart). "Sign out everywhere" on the profile ends the
   other sessions only; `/logout` already ends all of them.
+- **A revoked session gets no new cookie** (review of PR 4). The refresh after a profile change or
+  a step-up reads the admin row once and issues the cookie only when the stored stamp is the one
+  the session may continue with and the admin is active; a profile change also locks the row and
+  compares the session's stamp claim inside its unit, and the re-enrollment confirm writes only
+  with the session's stamp. Else the session is signed out and `auth.session.revoked` is audited.
+  So a stolen cookie that was revoked (sign out everywhere, reset link, MFA reset, deactivate)
+  cannot renew itself inside the stamp validation interval.
 - **Token form.** The token script fills the token field of the form with `data-adminkit-token`,
   removes the fragment with `history.replaceState` and sends the form once. The shell loads it on
   every page (with the CSP nonce, as the other shell scripts); it does nothing without such a form.

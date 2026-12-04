@@ -257,15 +257,70 @@ internal sealed class AdminSignInService(
     /// Signs the current session in again after a change of the own account (new stamp, name or
     /// <c>amr</c>): the same <c>auth_time</c>, so the absolute limit does not restart. Only the other
     /// sessions end at their next stamp check.
+    /// <para>
+    /// One read of the admin row: the new cookie is issued only when the row's
+    /// <c>security_stamp</c> equals <paramref name="expectedStamp"/> and the admin is active. Else
+    /// the session was revoked (sign out everywhere, a password or MFA reset, deactivate, delete)
+    /// within the stamp validation interval: the session is signed out and false comes back.
+    /// </para>
     /// </summary>
     /// <param name="http">The request of the signed-in admin.</param>
     /// <param name="mfa">The new <c>amr</c>: true adds <c>mfa</c>; null keeps the one of the session.</param>
+    /// <param name="expectedStamp">
+    /// The stamp that the session may continue with: the session's own stamp claim, or the stamp
+    /// that a change of this session wrote after it checked the session's stamp in its unit.
+    /// </param>
     /// <param name="cancellationToken">Cancels the read.</param>
-    public async Task RefreshAsync(HttpContext http, bool? mfa, CancellationToken cancellationToken)
+    public async Task<bool> RefreshAsync(HttpContext http, bool? mfa, string? expectedStamp, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(http);
         var adminId = AdminClaims.GetAdminId(http.User) ?? throw new InvalidOperationException("No admin is signed in.");
-        await SignInAsync(http, adminId, mfa ?? AdminClaims.IsMfa(http.User), cancellationToken, AdminClaims.GetAuthTime(http.User)).ConfigureAwait(false);
+        var admin = await ExecuteAsync(
+            c => c.Admins.AsNoTracking().Where(a => a.Id == adminId).Select(a => new { a.DisplayName, a.Email, a.SecurityStamp, a.IsActive }).SingleOrDefaultAsync(cancellationToken),
+            cancellationToken).ConfigureAwait(false);
+        if (admin is null || !admin.IsActive || !SameStamp(admin.SecurityStamp, expectedStamp))
+        {
+            await EndRevokedSessionAsync(http, admin is null ? "deleted" : !admin.IsActive ? "inactive" : "stamp", cancellationToken).ConfigureAwait(false);
+            return false;
+        }
+
+        await IssueAsync(http, adminId, admin.DisplayName, admin.Email, admin.SecurityStamp, mfa ?? AdminClaims.IsMfa(http.User), AdminClaims.GetAuthTime(http.User)).ConfigureAwait(false);
+        return true;
+    }
+
+    /// <summary>The security stamp of the session (the claim from its sign-in), or null.</summary>
+    public static string? SessionStamp(HttpContext http)
+    {
+        ArgumentNullException.ThrowIfNull(http);
+        return http.User.FindFirst(AdminClaims.Stamp)?.Value;
+    }
+
+    /// <summary>True when the two stamps are equal (fixed time); false when one is null.</summary>
+    public static bool SameStamp(string? stored, string? session) =>
+        stored is not null && session is not null
+        && CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(stored), Encoding.UTF8.GetBytes(session));
+
+    /// <summary>
+    /// Ends a session that was revoked before its next stamp check: deletes the cookies (no stamp
+    /// renewal: the revocation already ended the other sessions) and audits <c>auth.session.revoked</c>.
+    /// </summary>
+    public async Task EndRevokedSessionAsync(HttpContext http, string reason, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(http);
+        if (AdminClaims.GetAdminId(http.User) is { } adminId)
+        {
+            await unitOfWork.ExecuteAsync(
+                async ct =>
+                {
+                    await audit.WriteAsync(new AdminAuthAuditEntry("auth.session.revoked", AdminAuthAuditEntry.Failed, AdminContext.ActorOf(http.User), "admin", adminId.ToString(), reason), ct).ConfigureAwait(false);
+                    return true;
+                },
+                cancellationToken).ConfigureAwait(false);
+        }
+
+        await http.SignOutAsync(AdminKitAuthentication.Scheme).ConfigureAwait(false);
+        DeletePendingCookie(http);
+        http.User = new System.Security.Claims.ClaimsPrincipal(new System.Security.Claims.ClaimsIdentity());
     }
 
     /// <summary>
@@ -316,7 +371,12 @@ internal sealed class AdminSignInService(
             return SignInStepResult.Failed(result.Outcome);
         }
 
-        await RefreshAsync(http, mfa: true, cancellationToken).ConfigureAwait(false);
+        // A session that was revoked after its last stamp check gets no new cookie.
+        if (!await RefreshAsync(http, mfa: true, SessionStamp(http), cancellationToken).ConfigureAwait(false))
+        {
+            return new SignInStepResult(CredentialOutcome.Inactive, LoginAgain(http));
+        }
+
         return new SignInStepResult(CredentialOutcome.Succeeded, AdminReturnUrl.Resolve(returnUrl, AdminBase(http)));
     }
 
@@ -349,8 +409,13 @@ internal sealed class AdminSignInService(
         var admin = await ExecuteAsync(
             c => c.Admins.AsNoTracking().Where(a => a.Id == adminId).Select(a => new { a.DisplayName, a.Email, a.SecurityStamp }).SingleAsync(cancellationToken),
             cancellationToken).ConfigureAwait(false);
+        await IssueAsync(http, adminId, admin.DisplayName, admin.Email, admin.SecurityStamp, mfa, authTime).ConfigureAwait(false);
+    }
+
+    private async Task IssueAsync(HttpContext http, Guid adminId, string displayName, string email, string stamp, bool mfa, DateTimeOffset? authTime)
+    {
         var now = time.GetUtcNow();
-        var principal = AdminClaims.Create(adminId, admin.DisplayName, admin.Email, admin.SecurityStamp, authTime ?? now, mfa);
+        var principal = AdminClaims.Create(adminId, displayName, email, stamp, authTime ?? now, mfa);
         var properties = new AuthenticationProperties { IsPersistent = false };
         AdminClaims.SetChecked(properties, now);
         await http.SignInAsync(AdminKitAuthentication.Scheme, principal, properties).ConfigureAwait(false);

@@ -313,6 +313,118 @@ public sealed partial class AccountFlowTests(PostgresFixture postgres) : IClassF
         Assert.Equal(1L, await host.ScalarAsync<long>("SELECT count(*) FROM admin.audit_entries WHERE action = 'admins.password.change'"));
     }
 
+    [Theory]
+    [InlineData("sign-out-everywhere")]
+    [InlineData("password-reset-link")]
+    [InlineData("mfa-reset")]
+    public async Task A_stolen_session_that_was_revoked_gets_no_new_cookie_from_a_profile_change(string revocation)
+    {
+        await using var host = await SignInHost.CreateAsync(postgres);
+        var owner = await host.CreateAdminAsync();
+        var target = await host.CreateAdminAsync("target@example.com");
+        var secret = await host.EnableTotpAsync(target);
+        using var victim = await host.SignInAsync("target@example.com", secret);
+        using var thief = Copy(host, victim);
+        using var form = await thief.GetAsync("/admin/profile");
+        var token = WebUtility.HtmlDecode(AntiforgeryField().Match(await form.Content.ReadAsStringAsync()).Groups[1].Value);
+
+        await RevokeAsync(host, owner, target, revocation);
+
+        // Inside the stamp validation interval: the request still passes the cookie check.
+        using var change = await thief.PostAsync("/admin/profile", new Dictionary<string, string>
+        {
+            ["__RequestVerificationToken"] = token,
+            ["_handler"] = "adminkit-profile-name",
+            ["DisplayName"] = "Taken Over",
+        });
+
+        Assert.Equal("/admin/login?signin=again", Browser.Target(change));
+        Assert.Null(thief.Cookie("__Secure-AdminKit"));
+        Assert.Equal("Target", await host.ScalarAsync<string>($"SELECT CASE WHEN display_name = 'Taken Over' THEN 'Taken Over' ELSE 'Target' END FROM admin.admins WHERE id = '{target}'"));
+        Assert.Equal(1L, await host.ScalarAsync<long>($"SELECT count(*) FROM admin.audit_entries WHERE action = 'auth.session.revoked' AND target_id = '{target}' AND reason = 'stamp'"));
+        using var after = await thief.GetAsync("/admin/");
+        Assert.Equal(HttpStatusCode.Redirect, after.StatusCode);
+        Assert.StartsWith("/admin/login", Browser.Target(after), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_stolen_session_that_was_revoked_gets_no_new_cookie_from_the_step_up()
+    {
+        await using var host = await SignInHost.CreateAsync(postgres, new Dictionary<string, string> { ["Mfa"] = "SensitivePermissionsOnly" });
+        var owner = await host.CreateAdminAsync();
+        await host.CreateAdminAsync("target@example.com");
+        var target = await host.ScalarAsync<Guid>("SELECT id FROM admin.admins WHERE normalized_email = 'TARGET@EXAMPLE.COM'");
+        using var victim = host.NewBrowser();
+        using var password = await victim.SubmitAsync("/admin/login", ("Email", "target@example.com"), ("Password", SignInHost.Password));
+        var secret = await host.EnableTotpAsync(target);
+        using var thief = Copy(host, victim);
+        using var page = await thief.GetAsync("/admin/step-up");
+        var fields = Browser.HiddenFields(await page.Content.ReadAsStringAsync());
+
+        await RevokeAsync(host, owner, target, "sign-out-everywhere");
+        fields["Code"] = host.Code(secret);
+        using var stepUp = await thief.PostAsync("/admin/step-up", fields);
+
+        Assert.Equal("/admin/login?signin=again", Browser.Target(stepUp));
+        Assert.Null(thief.Cookie("__Secure-AdminKit"));
+        Assert.Equal(1L, await host.ScalarAsync<long>($"SELECT count(*) FROM admin.audit_entries WHERE action = 'auth.session.revoked' AND target_id = '{target}'"));
+    }
+
+    [Fact]
+    public async Task A_stolen_session_that_was_revoked_cannot_confirm_a_reenrollment()
+    {
+        await using var host = await SignInHost.CreateAsync(postgres);
+        var owner = await host.CreateAdminAsync();
+        var target = await host.CreateAdminAsync("target@example.com");
+        var secret = await host.EnableTotpAsync(target);
+        using var victim = await host.SignInAsync("target@example.com", secret);
+        host.Time.Advance(TimeSpan.FromSeconds(30));
+        using var verify = await victim.SubmitAsync("/admin/profile/mfa", ("Password", SignInHost.Password), ("CurrentCode", host.Code(secret)));
+        var step2 = await verify.Content.ReadAsStringAsync();
+        var newSecret = Base32.Decode(TotpKey().Match(step2).Groups[1].Value.Replace(" ", string.Empty, StringComparison.Ordinal));
+        var stamp = await host.ScalarAsync<string>($"SELECT security_stamp FROM admin.admins WHERE id = '{target}'");
+
+        await RevokeAsync(host, owner, target, "sign-out-everywhere");
+        var fields = Browser.HiddenFields(step2);
+        fields["Code"] = host.Code(newSecret);
+        using var confirm = await victim.PostAsync("/admin/profile/mfa", fields);
+
+        Assert.Equal("/admin/login?signin=again", Browser.Target(confirm));
+        Assert.Null(victim.Cookie("__Secure-AdminKit"));
+        Assert.NotEqual(stamp, await host.ScalarAsync<string>($"SELECT security_stamp FROM admin.admins WHERE id = '{target}'"));
+        Assert.True(await host.ScalarAsync<bool>($"SELECT totp_pending_secret IS NOT NULL FROM admin.admins WHERE id = '{target}'"));
+    }
+
+    private static Browser Copy(SignInHost host, Browser browser)
+    {
+        var copy = host.NewBrowser();
+        foreach (var (name, value) in browser.Cookies)
+        {
+            copy.Cookies[name] = value;
+        }
+
+        return copy;
+    }
+
+    private static async Task RevokeAsync(SignInHost host, Guid owner, Guid target, string revocation)
+    {
+        using var scope = As(host, owner);
+        var admins = scope.ServiceProvider.GetRequiredService<IAdminManagementService>();
+        var version = await host.ScalarAsync<int>($"SELECT version FROM admin.admins WHERE id = '{target}'");
+        switch (revocation)
+        {
+            case "sign-out-everywhere":
+                await admins.SignOutEverywhereAsync(target, version);
+                break;
+            case "password-reset-link":
+                await admins.CreatePasswordResetAsync(target, version);
+                break;
+            default:
+                await admins.ResetMfaAsync(target, version);
+                break;
+        }
+    }
+
     // A page with more than one form: the antiforgery token and the form name of one form.
     private static async Task<HttpResponseMessage> SubmitFormAsync(Browser browser, string url, string formName, params (string Name, string Value)[] fields)
     {

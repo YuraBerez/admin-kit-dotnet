@@ -153,6 +153,13 @@
     private async Task RunAsync(Func<Task<AdminProfileResult>> action, string? noticeKey)
     {
         var result = await action();
+        if (result.Outcome == AdminProfileOutcome.SessionEnded)
+        {
+            // The session was revoked: it is signed out, nothing changed.
+            Navigation.NavigateTo(AdminSignInService.LoginAgain(HttpContext));
+            return;
+        }
+
         if (result.Outcome == AdminProfileOutcome.Succeeded)
         {
             _codes = result.RecoveryCodes;

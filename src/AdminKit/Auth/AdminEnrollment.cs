@@ -75,11 +75,17 @@ internal sealed class AdminEnrollmentService(
     /// Checks <paramref name="code"/> against the pending secret and completes the enrollment.
     /// <paramref name="pendingNonceHash"/> is the nonce of the pending sign-in; the confirm writes
     /// only while it is stored, and clears it. Null for a re-enrollment from the own profile (full
-    /// cookie): the pending sign-in columns and the sign-in time stay.
+    /// cookie): the pending sign-in columns and the sign-in time stay, and the write needs
+    /// <paramref name="expectedStamp"/> (the stamp of the session) and an active admin, so a
+    /// session that was revoked in between cannot complete it.
     /// </summary>
-    public async Task<EnrollmentResult> ConfirmAsync(Guid adminId, string code, byte[]? pendingNonceHash, CancellationToken cancellationToken)
+    public async Task<EnrollmentResult> ConfirmAsync(Guid adminId, string code, byte[]? pendingNonceHash, CancellationToken cancellationToken, string? expectedStamp = null)
     {
         ArgumentNullException.ThrowIfNull(code);
+        if (pendingNonceHash is null && expectedStamp is null)
+        {
+            throw new ArgumentException("A re-enrollment without a pending sign-in needs the stamp of the session.", nameof(expectedStamp));
+        }
 
         var reserved = await credentials.ReserveAsync(adminId, cancellationToken).ConfigureAwait(false);
         if (reserved is null)
@@ -133,7 +139,7 @@ internal sealed class AdminEnrollmentService(
                             SET totp_secret = totp_pending_secret, totp_pending_secret = NULL, totp_last_time_step = {step},
                                 mfa_enabled = true, access_failed_count = 0, lockout_end = NULL,
                                 security_stamp = {stamp}, version = version + 1
-                            WHERE id = {adminId} AND totp_pending_secret = {stored}
+                            WHERE id = {adminId} AND totp_pending_secret = {stored} AND security_stamp = {expectedStamp} AND is_active
                             """,
                             ct).ConfigureAwait(false)
                         : await context.Database.ExecuteSqlAsync(

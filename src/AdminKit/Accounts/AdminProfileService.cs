@@ -38,6 +38,12 @@ internal enum AdminProfileOutcome
 
     /// <summary>The action needs MFA on the account.</summary>
     NoMfa = 7,
+
+    /// <summary>
+    /// The session was revoked (another session signed out everywhere, a password or MFA reset,
+    /// deactivate) before its next stamp check: nothing changed, the session is signed out.
+    /// </summary>
+    SessionEnded = 8,
 }
 
 /// <summary>The result of a profile form. <see cref="RecoveryCodes"/> are shown once; <see cref="Ticket"/> carries a verified re-enrollment to its confirm.</summary>
@@ -95,11 +101,9 @@ internal sealed class AdminProfileService(
         }
 
         var name = displayName!.Trim();
-        await ChangeAsync("admins.display_name.change", adminId, renewStamp: false, (c, ct) =>
+        return await ChangeAndRefreshAsync(http, "admins.display_name.change", renewStamp: false, mfa: null, (c, ct) =>
             c.Admins.Where(a => a.Id == adminId).ExecuteUpdateAsync(s => s.SetProperty(a => a.DisplayName, name).SetProperty(a => a.Version, a => a.Version + 1), ct),
-            cancellationToken).ConfigureAwait(false);
-        await signIn.RefreshAsync(http, mfa: null, cancellationToken).ConfigureAwait(false);
-        return AdminProfileResult.Of(AdminProfileOutcome.Succeeded);
+            null, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>Checks the current password, sets the new one and ends the other sessions.</summary>
@@ -118,7 +122,7 @@ internal sealed class AdminProfileService(
 
         var hash = passwordHasher.Hash(newPassword!);
         var now = time.GetUtcNow();
-        await ChangeAsync("admins.password.change", profile.Id, renewStamp: true, (c, ct) =>
+        return await ChangeAndRefreshAsync(http, "admins.password.change", renewStamp: true, mfa: null, (c, ct) =>
             c.Admins.Where(a => a.Id == profile.Id).ExecuteUpdateAsync(
                 s => s.SetProperty(a => a.PasswordHash, hash)
                     .SetProperty(a => a.PasswordChangedAt, now)
@@ -126,9 +130,7 @@ internal sealed class AdminProfileService(
                     .SetProperty(a => a.LockoutEnd, (DateTimeOffset?)null)
                     .SetProperty(a => a.Version, a => a.Version + 1),
                 ct),
-            cancellationToken).ConfigureAwait(false);
-        await signIn.RefreshAsync(http, mfa: null, cancellationToken).ConfigureAwait(false);
-        return AdminProfileResult.Of(AdminProfileOutcome.Succeeded);
+            null, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -139,6 +141,11 @@ internal sealed class AdminProfileService(
     public async Task<AdminProfileResult> StartReenrollAsync(HttpContext http, string? password, string? code, CancellationToken cancellationToken)
     {
         var profile = await GetAsync(http, cancellationToken).ConfigureAwait(false);
+        if (await EndIfRevokedAsync(http, cancellationToken).ConfigureAwait(false) is { } ended)
+        {
+            return ended;
+        }
+
         if (!await CheckPasswordAsync(profile, password, cancellationToken).ConfigureAwait(false))
         {
             return AdminProfileResult.Of(AdminProfileOutcome.WrongPassword);
@@ -150,7 +157,9 @@ internal sealed class AdminProfileService(
         }
 
         CryptographicOperations.ZeroMemory(await enrollment.RestartPendingSecretAsync(profile.Id, cancellationToken).ConfigureAwait(false));
-        var stamp = await StampAsync(profile.Id, cancellationToken).ConfigureAwait(false);
+
+        // The ticket carries the stamp of this session, which the check above found current.
+        var stamp = AdminSignInService.SessionStamp(http)!;
         var ticket = new ReenrollTicket(profile.Id, stamp, (time.GetUtcNow() + ReenrollLifetime).ToUnixTimeSeconds());
         return new AdminProfileResult(AdminProfileOutcome.Succeeded, Ticket: Base64Url.EncodeToString(_ticketProtector.Protect(JsonSerializer.SerializeToUtf8Bytes(ticket))));
     }
@@ -180,14 +189,15 @@ internal sealed class AdminProfileService(
     {
         if (!await IsValidTicketAsync(http, ticket, cancellationToken).ConfigureAwait(false))
         {
-            return AdminProfileResult.Of(AdminProfileOutcome.StepExpired);
+            return await EndIfRevokedAsync(http, cancellationToken).ConfigureAwait(false) ?? AdminProfileResult.Of(AdminProfileOutcome.StepExpired);
         }
 
-        var result = await enrollment.ConfirmAsync(AdminIdOf(http), code ?? string.Empty, null, cancellationToken).ConfigureAwait(false);
+        // The write needs the stamp of this session: a revocation after the ticket check wins.
+        var result = await enrollment.ConfirmAsync(AdminIdOf(http), code ?? string.Empty, null, cancellationToken, AdminSignInService.SessionStamp(http)).ConfigureAwait(false);
         return result.Outcome switch
         {
-            CredentialOutcome.Succeeded => await RefreshWithCodesAsync(http, result.RecoveryCodes!, cancellationToken).ConfigureAwait(false),
-            CredentialOutcome.Replay => AdminProfileResult.Of(AdminProfileOutcome.StepExpired),
+            CredentialOutcome.Succeeded => await RefreshWithCodesAsync(http, result.SecurityStamp!, result.RecoveryCodes!, cancellationToken).ConfigureAwait(false),
+            CredentialOutcome.Replay => await EndIfRevokedAsync(http, cancellationToken).ConfigureAwait(false) ?? AdminProfileResult.Of(AdminProfileOutcome.StepExpired),
             _ => AdminProfileResult.Of(AdminProfileOutcome.WrongCode),
         };
     }
@@ -208,26 +218,37 @@ internal sealed class AdminProfileService(
 
         var codes = AdminEnrollmentService.NewRecoveryCodes();
         var now = time.GetUtcNow();
-        await ChangeAsync("admins.mfa.recovery_codes", profile.Id, renewStamp: true, async (c, ct) =>
+        return await ChangeAndRefreshAsync(http, "admins.mfa.recovery_codes", renewStamp: true, mfa: true, async (c, ct) =>
         {
             await AdminEnrollmentService.ReplaceRecoveryCodesAsync(c, profile.Id, codes, now, ct).ConfigureAwait(false);
             return 1;
-        }, cancellationToken).ConfigureAwait(false);
-        return await RefreshWithCodesAsync(http, codes, cancellationToken).ConfigureAwait(false);
+        }, codes, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>Ends every other session of the admin; this session stays signed in.</summary>
-    public async Task<AdminProfileResult> SignOutOtherSessionsAsync(HttpContext http, CancellationToken cancellationToken)
-    {
-        await ChangeAsync("admins.sign_out_everywhere", AdminIdOf(http), renewStamp: true, (_, _) => Task.FromResult(1), cancellationToken).ConfigureAwait(false);
-        await signIn.RefreshAsync(http, mfa: null, cancellationToken).ConfigureAwait(false);
-        return AdminProfileResult.Of(AdminProfileOutcome.Succeeded);
-    }
+    public Task<AdminProfileResult> SignOutOtherSessionsAsync(HttpContext http, CancellationToken cancellationToken) =>
+        ChangeAndRefreshAsync(http, "admins.sign_out_everywhere", renewStamp: true, mfa: null, (_, _) => Task.FromResult(1), null, cancellationToken);
 
-    private async Task<AdminProfileResult> RefreshWithCodesAsync(HttpContext http, IReadOnlyList<string> codes, CancellationToken cancellationToken)
+    private async Task<AdminProfileResult> RefreshWithCodesAsync(HttpContext http, string stamp, IReadOnlyList<string> codes, CancellationToken cancellationToken) =>
+        await signIn.RefreshAsync(http, mfa: true, stamp, cancellationToken).ConfigureAwait(false)
+            ? new AdminProfileResult(AdminProfileOutcome.Succeeded, RecoveryCodes: codes)
+            : AdminProfileResult.Of(AdminProfileOutcome.SessionEnded);
+
+    // One read: the session's stamp claim is the stored stamp and the admin is active. Else the
+    // session ends and SessionEnded comes back; null when the session is current.
+    private async Task<AdminProfileResult?> EndIfRevokedAsync(HttpContext http, CancellationToken cancellationToken)
     {
-        await signIn.RefreshAsync(http, mfa: true, cancellationToken).ConfigureAwait(false);
-        return new AdminProfileResult(AdminProfileOutcome.Succeeded, RecoveryCodes: codes);
+        var adminId = AdminIdOf(http);
+        var row = await QueryAsync(
+            c => c.Admins.AsNoTracking().Where(a => a.Id == adminId).Select(a => new { a.SecurityStamp, a.IsActive }).SingleOrDefaultAsync(cancellationToken),
+            cancellationToken).ConfigureAwait(false);
+        if (row is { IsActive: true } && AdminSignInService.SameStamp(row.SecurityStamp, AdminSignInService.SessionStamp(http)))
+        {
+            return null;
+        }
+
+        await signIn.EndRevokedSessionAsync(http, row is null ? "deleted" : !row.IsActive ? "inactive" : "stamp", cancellationToken).ConfigureAwait(false);
+        return AdminProfileResult.Of(AdminProfileOutcome.SessionEnded);
     }
 
     private async Task<bool> CheckPasswordAsync(AdminProfile profile, string? password, CancellationToken cancellationToken)
@@ -260,7 +281,8 @@ internal sealed class AdminProfileService(
             ticket = null;
         }
 
-        if (ticket is null || ticket.AdminId != AdminIdOf(http) || ticket.Expires < time.GetUtcNow().ToUnixTimeSeconds())
+        if (ticket is null || ticket.AdminId != AdminIdOf(http) || ticket.Expires < time.GetUtcNow().ToUnixTimeSeconds()
+            || !AdminSignInService.SameStamp(ticket.Stamp, AdminSignInService.SessionStamp(http)))
         {
             return false;
         }
@@ -273,23 +295,55 @@ internal sealed class AdminProfileService(
     private Task<string> StampAsync(Guid adminId, CancellationToken cancellationToken) =>
         QueryAsync(c => c.Admins.AsNoTracking().Where(a => a.Id == adminId).Select(a => a.SecurityStamp).SingleAsync(cancellationToken), cancellationToken);
 
-    private Task<bool> ChangeAsync(string action, Guid adminId, bool renewStamp, Func<AdminKitDbContext, CancellationToken, Task<int>> write, CancellationToken cancellationToken) =>
-        unitOfWork.ExecuteAsync(async ct =>
+    // The change of the own account and the new cookie. In one unit: the admin row is locked
+    // (FOR UPDATE), the session's stamp must be the stored one and the admin active (else nothing is
+    // written and the session ends), then the write, the stamp renewal and the audit entry. The new
+    // cookie carries the stamp that this unit left on the row.
+    private async Task<AdminProfileResult> ChangeAndRefreshAsync(
+        HttpContext http,
+        string action,
+        bool renewStamp,
+        bool? mfa,
+        Func<AdminKitDbContext, CancellationToken, Task<int>> write,
+        IReadOnlyList<string>? codes,
+        CancellationToken cancellationToken)
+    {
+        var adminId = AdminIdOf(http);
+        var sessionStamp = AdminSignInService.SessionStamp(http);
+        var (stamp, revoked) = await unitOfWork.ExecuteAsync<(string? Stamp, string? Revoked)>(async ct =>
         {
             var context = await contexts.CreateAsync(ct).ConfigureAwait(false);
             await using (context.ConfigureAwait(false))
             {
+                var row = (await context.Admins.FromSql($"SELECT * FROM admin.admins WHERE id = {adminId} FOR UPDATE").AsNoTracking().ToListAsync(ct).ConfigureAwait(false)).SingleOrDefault();
+                if (row is null || !row.IsActive || !AdminSignInService.SameStamp(row.SecurityStamp, sessionStamp))
+                {
+                    return (null, row is null ? "deleted" : !row.IsActive ? "inactive" : "stamp");
+                }
+
                 await write(context, ct).ConfigureAwait(false);
-            }
+                if (!renewStamp)
+                {
+                    await audit.WriteAsync(new AdminAuditEntry(action, "admin", adminId.ToString()), ct).ConfigureAwait(false);
+                    return (row.SecurityStamp, null);
+                }
 
-            if (renewStamp)
-            {
                 await stamps.RenewAsync(adminId, ct).ConfigureAwait(false);
+                await audit.WriteAsync(new AdminAuditEntry(action, "admin", adminId.ToString()), ct).ConfigureAwait(false);
+                return (await context.Admins.AsNoTracking().Where(a => a.Id == adminId).Select(a => a.SecurityStamp).SingleAsync(ct).ConfigureAwait(false), null);
             }
+        }, cancellationToken).ConfigureAwait(false);
 
-            await audit.WriteAsync(new AdminAuditEntry(action, "admin", adminId.ToString()), ct).ConfigureAwait(false);
-            return true;
-        }, cancellationToken);
+        if (revoked is not null)
+        {
+            await signIn.EndRevokedSessionAsync(http, revoked, cancellationToken).ConfigureAwait(false);
+            return AdminProfileResult.Of(AdminProfileOutcome.SessionEnded);
+        }
+
+        return await signIn.RefreshAsync(http, mfa, stamp, cancellationToken).ConfigureAwait(false)
+            ? new AdminProfileResult(AdminProfileOutcome.Succeeded, RecoveryCodes: codes)
+            : AdminProfileResult.Of(AdminProfileOutcome.SessionEnded);
+    }
 
     private static Guid AdminIdOf(HttpContext http)
     {
