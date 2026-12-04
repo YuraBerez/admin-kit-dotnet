@@ -1,7 +1,8 @@
 # Implementation plan: permission-based roles (#5)
 
 - Issue: #5 (Permission-based roles: built-in and custom roles)
-- Status: DRAFT, round 1. No production code before the plan is approved.
+- Status: round 2, after plan review. Review fixes and maintainer decisions are in; no second
+  review round.
 - Fixed decisions: ADR-0001 to ADR-0010, `docs/architecture.md` and the core plan
   ([core-shell.md](core-shell.md)). This plan builds on the public API that the core plan gives
   (`AdminKitDbContext` in schema `admin`, `IAdminUnitOfWork`, `IAdminContext`, `AdminActor`, the
@@ -172,7 +173,9 @@ permission name it runs these steps; the first that fails gives the result:
 4. The permission is not sensitive, or the session `amr` contains `mfa`. Else `MfaRequired`.
 
 - `AdminPermissionAttribute : AuthorizeAttribute, IAuthorizationRequirementData` sets
-  `AuthenticationSchemes = "AdminKit"` and returns one `AdminPermissionRequirement`. The internal
+  `Policy = "AdminKit"` and `AuthenticationSchemes = "AdminKit"`, and returns one
+  `AdminPermissionRequirement`. With a named policy, the host's `DefaultPolicy` (for example a
+  JWT-only policy) is not combined into the page's policy; spike P1 checks this. The internal
   `AdminPermissionHandler : AuthorizationHandler<AdminPermissionRequirement>` calls the
   evaluator with `context.User`. So endpoint authorization (first SSR request, admin endpoints)
   and `AuthorizeRouteView` use the same code, and no global `IAuthorizationPolicyProvider` is
@@ -209,10 +212,29 @@ allowed. #7's action runner does the same for actions.
 - Query: the admin's roles (`admin_roles` join `roles`), the stored permissions of `code` and
   `custom` roles, plus the code sets of the built-in roles. Result: an immutable set, filtered by
   the registry.
-- Cache: internal singleton, key admin ID, value the set, absolute lifetime 10 seconds
-  (`TimeProvider`). Inside one action (one unit of work) the set is read once.
-- A role change in this instance clears the whole cache after the commit. Other instances see the
-  change when their entry expires (at most 10 seconds). Q5 asks about cross-instance invalidation.
+- **Two read paths.** The evaluator selects the path from the unit of work, not from the caller:
+
+  | Caller | Path |
+  |---|---|
+  | `IAdminAuthorization` inside an active unit of work (every write, every role service method, the caller set in E4–E7, the target set in E7) | Database, in that transaction, no cache. Read once per unit (memo on the unit) |
+  | Endpoint and router authorization, menu, `AdminAuthorizeView`, `HasPermissionAsync` outside a unit | Cache |
+
+  So a revoke on one instance denies the next write on every instance at once. Only what the
+  admin can see (pages, menu, buttons) can be up to 10 seconds old on another instance.
+- Cache: internal singleton, key admin ID, value the set and the generation it was read in,
+  absolute lifetime 10 seconds (`TimeProvider`).
+- **Generation counter.** The cache has a `long` generation. A read takes the generation before it
+  queries; it stores its result only when the generation is still the same. A role change
+  increments the generation and clears the cache. So a read that started before the commit cannot
+  put the old set back.
+- **After-commit callback.** The core unit of work joins an outer unit without a sign. So a role
+  change does not clear the cache itself; it registers an internal callback on the active unit
+  (`AdminUnitOfWork.Current.OnCommitted(Action)`, a detail that the core plan does not give).
+  The outermost unit runs the callbacks after its real commit, in order, and drops them on a
+  rollback. A failed callback is logged; the commit stays. The cache clear, the generation
+  increment, `AdminPermissionsChanged` and the events for #7 all use it. #6 and #7 use the same
+  callback for their after-commit work.
+- Other instances see the change when their entry expires (at most 10 seconds; decision Q5).
 
 ### A role change during a live circuit
 
@@ -220,7 +242,7 @@ allowed. #7's action runner does the same for actions.
 
 | Change | This instance | Other instances |
 |---|---|---|
-| Permissions of a role, or an assignment | Cache cleared after the commit. The next action of every open circuit checks again and is denied. An internal `AdminPermissionsChanged` notification (singleton, after the commit) makes every open admin layout check the current page again; a denied page goes to access-denied. Menu and `AdminAuthorizeView` render again | Next action or navigation after at most 10 seconds is denied. The open page stays visible until then |
+| Permissions of a role, or an assignment | Cache cleared by the after-commit callback. The next action of every open circuit reads the database and is denied. An internal `AdminPermissionsChanged` notification (singleton, after the commit) makes every open admin layout check the current page again; a denied page goes to access-denied. Menu and `AdminAuthorizeView` render again | The next action (a write) is denied at once, because writes read the database. Navigation, menu and buttons follow after at most 10 seconds. The open page stays visible until then |
 | Assignment of the admin changed | As above. Also the admin's security stamp changes (ADR-0004, #4 seam `IAdminSecurityStamp.RenewAsync(adminId)`, a no-op until #4), so the circuit ends at its next revalidation and the cookie is not accepted again | Same, after the stamp revalidation |
 | Role permission edit (many admins) | No stamp change: the sets are read live, and a stamp change would sign out every admin of the role | |
 
@@ -258,10 +280,25 @@ internal interface IAdminRoleAssignmentService   // the seam for #4
 {
     Task<IReadOnlyList<Guid>> GetRolesAsync(Guid adminId, CancellationToken ct);
     Task SetRolesAsync(Guid adminId, IReadOnlySet<Guid> roleIds, CancellationToken ct);
-    Task EnsureCanAssignAsync(IReadOnlySet<Guid> roleIds, CancellationToken ct); // invitations (#4)
-    Task EnsureNotLastSuperAdminAsync(Guid adminId, CancellationToken ct);       // deactivate/delete (#4)
+    // Invitations (#4). At create: the caller from IAdminContext. At accept: the inviter
+    // (admin_invitations.created_by), because the accept request is anonymous.
+    Task EnsureCanAssignAsync(IReadOnlySet<Guid> roleIds, CancellationToken ct);
+    Task EnsureInviterCanAssignAsync(Guid inviterId, IReadOnlySet<Guid> roleIds, CancellationToken ct);
+    // Deactivate/delete (#4). Throws InvalidOperationException when no unit of work is active:
+    // the check and the write must be in one transaction.
+    Task EnsureNotLastSuperAdminAsync(Guid adminId, CancellationToken ct);
 }
 ```
+
+**Invitations (decision for #4).** The invite is checked twice: at create with
+`EnsureCanAssignAsync` (E1, E6, E8 for the caller) and again at accept with
+`EnsureInviterCanAssignAsync`, in the accept transaction, against the inviter's current set from
+the database. The inviter must be active, hold `admins.manage`, and pass E6 and E8 for every
+role of the invite. MFA is not checked at accept (the inviter is not in the session). If the
+check fails, the accept fails with the uniform "This invitation is no longer valid" message and a
+log warning; the invitation stays unused. Chosen over "cancel pending invites when an admin
+loses `admins.manage`", because one check at accept also covers a deactivated inviter, a changed
+role set and an invite made before an upgrade, and needs no extra hook on every role change.
 
 Every method runs in `IAdminUnitOfWork.ExecuteAsync`. Read methods need `roles.manage` (list,
 get) or `admins.manage` (`GetRolesAsync`). Write methods apply the rules below in this order and
@@ -283,7 +320,10 @@ by another admin. Reload.").
 | E8 | Only a SuperAdmin adds or removes the SuperAdmin role | Assignment |
 | E9 | At least one active admin keeps the SuperAdmin role | Assignment, #4 deactivate/delete |
 | E10 | A role with assigned admins cannot be deleted (the error shows the count) | Delete (Q6) |
-| E11 | Name: trimmed, 1 to 64 characters, unique case-insensitive, not reserved | Create, update |
+| E11 | Name: trimmed, 1 to 64 characters, unique case-insensitive, not reserved. Reserved = the built-in names and the names of the code roles declared in this process (`o.AddRole`), also before their first sync | Create, update |
+
+Every caller set in E1 and E4–E8 and the target set in E7 come from the database in the unit's
+transaction (section 4, "Two read paths"), never from the cache.
 
 With the 0.1 permission table, only a SuperAdmin has `roles.manage` and `admins.manage`, so E4
 to E7 always pass for a real caller. They are still in the service and tested with a test-only
@@ -293,7 +333,9 @@ custom roles. Self-assignment needs no extra rule: E6 allows only roles that giv
 **E9 and concurrency.** Two SuperAdmins that remove each other at the same time would each see
 two SuperAdmins. So every change that can remove a SuperAdmin first takes
 `SELECT ... FROM admin.roles WHERE id = <SuperAdmin ID> FOR UPDATE` in its transaction, then
-counts the active SuperAdmins. The second transaction waits and then sees one.
+counts the active SuperAdmins. The second transaction waits and then sees one. A lock without the
+write in the same transaction protects nothing, so `EnsureNotLastSuperAdminAsync` throws
+`InvalidOperationException` when `AdminUnitOfWork.Current` is null.
 
 ### Pages (roles module, `AdminKit` assembly)
 
@@ -364,6 +406,7 @@ namespace AdminKit;
 
 /// Checks a permission for the actor of IAdminContext. A sensitive permission also needs
 /// an MFA session. Reads current data; a role change takes effect without a new sign-in.
+/// Inside an active IAdminUnitOfWork it reads the database in that transaction (no cache).
 public interface IAdminAuthorization
 {
     Task<bool> HasPermissionAsync(string permission, CancellationToken ct = default);
@@ -381,10 +424,11 @@ public sealed class AdminForbiddenException : Exception
 public enum AdminForbiddenReason { NotSignedIn = 0, MissingPermission = 1, MfaRequired = 2 }
 
 /// The permission that a routable admin page needs. Exactly one per page.
+/// Sets Policy = "AdminKit" and AuthenticationSchemes = "AdminKit".
 [AttributeUsage(AttributeTargets.Class, AllowMultiple = false, Inherited = false)]
 public sealed class AdminPermissionAttribute : AuthorizeAttribute, IAuthorizationRequirementData
 {
-    public AdminPermissionAttribute(string permission);
+    public AdminPermissionAttribute(string permission); // : base("AdminKit")
     public string Permission { get; }
     public IEnumerable<IAuthorizationRequirement> GetRequirements();
 }
@@ -454,7 +498,13 @@ Tests first for each part.
 - Evaluator: union of several roles; unknown stored permission not granted; non-AdminKit
   principal denied; unregistered permission denied; sensitive without `mfa` → `MfaRequired`;
   with `mfa` → allowed; no roles → denied.
-- Cache: entry expires after 10 seconds (`FakeTimeProvider`); cleared by the notification.
+- Cache: entry expires after 10 seconds (`FakeTimeProvider`); cleared by the after-commit
+  callback; a read that took generation N does not store its result after the generation moved
+  to N+1 (the stale read is forced between the query and the store with a test hook).
+- Read path: inside an active unit the evaluator queries and does not touch the cache; outside it
+  uses the cache.
+- After-commit callback: runs once after the outermost commit; does not run after a rollback; in
+  a nested unit it waits for the outer commit, also when the inner unit returns first.
 - Rules E1 to E11 as a decision table over a pure internal `RoleRules` class.
 - Code role validation: reserved names in any case, duplicates, unknown and `SuperAdminOnly`
   permissions.
@@ -501,7 +551,22 @@ Tests first for each part.
   throws. Two hosts on one database: the change in host A is denied in host B after the cache
   lifetime (`FakeTimeProvider`), and not before.
 - **Assignment.** `SetRolesAsync` changes the roles, calls the stamp seam once, and clears the
-  cache.
+  cache only after the commit: a role change inside an outer unit that then throws leaves the
+  cache and the generation unchanged and raises no `AdminPermissionsChanged`.
+- **Two hosts, write after revoke.** Host B caches an admin's set (a page render). Host A removes
+  the permission. The next write of that admin on host B, before the cache lifetime, is denied.
+  A page render on host B in the same window is still allowed (accepted, decision Q5).
+- **Invitation accept.** An invite with a role is created by a SuperAdmin; then the inviter loses
+  SuperAdmin (or is deactivated, after #4): the accept fails with the uniform message and gives no
+  role. With the inviter unchanged, the accept works. (Service-level test in #5; #4 adds the
+  page-level test.)
+- **Last SuperAdmin outside a unit.** `EnsureNotLastSuperAdminAsync` without an active unit
+  throws `InvalidOperationException`.
+- **Code role name reserved.** With `o.AddRole("Support", ...)` and no sync yet, creating a
+  custom role "support" fails (E11).
+- **Host default policy.** Scenario `jwt` of the core plan with `DefaultPolicy` = JWT-only: an
+  admin with the permission opens an `[AdminPermission]` page (200), so the host policy is not
+  combined in.
 - **Concurrency.** Two editors with the same `version`: the second save fails with the
   concurrency error.
 
@@ -511,7 +576,7 @@ Half a day before the first code PR. Results go into this file.
 
 | ID | Point to confirm on .NET 10 | Fallback |
 |---|---|---|
-| P1 | `IAuthorizationRequirementData` on a component attribute works for endpoint authorization of `MapRazorComponents` pages, `AuthorizeRouteView` and `AuthorizeView` | Prefix policy provider that delegates other names (section 4) and a start check |
+| P1 | `IAuthorizationRequirementData` on a component attribute works for endpoint authorization of `MapRazorComponents` pages, `AuthorizeRouteView` and `AuthorizeView`; with `Policy = "AdminKit"` the host's `DefaultPolicy` is not combined into the page policy | Prefix policy provider that delegates other names (section 4) and a start check |
 | P2 | `AuthorizeRouteView` uses the admin's own cascading `Task<AuthenticationState>` from the core plan, also when the host calls `AddCascadingAuthenticationState()` | Own route view that calls the evaluator |
 | P3 | The .NET 10 `NotFoundPage` and the access-denied route work with `AuthorizeRouteView`; the cookie `AccessDeniedPath` is relative to the branch path base, as `LoginPath` | Set the access-denied path in `OnRedirectToAccessDenied` |
 | P4 | `SELECT ... FOR UPDATE` through EF Core in the unit of work transaction (`FromSql` on `roles`) | Raw `NpgsqlCommand` on the unit's connection |
@@ -522,8 +587,9 @@ Half a day before the first code PR. Results go into this file.
   call a host service without `EnsurePermissionAsync`. AdminKit cannot enforce this. Controls:
   the action runner (#7) checks for actions; the module guide says it; the deny matrix covers
   pages and endpoints, not free handlers.
-- **R2: up to 10 seconds of stale access on other instances** after a role change. Writes on this
-  instance are denied at once. See Q5.
+- **R2: up to 10 seconds of stale visibility on other instances** after a role change: pages,
+  menu and buttons. Writes are denied at once on every instance, because they read the database
+  (decision Q5).
 - **R3: sign-out on assignment change.** ADR-0004 changes the stamp on a role change, so the
   admin signs in again. Friction is accepted for safety; see Q4.
 - **R4: lazy sync.** A database that is down at the first check gives no code-role permissions
@@ -533,15 +599,32 @@ Half a day before the first code PR. Results go into this file.
   unknown until the module is there.
 - **R6: the order with #4** (FK to `admins`, the stamp seam, `is_active` in the set query).
   Covered by seams with no-op defaults and Q7.
-- **R7: per-check query cost.** One indexed query per admin per 10 seconds per instance. Fine for
-  admin traffic.
+- **R7: per-check query cost.** One indexed query per admin per 10 seconds per instance for
+  views, plus one per write unit. Fine for admin traffic.
+- **R8: `AdminForbiddenException` in a Blazor event handler.** An exception that a handler does
+  not catch ends the circuit or shows the error UI. Mitigation in PR 4: the layout's
+  `ErrorBoundary` handles `AdminForbiddenException` on its own: `MissingPermission` shows a
+  message and checks the page again; `MfaRequired` goes to the step-up page; the circuit stays.
+  #7's action runner catches it before the boundary. A bUnit test throws it from a button.
+- **R9: `[AdminAnyAdmin]` on module pages.** The attribute is public, so a module could put it on
+  any page and skip the permission model. Mitigation: the page scanner accepts `[AdminAnyAdmin]`
+  only on types in the `AdminKit` assembly (dashboard, access-denied, not-found, own profile);
+  on a module page it fails the start with the type name. If a module needs a page for every
+  admin later, that is a new decision.
+- **R10: code-role version skew in a rolling deploy.** Old and new instances have different
+  `o.AddRole` sets. Each process syncs once, so an old instance that starts during the deploy can
+  set the old permissions again until the next new instance starts. Mitigation: the guide (#10)
+  says to run `admin-kit migrate` (which syncs) as the deploy step and not to restart old
+  instances during the deploy. Later, if needed: store a code-roles revision and skip a sync from
+  an older revision.
 
 ## 11. PR split
 
 1. **Spike** P1 to P4 (no PR to `main`); results in this file.
 2. **PR 1: registry and check.** `AdminBuiltInRoles`, `IAdminAuthorization`,
    `AdminForbiddenException`, the attributes, registry and validation, evaluator, handler,
-   cache, `AuthorizeRouteView`, access-denied page, `[AdminAnyAdmin]` on the shell pages, page
+   cache with the generation counter and the two read paths, the after-commit callback on the
+   unit of work, `AuthorizeRouteView`, access-denied page, `[AdminAnyAdmin]` on the shell pages, page
    scanner for the `AdminKit` assembly, menu filtering, migration `Roles` with the seed rows,
    built-in sets. Deny-matrix helper and its first cases. Admins get roles by direct inserts in
    the tests.
@@ -557,14 +640,25 @@ lines, `docs/architecture.md` updated where this plan adds a detail (`SuperAdmin
 columns, the cache lifetime, the sync rules, rules E1–E11, the `admins.roles.assign` audit
 action).
 
-## 12. Open questions
+## 12. Decisions (maintainer answers in the plan review)
 
-| # | Question | Recommendation |
+| # | Question | Decision |
 |---|---|---|
-| Q1 | Who manages roles and assignments in 0.1? (a) SuperAdmin only: `roles.manage`, `admins.manage`, `settings.manage` are `SuperAdminOnly`; (b) these permissions can go in custom roles, and E4–E7 protect against escalation | (a). It is what the architecture says ("only SuperAdmin manages admins and roles"). E4–E7 are built and tested now, so (b) is a small change later |
-| Q2 | A code role is removed from code: (a) fail closed: no permissions, assignments kept, SuperAdmin deletes or converts; (b) keep the last permissions; (c) delete the role and its assignments | (a). Removing a role from code usually means "take this access away" |
-| Q3 | A code role has the name of an existing custom role: (a) do not apply, log an error, show a warning; (b) the code takes over the row; (c) fail the start | (a). (b) silently changes access of admins; (c) can stop production because of a UI action |
-| Q4 | A change to an admin's role assignment changes the security stamp (ADR-0004), so that admin signs in again. Keep it, or only end the open circuits and rely on the live check? | Keep (ADR-0004). The permissions are live anyway; the sign-out also ends the circuits on every instance |
-| Q5 | Invalidation on other instances: (a) 10-second cache lifetime, internal constant; (b) a host option; (c) PostgreSQL `LISTEN/NOTIFY` | (a) in 0.1. (c) when a host asks for it |
-| Q6 | Delete a custom role that is assigned: refuse, or remove the assignments after a confirmation that lists the admins? | Refuse, and show the count. Assignment changes stay on the admin pages, where E6–E9 apply one by one |
-| Q7 | Order with #4: which PR adds the foreign key `admin_roles.admin_id → admins.id`? | The PR that merges second. The migrations are squashed before 0.1.0 |
+| Q1 | Who manages roles and assignments in 0.1 | SuperAdmin only: `roles.manage`, `admins.manage`, `settings.manage` are `SuperAdminOnly`. E4–E7 are built and tested now, so opening these permissions to custom roles later is a small change |
+| Q2 | A code role is removed from code | Fail closed: no permissions, assignments kept, `code_removed_at` set; a SuperAdmin deletes or converts it |
+| Q3 | A code role has the name of an existing custom role | Skip the code role and log an error; the roles page shows a warning. Also E11 reserves the names of the declared code roles, so a UI role cannot take such a name before the first sync |
+| Q4 | Security stamp on an assignment change | Keep the stamp change (ADR-0004); the admin signs in again. The live check, not the stamp, gives the immediate effect |
+| Q5 | Invalidation on other instances | 10-second cache lifetime, internal constant, only for views (router, menu, `AdminAuthorizeView`). Writes and the E4–E7 sets read the database in the transaction (section 4) |
+| Q6 | Delete a custom role that is assigned | Refuse, and show the number of admins |
+| Q7 | Who adds the FK `admin_roles.admin_id → admins.id` | The PR (#4 or #5) that merges second |
+
+No open questions at the moment.
+
+## Revision log
+
+- Round 2 (plan review CHANGES, no blocking item): two read paths, database in a unit and cache
+  for views only (section 4); after-commit callback on the unit of work and a cache generation
+  counter; invitations checked again at accept against the inviter
+  (`EnsureInviterCanAssignAsync`); `EnsureNotLastSuperAdminAsync` throws without an active unit;
+  E11 reserves the declared code role names; `[AdminPermission]` sets `Policy = "AdminKit"`
+  (spike P1); new tests for each; risks R8 to R10; Q1 to Q7 recorded as decisions.
