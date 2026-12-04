@@ -47,6 +47,7 @@ internal sealed class AdminSignInService(
     AdminUnitOfWork unitOfWork,
     AdminDbContextFactory contexts,
     IAdminAuthAuditHook audit,
+    IAdminSecurityStamp securityStamp,
     IDataProtectionProvider dataProtection,
     IOptions<AdminKitOptions> options,
     TimeProvider time)
@@ -230,6 +231,11 @@ internal sealed class AdminSignInService(
     }
 
     /// <summary>Deletes the <c>AdminKit</c> cookie and the pending cookie.</summary>
+    /// <summary>
+    /// Deletes the <c>AdminKit</c> cookie and the pending cookie, and renews the security stamp: every
+    /// other session of the admin (other tabs and circuits of this browser, and other devices) ends
+    /// at its next stamp check, at most one <see cref="AdminSessionOptions.SecurityStampValidationInterval"/> later.
+    /// </summary>
     public async Task SignOutAsync(HttpContext http)
     {
         ArgumentNullException.ThrowIfNull(http);
@@ -238,6 +244,7 @@ internal sealed class AdminSignInService(
             await unitOfWork.ExecuteAsync(
                 async ct =>
                 {
+                    await securityStamp.RenewAsync(adminId, ct).ConfigureAwait(false);
                     await audit.WriteAsync(new AdminAuthAuditEntry("auth.sign_out", AdminAuthAuditEntry.Succeeded, new AdminActor(adminId.ToString(), adminId.ToString(), AdminActorKind.Admin), "admin", adminId.ToString()), ct).ConfigureAwait(false);
                     return true;
                 },
@@ -278,7 +285,13 @@ internal sealed class AdminSignInService(
     {
         var (nonce, hash) = AdminSecrets.CreateToken();
         await unitOfWork.ExecuteAsync(
-            ct => ExecuteAsync(c => c.Database.ExecuteSqlAsync($"UPDATE admin.admins SET pending_sign_in_hash = {hash}, pending_sign_in_step = {step} WHERE id = {adminId}", ct), ct),
+            ct => ExecuteAsync(
+                c => step == PendingStep.Enroll
+                    // A new enrollment always shows a new secret: a secret that an earlier viewer
+                    // (for example somebody with only the password) saw never becomes live.
+                    ? c.Database.ExecuteSqlAsync($"UPDATE admin.admins SET pending_sign_in_hash = {hash}, pending_sign_in_step = {step}, totp_pending_secret = NULL, version = version + 1 WHERE id = {adminId}", ct)
+                    : c.Database.ExecuteSqlAsync($"UPDATE admin.admins SET pending_sign_in_hash = {hash}, pending_sign_in_step = {step} WHERE id = {adminId}", ct),
+                ct),
             cancellationToken).ConfigureAwait(false);
 
         var payload = new PendingPayload(adminId, stamp, nonce, step, returnUrl, (time.GetUtcNow() + PendingLifetime).ToUnixTimeSeconds());

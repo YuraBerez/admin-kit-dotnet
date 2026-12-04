@@ -34,8 +34,21 @@ internal sealed class AdminSignInRateLimiter : IDisposable
             _ => new FixedWindowRateLimiterOptions { PermitLimit = permits, Window = Window, QueueLimit = 0, AutoReplenishment = true }));
     }
 
-    public static bool IsLimited(HttpRequest request) =>
-        HttpMethods.IsPost(request.Method) && LimitedPaths.Any(p => request.Path.Equals(p, StringComparison.OrdinalIgnoreCase));
+    /// <summary>
+    /// True for a POST to a sign-in form. The path is compared as routing matches it: without a
+    /// trailing slash and in any case (the branch path base is already removed, also for <c>/ADMIN</c>).
+    /// </summary>
+    public static bool IsLimited(HttpRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (!HttpMethods.IsPost(request.Method))
+        {
+            return false;
+        }
+
+        var path = request.Path.Value?.TrimEnd('/') ?? string.Empty;
+        return LimitedPaths.Any(p => string.Equals(path, p, StringComparison.OrdinalIgnoreCase));
+    }
 
     /// <summary>The partition of an address: IPv4 as is (also when mapped to IPv6), IPv6 as its /64.</summary>
     public static string PartitionKey(IPAddress? address)

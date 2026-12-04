@@ -206,6 +206,28 @@ public sealed partial class SignInFlowTests(PostgresFixture postgres) : IClassFi
         Assert.Equal(HttpStatusCode.Redirect, after.StatusCode);
     }
 
+    [Fact]
+    public async Task Sign_out_ends_the_other_tabs_of_the_browser_at_the_next_stamp_check()
+    {
+        await using var host = await SignInHost.CreateAsync(postgres);
+        var id = await host.CreateAdminAsync();
+        using var tab1 = await host.SignInAsync("owner@example.com", await host.EnableTotpAsync(id));
+        using var tab2 = host.NewBrowser();
+        foreach (var (name, value) in tab1.Cookies)
+        {
+            tab2.Cookies[name] = value;
+        }
+
+        var stamp = await host.ScalarAsync<string>($"SELECT security_stamp FROM admin.admins WHERE id = '{id}'");
+        using var signOut = await tab1.SubmitAsync("/admin/logout");
+        Assert.NotEqual(stamp, await host.ScalarAsync<string>($"SELECT security_stamp FROM admin.admins WHERE id = '{id}'"));
+
+        host.Time.Advance(TimeSpan.FromSeconds(61));
+        using var page = await tab2.GetAsync("/admin/");
+        Assert.Equal(HttpStatusCode.Redirect, page.StatusCode);
+        Assert.Null(tab2.Cookie("__Secure-AdminKit"));
+    }
+
     [Theory]
     [InlineData("//evil.example")]
     [InlineData("https://evil.example/admin/")]
@@ -262,6 +284,46 @@ public sealed partial class SignInFlowTests(PostgresFixture postgres) : IClassFi
 
     [GeneratedRegex("<p class=\"adminkit-signin-error\"[^>]*>[^<]*</p>")]
     private static partial Regex ErrorMessage();
+
+    [Fact]
+    public async Task A_new_enrollment_shows_a_new_key_so_a_key_seen_with_only_the_password_never_becomes_live()
+    {
+        await using var host = await SignInHost.CreateAsync(postgres);
+        await host.CreateAdminAsync();
+
+        // The attacker knows only the password: starts the enrollment, copies the key, does not confirm.
+        using var attacker = host.NewBrowser();
+        using var attackerPassword = await attacker.SubmitAsync("/admin/login", ("Email", "owner@example.com"), ("Password", SignInHost.Password));
+        var attackerKey = await EnrollmentKeyAsync(attacker);
+        Assert.Equal(attackerKey, await EnrollmentKeyAsync(attacker));
+
+        // Later the real admin signs in and gets another key.
+        using var admin = host.NewBrowser();
+        using var adminPassword = await admin.SubmitAsync("/admin/login", ("Email", "owner@example.com"), ("Password", SignInHost.Password));
+        var adminKey = await EnrollmentKeyAsync(admin);
+        Assert.NotEqual(attackerKey, adminKey);
+
+        using var withAttackerCode = await admin.SubmitAsync("/admin/login/enroll", ("Code", host.Code(attackerKey)));
+        Assert.Contains("The code is not correct.", await withAttackerCode.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        Assert.Null(admin.Cookie("__Secure-AdminKit"));
+
+        using var withOwnCode = await admin.SubmitAsync("/admin/login/enroll", ("Code", host.Code(adminKey)));
+        Assert.Equal(10, RecoveryCode().Count(await withOwnCode.Content.ReadAsStringAsync()));
+
+        // The attacker's key does not sign in.
+        host.Time.Advance(TimeSpan.FromSeconds(30));
+        using var again = host.NewBrowser();
+        using var againPassword = await again.SubmitAsync("/admin/login", ("Email", "owner@example.com"), ("Password", SignInHost.Password));
+        using var mfa = await again.SubmitAsync("/admin/login/mfa", ("Code", host.Code(attackerKey)));
+        Assert.Null(again.Cookie("__Secure-AdminKit"));
+    }
+
+    private static async Task<byte[]> EnrollmentKeyAsync(Browser browser)
+    {
+        using var page = await browser.GetAsync("/admin/login/enroll");
+        Assert.Equal(HttpStatusCode.OK, page.StatusCode);
+        return Base32.Decode(TotpKey().Match(await page.Content.ReadAsStringAsync()).Groups[1].Value.Replace(" ", string.Empty, StringComparison.Ordinal));
+    }
 
     internal static async Task<JsonElement> ContextAsync(Browser browser)
     {

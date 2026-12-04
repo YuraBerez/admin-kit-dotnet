@@ -217,7 +217,8 @@ source. In a circuit, the IP is the one captured when the circuit started.
   SSR pages with their own plain layout (no MudBlazor input). A full POST and a 302, so a new
   cookie applies to the next request. Every form has an antiforgery token; a POST without a
   valid token gets 400.
-- **Pending sign-in.** The password step sets only the cookie `__Secure-AdminKit.Pending`
+- **Pending sign-in.** A pending sign-in for the enrollment clears `totp_pending_secret`, so each
+  new enrollment shows a new key. The password step sets only the cookie `__Secure-AdminKit.Pending`
   (`HttpOnly`, `Secure`, `SameSite=Strict`, path = admin path base, 10 minutes), protected with
   Data Protection (purpose `AdminKit.PendingSignIn.v1`): admin ID, stamp, nonce, step (`mfa` or
   `enroll`), return URL, expiry. The SHA-256 of the nonce and the step are on the admin row
@@ -247,8 +248,15 @@ source. In a circuit, the IP is the one captured when the circuit started.
   inbound activity is not used: in .NET 10 a render acknowledgement from the browser is inbound
   activity too, so a server push would keep an unused tab signed in. Every `IdleTimeout / 3`,
   when there was input after the last keep-alive, the layout calls
-  `GET {prefix}/_session/keepalive` (204). That request always renews the cookie; `auth_time`
-  stays, so the absolute limit applies.
+  `GET {prefix}/_session/keepalive` (204) with the header `X-AdminKit-Session: keepalive`. That
+  request always renews the cookie; `auth_time` stays, so the absolute limit applies. Without the
+  header, or with a `Sec-Fetch-Site` other than `same-origin`, it gives 400 and does not renew: a
+  page of another origin cannot send the header without a CORS preflight.
+- **Sign-out** (POST) deletes both cookies and renews the security stamp, so the other tabs and
+  circuits of the browser (and other devices) end at their next stamp check.
+- **Cookie path.** The branch sets the authentication feature (`{host PathBase}{prefix}`) in its
+  first step, so a cookie renewal from the host's implicit authentication on a 403 or 429 of an
+  early branch step keeps the admin cookie path.
 - **Hub `Origin` check** (T4), before authentication: a WebSocket upgrade and every non-GET or
   HEAD request need `Origin` equal to the request's own scheme, host and port; a GET or HEAD with
   `Origin` must be the own origin; a GET or HEAD without `Origin` is refused only when

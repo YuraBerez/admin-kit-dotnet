@@ -38,6 +38,12 @@ internal static class AdminKitBranch
             context.SetEndpoint(null);
             context.Request.RouteValues.Clear();
             MarkAdminRequest(context);
+
+            // What UseAuthentication sets. The cookie handler builds the login redirect and the cookie
+            // path from it: {host PathBase}{prefix}. Set first, so a response of an earlier step (403
+            // from the hub Origin check, 429) that carries a cookie renewal from the host's implicit
+            // authentication gets the admin cookie path too, never the host's path base.
+            SetAuthenticationFeature(context);
             return next(context);
         });
 
@@ -94,7 +100,7 @@ internal static class AdminKitBranch
             endpoints.MapGet(AdminCookieEvents.KeepAlivePath, static (HttpContext context) =>
                 {
                     context.Response.Headers.CacheControl = "no-store";
-                    return Results.NoContent();
+                    return AdminCookieEvents.IsOwnKeepAlive(context.Request) ? Results.NoContent() : Results.BadRequest();
                 })
                 .RequireAuthorization(AdminKitAuthentication.Policy)
                 .ExcludeFromDescription();
@@ -139,17 +145,18 @@ internal static class AdminKitBranch
         return new PathString(pathBase[..^prefix.Length] + prefix);
     }
 
-    // Not UseAuthentication(): it uses the host's default scheme, and a host principal (for example
-    // JWT) must never be the user in the branch.
-    private static async Task AuthenticateAsync(HttpContext context, RequestDelegate next)
-    {
-        // What UseAuthentication sets. The cookie handler builds the login redirect and the cookie path
-        // from it: {host PathBase}{prefix}.
+    private static void SetAuthenticationFeature(HttpContext context) =>
         context.Features.Set<IAuthenticationFeature>(new AuthenticationFeature
         {
             OriginalPath = context.Request.Path,
             OriginalPathBase = CanonicalPathBase(context),
         });
+
+    // Not UseAuthentication(): it uses the host's default scheme, and a host principal (for example
+    // JWT) must never be the user in the branch.
+    private static async Task AuthenticateAsync(HttpContext context, RequestDelegate next)
+    {
+        SetAuthenticationFeature(context);
 
         var result = await context.AuthenticateAsync(AdminKitAuthentication.Scheme).ConfigureAwait(false);
         context.User = result.Succeeded ? result.Principal : new ClaimsPrincipal(new ClaimsIdentity());

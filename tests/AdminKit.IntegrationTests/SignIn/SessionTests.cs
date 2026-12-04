@@ -53,7 +53,7 @@ public sealed class SessionTests(PostgresFixture postgres) : IClassFixture<Postg
         {
             host.Time.Advance(TimeSpan.FromSeconds(100));
             var before = browser.Cookie(Cookie);
-            using var keepAlive = await browser.GetAsync("/admin/_session/keepalive");
+            using var keepAlive = await KeepAliveAsync(browser);
             Assert.Equal(HttpStatusCode.NoContent, keepAlive.StatusCode);
             Assert.NotEqual(before, browser.Cookie(Cookie));
         }
@@ -69,7 +69,7 @@ public sealed class SessionTests(PostgresFixture postgres) : IClassFixture<Postg
         {
             host.Time.Advance(TimeSpan.FromMinutes(4));
             elapsed += TimeSpan.FromMinutes(4);
-            using var keepAlive = await browser.GetAsync("/admin/_session/keepalive");
+            using var keepAlive = await KeepAliveAsync(browser);
             last = keepAlive.StatusCode;
             Assert.False(keepAlive.Headers.Location is not null, "The keep-alive never redirects.");
         }
@@ -173,6 +173,72 @@ public sealed class SessionTests(PostgresFixture postgres) : IClassFixture<Postg
 
         PipelineHost.AssertLoginRedirect(response, "/admin/login", "/admin/");
     }
+
+    [Theory]
+    [InlineData(null, null)]
+    [InlineData("keepalive", "same-site")]
+    [InlineData("keepalive", "cross-site")]
+    [InlineData("other", null)]
+    public async Task A_keep_alive_without_the_header_or_from_another_origin_does_not_renew(string? header, string? fetchSite)
+    {
+        await using var host = await SignInHost.CreateAsync(postgres, new Dictionary<string, string>
+        {
+            ["Session:SecurityStampValidationInterval"] = "00:30:00",
+        });
+        using var browser = await SignInAsync(host);
+        host.Time.Advance(TimeSpan.FromSeconds(100));
+
+        using var keepAlive = await browser.GetAsync("/admin/_session/keepalive", r =>
+        {
+            if (header is not null)
+            {
+                r.Headers.Add(AdminKit.Security.AdminCookieEvents.KeepAliveHeader, header);
+            }
+
+            if (fetchSite is not null)
+            {
+                r.Headers.Add("Sec-Fetch-Site", fetchSite);
+            }
+        });
+
+        Assert.Equal(HttpStatusCode.BadRequest, keepAlive.StatusCode);
+        Assert.False(keepAlive.Headers.TryGetValues("Set-Cookie", out var cookies) && cookies.Any(c => c.StartsWith(Cookie + "=", StringComparison.Ordinal)));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("https://app.example.com")]
+    public async Task A_hub_403_with_a_renewed_admin_cookie_keeps_the_admin_cookie_path(string? origin)
+    {
+        await using var host = await SignInHost.CreateAsync(postgres);
+        using var browser = await SignInAsync(host);
+
+        // The stamp check is due: the host's implicit authentication renews the cookie before the branch.
+        host.Time.Advance(TimeSpan.FromSeconds(61));
+        using var negotiate = await browser.PostAsync("/admin/_blazor/negotiate?negotiateVersion=1", [], r =>
+        {
+            if (origin is not null)
+            {
+                r.Headers.Add("Origin", origin);
+            }
+        });
+
+        Assert.Equal(HttpStatusCode.Forbidden, negotiate.StatusCode);
+        AssertAdminCookiePath(negotiate);
+    }
+
+    /// <summary>Every admin cookie of the response (a renewal or a delete) has the admin path, never the host's.</summary>
+    internal static void AssertAdminCookiePath(HttpResponseMessage response)
+    {
+        var cookies = response.Headers.TryGetValues("Set-Cookie", out var values)
+            ? values.Where(c => c.StartsWith(Cookie + "=", StringComparison.Ordinal)).ToList()
+            : [];
+        Assert.NotEmpty(cookies);
+        Assert.All(cookies, c => Assert.Contains("path=/admin;", c + ";", StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static Task<HttpResponseMessage> KeepAliveAsync(Browser browser) =>
+        browser.GetAsync("/admin/_session/keepalive", r => r.Headers.Add(AdminKit.Security.AdminCookieEvents.KeepAliveHeader, "keepalive"));
 
     private static async Task<Browser> SignInAsync(SignInHost host)
     {

@@ -32,4 +32,43 @@ public sealed class RateLimitTests(PostgresFixture postgres) : IClassFixture<Pos
         Assert.Equal(HttpStatusCode.OK, get.StatusCode);
         last.Dispose();
     }
+
+    [Theory]
+    [InlineData("/admin/login/")]
+    [InlineData("/ADMIN/login")]
+    [InlineData("/admin/LOGIN/mfa/")]
+    [InlineData("/admin/login/recovery//")]
+    public async Task Another_spelling_of_a_sign_in_path_is_limited_too(string path)
+    {
+        await using var host = await SignInHost.CreateAsync(postgres, new Dictionary<string, string> { ["SignIn:RateLimitPerMinute"] = "3" });
+        using var browser = host.NewBrowser();
+
+        for (var i = 0; i < 3; i++)
+        {
+            using var allowed = await browser.PostAsync("/admin/login", [new("Email", "x@example.com"), new("Password", "x")]);
+            Assert.NotEqual(HttpStatusCode.TooManyRequests, allowed.StatusCode);
+        }
+
+        using var limited = await browser.PostAsync(path, [new("Email", "x@example.com"), new("Password", "x")]);
+
+        Assert.Equal(HttpStatusCode.TooManyRequests, limited.StatusCode);
+    }
+
+    [Fact]
+    public async Task A_429_with_a_renewed_admin_cookie_keeps_the_admin_cookie_path()
+    {
+        await using var host = await SignInHost.CreateAsync(postgres, new Dictionary<string, string> { ["SignIn:RateLimitPerMinute"] = "3" });
+        var secret = await host.EnableTotpAsync(await host.CreateAdminAsync());
+        using var browser = await host.SignInAsync("owner@example.com", secret);
+        using (var spend = await browser.PostAsync("/admin/login", [new("Email", "x@example.com"), new("Password", "x")]))
+        {
+        }
+
+        // The stamp check is due: the host's implicit authentication renews the cookie before the branch.
+        host.Time.Advance(TimeSpan.FromSeconds(61));
+        using var limited = await browser.PostAsync("/admin/login", [new("Email", "x@example.com"), new("Password", "x")]);
+
+        Assert.Equal(HttpStatusCode.TooManyRequests, limited.StatusCode);
+        SessionTests.AssertAdminCookiePath(limited);
+    }
 }

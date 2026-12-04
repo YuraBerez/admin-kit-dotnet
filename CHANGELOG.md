@@ -97,7 +97,9 @@ All notable changes are listed here. The format follows
   from an argument.
 - Sign-in pages (static server-rendered forms with antiforgery tokens): `login`, `login/mfa`,
   `login/recovery`, `login/enroll` (QR code as inline SVG, then 10 recovery codes shown once)
-  and `logout` (a POST; a GET never signs out). Between the password step and the MFA step the
+  and `logout` (a POST; a GET never signs out). Sign-out renews the security stamp, so every
+  other session of the admin (other tabs, circuits and devices) ends at its next stamp check. A
+  new enrollment always shows a new key. Between the password step and the MFA step the
   browser holds only the pending cookie `__Secure-AdminKit.Pending` (10 minutes) with a
   single-use nonce that is stored as a hash on the admin row. The return URL stays under the
   admin path.
@@ -108,6 +110,8 @@ All notable changes are listed here. The format follows
   requests and in open circuits. With `Mfa = Required` a session without `mfa` ends.
 - Interactive pages: an unused circuit signs out at the idle limit, and the endpoint
   `{prefix}/_session/keepalive` renews the cookie after user input (within the absolute limit).
+  It renews only with the header `X-AdminKit-Session: keepalive` and a same-origin
+  `Sec-Fetch-Site`; else it gives 400.
 - `IAdminContext.IsMfaSession` is true for a session with the `amr` value `mfa`.
 - The admin hub refuses a request from another origin (403): a WebSocket upgrade and a non-GET
   request need the own `Origin`; a GET without `Origin` is refused only with a cross-origin

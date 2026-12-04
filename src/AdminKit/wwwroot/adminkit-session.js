@@ -32,7 +32,12 @@ export function stop() {
 // Same-origin GET of the keep-alive endpoint; returns the status (0 on a network error).
 export async function keepAlive(url) {
   try {
-    const response = await fetch(url, { credentials: 'same-origin', cache: 'no-store', redirect: 'manual' });
+    const response = await fetch(url, {
+      credentials: 'same-origin',
+      cache: 'no-store',
+      redirect: 'manual',
+      headers: { 'X-AdminKit-Session': 'keepalive' },
+    });
     return response.status;
   } catch {
     return 0;

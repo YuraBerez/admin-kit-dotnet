@@ -67,6 +67,28 @@ public sealed class AdminCircuitHandlerTests
     }
 
     [Fact]
+    public async Task A_stamp_renewal_ends_every_circuit_of_the_admin()
+    {
+        using var first = await OpenAsync();
+        var secondState = new AdminAuthenticationState();
+        var secondSignedOut = 0;
+        secondState.SignedOut += (_, _) => secondSignedOut++;
+        var request = new DefaultHttpContext { User = _fixture.Admin(_id) };
+        AdminKitBranch.MarkAdminRequest(request);
+        using var second = _fixture.Handler(request, secondState);
+        await second.OnCircuitOpenedAsync(null!, CancellationToken.None);
+
+        // Sign-out in another tab renews the stamp.
+        _fixture.Store.Set(_id, stamp: "stamp-after-sign-out");
+        _fixture.Time.Advance(TimeSpan.FromMinutes(1));
+        await first.CheckAsync();
+        await second.CheckAsync();
+
+        Assert.Equal(1, _signedOut);
+        Assert.Equal(1, secondSignedOut);
+    }
+
+    [Fact]
     public async Task The_timer_runs_the_check()
     {
         using var handler = await OpenAsync();

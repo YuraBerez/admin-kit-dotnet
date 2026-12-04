@@ -21,4 +21,28 @@ public sealed class AdminCookieEventsTests
 
         Assert.Equal(statusCode, AdminCookieEvents.NeedsStatusCode(context.Request));
     }
+
+    [Theory]
+    [InlineData("keepalive", null, true)]
+    [InlineData("keepalive", "same-origin", true)]
+    [InlineData("keepalive", "same-site", false)]
+    [InlineData("keepalive", "cross-site", false)]
+    [InlineData("keepalive", "none", false)]
+    [InlineData(null, null, false)]
+    [InlineData("1", null, false)]
+    public void A_keep_alive_counts_only_with_the_header_from_the_own_origin(string? header, string? fetchSite, bool own)
+    {
+        var context = new DefaultHttpContext();
+        if (header is not null)
+        {
+            context.Request.Headers[AdminCookieEvents.KeepAliveHeader] = header;
+        }
+
+        if (fetchSite is not null)
+        {
+            context.Request.Headers["Sec-Fetch-Site"] = fetchSite;
+        }
+
+        Assert.Equal(own, AdminCookieEvents.IsOwnKeepAlive(context.Request));
+    }
 }

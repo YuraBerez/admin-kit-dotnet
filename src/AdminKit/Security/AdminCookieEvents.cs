@@ -13,6 +13,12 @@ internal static class AdminCookieEvents
     /// <summary>The keep-alive endpoint, relative to the admin path base.</summary>
     public const string KeepAlivePath = "/_session/keepalive";
 
+    /// <summary>
+    /// The request header of the keep-alive. A page of another origin cannot send a custom header
+    /// without a CORS preflight, which the admin never allows.
+    /// </summary>
+    public const string KeepAliveHeader = "X-AdminKit-Session";
+
     /// <summary>The Blazor hub, relative to the admin path base.</summary>
     public const string HubPath = "/_blazor";
 
@@ -45,10 +51,27 @@ internal static class AdminCookieEvents
             context.ShouldRenew = true;
         }
 
-        if (AdminPath(http).Equals(KeepAlivePath, StringComparison.OrdinalIgnoreCase))
+        if (AdminPath(http).Equals(KeepAlivePath, StringComparison.OrdinalIgnoreCase) && IsOwnKeepAlive(http.Request))
         {
             context.ShouldRenew = true;
         }
+    }
+
+    /// <summary>
+    /// True for a keep-alive that the admin page sent: it has <see cref="KeepAliveHeader"/>, and
+    /// <c>Sec-Fetch-Site</c> is absent or <c>same-origin</c>. Only such a request renews the cookie,
+    /// so a same-site page on another origin cannot keep a session alive through the keep-alive.
+    /// </summary>
+    public static bool IsOwnKeepAlive(HttpRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (!string.Equals(request.Headers[KeepAliveHeader], "keepalive", StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        var fetchSite = request.Headers["Sec-Fetch-Site"];
+        return fetchSite.Count == 0 || (fetchSite.Count == 1 && string.Equals(fetchSite[0], "same-origin", StringComparison.OrdinalIgnoreCase));
     }
 
     /// <summary>
