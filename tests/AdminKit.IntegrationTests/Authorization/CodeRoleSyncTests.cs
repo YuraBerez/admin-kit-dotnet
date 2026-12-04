@@ -8,6 +8,7 @@ using AdminKit.TestModule;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Time.Testing;
 
 namespace AdminKit.IntegrationTests.Authorization;
 
@@ -226,11 +227,62 @@ public sealed class CodeRoleSyncTests(PostgresFixture postgres) : IClassFixture<
     }
 
     [Fact]
+    public async Task Rolling_deploy_an_old_process_does_not_restore_its_roles_after_the_new_migrate()
+    {
+        var db = await MigratedAsync();
+        var adminId = Guid.NewGuid();
+        using (var previousDeploy = Host(db, o => o.AddRole("Support", Read, Secret)))
+        {
+            await SyncAsync(previousDeploy);
+            await RoleRows.AssignAsync(db, adminId, (await RoleAsync(db, "Support")).Id);
+        }
+
+        // An old instance is running (its sync service was created at its start) but has had no check yet.
+        var log = new LogSink();
+        using var oldInstance = Host(db, o => o.AddRole("Support", Read, Secret), log);
+        _ = oldInstance.Services.GetRequiredService<AdminCodeRoleSync>();
+        await Task.Delay(TimeSpan.FromMilliseconds(20));
+
+        // The deploy step of the new version narrows the role.
+        using (var migrate = Host(db, o => o.AddRole("Support", Read)))
+        {
+            Assert.Equal(0, (await AdminKitHosts.RunAsync(migrate, TestInput.None, "admin-kit", "migrate")).ExitCode);
+        }
+
+        // The old instance's first check reads the new roles and writes nothing.
+        Assert.True(await CanAsync(oldInstance, adminId, Read));
+        Assert.False(await CanAsync(oldInstance, adminId, Secret));
+        Assert.True((await SyncAsync(oldInstance)).Skipped);
+        var role = await RoleAsync(db, "Support");
+        Assert.Equal([Read], role.Permissions);
+        Assert.Equal(2, role.Version);
+        Assert.Contains(log.Entries, e => e.Level == LogLevel.Warning && e.Category == typeof(AdminCodeRoleSync).FullName);
+    }
+
+    [Fact]
+    public async Task A_process_that_starts_after_the_last_sync_writes_its_roles()
+    {
+        var db = await MigratedAsync();
+        using (var migrate = Host(db, o => o.AddRole("Support", Read)))
+        {
+            Assert.Equal(0, (await AdminKitHosts.RunAsync(migrate, TestInput.None, "admin-kit", "migrate")).ExitCode);
+        }
+
+        using var later = Host(db, o => o.AddRole("Support", Read, Secret));
+        var result = await SyncAsync(later);
+
+        Assert.False(result.Skipped);
+        Assert.Equal([Read, Secret], (await RoleAsync(db, "Support")).Permissions);
+        Assert.Equal(1L, await Sql.ScalarAsync(db, "SELECT count(*) FROM admin.code_role_sync"));
+    }
+
+    [Fact]
     public async Task A_failed_lazy_sync_is_logged_and_runs_again_on_the_next_check()
     {
         var db = await postgres.CreateDatabaseAsync();
         var log = new LogSink();
-        using var host = Host(db, o => o.AddRole("Support", Read), log);
+        var time = new FakeTimeProvider(DateTimeOffset.UtcNow);
+        using var host = Host(db, o => o.AddRole("Support", Read), log, time);
         var sync = host.Services.GetRequiredService<AdminCodeRoleSync>();
 
         Assert.False(await sync.EnsureSyncedAsync(CancellationToken.None));
@@ -238,6 +290,10 @@ public sealed class CodeRoleSyncTests(PostgresFixture postgres) : IClassFixture<
 
         await host.Services.GetRequiredService<AdminKitMigrator>().MigrateAsync(null, CancellationToken.None);
 
+        // The next try waits for the back-off.
+        time.Advance(AdminCodeRoleSync.RetryDelay - TimeSpan.FromSeconds(1));
+        Assert.False(await sync.EnsureSyncedAsync(CancellationToken.None));
+        time.Advance(TimeSpan.FromSeconds(1));
         Assert.True(await sync.EnsureSyncedAsync(CancellationToken.None));
         Assert.Equal([Read], (await RoleAsync(db, "Support")).Permissions);
     }
@@ -249,7 +305,7 @@ public sealed class CodeRoleSyncTests(PostgresFixture postgres) : IClassFixture<
         return db;
     }
 
-    private static IHost Host(string db, Action<AdminKitOptions>? configure = null, LogSink? log = null) => AdminKitHosts.Build(
+    private static IHost Host(string db, Action<AdminKitOptions>? configure = null, LogSink? log = null, TimeProvider? time = null) => AdminKitHosts.Build(
         o =>
         {
             o.UseNpgsql(db);
@@ -257,6 +313,11 @@ public sealed class CodeRoleSyncTests(PostgresFixture postgres) : IClassFixture<
         },
         services =>
         {
+            if (time is not null)
+            {
+                services.AddSingleton(time);
+            }
+
             if (log is not null)
             {
                 services.AddLogging(b => b.AddProvider(log));

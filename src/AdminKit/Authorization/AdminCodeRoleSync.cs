@@ -1,4 +1,6 @@
 using System.Data.Common;
+using System.Security.Cryptography;
+using System.Text;
 using AdminKit.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -11,7 +13,8 @@ namespace AdminKit.Authorization;
 /// <param name="Updated">Code roles with new permissions or a new name, or back in code.</param>
 /// <param name="Removed">Code roles that are no longer declared and are now marked removed.</param>
 /// <param name="Conflicts">Declared roles that were not applied, because a custom role has the name.</param>
-internal sealed record AdminCodeRoleSyncResult(int Inserted, int Updated, int Removed, IReadOnlyList<string> Conflicts)
+/// <param name="Skipped">True when a process that started later already synced; this sync wrote nothing.</param>
+internal sealed record AdminCodeRoleSyncResult(int Inserted, int Updated, int Removed, IReadOnlyList<string> Conflicts, bool Skipped = false)
 {
     public bool IsEmpty => Inserted == 0 && Updated == 0 && Removed == 0 && Conflicts.Count == 0;
 }
@@ -20,8 +23,9 @@ internal sealed record AdminCodeRoleSyncResult(int Inserted, int Updated, int Re
 internal interface IAdminCodeRoleSync
 {
     /// <summary>
-    /// Runs the sync once per process. Returns false when it failed (logged); the next call tries
-    /// again. Until it returns true, code roles give no permissions (fail closed).
+    /// Runs the sync once per process. Returns false when it failed (logged), while another call runs
+    /// it (no wait), and for a short time after a failure; a later call tries again. Until it returns
+    /// true, code roles give no permissions (fail closed).
     /// </summary>
     Task<bool> EnsureSyncedAsync(CancellationToken cancellationToken);
 }
@@ -33,8 +37,13 @@ internal interface IAdminCodeRoleSync
 /// advisory lock, so hosts that sync together do not clash.
 /// </summary>
 /// <remarks>
-/// In a rolling deploy an old instance that starts late can set the old permissions again until the
-/// next new instance syncs (plan risk R10). Run <c>admin-kit migrate</c> as the deploy step.
+/// Rolling deploys (plan risk R10): a sync that writes records the start time of its process in
+/// <c>admin.code_role_sync</c>. A sync from a process that started before that time only reads, so
+/// an old instance that is still running cannot set its old roles again, also at its first check
+/// after the deploy. An old instance that is (re)started after the new ones still can: do not
+/// restart old instances during a deploy, and run <c>admin-kit migrate</c> as the deploy step. The
+/// start time comes from the clock of each host; the instance is created when the host starts
+/// (the start service depends on it) or when a command runs.
 /// </remarks>
 internal sealed partial class AdminCodeRoleSync(
     IOptions<AdminKitOptions> options,
@@ -53,8 +62,13 @@ internal sealed partial class AdminCodeRoleSync(
     /// </summary>
     internal const long LockKey = 0x41646D6E4B697452;
 
+    /// <summary>After a failed lazy sync, checks do not try again for this time.</summary>
+    internal static readonly TimeSpan RetryDelay = TimeSpan.FromSeconds(10);
+
     private readonly SemaphoreSlim _gate = new(1, 1);
+    private readonly DateTimeOffset _processStartedAt = time.GetUtcNow();
     private volatile bool _synced;
+    private long _retryAtTicks;
 
     public async Task<bool> EnsureSyncedAsync(CancellationToken cancellationToken)
     {
@@ -63,7 +77,13 @@ internal sealed partial class AdminCodeRoleSync(
             return true;
         }
 
-        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        // Checks never queue behind a sync: while one runs, or shortly after one failed, the others
+        // go on at once without the code roles. Built-in and custom roles keep working.
+        if (time.GetUtcNow().UtcTicks < Interlocked.Read(ref _retryAtTicks) || !await _gate.WaitAsync(0, cancellationToken).ConfigureAwait(false))
+        {
+            return false;
+        }
+
         try
         {
             if (_synced)
@@ -76,7 +96,8 @@ internal sealed partial class AdminCodeRoleSync(
         }
         catch (Exception ex) when (ex is DbException or DbUpdateException or InvalidOperationException or TimeoutException)
         {
-            LogLazySyncFailed(logger, ex);
+            Interlocked.Exchange(ref _retryAtTicks, (time.GetUtcNow() + RetryDelay).UtcTicks);
+            LogLazySyncFailed(logger, ex, RetryDelay.TotalSeconds);
             return false;
         }
         finally
@@ -121,7 +142,11 @@ internal sealed partial class AdminCodeRoleSync(
 
         var result = await sync.ConfigureAwait(false);
         _synced = true;
-        LogSynced(logger, result.Inserted, result.Updated, result.Removed, result.Conflicts.Count);
+        if (!result.Skipped)
+        {
+            LogSynced(logger, result.Inserted, result.Updated, result.Removed, result.Conflicts.Count);
+        }
+
         return result;
     }
 
@@ -133,6 +158,19 @@ internal sealed partial class AdminCodeRoleSync(
             await context.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock({LockKey})", cancellationToken).ConfigureAwait(false);
 
             var declared = options.Value.CodeRoles;
+            var hash = Hash(declared);
+            var state = await context.CodeRoleSync.SingleOrDefaultAsync(cancellationToken).ConfigureAwait(false);
+            if (state is not null && state.ProcessStartedAt > _processStartedAt)
+            {
+                // A process that started later (a newer deploy) wrote the roles. This one only reads.
+                if (!string.Equals(state.RolesHash, hash, StringComparison.Ordinal))
+                {
+                    LogNewerSync(logger, state.ProcessStartedAt, _processStartedAt);
+                }
+
+                return new AdminCodeRoleSyncResult(0, 0, 0, [], Skipped: true);
+            }
+
             var declaredNames = declared.Select(r => r.NormalizedName).ToList();
             var rows = await context.Roles
                 .Include(r => r.Permissions)
@@ -199,6 +237,16 @@ internal sealed partial class AdminCodeRoleSync(
                 LogRemovedFromCode(logger, row.Name);
             }
 
+            if (state is null)
+            {
+                state = new AdminCodeRoleSyncState { RolesHash = hash };
+                context.CodeRoleSync.Add(state);
+            }
+
+            state.ProcessStartedAt = _processStartedAt;
+            state.RolesHash = hash;
+            state.SyncedAt = now;
+
             await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
 
             // Sets read before the first sync left out the code roles; drop them after the commit.
@@ -214,6 +262,19 @@ internal sealed partial class AdminCodeRoleSync(
         var missing = permissions.Except(row.Permissions.Select(p => p.Permission), StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
         row.Permissions.AddRange(missing.Select(p => new AdminRolePermission { RoleId = row.Id, Permission = p }));
         return removed > 0 || missing.Count > 0;
+    }
+
+    /// <summary>A hash of the declared set: names and sorted permissions, in name order.</summary>
+    internal static string Hash(IReadOnlyList<AdminCodeRole> roles)
+    {
+        var text = new StringBuilder();
+        foreach (var role in roles.OrderBy(r => r.NormalizedName, StringComparer.Ordinal))
+        {
+            text.Append(role.Name).Append('\n')
+                .AppendJoin(',', role.Permissions.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)).Append('\n');
+        }
+
+        return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text.ToString())));
     }
 
     private static void Touch(AdminRole row, DateTimeOffset now)
@@ -232,6 +293,9 @@ internal sealed partial class AdminCodeRoleSync(
     [LoggerMessage(EventId = 32, Level = LogLevel.Warning, Message = "The code role '{Role}' is no longer declared in code. It gives no permissions and keeps its assignments; a SuperAdmin can delete it or convert it to a custom role.")]
     private static partial void LogRemovedFromCode(ILogger logger, string role);
 
-    [LoggerMessage(EventId = 33, Level = LogLevel.Error, Message = "AdminKit could not sync the code roles. They give no permissions until a later check syncs them.")]
-    private static partial void LogLazySyncFailed(ILogger logger, Exception exception);
+    [LoggerMessage(EventId = 33, Level = LogLevel.Error, Message = "AdminKit could not sync the code roles. They give no permissions until a later check syncs them (next try in {Seconds} seconds).")]
+    private static partial void LogLazySyncFailed(ILogger logger, Exception exception, double seconds);
+
+    [LoggerMessage(EventId = 34, Level = LogLevel.Warning, Message = "AdminKit did not sync the code roles of this process: a process that started at {SyncedStart} (this one at {ThisStart}) synced a different set. This process uses the stored roles; restart it to use its own code.")]
+    private static partial void LogNewerSync(ILogger logger, DateTimeOffset syncedStart, DateTimeOffset thisStart);
 }

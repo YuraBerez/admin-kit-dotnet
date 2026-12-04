@@ -66,3 +66,23 @@ internal sealed class AdminRoleAssignment
     /// <summary>The actor ID that assigned the role.</summary>
     public required string AssignedBy { get; set; }
 }
+
+/// <summary>
+/// The one row of <c>admin.code_role_sync</c>: the last sync that wrote the code roles. A sync from a
+/// process that started before <see cref="ProcessStartedAt"/> does not write (rolling deploys).
+/// </summary>
+internal sealed class AdminCodeRoleSyncState
+{
+    /// <summary>The row key; always <see cref="SingleRowId"/>.</summary>
+    public const int SingleRowId = 1;
+
+    public int Id { get; set; } = SingleRowId;
+
+    /// <summary>When the process of the writing sync started.</summary>
+    public DateTimeOffset ProcessStartedAt { get; set; }
+
+    /// <summary>The hash of the code role set that the sync wrote.</summary>
+    public required string RolesHash { get; set; }
+
+    public DateTimeOffset SyncedAt { get; set; }
+}

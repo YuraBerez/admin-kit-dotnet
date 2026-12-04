@@ -1,6 +1,9 @@
 using AdminKit.Authorization;
 using AdminKit.Data;
+using AdminKit.Tests.Data;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
 namespace AdminKit.Tests.Authorization;
@@ -123,11 +126,70 @@ public sealed class AdminCodeRoleTests
 
         Assert.Equal(AdminForbiddenReason.MissingPermission, await kit.CheckAsync(Principals.Admin(admin), EvaluatorKit.Read));
         Assert.Null(await kit.CheckAsync(Principals.Admin(admin), EvaluatorKit.Write));
-        Assert.Equal(1, kit.CodeRoles.Calls);
+
+        // A set without the code roles is not cached, so each check tries the sync again.
+        Assert.Equal(2, kit.CodeRoles.Calls);
+        Assert.False(kit.Cache.TryGet(admin, out _));
 
         kit.CodeRoles.Ready = true;
-        kit.Cache.Invalidate();
 
         Assert.Null(await kit.CheckAsync(Principals.Admin(admin), EvaluatorKit.Read));
+        Assert.True(kit.Cache.TryGet(admin, out _));
+    }
+
+    [Fact]
+    public async Task A_slow_failing_sync_runs_once_other_checks_do_not_wait_and_the_next_try_waits_for_the_back_off()
+    {
+        var time = new ManualTime();
+        var opens = 0;
+        var release = new TaskCompletionSource();
+        var dataSource = new FakeDataSource
+        {
+            BeforeOpenAsync = async _ =>
+            {
+                Interlocked.Increment(ref opens);
+                await release.Task;
+                throw new TimeoutException("The database does not answer.");
+            },
+        };
+        var source = new AdminKitDataSource(() => dataSource);
+        var unitOfWork = new AdminUnitOfWork(source, NullLogger<AdminUnitOfWork>.Instance);
+        var logger = new ListLogger<AdminCodeRoleSync>();
+        using var sync = new AdminCodeRoleSync(
+            Options.Create(new AdminKitOptions().AddRole("Support", EvaluatorKit.Read)),
+            unitOfWork,
+            new AdminDbContextFactory(source, unitOfWork, NullLoggerFactory.Instance),
+            new AdminPermissionCache(time),
+            time,
+            logger);
+
+        var first = sync.EnsureSyncedAsync(CancellationToken.None);
+
+        // While the first try hangs, another check returns at once and does not start a second try.
+        Assert.False(await sync.EnsureSyncedAsync(CancellationToken.None));
+        Assert.False(first.IsCompleted);
+        release.SetResult();
+        Assert.False(await first);
+        Assert.Equal(1, opens);
+        Assert.Single(logger.Entries, e => e.Level == LogLevel.Error);
+
+        time.Now += AdminCodeRoleSync.RetryDelay - TimeSpan.FromSeconds(1);
+        Assert.False(await sync.EnsureSyncedAsync(CancellationToken.None));
+        Assert.Equal(1, opens);
+
+        time.Now += TimeSpan.FromSeconds(1);
+        Assert.False(await sync.EnsureSyncedAsync(CancellationToken.None));
+        Assert.Equal(2, opens);
+    }
+
+    [Fact]
+    public void The_hash_ignores_the_order_of_roles_and_permissions_but_not_the_content()
+    {
+        var a = new AdminKitOptions().AddRole("Support", EvaluatorKit.Read, EvaluatorKit.Write).AddRole("Auditor", EvaluatorKit.Read).CodeRoles;
+        var b = new AdminKitOptions().AddRole("Auditor", EvaluatorKit.Read).AddRole("Support", EvaluatorKit.Write, EvaluatorKit.Read).CodeRoles;
+        var c = new AdminKitOptions().AddRole("Support", EvaluatorKit.Read).AddRole("Auditor", EvaluatorKit.Read).CodeRoles;
+
+        Assert.Equal(AdminCodeRoleSync.Hash(a), AdminCodeRoleSync.Hash(b));
+        Assert.NotEqual(AdminCodeRoleSync.Hash(a), AdminCodeRoleSync.Hash(c));
     }
 }

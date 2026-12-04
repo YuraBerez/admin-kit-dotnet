@@ -88,8 +88,9 @@ internal static class AdminKitCommandRunner
                     }
 
                     var synced = await services.GetRequiredService<AdminCodeRoleSync>().SyncAsync(cancellationToken).ConfigureAwait(false);
-                    await output.WriteLineAsync(
-                        $"admin-kit migrate: the code roles are synced ({synced.Inserted} inserted, {synced.Updated} updated, {synced.Removed} removed from code).").ConfigureAwait(false);
+                    await output.WriteLineAsync(synced.Skipped
+                        ? "admin-kit migrate: the code roles were not synced: a process that started later already synced them."
+                        : $"admin-kit migrate: the code roles are synced ({synced.Inserted} inserted, {synced.Updated} updated, {synced.Removed} removed from code).").ConfigureAwait(false);
                     foreach (var conflict in synced.Conflicts)
                     {
                         await error.WriteLineAsync($"admin-kit migrate: warning: the code role '{conflict}' is not applied, because a custom role has the same name.").ConfigureAwait(false);

@@ -27,7 +27,10 @@ All notable changes are listed here. The format follows
   `ApplyMigrationsOnStart`, or else at the first permission check of the process, under an
   advisory lock. Until a sync works, code roles give no permissions. A role removed from code
   keeps its assignments but gives no permissions; a code role with the name of a custom role is
-  not applied (error in the log, warning from `admin-kit migrate`).
+  not applied (error in the log, warning from `admin-kit migrate`). Migration `CodeRoleSync`
+  (table `code_role_sync`): a sync from a process that started before the last writing sync does
+  not write, so an old instance in a rolling deploy cannot restore its old roles. After a failed
+  lazy sync, checks do not wait and do not try again for 10 seconds.
 - One permission check for endpoints, the router, the menu, `AdminAuthorizeView` and services. A
   check inside a unit of work reads the database in its transaction; views use a cache of 10
   seconds that a role change clears after its commit.

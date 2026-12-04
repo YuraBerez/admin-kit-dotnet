@@ -99,7 +99,13 @@ internal sealed partial class AdminPermissionEvaluator(
         var codeRolesSynced = await SyncCodeRolesAsync(cancellationToken).ConfigureAwait(false);
         var generation = cache.Generation;
         var permissions = await LoadAsync(adminId, codeRolesSynced, cancellationToken).ConfigureAwait(false);
-        cache.Store(adminId, permissions, generation);
+
+        // A set without the code roles is not kept: the next check tries the sync again.
+        if (codeRolesSynced)
+        {
+            cache.Store(adminId, permissions, generation);
+        }
+
         return permissions;
     }
 

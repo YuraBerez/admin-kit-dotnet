@@ -699,6 +699,18 @@ No open questions at the moment.
   `MigrationsConnectionString`.
 - E11 (code role names reserved for UI roles) is in PR 3 with the other rules; the name check on
   start covers the code side.
+- Review fix (R10): new table `code_role_sync` (migration `CodeRoleSync`) with the start time of
+  the process of the last writing sync and a hash of its set. A sync from a process that started
+  before it only reads (warning when the sets differ). This also covers a running old instance
+  whose first check comes after the new deploy. A late (re)start of an old instance stays a risk.
+- Review fix (R4): checks do not wait for a running lazy sync (they go on without the code roles),
+  and after a failure no check tries again for 10 seconds. A set read before the sync is not cached.
+- **Note for PR 3.** A lazy sync started by a check inside a caller's unit runs on a second
+  connection. If that unit has an open (uncommitted) insert of a custom role with the name of a
+  declared code role, the sync waits on the unique index of `normalized_name` while the caller
+  waits for the sync: a deadlock that only the lock timeout ends. The role service must check
+  E11 (reserved code role names) and call `EnsurePermissionAsync` (which runs the sync) before it
+  writes the role, and it must not write a role with a reserved name.
 
 ## Revision log
 

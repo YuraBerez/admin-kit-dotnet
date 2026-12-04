@@ -127,6 +127,34 @@ namespace AdminKit.Data.Migrations
                     b.ToTable("admins", "admin");
                 });
 
+            modelBuilder.Entity("AdminKit.Data.AdminCodeRoleSyncState", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("ProcessStartedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("process_started_at");
+
+                    b.Property<string>("RolesHash")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("roles_hash");
+
+                    b.Property<DateTimeOffset>("SyncedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("synced_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_code_role_sync");
+
+                    b.ToTable("code_role_sync", "admin", t =>
+                        {
+                            t.HasCheckConstraint("ck_code_role_sync_single_row", "id = 1");
+                        });
+                });
+
             modelBuilder.Entity("AdminKit.Data.AdminInvitation", b =>
                 {
                     b.Property<Guid>("Id")
