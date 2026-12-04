@@ -1,14 +1,23 @@
-# ADR-0009: Public API tracking and versioning
+# 0009. Public API tracking and versioning
 
-Status: ACCEPTED
-Date: 2026-12-04
+- Status: ACCEPTED
+- Date: 2026-12-04
 
 ## Context
 
 An open-source package must not break its users by accident. AdminKit has three kinds of
 contract: the .NET API, the database schema and the UI.
 
+## Options
+
+1. **Review only.** Reviewers look for breaking changes. Easy to miss.
+2. **Package validation against the last release only.** Catches breaks only after a release.
+3. **Public API files checked by an analyzer on every build**, plus SemVer and a written schema
+   policy.
+
 ## Decision
+
+Option 3:
 
 - `Microsoft.CodeAnalysis.PublicApiAnalyzers` with `PublicAPI.Shipped.txt` and
   `PublicAPI.Unshipped.txt` in every package. A change to the public API fails the build until

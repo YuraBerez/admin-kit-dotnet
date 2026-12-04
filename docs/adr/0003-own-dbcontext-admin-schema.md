@@ -1,7 +1,7 @@
-# ADR-0003: Own DbContext, migrations and schema `admin` in PostgreSQL
+# 0003. Own DbContext, migrations and schema `admin` in PostgreSQL
 
-Status: ACCEPTED
-Date: 2026-12-04
+- Status: ACCEPTED
+- Date: 2026-12-04
 
 ## Context
 

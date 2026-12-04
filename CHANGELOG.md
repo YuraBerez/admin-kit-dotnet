@@ -18,5 +18,6 @@ All notable changes are listed here. The format follows
   with trusted publishing after the approval of the `nuget` environment.
 - Local gate `scripts/check.sh` and `docker-compose.yml` with PostgreSQL.
 - `AdminKitVersion`: a placeholder component that shows the package version.
+- Architecture document (`docs/architecture.md`) and ADRs 0001–0010.
 
 [Unreleased]: https://github.com/YuraBerez/admin-kit-dotnet/commits/main

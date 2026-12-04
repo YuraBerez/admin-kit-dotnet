@@ -1,7 +1,7 @@
-# ADR-0005: Permission-based authorization; roles are permission sets
+# 0005. Permission-based authorization; roles are permission sets
 
-Status: ACCEPTED
-Date: 2026-12-04
+- Status: ACCEPTED
+- Date: 2026-12-04
 
 ## Context
 

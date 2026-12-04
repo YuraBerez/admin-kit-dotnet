@@ -1,7 +1,7 @@
-# ADR-0001: The admin is embedded in the host as a Razor Class Library
+# 0001. The admin is embedded in the host as a Razor Class Library
 
-Status: ACCEPTED
-Date: 2026-12-04
+- Status: ACCEPTED
+- Date: 2026-12-04
 
 ## Context
 

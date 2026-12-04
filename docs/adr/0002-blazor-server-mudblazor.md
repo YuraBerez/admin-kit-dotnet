@@ -1,7 +1,7 @@
-# ADR-0002: Blazor Interactive Server with MudBlazor behind wrapper components
+# 0002. Blazor Interactive Server with MudBlazor behind wrapper components
 
-Status: ACCEPTED
-Date: 2026-12-04
+- Status: ACCEPTED
+- Date: 2026-12-04
 
 ## Context
 

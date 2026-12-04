@@ -1,7 +1,7 @@
-# ADR-0010: Public `.razor` components and the public API analyzers
+# 0010. Public `.razor` components and the public API analyzers
 
-Status: ACCEPTED
-Date: 2026-12-04
+- Status: ACCEPTED
+- Date: 2026-12-04
 
 ## Context
 

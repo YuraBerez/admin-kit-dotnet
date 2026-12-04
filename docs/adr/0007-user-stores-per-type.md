@@ -1,7 +1,7 @@
-# ADR-0007: One `IAdminUserStore` per app user type, implemented by the host
+# 0007. One `IAdminUserStore` per app user type, implemented by the host
 
-Status: ACCEPTED
-Date: 2026-12-04
+- Status: ACCEPTED
+- Date: 2026-12-04
 
 ## Context
 

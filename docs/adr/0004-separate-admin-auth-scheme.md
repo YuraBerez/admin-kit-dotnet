@@ -1,7 +1,7 @@
-# ADR-0004: Separate admin authentication scheme with MFA
+# 0004. Separate admin authentication scheme with MFA
 
-Status: ACCEPTED
-Date: 2026-12-04
+- Status: ACCEPTED
+- Date: 2026-12-04
 
 ## Context
 

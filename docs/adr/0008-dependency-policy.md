@@ -1,14 +1,23 @@
-# ADR-0008: Dependency policy
+# 0008. Dependency policy
 
-Status: ACCEPTED
-Date: 2026-12-04
+- Status: ACCEPTED
+- Date: 2026-12-04
 
 ## Context
 
 Every dependency of AdminKit becomes a dependency of the host and can cause version conflicts
 with the host's own packages.
 
+## Options
+
+1. **Free choice per feature.** Fast to write, but the host inherits every package and its
+   transitive tree.
+2. **No dependencies at all.** Every grid, dialog, EF Core mapping and QR encoder written here.
+3. **A short allowlist per package**, with an ADR for each new entry.
+
 ## Decision
+
+Option 3:
 
 - `AdminKit.Abstractions`: framework reference `Microsoft.AspNetCore.App` only. No package
   dependencies.

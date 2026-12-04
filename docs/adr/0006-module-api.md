@@ -1,7 +1,7 @@
-# ADR-0006: One module API (`IAdminModule`) for built-in and third-party modules
+# 0006. One module API (`IAdminModule`) for built-in and third-party modules
 
-Status: ACCEPTED
-Date: 2026-12-04
+- Status: ACCEPTED
+- Date: 2026-12-04
 
 ## Context
 
