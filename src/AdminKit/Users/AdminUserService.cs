@@ -107,6 +107,8 @@ internal sealed partial class AdminUserService(
         return details;
     }
 
+    private static readonly TimeSpan CancellationGrace = TimeSpan.FromSeconds(5);
+
     /// <summary>Runs one store call in a child scope with the timeout of the type.</summary>
     internal async Task<T> CallAsync<T>(AdminUserType type, string operation, string? userId, Func<IAdminUserStore, CancellationToken, Task<T>> call, CancellationToken cancellationToken)
     {
@@ -126,7 +128,7 @@ internal sealed partial class AdminUserService(
             LogTimeout(logger, type.Key, operation, type.StoreTimeout);
             throw new AdminUserStoreException(type.Key, operation, timedOut: true, ex);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException and not AdminForbiddenException)
+        catch (Exception ex) when (ex is not AdminForbiddenException && !(ex is OperationCanceledException && cancellationToken.IsCancellationRequested))
         {
             LogStoreFailed(logger, type.Key, operation, userId, ex);
             throw new AdminUserStoreException(type.Key, operation, timedOut: false, ex);
@@ -139,17 +141,25 @@ internal sealed partial class AdminUserService(
             }
             else
             {
-                // The store did not stop: its scope lives until the call ends.
-                LogNotCancelled(logger, type.Key, operation);
-                _ = DisposeWhenDoneAsync(task, scope);
+                // The store did not stop yet: its scope lives until the call ends.
+                _ = DisposeWhenDoneAsync(task, scope, type.Key, operation);
             }
         }
     }
 
-    private static async Task DisposeWhenDoneAsync(Task call, AsyncServiceScope scope)
+    private async Task DisposeWhenDoneAsync(Task call, AsyncServiceScope scope, string userType, string operation)
     {
         try
         {
+            // A store that honors the token needs a moment to stop; only one still running after the grace ignores it.
+            using var grace = new CancellationTokenSource();
+            var delay = Task.Delay(CancellationGrace, time, grace.Token);
+            if (await Task.WhenAny(call, delay).ConfigureAwait(false) != call)
+            {
+                LogNotCancelled(logger, userType, operation);
+            }
+
+            await grace.CancelAsync().ConfigureAwait(false);
             await call.ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)

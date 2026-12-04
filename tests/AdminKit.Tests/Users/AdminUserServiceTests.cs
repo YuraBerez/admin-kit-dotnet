@@ -110,10 +110,44 @@ public sealed class AdminUserServiceTests
         var ex = await Assert.ThrowsAsync<AdminUserStoreException>(() => call.WaitAsync(TimeSpan.FromSeconds(10)));
         Assert.True(ex.TimedOut);
         Assert.Equal(0, kit.Data.Disposed);
-        Assert.Contains(kit.Logs.Entries, e => e.EventId == 122 && e.Level == LogLevel.Warning && e.Message.Contains("'customer'", StringComparison.Ordinal));
+        kit.Time.Advance(TimeSpan.FromSeconds(5));
+        await WaitUntilAsync(() => kit.Logs.Entries.Any(e => e.EventId == 122 && e.Level == LogLevel.Warning && e.Message.Contains("'customer'", StringComparison.Ordinal)));
 
         kit.Data.Gate.SetResult();
         await WaitUntilAsync(() => kit.Data.Disposed == 1);
+    }
+
+    [Fact]
+    public async Task A_store_that_honors_cancellation_but_needs_a_moment_to_stop_is_not_reported()
+    {
+        await using var kit = new UserTestKit(timeout: TimeSpan.FromSeconds(5)).AllowRead("customer");
+        kit.Data.Gate = new TaskCompletionSource();
+        kit.Data.StopGate = new TaskCompletionSource();
+
+        var call = kit.Users.SearchAsync(kit.Type("customer"), new AdminUserQuery());
+        kit.Time.Advance(TimeSpan.FromSeconds(5));
+        var ex = await Assert.ThrowsAsync<AdminUserStoreException>(() => call.WaitAsync(TimeSpan.FromSeconds(10)));
+        Assert.True(ex.TimedOut);
+
+        kit.Time.Advance(TimeSpan.FromSeconds(1));
+        kit.Data.StopGate.SetResult();
+        await WaitUntilAsync(() => kit.Data.Disposed == 1);
+        kit.Time.Advance(TimeSpan.FromSeconds(10));
+        await Task.Delay(50);
+        Assert.DoesNotContain(kit.Logs.Entries, e => e.EventId == 122);
+    }
+
+    [Fact]
+    public async Task A_store_that_throws_its_own_cancellation_is_a_store_failure_and_not_a_cancel()
+    {
+        await using var kit = new UserTestKit().AllowRead("customer");
+        kit.Data.Throw = new TaskCanceledException("http client timeout");
+
+        var ex = await Assert.ThrowsAsync<AdminUserStoreException>(() => kit.Users.FindAsync(kit.Type("customer"), "c-1"));
+
+        Assert.False(ex.TimedOut);
+        Assert.IsType<TaskCanceledException>(ex.InnerException);
+        Assert.Contains(kit.Logs.Entries, e => e.EventId == 120 && e.Level == LogLevel.Error && e.Message.Contains("find", StringComparison.Ordinal));
     }
 
     [Fact]

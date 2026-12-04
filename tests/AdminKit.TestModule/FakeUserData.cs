@@ -42,6 +42,9 @@ public sealed class FakeUserData
     /// <summary>False: a held call ignores the cancellation token.</summary>
     public bool HonorCancellation { get; set; } = true;
 
+    /// <summary>When set, a store that honors the token stops only after this gate opens.</summary>
+    public TaskCompletionSource? StopGate { get; set; }
+
     /// <summary>True: a search returns no total count (paging by HasMore).</summary>
     public bool NoTotal { get; set; }
 
@@ -80,7 +83,16 @@ public sealed class FakeUserData
         {
             if (HonorCancellation)
             {
-                await gate.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+                try
+                {
+                    await gate.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (StopGate is { } stop)
+                {
+                    // A real store needs a round trip to stop after the cancel.
+                    await stop.Task.ConfigureAwait(false);
+                    throw;
+                }
             }
             else
             {
