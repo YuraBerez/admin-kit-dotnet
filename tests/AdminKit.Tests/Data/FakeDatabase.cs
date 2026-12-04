@@ -12,12 +12,15 @@ internal sealed class FakeDataSource : DbDataSource
     /// <summary>Applied to every new transaction.</summary>
     public Action<FakeTransaction>? OnTransaction { get; set; }
 
+    /// <summary>Runs before an async open, for example a slow open that fails.</summary>
+    public Func<CancellationToken, Task>? BeforeOpenAsync { get; set; }
+
     [AllowNull]
     public override string ConnectionString => "fake";
 
     protected override DbConnection CreateDbConnection()
     {
-        var connection = new FakeConnection { OnTransaction = OnTransaction };
+        var connection = new FakeConnection { OnTransaction = OnTransaction, BeforeOpenAsync = BeforeOpenAsync };
         Connections.Add(connection);
         return connection;
     }
@@ -30,6 +33,8 @@ internal sealed class FakeConnection : DbConnection
     public List<FakeTransaction> Transactions { get; } = [];
 
     public Action<FakeTransaction>? OnTransaction { get; set; }
+
+    public Func<CancellationToken, Task>? BeforeOpenAsync { get; set; }
 
     public bool IsDisposed { get; private set; }
 
@@ -49,6 +54,16 @@ internal sealed class FakeConnection : DbConnection
     public override void Close() => _state = ConnectionState.Closed;
 
     public override void Open() => _state = ConnectionState.Open;
+
+    public override async Task OpenAsync(CancellationToken cancellationToken)
+    {
+        if (BeforeOpenAsync is { } before)
+        {
+            await before(cancellationToken);
+        }
+
+        Open();
+    }
 
     protected override DbTransaction BeginDbTransaction(IsolationLevel isolationLevel)
     {

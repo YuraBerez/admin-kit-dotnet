@@ -23,6 +23,7 @@ namespace AdminKit.TestHost;
 /// <c>ConnectionStrings:AdminKitMigrations</c>, <c>AdminKit:ApplyMigrationsOnStart</c>,
 /// <c>AdminKit:MigrationsGrantTo</c>, <c>AdminKit:Prefix</c>, <c>AdminKit:TestModule</c> (adds the
 /// pages and permissions of <c>AdminKit.TestModule</c>), <c>Jwt:Key</c> (base64),
+/// <c>AdminKit:CodeRoles:&lt;name&gt;</c> (a code role with comma-separated permissions),
 /// <c>AdminKit:AllowUnpersistedDataProtectionKeys</c>, <c>PersistKeys</c> (default true),
 /// <c>AdminKit:RequireHost</c> and <c>AdminKit:AllowNetworks</c> (comma-separated),
 /// <c>AdminKit:StoreKeysInAdminSchema</c>, <c>HostHsts</c> (<c>UseHsts</c> before the map),
@@ -89,6 +90,10 @@ public sealed class Program
             o.MigrationsGrantTo = configuration["AdminKit:MigrationsGrantTo"];
             o.TotpIssuer = "AdminKit Test";
             o.AllowUnpersistedDataProtectionKeys = configuration.GetValue<bool>("AdminKit:AllowUnpersistedDataProtectionKeys");
+            foreach (var role in configuration.GetSection("AdminKit:CodeRoles").GetChildren())
+            {
+                o.AddRole(role.Key, role.Value?.Split(',') ?? []);
+            }
 
             // Sign-in and session options of a test, for example AdminKit:Options:Session:IdleTimeout.
             configuration.GetSection("AdminKit:Options").Bind(o);
