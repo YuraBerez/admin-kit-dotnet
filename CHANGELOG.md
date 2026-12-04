@@ -6,7 +6,28 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking (unshipped API):** `AddAdminKit(...)` returns `AdminKitBuilder` instead of
+  `IServiceCollection`. Code that chained on the result (`services.AddAdminKit(...).AddX()`)
+  uses `.Services` (`services.AddAdminKit(...).Services.AddX()`).
+
 ### Added
+
+- Module API, part 1 (#7): `IAdminModule` and `IAdminModuleBuilder` in `AdminKit.Abstractions`
+  (`UseStrings<TResources>()`, `AddPermission`, `AddPages`, `AddMenuGroup`, `AddMenuItem<TPage>`),
+  and `AdminKitBuilder` with `AddModule<T>()` and `AddModule(instance)`. `Configure` runs once, in
+  `AddModule`. The built-in features `roles`, `admins` and `settings` are modules on the same API;
+  their permission names do not change. The menu is built from the modules, with the core group
+  Administration (`admin`).
+- Module start checks in one `OptionsValidationException`: module ID rule and uniqueness, display
+  name, reserved IDs (built-in module IDs, `admin`, `auth`, `setup`, built-in route segments), no
+  `AddPages` with the `AdminKit` or the host application assembly, a page assembly added once and
+  with pages, routes under `/<module id>`, no duplicate route (the `AdminKit` pages included), no
+  reserved path, valid menu items and groups. The start service also fails when
+  `IAdminAuthorization`, `IAdminAuditLog` or `IAdminContext` is replaced or the `AdminKit`
+  policy is changed.
+- Guide for module authors: `docs/modules.md`.
 
 - Audit log, part 1 (#6): `IAdminAuditLog.WriteAsync`, `AdminAuditEntry`, `AdminAuditOutcome`
   and `[AdminAuditRedact]` in `AdminKit.Abstractions`. `IAdminAuditLog` is scoped; the entry joins

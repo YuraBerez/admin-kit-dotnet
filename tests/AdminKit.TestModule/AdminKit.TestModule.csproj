@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <Description>Admin pages of a test module for the integration tests, until the module API (#7). Not packed.</Description>
+    <Description>A test module (IAdminModule with admin pages) for the integration tests. Not packed.</Description>
   </PropertyGroup>
 
   <ItemGroup>

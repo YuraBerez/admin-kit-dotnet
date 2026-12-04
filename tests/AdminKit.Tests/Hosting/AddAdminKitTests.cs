@@ -10,7 +10,7 @@ public sealed class AddAdminKitTests
     [Fact]
     public void Second_call_throws()
     {
-        var services = new ServiceCollection().AddAdminKit(o => o.UseNpgsql("Host=localhost"));
+        var services = new ServiceCollection().AddAdminKit(o => o.UseNpgsql("Host=localhost")).Services;
 
         var ex = Assert.Throws<InvalidOperationException>(() => services.AddAdminKit(o => o.UseNpgsql("Host=localhost")));
         Assert.Contains("more than once", ex.Message, StringComparison.Ordinal);
@@ -27,6 +27,7 @@ public sealed class AddAdminKitTests
                 o.UseNpgsql("Host=localhost");
                 o.TotpIssuer = "Example Admin";
             })
+            .Services
             .BuildServiceProvider();
 
         Assert.IsType<AdminUnitOfWork>(provider.GetRequiredService<IAdminUnitOfWork>());
@@ -37,7 +38,7 @@ public sealed class AddAdminKitTests
     [Fact]
     public void Options_are_validated()
     {
-        using var provider = new ServiceCollection().AddAdminKit(_ => { }).BuildServiceProvider();
+        using var provider = new ServiceCollection().AddAdminKit(_ => { }).Services.BuildServiceProvider();
 
         Assert.Throws<OptionsValidationException>(() => provider.GetRequiredService<IOptions<AdminKitOptions>>().Value);
     }

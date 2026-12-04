@@ -88,6 +88,15 @@
     <value>Manage the admin settings</value>
     <comment>Description of the permission settings.manage.</comment>
   </data>
+  <data name="ModuleRoles" xml:space="preserve">
+    <value>Roles</value>
+  </data>
+  <data name="ModuleAdmins" xml:space="preserve">
+    <value>Admins</value>
+  </data>
+  <data name="ModuleSettings" xml:space="preserve">
+    <value>Settings</value>
+  </data>
   <data name="SignInTitle" xml:space="preserve">
     <value>Sign in</value>
     <comment>Title of the login page.</comment>

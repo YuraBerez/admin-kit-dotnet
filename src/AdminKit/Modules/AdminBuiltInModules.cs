@@ -1,0 +1,76 @@
+using AdminKit.Authorization;
+using AdminKit.Shell;
+using Microsoft.Extensions.DependencyInjection;
+using MudBlazor;
+
+namespace AdminKit.Modules;
+
+/// <summary>
+/// The built-in modules. They use the same builder as host modules, with two internal extras only:
+/// their pages are in the always-scanned <c>AdminKit</c> assembly (no <c>AddPages</c>), and they can
+/// mark a permission SuperAdmin only.
+/// </summary>
+internal static class AdminBuiltInModules
+{
+    /// <summary>The built-in modules, in their fixed order.</summary>
+    public static IReadOnlyList<IAdminModule> Create() => [new RolesModule(), new AdminsModule(), new SettingsModule()];
+
+    /// <summary>The permissions of the built-in modules (a throwaway set; for tests and seams).</summary>
+    public static IReadOnlyList<AdminPermissionDefinition> Permissions { get; } = BuildPermissions();
+
+    private static AdminPermissionDefinition[] BuildPermissions()
+    {
+        var set = new AdminModuleSet(new ServiceCollection());
+        foreach (var module in Create())
+        {
+            set.Add(module, isBuiltIn: true);
+        }
+
+        return [.. set.Entries.SelectMany(e => e.Permissions)];
+    }
+
+    private static AdminModuleBuilder Internal(IAdminModuleBuilder module) => (AdminModuleBuilder)module;
+
+    /// <summary>Roles: custom roles and their permissions.</summary>
+    private sealed class RolesModule : IAdminModule
+    {
+        public string Id => "roles";
+
+        public string DisplayName => "ModuleRoles";
+
+        public void Configure(IAdminModuleBuilder module)
+        {
+            module.UseStrings<AdminKitStrings>();
+            Internal(module).AddSuperAdminPermission(AdminKitPermissions.RolesManage, "PermissionRolesManage");
+            module.AddMenuItem<RoleList>("RolesTitle", AdminReservedIds.AdminGroup, Icons.Material.Outlined.AdminPanelSettings, 100);
+        }
+    }
+
+    /// <summary>Admins: admin accounts and their roles.</summary>
+    private sealed class AdminsModule : IAdminModule
+    {
+        public string Id => "admins";
+
+        public string DisplayName => "ModuleAdmins";
+
+        public void Configure(IAdminModuleBuilder module)
+        {
+            module.UseStrings<AdminKitStrings>();
+            Internal(module).AddSuperAdminPermission(AdminKitPermissions.AdminsManage, "PermissionAdminsManage");
+        }
+    }
+
+    /// <summary>Settings of the admin.</summary>
+    private sealed class SettingsModule : IAdminModule
+    {
+        public string Id => "settings";
+
+        public string DisplayName => "ModuleSettings";
+
+        public void Configure(IAdminModuleBuilder module)
+        {
+            module.UseStrings<AdminKitStrings>();
+            Internal(module).AddSuperAdminPermission(AdminKitPermissions.SettingsManage, "PermissionSettingsManage");
+        }
+    }
+}

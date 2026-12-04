@@ -138,15 +138,10 @@ public sealed class PermissionReadPathTests(PostgresFixture postgres) : IClassFi
         return (db, roleId, adminId);
     }
 
-    private static IHost Host(string db, ManualTime time) => AdminKitHosts.Build(o => o.UseNpgsql(db), services =>
-    {
-        services.AddSingleton<TimeProvider>(time);
-        services.AddSingleton(new Hosting.AdminKitTestModule(typeof(ModuleReadPage).Assembly,
-            [
-                new AdminPermissionDefinition(TestModulePermissions.Read, "module", "Read module data"),
-                new AdminPermissionDefinition(TestModulePermissions.Secret, "module", "Secret module data", Sensitive: true),
-            ]));
-    });
+    private static IHost Host(string db, ManualTime time) => AdminKitHosts.Build(
+        o => o.UseNpgsql(db),
+        services => services.AddSingleton<TimeProvider>(time),
+        modules => modules.AddModule(new TestAdminModule(AdminBuiltInRoles.None, secretSensitive: true)));
 
     /// <summary>A DI scope with a signed-in admin, as a request or a circuit.</summary>
     private static IServiceScope Scope(IHost host, Guid adminId)

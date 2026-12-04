@@ -1,6 +1,7 @@
 using AdminKit.Audit;
 using AdminKit.Authorization;
 using AdminKit.Data;
+using AdminKit.Modules;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -17,6 +18,7 @@ internal sealed partial class AdminKitStartupService(
     AdminKitMigrator migrator,
     AdminCodeRoleSync codeRoles,
     IAdminAuditStartCheck auditCheck,
+    IServiceProvider services,
     ILogger<AdminKitStartupService> logger) : IHostedLifecycleService
 {
     public async Task StartingAsync(CancellationToken cancellationToken)
@@ -28,6 +30,14 @@ internal sealed partial class AdminKitStartupService(
         }
 
         var value = options.Value;
+
+        // V19: a module must not replace the services that make every admin check.
+        var replaced = await AdminSecurityServicesCheck.CheckAsync(services).ConfigureAwait(false);
+        if (replaced.Count > 0)
+        {
+            throw new OptionsValidationException(Options.DefaultName, typeof(AdminKitOptions), replaced);
+        }
+
         if (value.ApplyMigrationsOnStart)
         {
             if (value.MigrationsConnectionString is not null && value.MigrationsGrantTo is null)

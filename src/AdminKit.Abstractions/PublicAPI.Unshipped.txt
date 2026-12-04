@@ -89,3 +89,15 @@ static AdminKit.AdminAuditEntry.operator !=(AdminKit.AdminAuditEntry? left, Admi
 static AdminKit.AdminAuditEntry.operator ==(AdminKit.AdminAuditEntry? left, AdminKit.AdminAuditEntry? right) -> bool
 static AdminKit.AdminAuditResult.Failed(string? reason = null, object? after = null) -> AdminKit.AdminAuditResult!
 static AdminKit.AdminAuditResult.Succeeded(object? after = null, string? reason = null) -> AdminKit.AdminAuditResult!
+AdminKit.IAdminModule
+AdminKit.IAdminModule.Configure(AdminKit.IAdminModuleBuilder! builder) -> void
+AdminKit.IAdminModule.DisplayName.get -> string!
+AdminKit.IAdminModule.Id.get -> string!
+AdminKit.IAdminModuleBuilder
+AdminKit.IAdminModuleBuilder.AddMenuGroup(string! id, string! title, string? icon = null, int order = 0) -> AdminKit.IAdminModuleBuilder!
+AdminKit.IAdminModuleBuilder.AddMenuItem<TPage>(string! title, string? group = null, string? icon = null, int order = 0) -> AdminKit.IAdminModuleBuilder!
+AdminKit.IAdminModuleBuilder.AddPages(System.Reflection.Assembly! assembly) -> AdminKit.IAdminModuleBuilder!
+AdminKit.IAdminModuleBuilder.AddPermission(string! name, string! description, AdminKit.AdminBuiltInRoles grantTo, bool sensitive = false) -> AdminKit.IAdminModuleBuilder!
+AdminKit.IAdminModuleBuilder.ModuleId.get -> string!
+AdminKit.IAdminModuleBuilder.Services.get -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+AdminKit.IAdminModuleBuilder.UseStrings<TResources>() -> AdminKit.IAdminModuleBuilder!

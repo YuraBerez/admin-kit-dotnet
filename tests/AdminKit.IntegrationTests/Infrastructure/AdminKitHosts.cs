@@ -11,17 +11,23 @@ internal static class AdminKitHosts
 
     /// <summary>
     /// Builds the host. The options get a test <see cref="AdminKitOptions.TotpIssuer"/> first;
-    /// <paramref name="services"/> runs after <c>AddAdminKit</c>, so it can replace services.
+    /// <paramref name="modules"/> registers modules; <paramref name="services"/> runs after both, so it
+    /// can replace services.
     /// </summary>
-    public static IHost Build(Action<AdminKitOptions> configure, Action<IServiceCollection>? services = null)
+    public static IHost Build(
+        Action<AdminKitOptions> configure,
+        Action<IServiceCollection>? services = null,
+        Action<AdminKitBuilder>? modules = null,
+        string? applicationName = null)
     {
-        var builder = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings());
+        var builder = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings { ApplicationName = applicationName });
         builder.Services.AddLogging();
-        builder.Services.AddAdminKit(o =>
+        var adminKit = builder.Services.AddAdminKit(o =>
         {
             o.TotpIssuer = TotpIssuer;
             configure(o);
         });
+        modules?.Invoke(adminKit);
         services?.Invoke(builder.Services);
         return builder.Build();
     }
