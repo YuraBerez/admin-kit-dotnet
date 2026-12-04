@@ -26,6 +26,39 @@ public sealed class MigrationTests(PostgresFixture postgres) : IClassFixture<Pos
                 """));
     }
 
+    // Issue 27: the first migrations of parallel runs raced on CREATE SCHEMA admin (42P06). Every
+    // round uses a new empty database, and all runs wait at a barrier so they start together.
+    [Fact]
+    public async Task Parallel_first_migrations_on_an_empty_database_all_succeed()
+    {
+        var reference = await postgres.CreateDatabaseAsync();
+        await AdminKitHosts.RunAsync(o => o.UseNpgsql(reference), "admin-kit", "migrate");
+        var migrationCount = await Sql.ScalarAsync(reference, "SELECT count(*) FROM admin.__migrations_history");
+
+        const int Rounds = 10;
+        const int Runs = 12;
+        for (var round = 0; round < Rounds; round++)
+        {
+            var db = await postgres.CreateDatabaseAsync();
+            using var barrier = new Barrier(Runs);
+
+            var results = await Task.WhenAll(Enumerable.Range(0, Runs).Select(_ => Task.Run(async () =>
+            {
+                using var host = AdminKitHosts.Build(o => o.UseNpgsql(db));
+                using var output = new StringWriter();
+                using var error = new StringWriter();
+                barrier.SignalAndWait();
+                var code = await AdminKit.Cli.AdminKitCommandRunner.RunAsync(
+                    host.Services, ["admin-kit", "migrate"], output, error, CancellationToken.None);
+                return (Code: code, Error: error.ToString());
+            })));
+
+            Npgsql.NpgsqlConnection.ClearAllPools();
+            Assert.All(results, r => Assert.True(r.Code == 0, $"round {round}: {r.Error}"));
+            Assert.Equal(migrationCount, await Sql.ScalarAsync(db, "SELECT count(*) FROM admin.__migrations_history"));
+        }
+    }
+
     [Fact]
     public async Task Second_run_changes_nothing()
     {
