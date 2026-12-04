@@ -1,6 +1,7 @@
 using AdminKit.Components;
 using AdminKit.Tests.Authorization;
 using AdminKit.Tests.Shell;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace AdminKit.Tests.Components;
 
@@ -38,6 +39,29 @@ public sealed class AdminAuthorizeViewTests : ShellTestContext
 
         Assert.Empty(view.FindAll(".yes"));
         Assert.Single(view.FindAll(".no"));
+    }
+
+    [Fact]
+    public void A_new_permission_shows_nothing_until_its_check_completes()
+    {
+        Grants.Custom(_admin, EvaluatorKit.Read);
+        var view = Render<AdminAuthorizeView>(p => p
+            .Add(v => v.Permission, EvaluatorKit.Read)
+            .AddChildContent("<b class=\"yes\">yes</b>")
+            .Add(v => v.NotAuthorized, "<b class=\"no\">no</b>"));
+        Assert.Single(view.FindAll(".yes"));
+
+        // The next check waits for a slow database read.
+        var gate = new TaskCompletionSource();
+        Grants.Gate = gate.Task;
+        Services.GetRequiredService<AdminKit.Authorization.AdminPermissionCache>().Invalidate();
+        view.Render(p => p.Add(v => v.Permission, EvaluatorKit.Write));
+
+        Assert.Empty(view.FindAll(".yes"));
+        Assert.Empty(view.FindAll(".no"));
+        gate.SetResult();
+        view.WaitForAssertion(() => Assert.Single(view.FindAll(".no")));
+        Assert.Empty(view.FindAll(".yes"));
     }
 
     [Fact]

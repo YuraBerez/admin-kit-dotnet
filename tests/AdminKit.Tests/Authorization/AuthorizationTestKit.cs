@@ -25,6 +25,9 @@ internal sealed class FakeGrantStore : IAdminRoleGrantStore
     /// <summary>Runs inside a read, after the query and before the result returns.</summary>
     public Action? DuringRead { get; set; }
 
+    /// <summary>When set, a read waits for this task before it returns (a slow database).</summary>
+    public Task? Gate { get; set; }
+
     public FakeGrantStore Grant(Guid adminId, Guid roleId, string kind, params string[] permissions)
     {
         if (!_grants.TryGetValue(adminId, out var list))
@@ -43,12 +46,17 @@ internal sealed class FakeGrantStore : IAdminRoleGrantStore
 
     public void Clear(Guid adminId) => _grants.Remove(adminId);
 
-    public Task<IReadOnlyList<AdminRoleGrant>> GetGrantsAsync(Guid adminId, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<AdminRoleGrant>> GetGrantsAsync(Guid adminId, CancellationToken cancellationToken)
     {
         Reads++;
         IReadOnlyList<AdminRoleGrant> result = _grants.TryGetValue(adminId, out var list) ? [.. list] : [];
         DuringRead?.Invoke();
-        return Task.FromResult(result);
+        if (Gate is { } gate)
+        {
+            await gate;
+        }
+
+        return result;
     }
 }
 

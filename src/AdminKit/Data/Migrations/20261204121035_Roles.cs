@@ -102,6 +102,15 @@ internal partial class Roles : Migration
             columns: RoleColumns,
             values: new object[] { new Guid("00000000-0000-0000-0000-000000000003"), null, new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)), "The permissions that modules grant to Manager.", "built_in", "Manager", "MANAGER", new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)), "system:migrate", 1 });
 
+        // Before this migration every admin counted as SuperAdmin (#4). Keep that: every admin
+        // without a role row gets the SuperAdmin role, else the only admin loses access.
+        migrationBuilder.Sql("""
+            INSERT INTO admin.admin_roles (admin_id, role_id, assigned_at, assigned_by)
+            SELECT a.id, '00000000-0000-0000-0000-000000000001', now(), 'system:migrate'
+            FROM admin.admins a
+            WHERE NOT EXISTS (SELECT 1 FROM admin.admin_roles r WHERE r.admin_id = a.id);
+            """);
+
         migrationBuilder.CreateIndex(
             name: "ix_admin_roles_role_id",
             schema: "admin",

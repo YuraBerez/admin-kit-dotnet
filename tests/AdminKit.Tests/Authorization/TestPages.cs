@@ -53,3 +53,11 @@ public sealed class HostAuthorizePage : TestPageBase;
 [AdminPermission(EvaluatorKit.Read)]
 [Authorize(Roles = "Admin")]
 public sealed class MixedAuthorizePage : TestPageBase;
+
+/// <summary>A base class that opens every page that derives from it.</summary>
+[AllowAnonymous]
+public abstract class AnonymousBasePage : TestPageBase;
+
+[Route("/t/inherited-anonymous")]
+[AdminPermission(EvaluatorKit.Read)]
+public sealed class InheritedAnonymousPage : AnonymousBasePage;

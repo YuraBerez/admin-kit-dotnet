@@ -29,12 +29,28 @@ internal static class AdminKitAuthentication
         options.AccessDeniedPath = AccessDeniedPath;
 
         // A page that failed for MFA says so on the access-denied page (#4 sends it to the step-up page).
+        // A request that is not a page load (not GET or HEAD, or AJAX) gets 403 and no redirect, as
+        // with the default handler.
         options.Events.OnRedirectToAccessDenied = static context =>
         {
             var uri = context.RedirectUri;
             if (context.HttpContext.Items.ContainsKey(AdminPermissionHandler.MfaRequiredKey))
             {
                 uri += (uri.Contains('?', StringComparison.Ordinal) ? "&" : "?") + "reason=mfa";
+            }
+
+            var request = context.Request;
+            var ajax = string.Equals(request.Headers.XRequestedWith, "XMLHttpRequest", StringComparison.Ordinal)
+                || string.Equals(request.Query["X-Requested-With"], "XMLHttpRequest", StringComparison.Ordinal);
+            if (ajax || !(HttpMethods.IsGet(request.Method) || HttpMethods.IsHead(request.Method)))
+            {
+                context.Response.StatusCode = StatusCodes.Status403Forbidden;
+                if (ajax)
+                {
+                    context.Response.Headers.Location = uri;
+                }
+
+                return Task.CompletedTask;
             }
 
             context.Response.Redirect(uri);

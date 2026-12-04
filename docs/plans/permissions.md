@@ -681,7 +681,8 @@ No open questions at the moment.
 - Q7: #4 PR 1 merged first, so this PR adds the foreign key `admin_roles.admin_id → admins.id`
   (cascade), the `is_active` filter in the set query, and replaces the #4 seam
   `IAdminSuperAdminRole` (every active admin counted as SuperAdmin) with an implementation on
-  `admin_roles`.
+  `admin_roles`. The `Roles` migration gives the SuperAdmin role to every admin without a role
+  row, so admins created before it keep their access.
 
 ## Revision log
 

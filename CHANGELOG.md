@@ -19,7 +19,8 @@ All notable changes are listed here. The format follows
   AdminKit pages).
 - Migration `Roles`: tables `roles`, `role_permissions` and `admin_roles` (foreign keys to
   `roles` and `admins`), with the built-in roles SuperAdmin, Admin and Manager. A deactivated
-  admin has no permissions. `create-superadmin` now writes the SuperAdmin role assignment, and
+  admin has no permissions. The migration gives the SuperAdmin role to every admin that has no
+  role yet (before it, every admin counted as SuperAdmin). `create-superadmin` now writes the SuperAdmin role assignment, and
   only an active admin with that role counts as an existing SuperAdmin.
 - One permission check for endpoints, the router, the menu, `AdminAuthorizeView` and services. A
   check inside a unit of work reads the database in its transaction; views use a cache of 10

@@ -25,14 +25,18 @@ internal static class RoleRows
     /// <summary>Creates the admin row when it does not exist (active), then assigns the role.</summary>
     public static async Task AssignAsync(string db, Guid adminId, Guid roleId)
     {
-        await Sql.ExecAsync(db, """
-            INSERT INTO admin.admins (id, email, normalized_email, display_name, password_hash, password_changed_at, security_stamp,
-                mfa_enabled, access_failed_count, is_active, created_at, created_by, version)
-            VALUES (@p0, @p1, upper(@p1), 'Test Admin', 'not-a-hash', now(), 'stamp', false, 0, true, now(), 'system:test', 1)
-            ON CONFLICT (id) DO NOTHING
-            """, adminId, adminId.ToString("N") + "@example.com");
+        await CreateAdminAsync(db, adminId);
         await Sql.ExecAsync(db, "INSERT INTO admin.admin_roles (admin_id, role_id, assigned_at, assigned_by) VALUES (@p0, @p1, now(), 'system:test')", adminId, roleId);
     }
+
+    /// <summary>Creates an admin row without a role when it does not exist.</summary>
+    public static Task CreateAdminAsync(string db, Guid adminId, bool active = true) =>
+        Sql.ExecAsync(db, """
+            INSERT INTO admin.admins (id, email, normalized_email, display_name, password_hash, password_changed_at, security_stamp,
+                mfa_enabled, access_failed_count, is_active, created_at, created_by, version)
+            VALUES (@p0, @p1, upper(@p1), 'Test Admin', 'not-a-hash', now(), 'stamp', false, 0, @p2, now(), 'system:test', 1)
+            ON CONFLICT (id) DO NOTHING
+            """, adminId, adminId.ToString("N") + "@example.com", active);
 
     public static Task DeactivateAsync(string db, Guid adminId) =>
         Sql.ExecAsync(db, "UPDATE admin.admins SET is_active = false WHERE id = @p0", adminId);

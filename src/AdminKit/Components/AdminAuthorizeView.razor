@@ -15,6 +15,7 @@ else if (_checked)
 @code {
     private bool _allowed;
     private bool _checked;
+    private string? _checkedPermission;
 
     /// <summary>The permission that the current admin needs; a sensitive one also needs a two-factor session.</summary>
     [Parameter, EditorRequired]
@@ -31,7 +32,20 @@ else if (_checked)
     /// <inheritdoc />
     protected override async Task OnParametersSetAsync()
     {
-        _allowed = await Authorization.HasPermissionAsync(Permission);
-        _checked = true;
+        // A new permission shows nothing until its own check completes, not the result of the old one.
+        if (!string.Equals(_checkedPermission, Permission, StringComparison.Ordinal))
+        {
+            _allowed = false;
+            _checked = false;
+        }
+
+        var permission = Permission;
+        var allowed = await Authorization.HasPermissionAsync(permission);
+        if (string.Equals(permission, Permission, StringComparison.Ordinal))
+        {
+            _allowed = allowed;
+            _checked = true;
+            _checkedPermission = permission;
+        }
     }
 }

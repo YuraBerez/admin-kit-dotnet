@@ -1,6 +1,10 @@
+using AdminKit.Authorization;
 using AdminKit.Data;
 using AdminKit.IntegrationTests.Infrastructure;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 
 namespace AdminKit.IntegrationTests.Authorization;
@@ -67,15 +71,52 @@ public sealed class RolesMigrationTests(PostgresFixture postgres) : IClassFixtur
     }
 
     [Fact]
+    public async Task Admins_that_exist_before_the_roles_migration_become_SuperAdmin()
+    {
+        // The schema before #5: migrations up to Admins, with admins that have no role.
+        var db = await postgres.CreateDatabaseAsync();
+        await using (var context = Context(db))
+        {
+            await context.GetService<IMigrator>().MigrateAsync("20261204110842_Admins");
+        }
+
+        Assert.False(await Sql.TableExistsAsync(db, "admin.admin_roles"));
+        var active = Guid.NewGuid();
+        var inactive = Guid.NewGuid();
+        await RoleRows.CreateAdminAsync(db, active);
+        await RoleRows.CreateAdminAsync(db, inactive, active: false);
+
+        Assert.Equal(0, (await AdminKitHosts.RunAsync(o => o.UseNpgsql(db), "admin-kit", "migrate")).ExitCode);
+
+        Assert.Equal(
+            $"{AdminBuiltInRoleIds.SuperAdmin}:system:migrate",
+            await Sql.ScalarAsync(db, $"SELECT string_agg(DISTINCT role_id || ':' || assigned_by, ',') FROM admin.admin_roles WHERE admin_id IN ('{active}', '{inactive}')"));
+        Assert.Equal(2L, await Sql.ScalarAsync(db, "SELECT count(*) FROM admin.admin_roles"));
+
+        using var host = AdminKitHosts.Build(o => o.UseNpgsql(db));
+        var evaluator = host.Services.GetRequiredService<AdminPermissionEvaluator>();
+        var permissions = await evaluator.GetPermissionsAsync(active, CancellationToken.None);
+        Assert.Contains(AdminKitPermissions.RolesManage, permissions);
+        Assert.Contains(AdminKitPermissions.AdminsManage, permissions);
+
+        // An active SuperAdmin exists, so the setup token stays refused.
+        var setup = await AdminKitHosts.RunAsync(o => o.UseNpgsql(db), "admin-kit", "setup-token");
+        Assert.Equal(1, setup.ExitCode);
+        Assert.Equal(0L, await Sql.ScalarAsync(db, "SELECT count(*) FROM admin.admin_tokens"));
+    }
+
+    [Fact]
     public async Task The_model_has_no_change_without_a_migration()
     {
         var db = await MigratedDatabaseAsync();
-        await using var context = new AdminKitDbContext(AdminKitDbContextOptions.Create(
-            b => b.UseNpgsql(db, AdminKitDbContextOptions.ConfigureNpgsql), loggerFactory: null));
+        await using var context = Context(db);
 
         Assert.False(context.Database.HasPendingModelChanges());
         Assert.Empty(await context.Database.GetPendingMigrationsAsync());
     }
+
+    private static AdminKitDbContext Context(string db) => new(AdminKitDbContextOptions.Create(
+        b => b.UseNpgsql(db, AdminKitDbContextOptions.ConfigureNpgsql), loggerFactory: null));
 
     private static Task Insert(string db, string name, string kind) => Sql.ExecAsync(db, """
         INSERT INTO admin.roles (id, name, normalized_name, kind, created_at, updated_at, updated_by, version)

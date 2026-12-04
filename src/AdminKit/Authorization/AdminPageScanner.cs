@@ -48,7 +48,9 @@ internal static class AdminPageScanner
         var where = $"{page.FullName} ({string.Join(", ", routes.Select(r => "'" + r + "'"))})";
         var permission = page.GetCustomAttribute<AdminPermissionAttribute>(inherit: false);
         var anyAdmin = page.IsDefined(typeof(AdminAnyAdminAttribute), inherit: false);
-        var anonymous = page.GetCustomAttributes(inherit: false).OfType<IAllowAnonymous>().Any();
+        // Inherited, as the endpoint metadata reads it: [AllowAnonymous] on a base class turns off
+        // endpoint authorization for the page.
+        var anonymous = page.GetCustomAttributes(inherit: true).OfType<IAllowAnonymous>().Any();
         var count = (permission is null ? 0 : 1) + (anyAdmin ? 1 : 0) + (anonymous ? 1 : 0);
         var isAdminKitPage = page.Assembly == typeof(AdminPageScanner).Assembly;
         var errorCount = errors.Count;

@@ -101,7 +101,7 @@ public sealed class AdminPermissionRegistryTests
         Assert.Equal(typeof(ReadPage).Assembly, registry.PageAssemblies[1]);
         Assert.Equal(AdminPageAccess.Permission, registry.Pages[typeof(ReadPage)].Access);
         Assert.Equal(EvaluatorKit.Read, registry.Pages[typeof(ReadPage)].Permission);
-        foreach (var bad in new[] { typeof(NoRulePage), typeof(TwoRulesPage), typeof(UnknownPermissionPage), typeof(ModuleAnyAdminPage), typeof(ModuleAnonymousPage), typeof(HostAuthorizePage), typeof(MixedAuthorizePage) })
+        foreach (var bad in new[] { typeof(NoRulePage), typeof(TwoRulesPage), typeof(UnknownPermissionPage), typeof(ModuleAnyAdminPage), typeof(ModuleAnonymousPage), typeof(HostAuthorizePage), typeof(MixedAuthorizePage), typeof(InheritedAnonymousPage) })
         {
             Assert.False(registry.Pages.ContainsKey(bad));
             Assert.Contains(registry.Errors, e => e.Contains(bad.FullName!, StringComparison.Ordinal) && e.Contains("'/t/", StringComparison.Ordinal));
@@ -116,6 +116,8 @@ public sealed class AdminPermissionRegistryTests
     [InlineData(typeof(ModuleAnonymousPage), "Only AdminKit's own pages can be anonymous")]
     [InlineData(typeof(HostAuthorizePage), "has an [Authorize] attribute")]
     [InlineData(typeof(MixedAuthorizePage), "has an [Authorize] attribute")]
+    [InlineData(typeof(InheritedAnonymousPage), "Only AdminKit's own pages can be anonymous")]
+    [InlineData(typeof(InheritedAnonymousPage), "has more than one of")]
     public void Page_rules(Type page, string error)
     {
         var errors = new List<string>();

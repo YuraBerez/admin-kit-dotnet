@@ -22,6 +22,25 @@ public sealed class AccessDeniedPathTests
     }
 
     [Fact]
+    public async Task A_denied_request_that_is_not_a_page_load_gets_403_without_a_redirect()
+    {
+        await using var host = PipelineHost.Create("plain", testModule: true);
+        using var client = host.Client();
+        var cookie = host.AdminCookie();
+
+        using var post = await client.SendAsync(HttpMethod.Post, "/admin/module/read", cookie);
+        using var ajaxRequest = new HttpRequestMessage(HttpMethod.Get, new Uri("/admin/module/read", UriKind.Relative));
+        ajaxRequest.Headers.Add("Cookie", cookie);
+        ajaxRequest.Headers.Add("X-Requested-With", "XMLHttpRequest");
+        using var ajax = await client.SendAsync(ajaxRequest);
+
+        Assert.Equal(System.Net.HttpStatusCode.Forbidden, post.StatusCode);
+        Assert.Null(post.Headers.Location);
+        Assert.Equal(System.Net.HttpStatusCode.Forbidden, ajax.StatusCode);
+        Assert.Equal("/admin/access-denied", ajax.Headers.Location!.AbsolutePath);
+    }
+
+    [Fact]
     public async Task The_access_denied_page_opens_under_the_path_base()
     {
         await using var host = PipelineHost.Create("pathbase", testModule: true);

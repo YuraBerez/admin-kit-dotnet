@@ -203,6 +203,7 @@ public sealed class AdminPermissionEvaluatorTests
     [InlineData(typeof(UnknownPermissionPage))]
     [InlineData(typeof(ModuleAnyAdminPage))]
     [InlineData(typeof(ModuleAnonymousPage))]
+    [InlineData(typeof(InheritedAnonymousPage))]
     public async Task A_page_that_breaks_a_rule_is_denied(Type page)
     {
         _kit.Store.BuiltIn(_admin, AdminBuiltInRoleIds.SuperAdmin);
