@@ -27,6 +27,7 @@ internal sealed class AdminActionBar : ComponentBase, IDisposable
     private Severity _severity;
     private List<string> _messages = [];
     private bool _stepUp;
+    private CancellationTokenSource? _run;
 
     /// <summary>The targets: one for a row, the selection for <see cref="Bulk"/>.</summary>
     [Parameter]
@@ -62,8 +63,15 @@ internal sealed class AdminActionBar : ComponentBase, IDisposable
     [Inject]
     private NavigationManager Navigation { get; set; } = default!;
 
-    /// <summary>Stops the filter after role changes.</summary>
-    public void Dispose() => Changes.Changed -= OnPermissionsChanged;
+    /// <summary>
+    /// Stops the filter after role changes, and cancels a running action: a closed circuit stops a
+    /// bulk run after the current target. The run disposes its own token source when it ends.
+    /// </summary>
+    public void Dispose()
+    {
+        Changes.Changed -= OnPermissionsChanged;
+        _run?.Cancel();
+    }
 
     /// <inheritdoc />
     protected override void OnInitialized() => Changes.Changed += OnPermissionsChanged;
@@ -195,22 +203,40 @@ internal sealed class AdminActionBar : ComponentBase, IDisposable
     private async Task RunAsync(AdminActionEntry action)
     {
         _busy = true;
+        _run?.Cancel();
+        using var run = new CancellationTokenSource();
+        _run = run;
         try
         {
             if (Bulk)
             {
-                Show(action, await Runner.RunBulkAsync(action.Action.Id, Targets, _reason));
+                Show(action, await Runner.RunBulkAsync(action.Action.Id, Targets, _reason, run.Token));
             }
             else
             {
-                Show(action, await Runner.RunAsync(action.Action.Id, Targets[0], _reason));
+                Show(action, await Runner.RunAsync(action.Action.Id, Targets[0], _reason, run.Token));
             }
+        }
+        catch (OperationCanceledException) when (run.IsCancellationRequested)
+        {
+            // The bar is gone (closed circuit or page): nobody sees a result.
+            return;
         }
         finally
         {
+            if (ReferenceEquals(_run, run))
+            {
+                _run = null;
+            }
+
             _busy = false;
             _pending = null;
             _reason = null;
+        }
+
+        if (run.IsCancellationRequested)
+        {
+            return;
         }
 
         await OnCompleted.InvokeAsync();

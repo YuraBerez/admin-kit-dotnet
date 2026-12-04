@@ -228,6 +228,22 @@ public sealed class AdminActionRunnerTests
     }
 
     [Fact]
+    public async Task Bulk_runs_a_target_that_is_selected_twice_once_and_copies_the_selection()
+    {
+        var selection = new List<AdminUserRef> { new("customer", "1"), new("customer", "1"), new("customer", "2") };
+        var runner = Runner(ActionKit.Action("shop.block", scope: AdminActionScope.Bulk, run: (_, _) =>
+        {
+            selection.Add(new AdminUserRef("customer", "9")); // the page changes its selection meanwhile
+            return Task.FromResult(AdminActionResult.Success());
+        }));
+
+        var bulk = await runner.RunBulkAsync("shop.block", selection, null);
+
+        Assert.Equal(["1", "2"], bulk.Runs.Select(r => r.Target!.UserId));
+        Assert.Equal(["1", "2"], _audit.Entries.Select(e => e.Entry.TargetId));
+    }
+
+    [Fact]
     public async Task Bulk_checks_the_permission_again_for_every_target()
     {
         var runner = Runner(ActionKit.Action("shop.block", scope: AdminActionScope.Bulk, run: (_, _) =>

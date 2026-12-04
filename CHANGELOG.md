@@ -67,8 +67,8 @@ All notable changes are listed here. The format follows
   against the database; it refuses a selection of more than 100 users with a message; it audits
   every target with an attempted entry and a succeeded or failed entry from the result (a
   returned failure and an exception are both `failed`). A denial runs and writes nothing and shows
-  the access text (a step-up link for an MFA denial). A cancel stops a bulk run after the current
-  user.
+  the access text (a step-up link for an MFA denial). A closed circuit stops a bulk run after the
+  current user. The same user twice in a selection runs once.
 - Start checks for actions: the action ID rule (2 to 4 segments, at most 100 characters, the
   module ID first) and uniqueness; a title; `RunAsync`; a valid scope; an `AdminUserRef` target;
   a registered permission; a valid user type.

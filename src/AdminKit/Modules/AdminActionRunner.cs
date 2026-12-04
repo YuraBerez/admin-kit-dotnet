@@ -63,7 +63,8 @@ internal sealed record AdminActionBulkRun(IReadOnlyList<AdminActionRun> Runs, Ad
 /// <see cref="IAdminAuditLog.WriteAroundAsync{T}(AdminAuditEntry, Func{CancellationToken, Task{T}}, Func{T, AdminAuditResult}, CancellationToken)"/>.
 /// A bulk run refuses more than <see cref="MaxBulkTargets"/> targets before any run, then runs
 /// each target with its own check and its own audit entries; a failed or refused target does not
-/// stop the others, a cancel stops after the current target. Scoped (the circuit or the request).
+/// stop the others, a cancel stops after the current target (the targets after it are not run
+/// and not audited). The same target twice in a selection runs once. Scoped (the circuit or the request).
 /// </summary>
 internal sealed partial class AdminActionRunner(
     AdminModuleCatalog catalog,
@@ -131,8 +132,11 @@ internal sealed partial class AdminActionRunner(
             return new AdminActionBulkRun([], AdminActionRefusal.Reason);
         }
 
-        var runs = new List<AdminActionRun>(targets.Count);
-        foreach (var target in targets)
+        // A copy: the caller's list (the selection of the page) can change while the run goes on.
+        // The same user twice runs once.
+        var selection = targets.Distinct().ToList();
+        var runs = new List<AdminActionRun>(selection.Count);
+        foreach (var target in selection)
         {
             if (cancellationToken.IsCancellationRequested)
             {
@@ -151,7 +155,7 @@ internal sealed partial class AdminActionRunner(
             }
         }
 
-        return new AdminActionBulkRun(runs, NotRun: targets.Count - runs.Count);
+        return new AdminActionBulkRun(runs, NotRun: selection.Count - runs.Count);
     }
 
     private async Task<AdminActionRun> RunOneAsync(AdminActionEntry action, AdminUserRef? target, string? reason, CancellationToken cancellationToken)

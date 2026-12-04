@@ -161,6 +161,32 @@ public sealed class AdminActionBarTests : ShellTestContext
     }
 
     [Fact]
+    public async Task Disposing_the_bar_during_a_bulk_run_stops_after_the_current_target()
+    {
+        var gate = new TaskCompletionSource();
+        var started = new TaskCompletionSource();
+        var ran = new List<string>();
+        Use(Action("test.block", scope: AdminActionScope.Bulk, run: async (c, _) =>
+        {
+            ran.Add(c.Target.UserId);
+            started.TrySetResult();
+            await gate.Task; // the current target ignores the token and completes
+            return AdminActionResult.Success();
+        }));
+        var bar = RenderBulk([new("customer", "1"), new("customer", "2"), new("customer", "3")]);
+
+        bar.Find("[data-adminkit-action='test.block']").Click();
+        await started.Task;
+        await DisposeComponentsAsync(); // a closed circuit disposes the bar
+        gate.SetResult();
+
+        await Task.Delay(50);
+        Assert.Equal(["1"], ran);
+        Assert.Equal(["1"], _audit.Entries.Select(e => e.Entry.TargetId));
+        Assert.Equal(AdminAuditOutcome.Succeeded, Assert.Single(_audit.Entries).Result!.Outcome);
+    }
+
+    [Fact]
     public void Bulk_over_the_limit_shows_the_limit_and_runs_nothing()
     {
         Use(Action("test.block", scope: AdminActionScope.Bulk));
