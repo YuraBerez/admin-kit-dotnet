@@ -1,7 +1,7 @@
 # Implementation plan: module API (#7)
 
 - Issue: #7 (Module API: `IAdminModule` extension points)
-- Status: round 2, after plan review (CHANGES: 1 🔴, 3 🟠, 2 🟡). All findings are fixed in
+- Status: APPROVED (plan review round 2, one 🟠 text fix in round 3). All findings are fixed in
   this text; Q1 to Q9 are decisions (section 14). No code yet.
 - Fixed decisions: ADR-0001 to ADR-0010 (ADR-0006 is the module API), `docs/architecture.md`
   (sections "Module API", "Pages and routes", "Cross-cutting services", "Later: client endpoints
@@ -253,12 +253,13 @@ Changes to the architecture sketch:
 | Sketch | Plan | Why |
 |---|---|---|
 | `AddPermission(..., grantTo = AdminBuiltInRoles.Admin, ...)` | `grantTo` has no default | A module author decides; no silent grant to Admin (Q3) |
-| `o.AddModule<T>()` on the options; packages extend the options (`o.AddStoreBilling`) | `AddAdminKit` returns `AdminKitBuilder`; `AddModule` and package extensions are on the builder | `Configure` adds services, so it must run before the container is built and exactly once; the lazy options pipeline cannot do that (review 🟠) |
+| `o.AddModule<T>()` on the options; packages extend the options (`o.AddStoreBilling(...)`) | `AddAdminKit` returns `AdminKitBuilder`; `AddModule` and package extensions are on the builder | `Configure` adds services, so it must run before the container is built and exactly once; the lazy options pipeline cannot do that (review 🟠) |
 | `AdminActionDefinition<TTarget>` positional record | Class with `required` and `init` members, host-call mode only, no availability callback | Optional members can be added without a break (section 9); no 0.1 user for the other mode (Q9) |
 | `MapAdminEndpoints`, `AddEventHandler`, `IAdminEvent`, `IAdminEventBus`, `UserBlocked` | Not in 0.1 | No 0.1 user (Q1, Q2) |
 | `AddMenuItem<TPage>(title, group, icon, order)` with a free group text | Groups are registered (`AddMenuGroup`) with an ID | A group title needs one owner for its string and its order |
 | No module strings | `UseStrings<TResources>()` | UI text rule: every module string in resources |
-| `ModuleId` not on the builder | `ModuleId` on the builder | Helpers (for example `o.AddStoreBilling`) build names from it |
+| `ModuleId` not on the builder | `ModuleId` on the builder | Helpers (for example `builder.AddStoreBilling(...)`) build names from it |
+| `o.AddUserStore<TStore>()` on the options (architecture sketch) | `AdminKitBuilder.AddUserStore(key, ...)`, added by #8 | The built-in `users` module is configured inside `AddAdminKit`, and `configure` runs only in the lazy options pipeline, so the module cannot read stores from the options (section 4) |
 
 ## 4. Registration and lifetimes
 
@@ -340,16 +341,26 @@ They use the same builder, with two internal differences only:
   detail page. The dialog calls a #8 service, and that service calls
   `EnsurePermissionAsync("users.<type>.change_email")` in a unit (database path) and then
   `IAdminAuditLog.WriteAroundAsync` around the store call: the same steps as the runner.
-- **Capabilities (#8).** A store declares its capabilities per user type, and the users module
-  reads them when `Configure` runs. It registers an action only for the user types whose store
+- **Capabilities (#8).** A store declares its capabilities per user type when it is registered
+  (`AddUserStore(key, ...)`, below). The users module registers an action only for the user types whose store
   supports it (`UserType` on the definition). So the action bar needs no per-user callback:
   availability is the permission plus the user type. Block and unblock both show; the store
   returns a failure for "already blocked", which the runner audits as `failed`. A state filter
   (for example "show unblock only for a blocked user") can come later as an optional property
   with a small user snapshot; it is not in 0.1.
-- Constraint for #8: the users module needs the user type keys when `Configure` runs, because
-  the registry is frozen at build time. So `o.AddUserStore<TStore>()` must give the key without
-  DI, for example `o.AddUserStore<TStore>("customer")` or a static member. #8 decides the shape.
+- **User stores (#8).** The built-in modules are configured inside `AddAdminKit`, before the host
+  can call anything on the builder, and the host's `configure` delegate runs only later, in the
+  lazy options pipeline. So the `users` module cannot read the stores from the options. #8 adds
+  `AdminKitBuilder.AddUserStore(key, ...)` (for example
+  `AddAdminKit(...).AddUserStore<CustomerStore>("customer", ...)`; #8 sets the other parameters,
+  such as the display name and the capabilities). When it is called, it records that user type in
+  the `users` module at once: the permissions `users.<key>.*`, the menu item of the type in group
+  `users`, and the actions that the capabilities allow. It also registers the store type in
+  `Services`. The key and the capabilities come from the call, not from the store instance, so no
+  DI is needed. Every rule of section 6 applies to these definitions too, and the catalog is still
+  frozen when the container is built (an `AddUserStore` after that throws, as `AddModule` does).
+  PR 1 of this plan changes the architecture sketch `o.AddUserStore<CustomerStore>()` to this
+  form in `docs/architecture.md`; #8 implements it.
 - The audit widget and tab are small (a list of the last 10 entries, a filtered list for one user
   target). They are in #7 PR 2 if #6 PR 3 merged; else #6 PR 3 adds them with the API of #7 PR 2.
 
@@ -679,8 +690,10 @@ says "extension points without a user are not shipped").
 - **R4: route prefix rule** forces `/<module id>/...` routes. A host that wants a short route
   cannot have it. Accepted: it removes a class of clashes and shadowing; it is easy to drop later
   and hard to add later.
-- **R5: #8 needs the user type keys early** (section 4). If #8 must read them from DI, the users
-  module needs a registry factory step. Raised in #8's plan.
+- **R5: user stores on the builder** (section 4). The key and the capabilities of a user type
+  come from the `AddUserStore` call, so a store whose capabilities depend on run-time settings
+  must resolve those settings before the call. Accepted: capabilities describe what a store type
+  can do, not a run-time state. #8's plan uses this shape.
 - **R6: bulk on a large selection** holds the circuit for up to 100 host calls. Mitigation: the
   limit (a larger selection is refused), per-target checks, cancel on circuit close, progress in
   the action bar.
@@ -746,3 +759,7 @@ steps, the items moved out of 0.1).
   selection over 100 is refused, V19 unit tests; lifetimes: `IAdminUnitOfWork` is a singleton,
   module `DbContext` per operation with `IDbContextFactory`. Q1 to Q9 recorded as decisions; event
   bus follow-up #38.
+- Round 3 (plan review APPROVED with one 🟠): user stores are registered with
+  `AdminKitBuilder.AddUserStore(key, ...)`, which records the permissions, menu item and actions
+  of that user type in the `users` module when it is called (section 4, R5); the package example
+  uses the builder form (`builder.AddStoreBilling(...)`).
