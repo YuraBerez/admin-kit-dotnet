@@ -45,6 +45,18 @@ All notable changes are listed here. The format follows
   `IAdminAuthorization`, `IAdminAuditLog` or `IAdminContext` is replaced or the `AdminKit`
   policy is changed.
 - Guide for module authors: `docs/modules.md`.
+- Module API, part 2 (#7): user tabs and dashboard widgets. `AdminUserRef` (user type and user
+  ID of an app user) and `IAdminModuleBuilder.AddUserTab<TComponent>(title, permission, userType,
+  order)` and `AddDashboardWidget<TComponent>(title, permission, order)`. A tab or widget without
+  its permission is not rendered at all; tabs also filter by user type. Order: order, title key,
+  module order. The dashboard shows the widgets; the tab host for the user detail page creates
+  only the selected tab. Each tab and widget renders in its own error boundary: an exception is
+  logged with the module ID and shows a general error text in that part only; an
+  `AdminForbiddenException` shows the access text of its reason instead (a step-up link for an
+  MFA denial). Both filter again after a committed role change.
+- Start checks for tabs and widgets: the permission is registered; the component is not
+  abstract, not routable and registered once per slot; a tab has a `[Parameter] AdminUserRef
+  User`; the user type matches `^[a-z][a-z0-9_]*$`; the title is not empty.
 
 - Audit log, part 1 (#6): `IAdminAuditLog.WriteAsync`, `AdminAuditEntry`, `AdminAuditOutcome`
   and `[AdminAuditRedact]` in `AdminKit.Abstractions`. `IAdminAuditLog` is scoped; the entry joins

@@ -66,4 +66,35 @@ public interface IAdminModuleBuilder
     /// <returns>This builder.</returns>
     IAdminModuleBuilder AddMenuItem<TPage>(string title, string? group = null, string? icon = null, int order = 0)
         where TPage : IComponent;
+
+    /// <summary>
+    /// Adds a tab to the user detail page. The tab shows only when the admin has
+    /// <paramref name="permission"/>; without it the tab is not rendered at all. The tab component is
+    /// created only when its tab is selected, and an exception in it shows a general error text in
+    /// the tab only.
+    /// </summary>
+    /// <typeparam name="TComponent">
+    /// A component that is not abstract and has no route, with a public <c>[Parameter]</c> property
+    /// <c>User</c> of type <see cref="AdminUserRef"/>. A component is a tab once.
+    /// </typeparam>
+    /// <param name="title">A key of the module strings or a plain text; not empty.</param>
+    /// <param name="permission">A registered permission (of any module).</param>
+    /// <param name="userType">The user type key (<c>^[a-z][a-z0-9_]*$</c>), or null for every user type.</param>
+    /// <param name="order">The position of the tab; lower first.</param>
+    /// <returns>This builder.</returns>
+    IAdminModuleBuilder AddUserTab<TComponent>(string title, string permission, string? userType = null, int order = 0)
+        where TComponent : IComponent;
+
+    /// <summary>
+    /// Adds a widget to the dashboard. The widget shows only when the admin has
+    /// <paramref name="permission"/>; without it the widget is not rendered at all. An exception in
+    /// the widget shows a general error text in that widget only; the other widgets render.
+    /// </summary>
+    /// <typeparam name="TComponent">A component that is not abstract and has no route. A component is a widget once.</typeparam>
+    /// <param name="title">A key of the module strings or a plain text; not empty.</param>
+    /// <param name="permission">A registered permission (of any module).</param>
+    /// <param name="order">The position of the widget; lower first.</param>
+    /// <returns>This builder.</returns>
+    IAdminModuleBuilder AddDashboardWidget<TComponent>(string title, string permission, int order = 0)
+        where TComponent : IComponent;
 }

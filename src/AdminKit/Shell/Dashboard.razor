@@ -1,15 +1,82 @@
 @page "/"
 @using System.ComponentModel
+@using AdminKit.Authorization
 @using AdminKit.Components
+@using AdminKit.Modules
+@using AdminKit.Roles
 @using Microsoft.AspNetCore.Components
 @using Microsoft.Extensions.Localization
 @using MudBlazor
 @namespace AdminKit.Shell
 @attribute [EditorBrowsable(EditorBrowsableState.Never)]
 @attribute [AdminAnyAdmin]
+@implements IDisposable
 @inject IStringLocalizer<AdminKitStrings> L
-@* The start page. Modules add widgets with #7. Not a contract. *@
+@inject AdminModuleCatalog Catalog
+@inject AdminAuthorization Access
+@inject AdminModuleStrings ModuleText
+@inject AdminPermissionsChanged Changes
+@* The start page with the widgets of the modules that the admin may see (a widget without its
+   permission is not rendered at all), each in its own error boundary. Not a contract. *@
 <AdminPage Title="@L["Dashboard"]">
-  <MudText Typo="Typo.body1" Class="adminkit-empty">@L["DashboardEmpty"]</MudText>
+  @if (_widgets.Count == 0)
+  {
+    <MudText Typo="Typo.body1" Class="adminkit-empty">@L["DashboardEmpty"]</MudText>
+  }
+  else
+  {
+    <MudGrid Class="adminkit-widgets">
+      @foreach (var widget in _widgets)
+      {
+        <MudItem xs="12" md="6" @key="widget">
+          <MudPaper Class="adminkit-widget pa-4" data-adminkit-widget="@widget.Id">
+            <MudText Typo="Typo.h6" Class="adminkit-widget-title">@ModuleText.Text(widget.Widget.Title, widget.Module.Strings)</MudText>
+            @* AdminSlot is internal, so it is placed through DynamicComponent. *@
+            <DynamicComponent Type="typeof(AdminSlot)" Parameters="@Slot(widget)" />
+          </MudPaper>
+        </MudItem>
+      }
+    </MudGrid>
+  }
   <MudText Typo="Typo.caption" Class="adminkit-version">@L["Version", AdminKitInfo.Version]</MudText>
 </AdminPage>
+
+@code {
+    private IReadOnlyList<AdminWidgetEntry> _widgets = [];
+
+    /// <summary>Stops the filter after role changes.</summary>
+    public void Dispose() => Changes.Changed -= OnPermissionsChanged;
+
+    /// <inheritdoc />
+    protected override async Task OnInitializedAsync()
+    {
+        Changes.Changed += OnPermissionsChanged;
+        await FilterAsync();
+    }
+
+    private static Dictionary<string, object> Slot(AdminWidgetEntry widget) => new()
+    {
+        [nameof(AdminSlot.ModuleId)] = widget.Module.Id,
+        [nameof(AdminSlot.Component)] = widget.Widget.Component,
+    };
+
+    private async Task FilterAsync()
+    {
+        var visible = new List<AdminWidgetEntry>();
+        foreach (var widget in Catalog.Widgets)
+        {
+            if (await Access.HasPermissionAsync(widget.Widget.Permission))
+            {
+                visible.Add(widget);
+            }
+        }
+
+        _widgets = visible;
+    }
+
+    private void OnPermissionsChanged(object? sender, AdminRoleEvent change) => _ = InvokeAsync(async () =>
+    {
+        await FilterAsync();
+        StateHasChanged();
+    });
+}

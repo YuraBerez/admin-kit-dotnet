@@ -790,7 +790,7 @@ assignment): `roles.create`, `roles.update`, `roles.delete`,
 Every module, built-in or not, uses this API. The roles, admins, settings and audit features
 are built-in modules today; users joins with #8. Plan:
 [plans/modules.md](plans/modules.md). PR 1 of #7 ships modules, permissions, pages and menu;
-user tabs, dashboard widgets (PR 2) and actions (PR 3) follow on the same builder.
+PR 2 ships user tabs and dashboard widgets; actions (PR 3) follow on the same builder.
 
 ```csharp
 public interface IAdminModule
@@ -813,10 +813,15 @@ public interface IAdminModuleBuilder   // implemented by AdminKit only; new memb
     IAdminModuleBuilder AddMenuItem<TPage>(string title, string? group = null, string? icon = null,
         int order = 0) where TPage : IComponent;   // link and permission come from the page
 
-    // #7 PR 2: AddUserTab<TComponent>(title, permission, userType, order),
-    //          AddDashboardWidget<TComponent>(title, permission, order).
+    IAdminModuleBuilder AddUserTab<TComponent>(string title, string permission,
+        string? userType = null, int order = 0) where TComponent : IComponent;   // [Parameter] AdminUserRef User
+    IAdminModuleBuilder AddDashboardWidget<TComponent>(string title, string permission,
+        int order = 0) where TComponent : IComponent;
+
     // #7 PR 3: AddAction<TTarget>(AdminActionDefinition<TTarget>) with TTarget = AdminUserRef in 0.1.
 }
+
+public sealed record AdminUserRef(string UserType, string UserId);   // an app user (#8)
 
 public sealed class AdminKitBuilder   // returned by AddAdminKit
 {
@@ -846,6 +851,17 @@ public sealed class AdminKitBuilder   // returned by AddAdminKit
   top-level items first, then groups by order, title key and module order; inside a group by
   order, title key and module order. Icons are SVG strings from code (no MudBlazor type in a
   signature).
+- **User tabs and dashboard widgets.** A tab or widget shows only when the evaluator allows its
+  permission (`HasPermissionAsync`, before the component is created); without it the part is not
+  rendered at all. A tab also needs its `userType` to be null or the user's type. Order: order,
+  title key, module order. The internal tab host (`AdminUserTabs`, placed by the #8 user detail
+  page) creates only the selected tab's component. Each part renders in its own error boundary:
+  an exception is logged with the module ID and the part shows a general error text; the page,
+  the other parts and the circuit stay. An `AdminForbiddenException` is a denial: the part shows
+  the access text of its reason (a step-up link for `MfaRequired`, no redirect) and only a debug
+  line is logged. A widget has the ID `<module id>.<position>` (no type name in the markup). Both filter again after a committed role change. The
+  check is a convenience for the render: a part's services check the permission for their data
+  (risk R1 of the plan).
 - **Reserved IDs.** A host module cannot use these as its module ID or menu group ID: the
   built-in module IDs (`roles`, `admins`, `settings`, `audit`, `users`), the core group `admin`,
   the audit prefixes `auth` and `setup`, and the first route segment of every `AdminKit` page that
@@ -903,10 +919,13 @@ each line, together with the permission and page errors:
 | V10 | No route under `_blazor`, `_framework`, `_content` or the keep-alive path |
 | V11 | A menu item page is a routable page of the module with a route without parameters, once in the menu |
 | V12 | A menu group ID is `<module id>` or `<module id>.<name>` and unique; an item names a registered group |
+| V15 | The permission of a tab or widget is registered (by any module) |
+| V16 | A tab or widget component is not abstract, not routable and registered once per slot; a tab has a public `[Parameter] AdminUserRef User`; the title is not empty |
+| V17 | A tab `userType` is null or matches `^[a-z][a-z0-9_]*$` (#8 adds "is a registered user type") |
 | V18 | Page attributes and permissions (permission registry and page scanner) |
 | V19 | `IAdminAuthorization`, `IAdminAuditLog` and `IAdminContext` are the AdminKit types and the `AdminKit` policy is unchanged (checked by the start service, because it resolves services) |
 
-V13 to V17 (actions, tabs, widgets) come with #7 PR 2 and PR 3.
+V13 and V14, and V15 to V17 for actions, come with #7 PR 3.
 
 ### Cross-cutting services
 

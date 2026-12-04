@@ -102,6 +102,7 @@ AdminKit.Shell.AdminRoutes
 AdminKit.Shell.AdminRoutes.AdminRoutes() -> void
 AdminKit.Shell.Dashboard
 AdminKit.Shell.Dashboard.Dashboard() -> void
+AdminKit.Shell.Dashboard.Dispose() -> void
 AdminKit.Shell.InviteAccept
 AdminKit.Shell.InviteAccept.InviteAccept() -> void
 AdminKit.Shell.Login
@@ -143,6 +144,7 @@ override AdminKit.Components.AdminAuthorizeView.OnInitialized() -> void
 override AdminKit.Components.AdminAuthorizeView.OnParametersSetAsync() -> System.Threading.Tasks.Task!
 override AdminKit.Shell.AdminLayout.OnParametersSetAsync() -> System.Threading.Tasks.Task!
 override AdminKit.Shell.AdminNavMenu.OnInitializedAsync() -> System.Threading.Tasks.Task!
+override AdminKit.Shell.Dashboard.OnInitializedAsync() -> System.Threading.Tasks.Task!
 override AdminKit.Shell.AdminRoutes.OnInitialized() -> void
 override AdminKit.Shell.LoginEnroll.OnInitializedAsync() -> System.Threading.Tasks.Task!
 override AdminKit.Shell.LoginMfa.OnInitializedAsync() -> System.Threading.Tasks.Task!

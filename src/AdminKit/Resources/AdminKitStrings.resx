@@ -30,7 +30,11 @@
   </data>
   <data name="DashboardEmpty" xml:space="preserve">
     <value>No widgets yet.</value>
-    <comment>The dashboard when no module adds a widget.</comment>
+    <comment>The dashboard when it has no widget that the admin may see.</comment>
+  </data>
+  <data name="SlotError" xml:space="preserve">
+    <value>This part could not be shown. Reload the page or try again later.</value>
+    <comment>Shown in a dashboard widget or a user tab that threw an error. The other parts of the page stay.</comment>
   </data>
   <data name="Version" xml:space="preserve">
     <value>AdminKit {0}</value>

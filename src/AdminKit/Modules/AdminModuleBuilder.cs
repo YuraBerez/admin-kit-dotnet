@@ -11,6 +11,12 @@ internal sealed record AdminMenuGroupDefinition(string Id, string Title, string?
 /// <summary>A menu entry of a module page.</summary>
 internal sealed record AdminMenuItemDefinition(Type Page, string Title, string? Group, string? Icon, int Order, string ModuleId);
 
+/// <summary>A tab of the user detail page; <see cref="UserType"/> null is every user type.</summary>
+internal sealed record AdminUserTabDefinition(Type Component, string Title, string Permission, string? UserType, int Order, string ModuleId);
+
+/// <summary>A widget of the dashboard.</summary>
+internal sealed record AdminWidgetDefinition(Type Component, string Title, string Permission, int Order, string ModuleId);
+
 /// <summary>What one module recorded in its <see cref="IAdminModule.Configure"/>.</summary>
 internal sealed class AdminModuleEntry(IAdminModule module, string id, string displayName, int order, bool isBuiltIn)
 {
@@ -37,6 +43,10 @@ internal sealed class AdminModuleEntry(IAdminModule module, string id, string di
     public List<AdminMenuGroupDefinition> MenuGroups { get; } = [];
 
     public List<AdminMenuItemDefinition> MenuItems { get; } = [];
+
+    public List<AdminUserTabDefinition> UserTabs { get; } = [];
+
+    public List<AdminWidgetDefinition> Widgets { get; } = [];
 
     /// <summary>"Module 'id' (Type)", the start of every error line of this module.</summary>
     public string Name => $"Module '{Id}' ({Type.FullName})";
@@ -110,6 +120,26 @@ internal sealed class AdminModuleBuilder(AdminModuleEntry entry, IServiceCollect
         ArgumentNullException.ThrowIfNull(title);
         ThrowIfFrozen();
         entry.MenuItems.Add(new AdminMenuItemDefinition(typeof(TPage), title, group, icon, order, entry.Id));
+        return this;
+    }
+
+    public IAdminModuleBuilder AddUserTab<TComponent>(string title, string permission, string? userType = null, int order = 0)
+        where TComponent : IComponent
+    {
+        ArgumentNullException.ThrowIfNull(title);
+        ArgumentNullException.ThrowIfNull(permission);
+        ThrowIfFrozen();
+        entry.UserTabs.Add(new AdminUserTabDefinition(typeof(TComponent), title, permission, userType, order, entry.Id));
+        return this;
+    }
+
+    public IAdminModuleBuilder AddDashboardWidget<TComponent>(string title, string permission, int order = 0)
+        where TComponent : IComponent
+    {
+        ArgumentNullException.ThrowIfNull(title);
+        ArgumentNullException.ThrowIfNull(permission);
+        ThrowIfFrozen();
+        entry.Widgets.Add(new AdminWidgetDefinition(typeof(TComponent), title, permission, order, entry.Id));
         return this;
     }
 

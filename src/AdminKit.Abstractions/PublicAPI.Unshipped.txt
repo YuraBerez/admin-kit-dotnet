@@ -101,3 +101,19 @@ AdminKit.IAdminModuleBuilder.AddPermission(string! name, string! description, Ad
 AdminKit.IAdminModuleBuilder.ModuleId.get -> string!
 AdminKit.IAdminModuleBuilder.Services.get -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
 AdminKit.IAdminModuleBuilder.UseStrings<TResources>() -> AdminKit.IAdminModuleBuilder!
+AdminKit.AdminUserRef
+AdminKit.AdminUserRef.<Clone>$() -> AdminKit.AdminUserRef!
+AdminKit.AdminUserRef.AdminUserRef(string! UserType, string! UserId) -> void
+AdminKit.AdminUserRef.Deconstruct(out string! UserType, out string! UserId) -> void
+AdminKit.AdminUserRef.Equals(AdminKit.AdminUserRef? other) -> bool
+AdminKit.AdminUserRef.UserId.get -> string!
+AdminKit.AdminUserRef.UserId.init -> void
+AdminKit.AdminUserRef.UserType.get -> string!
+AdminKit.AdminUserRef.UserType.init -> void
+AdminKit.IAdminModuleBuilder.AddDashboardWidget<TComponent>(string! title, string! permission, int order = 0) -> AdminKit.IAdminModuleBuilder!
+AdminKit.IAdminModuleBuilder.AddUserTab<TComponent>(string! title, string! permission, string? userType = null, int order = 0) -> AdminKit.IAdminModuleBuilder!
+override AdminKit.AdminUserRef.Equals(object? obj) -> bool
+override AdminKit.AdminUserRef.GetHashCode() -> int
+override AdminKit.AdminUserRef.ToString() -> string!
+static AdminKit.AdminUserRef.operator !=(AdminKit.AdminUserRef? left, AdminKit.AdminUserRef? right) -> bool
+static AdminKit.AdminUserRef.operator ==(AdminKit.AdminUserRef? left, AdminKit.AdminUserRef? right) -> bool

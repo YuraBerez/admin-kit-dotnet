@@ -1,9 +1,24 @@
 using AdminKit.Shell;
+using AdminKit.Tests.Authorization;
+using AdminKit.Tests.Modules;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace AdminKit.Tests.Shell;
 
 public sealed class DashboardTests : ShellTestContext
 {
+    private readonly Guid _admin = Guid.NewGuid();
+    private readonly ListLogger<AdminSlot> _log = new();
+    private readonly SlotInstances _instances = new();
+
+    public DashboardTests()
+    {
+        AdminState.Set(Principals.Admin(_admin));
+        Services.AddSingleton<ILogger<AdminSlot>>(_log);
+        Services.AddSingleton(_instances);
+    }
+
     [Fact]
     public void Renders_the_title_the_empty_state_and_the_version()
     {
@@ -14,4 +29,142 @@ public sealed class DashboardTests : ShellTestContext
         Assert.Equal($"AdminKit {AdminKitInfo.Version}", dashboard.Find(".adminkit-version").TextContent.Trim());
         Assert.False(string.IsNullOrWhiteSpace(AdminKitInfo.Version));
     }
+
+    [Fact]
+    public void A_widget_without_its_permission_is_not_rendered_and_the_others_render_in_order()
+    {
+        Grants.Custom(_admin, EvaluatorKit.Read);
+        UseWidgets(b => b
+            .AddDashboardWidget<StockWidget>("Stock", EvaluatorKit.Read, order: 2)
+            .AddDashboardWidget<SalesWidget>("Sales", EvaluatorKit.Read, order: 1)
+            .AddDashboardWidget<SecretWidget>("Secret", EvaluatorKit.Secret, order: 0));
+
+        var dashboard = Render<Dashboard>();
+
+        // Widget IDs: module ID and registration position (Stock 0, Sales 1); no type name in the markup.
+        Assert.Equal(["test.1", "test.0"], dashboard.FindAll("[data-adminkit-widget]").Select(w => w.GetAttribute("data-adminkit-widget")));
+        Assert.DoesNotContain(typeof(SalesWidget).Namespace!, dashboard.Markup, StringComparison.Ordinal);
+        Assert.Equal(["Sales", "Stock"], dashboard.FindAll(".adminkit-widget-title").Select(t => t.TextContent.Trim()));
+        Assert.Equal(["SalesWidget", "StockWidget"], dashboard.FindAll("p.slot").Select(p => p.TextContent));
+        Assert.DoesNotContain("Secret", dashboard.Markup, StringComparison.Ordinal);
+        Assert.Equal(0, _instances[typeof(SecretWidget)]);
+        Assert.Empty(dashboard.FindAll(".adminkit-empty"));
+    }
+
+    [Fact]
+    public void A_sensitive_widget_needs_an_MFA_session()
+    {
+        Grants.Custom(_admin, EvaluatorKit.Secret);
+        UseWidgets(b => b.AddDashboardWidget<SecretWidget>("Secret", EvaluatorKit.Secret));
+
+        Assert.Empty(Render<Dashboard>().FindAll("[data-adminkit-widget]"));
+
+        AdminState.Set(Principals.Admin(_admin, mfa: true));
+        Assert.Single(Render<Dashboard>().FindAll("[data-adminkit-widget]"));
+    }
+
+    [Fact]
+    public void Without_a_visible_widget_the_dashboard_shows_the_empty_text()
+    {
+        UseWidgets(b => b.AddDashboardWidget<SalesWidget>("Sales", EvaluatorKit.Read));
+
+        var dashboard = Render<Dashboard>();
+
+        Assert.Contains("No widgets yet.", dashboard.Find(".adminkit-empty").TextContent, StringComparison.Ordinal);
+        Assert.Empty(dashboard.FindAll("[data-adminkit-widget]"));
+        Assert.Equal(0, _instances[typeof(SalesWidget)]);
+    }
+
+    [Fact]
+    public void A_throwing_widget_shows_the_error_text_and_the_other_widgets_render()
+    {
+        Grants.Custom(_admin, EvaluatorKit.Read);
+        UseWidgets(b => b
+            .AddDashboardWidget<ThrowingWidget>("Broken", EvaluatorKit.Read, order: 0)
+            .AddDashboardWidget<AsyncThrowingWidget>("Broken later", EvaluatorKit.Read, order: 1)
+            .AddDashboardWidget<SalesWidget>("Sales", EvaluatorKit.Read, order: 2));
+
+        var dashboard = Render<Dashboard>();
+
+        dashboard.WaitForAssertion(() => Assert.Equal(2, dashboard.FindAll(".adminkit-slot-error").Count));
+        var widgets = dashboard.FindAll("[data-adminkit-widget]");
+        Assert.Equal(3, widgets.Count);
+        Assert.Contains("This part could not be shown.", widgets[0].TextContent, StringComparison.Ordinal);
+        Assert.Contains("This part could not be shown.", widgets[1].TextContent, StringComparison.Ordinal);
+        Assert.Equal("SalesWidget", widgets[2].QuerySelector("p.slot")!.TextContent);
+        Assert.DoesNotContain("widget failed", dashboard.Markup, StringComparison.Ordinal);
+
+        // Logged with the module ID; the details go to the log only.
+        Assert.Equal(2, _log.Entries.Count(e => e.Level == LogLevel.Error && e.Message.Contains("'test'", StringComparison.Ordinal)));
+        Assert.Contains(_log.Entries, e => e.Message.Contains(typeof(ThrowingWidget).FullName!, StringComparison.Ordinal) && e.Exception!.Message == "widget failed");
+    }
+
+    [Fact]
+    public void A_denied_widget_shows_the_access_text_of_its_reason_and_is_not_logged_as_an_error()
+    {
+        Grants.Custom(_admin, EvaluatorKit.Read);
+        UseWidgets(b => b
+            .AddDashboardWidget<ForbiddenWidget>("Denied", EvaluatorKit.Read, order: 0)
+            .AddDashboardWidget<MfaForbiddenWidget>("Needs MFA", EvaluatorKit.Read, order: 1)
+            .AddDashboardWidget<ThrowingWidget>("Broken", EvaluatorKit.Read, order: 2)
+            .AddDashboardWidget<SalesWidget>("Sales", EvaluatorKit.Read, order: 3));
+
+        var dashboard = Render<Dashboard>();
+
+        dashboard.WaitForAssertion(() => Assert.Equal(2, dashboard.FindAll(".adminkit-forbidden").Count));
+        var widgets = dashboard.FindAll("[data-adminkit-widget]");
+
+        // MissingPermission: the access text, no step-up link, no general error text.
+        Assert.Equal("You do not have the permission for this action.", widgets[0].QuerySelector(".adminkit-forbidden")!.TextContent.Trim());
+        Assert.Null(widgets[0].QuerySelector(".adminkit-forbidden-step-up"));
+        Assert.Null(widgets[0].QuerySelector(".adminkit-slot-error"));
+
+        // MfaRequired: the MFA text and a link to the step-up page that comes back here (no redirect).
+        Assert.Equal("This action needs a session with two-factor sign-in.", widgets[1].QuerySelector(".adminkit-forbidden")!.TextContent.Trim());
+        Assert.Equal("step-up?ReturnUrl=%2F", widgets[1].QuerySelector("a.adminkit-forbidden-step-up")!.GetAttribute("href"));
+        Assert.Equal("http://localhost/", Services.GetRequiredService<Microsoft.AspNetCore.Components.NavigationManager>().Uri);
+
+        // A real crash stays a crash; the other widget renders.
+        Assert.Contains("This part could not be shown.", widgets[2].QuerySelector(".adminkit-slot-error")!.TextContent, StringComparison.Ordinal);
+        Assert.Equal("SalesWidget", widgets[3].QuerySelector("p.slot")!.TextContent);
+
+        // Denials: debug lines only (the check logs the denial); the crash: one error 111.
+        var errors = _log.Entries.Where(e => e.Level == LogLevel.Error).ToList();
+        Assert.Contains(typeof(ThrowingWidget).FullName!, Assert.Single(errors).Message, StringComparison.Ordinal);
+        Assert.Equal(2, _log.Entries.Count(e => e.Level == LogLevel.Debug && e.Message.Contains("was denied the permission", StringComparison.Ordinal)));
+        Assert.Contains(_log.Entries, e => e.Level == LogLevel.Debug && e.Message.Contains("'test.secret': MfaRequired", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void A_widget_whose_event_handler_throws_is_contained()
+    {
+        Grants.Custom(_admin, EvaluatorKit.Read);
+        UseWidgets(b => b
+            .AddDashboardWidget<ClickThrowingWidget>("Clicks", EvaluatorKit.Read, order: 0)
+            .AddDashboardWidget<SalesWidget>("Sales", EvaluatorKit.Read, order: 1));
+        var dashboard = Render<Dashboard>();
+
+        dashboard.Find("button.throw").Click();
+
+        dashboard.WaitForAssertion(() => Assert.Single(dashboard.FindAll(".adminkit-slot-error")));
+        Assert.Empty(dashboard.FindAll("button.throw"));
+        Assert.Equal("SalesWidget", dashboard.Find("p.slot").TextContent);
+    }
+
+    [Fact]
+    public void A_widget_goes_after_a_role_change_that_removes_its_permission()
+    {
+        Grants.Custom(_admin, EvaluatorKit.Read);
+        UseWidgets(b => b.AddDashboardWidget<SalesWidget>("Sales", EvaluatorKit.Read));
+        var dashboard = Render<Dashboard>();
+        Assert.Single(dashboard.FindAll("[data-adminkit-widget]"));
+
+        Grants.Clear(_admin);
+        PublishRoleChange();
+
+        dashboard.WaitForAssertion(() => Assert.Empty(dashboard.FindAll("[data-adminkit-widget]")));
+        Assert.NotNull(dashboard.Find(".adminkit-empty"));
+    }
+
+    private void UseWidgets(Action<IAdminModuleBuilder> configure) => Services.AddSingleton(SlotKit.Catalog(configure));
 }
