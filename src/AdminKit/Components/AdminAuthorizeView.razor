@@ -1,0 +1,37 @@
+@using Microsoft.AspNetCore.Components
+@namespace AdminKit.Components
+@inject IAdminAuthorization Authorization
+@* Shows content by a permission. Convenience only: the action behind a button checks again with
+   IAdminAuthorization.EnsurePermissionAsync. *@
+@if (_allowed)
+{
+  @ChildContent
+}
+else if (_checked)
+{
+  @NotAuthorized
+}
+
+@code {
+    private bool _allowed;
+    private bool _checked;
+
+    /// <summary>The permission that the current admin needs; a sensitive one also needs a two-factor session.</summary>
+    [Parameter, EditorRequired]
+    public string Permission { get; set; } = string.Empty;
+
+    /// <summary>The content for an admin with the permission.</summary>
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+    /// <summary>The content for an admin without the permission; nothing when it is null.</summary>
+    [Parameter]
+    public RenderFragment? NotAuthorized { get; set; }
+
+    /// <inheritdoc />
+    protected override async Task OnParametersSetAsync()
+    {
+        _allowed = await Authorization.HasPermissionAsync(Permission);
+        _checked = true;
+    }
+}

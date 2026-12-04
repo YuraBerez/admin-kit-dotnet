@@ -48,7 +48,7 @@ public sealed class StartupTests(PostgresFixture postgres) : IClassFixture<Postg
 
         await Task.WhenAll(Task.Run(() => first.CreateClient().Dispose()), Task.Run(() => second.CreateClient().Dispose()));
 
-        Assert.Equal(1L, await Sql.ScalarAsync(db, "SELECT count(*) FROM admin.__migrations_history"));
+        Assert.Equal(Sql.MigrationCount, await Sql.ScalarAsync(db, "SELECT count(*) FROM admin.__migrations_history"));
     }
 
     [Fact]
@@ -77,7 +77,7 @@ public sealed class StartupTests(PostgresFixture postgres) : IClassFixture<Postg
             }
         }
 
-        Assert.Equal(1L, await Sql.ScalarAsync(db, "SELECT count(*) FROM admin.__migrations_history"));
+        Assert.Equal(Sql.MigrationCount, await Sql.ScalarAsync(db, "SELECT count(*) FROM admin.__migrations_history"));
         Assert.Equal(0L, await Sql.ScalarAsync(postgres.As(db, runtime), "SELECT count(*) FROM admin.settings"));
     }
 

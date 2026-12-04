@@ -1,0 +1,160 @@
+using System.Security.Claims;
+using AdminKit.Data;
+using Microsoft.Extensions.Logging;
+
+namespace AdminKit.Authorization;
+
+/// <summary>
+/// The only place that decides a permission. Endpoint authorization, the router, the menu,
+/// <c>AdminAuthorizeView</c> and <see cref="IAdminAuthorization"/> call it. The read path depends on
+/// the unit of work, not on the caller: inside an active unit it reads the database in that
+/// transaction (once per unit); outside it uses <see cref="AdminPermissionCache"/>.
+/// </summary>
+internal sealed partial class AdminPermissionEvaluator(
+    AdminPermissionRegistry registry,
+    IAdminRoleGrantStore store,
+    AdminPermissionCache cache,
+    AdminUnitOfWork unitOfWork,
+    ILogger<AdminPermissionEvaluator> logger)
+{
+    private static readonly object UnitMemoKey = new();
+
+    /// <summary>Checks a permission. Returns null when it is granted, else the reason.</summary>
+    /// <param name="user">The principal; only its <c>AdminKit</c> identity counts.</param>
+    /// <param name="isMfaSession">True when the session passed a multi-factor step.</param>
+    /// <param name="permission">The permission name.</param>
+    /// <param name="cancellationToken">Cancels the database read.</param>
+    public async Task<AdminForbiddenReason?> CheckAsync(ClaimsPrincipal? user, bool isMfaSession, string permission, CancellationToken cancellationToken)
+    {
+        // 1. An admin of the AdminKit scheme.
+        if (AdminSessionClaims.AdminIdentity(user) is not { } identity)
+        {
+            return AdminForbiddenReason.NotSignedIn;
+        }
+
+        // 2. A registered permission.
+        if (registry.Find(permission) is not { } definition)
+        {
+            LogUnknownPermission(logger, permission);
+            return AdminForbiddenReason.MissingPermission;
+        }
+
+        // 3. In the effective set. An ID that is not a GUID is not an admin account and has no roles.
+        if (!Guid.TryParse(identity.FindFirst(ClaimTypes.NameIdentifier)!.Value, out var adminId)
+            || !(await GetPermissionsAsync(adminId, cancellationToken).ConfigureAwait(false)).Contains(definition.Name))
+        {
+            return AdminForbiddenReason.MissingPermission;
+        }
+
+        // 4. A sensitive permission needs a multi-factor session.
+        return definition.Sensitive && !isMfaSession ? AdminForbiddenReason.MfaRequired : null;
+    }
+
+    /// <summary>Checks the access rule of a routable page. Returns null when the page may open.</summary>
+    public Task<AdminForbiddenReason?> CheckPageAsync(ClaimsPrincipal? user, bool isMfaSession, Type page, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(page);
+        if (!registry.Pages.TryGetValue(page, out var rule))
+        {
+            // Not a scanned page (fail closed): its rule is read again and errors deny it.
+            var errors = new List<string>();
+            rule = AdminPageScanner.Read(page, registry.Find, errors);
+            if (rule is null)
+            {
+                LogInvalidPage(logger, page.FullName, string.Join(" ", errors));
+                return Task.FromResult<AdminForbiddenReason?>(AdminForbiddenReason.MissingPermission);
+            }
+        }
+
+        return rule.Access switch
+        {
+            AdminPageAccess.Anonymous => Task.FromResult<AdminForbiddenReason?>(null),
+            AdminPageAccess.AnyAdmin => Task.FromResult(AdminSessionClaims.AdminIdentity(user) is null ? AdminForbiddenReason.NotSignedIn : (AdminForbiddenReason?)null),
+            _ => CheckAsync(user, isMfaSession, rule.Permission!, cancellationToken),
+        };
+    }
+
+    /// <summary>The effective permission set of an admin, by the read path of the current unit of work.</summary>
+    public async Task<IReadOnlySet<string>> GetPermissionsAsync(Guid adminId, CancellationToken cancellationToken)
+    {
+        if (unitOfWork.Current is { } unit)
+        {
+            var memo = (Dictionary<Guid, IReadOnlySet<string>>)unit.GetOrAddItem(UnitMemoKey, static () => new Dictionary<Guid, IReadOnlySet<string>>());
+            if (!memo.TryGetValue(adminId, out var inUnit))
+            {
+                inUnit = await LoadAsync(adminId, cancellationToken).ConfigureAwait(false);
+                memo[adminId] = inUnit;
+            }
+
+            return inUnit;
+        }
+
+        if (cache.TryGet(adminId, out var cached))
+        {
+            return cached;
+        }
+
+        var generation = cache.Generation;
+        var permissions = await LoadAsync(adminId, cancellationToken).ConfigureAwait(false);
+        cache.Store(adminId, permissions, generation);
+        return permissions;
+    }
+
+    /// <summary>Drops the set that the current unit read for <paramref name="adminId"/>; a role change in the unit calls it.</summary>
+    public void ForgetInUnit(Guid adminId)
+    {
+        if (unitOfWork.Current is { } unit && unit.TryGetItem(UnitMemoKey, out var memo))
+        {
+            ((Dictionary<Guid, IReadOnlySet<string>>)memo!).Remove(adminId);
+        }
+    }
+
+    /// <summary>The permissions of a built-in role, from code.</summary>
+    public IReadOnlySet<string> BuiltInPermissions(Guid roleId)
+    {
+        IEnumerable<AdminPermissionDefinition> granted =
+            roleId == AdminBuiltInRoleIds.SuperAdmin ? registry.Permissions.Values
+            : roleId == AdminBuiltInRoleIds.Admin ? registry.Permissions.Values.Where(p => p.GrantTo.HasFlag(AdminBuiltInRoles.Admin))
+            : roleId == AdminBuiltInRoleIds.Manager ? registry.Permissions.Values.Where(p => p.GrantTo.HasFlag(AdminBuiltInRoles.Manager))
+            : [];
+        return granted.Select(p => p.Name).ToHashSet(StringComparer.Ordinal);
+    }
+
+    private async Task<IReadOnlySet<string>> LoadAsync(Guid adminId, CancellationToken cancellationToken)
+    {
+        var grants = await store.GetGrantsAsync(adminId, cancellationToken).ConfigureAwait(false);
+        var permissions = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var grant in grants)
+        {
+            if (string.Equals(grant.Kind, AdminRoleKinds.BuiltIn, StringComparison.Ordinal))
+            {
+                permissions.UnionWith(BuiltInPermissions(grant.RoleId));
+                continue;
+            }
+
+            foreach (var name in grant.Permissions)
+            {
+                // A stored permission counts only while it is registered; SuperAdmin-only ones never count here.
+                if (registry.Find(name) is { SuperAdminOnly: false })
+                {
+                    permissions.Add(name);
+                }
+                else
+                {
+                    LogStoredPermissionIgnored(logger, name, grant.RoleId);
+                }
+            }
+        }
+
+        return permissions;
+    }
+
+    [LoggerMessage(EventId = 20, Level = LogLevel.Error, Message = "AdminKit denied a check of the permission '{Permission}': it is not registered.")]
+    private static partial void LogUnknownPermission(ILogger logger, string permission);
+
+    [LoggerMessage(EventId = 21, Level = LogLevel.Warning, Message = "AdminKit ignores the permission '{Permission}' of role {RoleId}: it is not registered or is for SuperAdmin only.")]
+    private static partial void LogStoredPermissionIgnored(ILogger logger, string permission, Guid roleId);
+
+    [LoggerMessage(EventId = 22, Level = LogLevel.Error, Message = "AdminKit denied the page {Page}: {Errors}")]
+    private static partial void LogInvalidPage(ILogger logger, string? page, string errors);
+}

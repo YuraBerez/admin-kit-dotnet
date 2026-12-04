@@ -1,11 +1,17 @@
+using AdminKit.Authorization;
+using AdminKit.Data;
 using AdminKit.Security;
 using AdminKit.Shell;
+using AdminKit.Tests.Authorization;
+using AdminKit.Tests.Data;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using MudBlazor.Services;
 
 namespace AdminKit.Tests.Shell;
 
-/// <summary>A bUnit context with the services that the admin shell needs.</summary>
+/// <summary>A bUnit context with the services that the admin shell needs, and the real evaluator on a fake grant store.</summary>
 public abstract class ShellTestContext : BunitContext, IAsyncLifetime
 {
     protected ShellTestContext()
@@ -13,11 +19,26 @@ public abstract class ShellTestContext : BunitContext, IAsyncLifetime
         JSInterop.Mode = JSRuntimeMode.Loose;
         Services.AddMudServices();
         Services.AddLocalization();
+        Services.AddSingleton(typeof(ILogger<>), typeof(NullLogger<>));
         Services.AddSingleton(AdminMenu.CreateDefault());
         Services.AddSingleton(AdminState);
+        Services.AddSingleton(EvaluatorKit.TestRegistry());
+        Services.AddSingleton<TimeProvider>(Time);
+        Services.AddSingleton<AdminPermissionCache>();
+        Services.AddSingleton<IAdminRoleGrantStore>(Grants);
+        Services.AddSingleton(new AdminUnitOfWork(new AdminKitDataSource(() => new FakeDataSource()), NullLogger<AdminUnitOfWork>.Instance));
+        Services.AddSingleton<AdminPermissionEvaluator>();
+        Services.AddScoped<AdminContext>();
+        Services.AddScoped<IAdminContext>(sp => sp.GetRequiredService<AdminContext>());
+        Services.AddScoped<AdminAuthorization>();
+        Services.AddScoped<IAdminAuthorization>(sp => sp.GetRequiredService<AdminAuthorization>());
     }
 
     internal AdminAuthenticationState AdminState { get; } = new();
+
+    internal FakeGrantStore Grants { get; } = new();
+
+    internal ManualTime Time { get; } = new();
 
     Task IAsyncLifetime.InitializeAsync() => Task.CompletedTask;
 

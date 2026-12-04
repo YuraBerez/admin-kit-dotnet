@@ -581,6 +581,15 @@ Half a day before the first code PR. Results go into this file.
 | P3 | The .NET 10 `NotFoundPage` and the access-denied route work with `AuthorizeRouteView`; the cookie `AccessDeniedPath` is relative to the branch path base, as `LoginPath` | Set the access-denied path in `OnRedirectToAccessDenied` |
 | P4 | `SELECT ... FOR UPDATE` through EF Core in the unit of work transaction (`FromSql` on `roles`) | Raw `NpgsqlCommand` on the unit's connection |
 
+### Spike results (.NET SDK 10.0.403, runtime 10.0.14, PostgreSQL 18)
+
+| ID | Result | Consequence |
+|---|---|---|
+| P1 | **Partly.** Endpoint authorization reads `IAuthorizationRequirementData` (the authorization middleware collects it from the endpoint metadata), and with `Policy = "AdminKit"` the host `DefaultPolicy` is not combined (integration test with a JWT-only default policy that needs `sub`: the admin page opens). `AuthorizeRouteView` (and `AuthorizeView`) do **not** read it: `Microsoft.AspNetCore.Components.Authorization` has no reference to the interface, and a bUnit test with a failing requirement handler rendered the page (the same requirement inside the named policy denied it) | The attribute stays as planned. The router uses the P2 fallback, an own route view (`AdminRouteView`) that calls the evaluator; no policy provider is replaced. `AdminAuthorizeView` calls `IAdminAuthorization` directly |
+| P2 | Not needed: the own route view reads the principal of `AdminAuthenticationState`, not a cascading value. The admin's cascading value still wins over a host `AddCascadingAuthenticationState()` (core test) | None |
+| P3 | Yes. `NotFoundPage` works with the own route view (the not-found page is `[AllowAnonymous]`). `AccessDeniedPath = "/access-denied"` is relative to the branch path base like `LoginPath` (tests with `/admin` and `/app/admin`) | None |
+| P4 | Yes. `FromSql($"... FOR UPDATE")` on a context from `AdminDbContextFactory` in a unit holds the row lock: a second connection gets `55P03` with `lock_timeout` | PR 3 uses `FromSql` |
+
 ## 10. Risks
 
 - **R1: a host module handler that does not check.** A Blazor event handler in a host module can
@@ -653,6 +662,27 @@ action).
 | Q7 | Who adds the FK `admin_roles.admin_id → admins.id` | The PR (#4 or #5) that merges second |
 
 No open questions at the moment.
+
+## Deviations in PR 1
+
+- Router: own route view instead of `AuthorizeRouteView` (spike P1).
+- `NotFound` keeps `[AllowAnonymous]` (core decision: an unknown path gives 404, not a redirect to
+  the login page). The page scanner accepts `[AllowAnonymous]`, like `[AdminAnyAdmin]`, only on
+  AdminKit pages, and rejects a plain `[Authorize]` on an admin page.
+- The error boundary for `AdminForbiddenException` (planned for PR 4) and `AdminAuthorizeView`
+  without the re-render on `AdminPermissionsChanged` (PR 3 and PR 4) are in PR 1.
+- MFA: endpoint authorization reads `amr` from the principal; `IAdminAuthorization`, the router,
+  the menu and `AdminAuthorizeView` read `IAdminContext.IsMfaSession`, which stays `false` until
+  #4 PR 2. Until then those paths deny every sensitive permission (fail closed).
+- An admin ID that is not a GUID has no roles (it passes `[AdminAnyAdmin]` only).
+- The deny matrix covers pages; admin endpoints come with #7. A test module assembly
+  (`tests/AdminKit.TestModule`, internal hook `AdminKitTestModule`) gives it permission pages
+  until the module API.
+- Core fix: with a second migration, parallel `admin-kit migrate` runs applied `Roles` twice (EF
+  Core locks the history table per migration). `AdminKitMigrator` now holds a session-level
+  advisory lock around the whole migration.
+- Q7: `admin_roles.admin_id` has no foreign key yet; the PR of #4 or #5 that merges second adds
+  it and the `is_active` join in the set query.
 
 ## Revision log
 

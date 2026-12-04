@@ -7,11 +7,12 @@ namespace AdminKit.IntegrationTests.Infrastructure;
 /// <summary>A generic host with AdminKit, not started: what a command sees.</summary>
 internal static class AdminKitHosts
 {
-    public static IHost Build(Action<AdminKitOptions> configure)
+    public static IHost Build(Action<AdminKitOptions> configure, Action<IServiceCollection>? services = null)
     {
         var builder = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings());
         builder.Services.AddLogging();
         builder.Services.AddAdminKit(configure);
+        services?.Invoke(builder.Services);
         return builder.Build();
     }
 

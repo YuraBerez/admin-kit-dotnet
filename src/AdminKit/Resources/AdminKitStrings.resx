@@ -60,4 +60,32 @@
     <value>The session ended. Reload the page.</value>
     <comment>Shown when the server rejected the session.</comment>
   </data>
+  <data name="AccessDeniedTitle" xml:space="preserve">
+    <value>Access denied</value>
+    <comment>Title of the access-denied page.</comment>
+  </data>
+  <data name="AccessDeniedText" xml:space="preserve">
+    <value>You do not have the permission to open this page.</value>
+    <comment>Shown when the admin lacks the permission of a page.</comment>
+  </data>
+  <data name="AccessDeniedMfa" xml:space="preserve">
+    <value>This action needs a session with two-factor sign-in.</value>
+    <comment>Shown when a sensitive permission needs a two-factor session.</comment>
+  </data>
+  <data name="ForbiddenAction" xml:space="preserve">
+    <value>You do not have the permission for this action.</value>
+    <comment>Shown when an action of the page was denied.</comment>
+  </data>
+  <data name="PermissionRolesManage" xml:space="preserve">
+    <value>Manage roles and their permissions</value>
+    <comment>Description of the permission roles.manage.</comment>
+  </data>
+  <data name="PermissionAdminsManage" xml:space="preserve">
+    <value>Manage admin accounts and their roles</value>
+    <comment>Description of the permission admins.manage.</comment>
+  </data>
+  <data name="PermissionSettingsManage" xml:space="preserve">
+    <value>Manage the admin settings</value>
+    <comment>Description of the permission settings.manage.</comment>
+  </data>
 </root>

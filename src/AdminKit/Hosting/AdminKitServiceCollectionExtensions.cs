@@ -1,9 +1,11 @@
 using AdminKit;
+using AdminKit.Authorization;
 using AdminKit.Data;
 using AdminKit.Hosting;
 using AdminKit.Security;
 using AdminKit.Shell;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Components.Server.Circuits;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
@@ -16,7 +18,8 @@ public static class AdminKitServiceCollectionExtensions
 {
     /// <summary>
     /// Registers AdminKit: its options (checked when the host starts), its database access, the
-    /// <c>AdminKit</c> cookie scheme and policy, the Razor components and the start tasks. Call it
+    /// <c>AdminKit</c> cookie scheme and policy, the permission registry and
+    /// <see cref="IAdminAuthorization"/>, the Razor components and the start tasks. Call it
     /// once. It never sets the host's default scheme or policies; a host with exactly one scheme and
     /// no default keeps that scheme as its default.
     /// </summary>
@@ -46,6 +49,19 @@ public static class AdminKitServiceCollectionExtensions
         services.AddSingleton<AdminKitMigrator>();
         services.AddSingleton<AdminKitPath>();
         services.AddHostedService<AdminKitStartupService>();
+
+        // Permissions: the registry is frozen when the host is built; its errors stop the start.
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddSingleton(sp => AdminPermissionRegistry.Build(
+            [.. AdminKitPermissions.All, .. sp.GetService<AdminKitTestModule>()?.Permissions ?? []],
+            sp.GetService<AdminKitTestModule>() is { } module ? [module.PageAssembly] : []));
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<AdminKitOptions>, AdminPermissionValidator>());
+        services.AddSingleton<AdminPermissionCache>();
+        services.AddSingleton<IAdminRoleGrantStore, AdminRoleGrantStore>();
+        services.AddSingleton<AdminPermissionEvaluator>();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IAuthorizationHandler, AdminPermissionHandler>());
+        services.AddScoped<AdminAuthorization>();
+        services.AddScoped<IAdminAuthorization>(sp => sp.GetRequiredService<AdminAuthorization>());
 
         services.AddAuthentication().AddCookie(AdminKitAuthentication.Scheme, AdminKitAuthentication.ConfigureCookie);
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IPostConfigureOptions<AuthenticationOptions>, AdminKitDefaultScheme>());

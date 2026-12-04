@@ -1,10 +1,15 @@
 using AdminKit.Shell;
+using AdminKit.Tests.Authorization;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace AdminKit.Tests.Shell;
 
 public sealed class AdminNavMenuTests : ShellTestContext
 {
+    private readonly Guid _admin = Guid.NewGuid();
+
+    public AdminNavMenuTests() => AdminState.Set(Principals.Admin(_admin));
+
     [Fact]
     public void The_default_menu_has_the_dashboard_at_the_prefix_root()
     {
@@ -20,16 +25,34 @@ public sealed class AdminNavMenuTests : ShellTestContext
     {
         Services.AddSingleton(new AdminMenu(
         [
-            new AdminMenuItem("Second", "b", "icon", Order: 2),
-            new AdminMenuItem("Group two item", "x", "icon", Group: "Group two", Order: 5),
-            new AdminMenuItem("First", "a", "icon", Order: 1),
-            new AdminMenuItem("Group one second", "z", "icon", Group: "Group one", Order: 4),
-            new AdminMenuItem("Group one first", "y", "icon", Group: "Group one", Order: 3),
+            new AdminMenuItem("Second", "b", "icon", typeof(Dashboard), Order: 2),
+            new AdminMenuItem("Group two item", "x", "icon", typeof(Dashboard), Group: "Group two", Order: 5),
+            new AdminMenuItem("First", "a", "icon", typeof(Dashboard), Order: 1),
+            new AdminMenuItem("Group one second", "z", "icon", typeof(Dashboard), Group: "Group one", Order: 4),
+            new AdminMenuItem("Group one first", "y", "icon", typeof(Dashboard), Group: "Group one", Order: 3),
         ]));
 
         var menu = Render<AdminNavMenu>();
 
         Assert.Equal(["a", "b", "y", "z", "x"], menu.FindAll("a.mud-nav-link").Select(a => a.GetAttribute("href")));
         Assert.Equal(["Group one", "Group two"], menu.FindAll(".mud-nav-group > button").Select(g => g.TextContent.Trim()));
+    }
+
+    [Fact]
+    public void An_item_whose_page_the_admin_may_not_open_is_hidden_and_an_empty_group_too()
+    {
+        Grants.Custom(_admin, EvaluatorKit.Read);
+        Services.AddSingleton(new AdminMenu(
+        [
+            new AdminMenuItem("Read", "t/read", "icon", typeof(ReadPage), Group: "Data"),
+            new AdminMenuItem("Secret", "t/secret", "icon", typeof(SecretPage), Group: "Data"),
+            new AdminMenuItem("Bad", "t/none", "icon", typeof(NoRulePage)),
+            new AdminMenuItem("Other secret", "t/secret2", "icon", typeof(SecretPage), Group: "Hidden"),
+        ]));
+
+        var menu = Render<AdminNavMenu>();
+
+        Assert.Equal(["t/read"], menu.FindAll("a.mud-nav-link").Select(a => a.GetAttribute("href")));
+        Assert.Equal(["Data"], menu.FindAll(".mud-nav-group > button").Select(g => g.TextContent.Trim()));
     }
 }

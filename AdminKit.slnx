@@ -9,6 +9,7 @@
   <Folder Name="/tests/">
     <Project Path="tests/AdminKit.IntegrationTests/AdminKit.IntegrationTests.csproj" />
     <Project Path="tests/AdminKit.TestHost/AdminKit.TestHost.csproj" />
+    <Project Path="tests/AdminKit.TestModule/AdminKit.TestModule.csproj" />
     <Project Path="tests/AdminKit.Tests/AdminKit.Tests.csproj" />
   </Folder>
   <Folder Name="/samples/">

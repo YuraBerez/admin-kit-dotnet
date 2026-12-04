@@ -1,4 +1,5 @@
 @using System.ComponentModel
+@using AdminKit
 @using Microsoft.AspNetCore.Components
 @using Microsoft.AspNetCore.Components.Authorization
 @using Microsoft.AspNetCore.Components.Web
@@ -9,7 +10,8 @@
 @attribute [EditorBrowsable(EditorBrowsableState.Never)]
 @inject IStringLocalizer<AdminKitStrings> L
 @* The admin layout: app bar, menu drawer and the page in an error boundary. An anonymous user
-   (the 404 page) gets no menu. Not a contract. *@
+   (the 404 page) gets no menu. A denied action (AdminForbiddenException) shows a message and
+   keeps the circuit. Not a contract. *@
 <MudThemeProvider />
 <MudPopoverProvider />
 <MudLayout>
@@ -33,8 +35,15 @@
       <MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="adminkit-content">
         <ErrorBoundary @ref="_errorBoundary">
           <ChildContent>@Body</ChildContent>
-          <ErrorContent>
-            <MudAlert Severity="Severity.Error">@L["ErrorText"]</MudAlert>
+          <ErrorContent Context="error">
+            @if (error is AdminForbiddenException forbidden)
+            {
+              <MudAlert Severity="Severity.Warning" Class="adminkit-forbidden">@(forbidden.Reason == AdminForbiddenReason.MfaRequired ? L["AccessDeniedMfa"] : L["ForbiddenAction"])</MudAlert>
+            }
+            else
+            {
+              <MudAlert Severity="Severity.Error">@L["ErrorText"]</MudAlert>
+            }
           </ErrorContent>
         </ErrorBoundary>
       </MudContainer>

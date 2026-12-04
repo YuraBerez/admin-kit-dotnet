@@ -1,0 +1,45 @@
+using AdminKit.Authorization;
+
+namespace AdminKit.IntegrationTests.Infrastructure;
+
+/// <summary>Role rows by direct inserts, until the role services (#5 PR 3). The admins table comes with #4.</summary>
+internal static class RoleRows
+{
+    /// <summary>Creates a custom role with the permissions and returns its ID.</summary>
+    public static async Task<Guid> CreateCustomAsync(string db, params string[] permissions)
+    {
+        var id = Guid.NewGuid();
+        var name = "role-" + id.ToString("N")[..8];
+        await Sql.ExecAsync(db, """
+            INSERT INTO admin.roles (id, name, normalized_name, kind, created_at, updated_at, updated_by, version)
+            VALUES (@p0, @p1, upper(@p1), 'custom', now(), now(), 'system:test', 1)
+            """, id, name);
+        foreach (var permission in permissions)
+        {
+            await Sql.ExecAsync(db, "INSERT INTO admin.role_permissions (role_id, permission) VALUES (@p0, @p1)", id, permission);
+        }
+
+        return id;
+    }
+
+    public static Task AssignAsync(string db, Guid adminId, Guid roleId) =>
+        Sql.ExecAsync(db, "INSERT INTO admin.admin_roles (admin_id, role_id, assigned_at, assigned_by) VALUES (@p0, @p1, now(), 'system:test')", adminId, roleId);
+
+    /// <summary>A new admin ID with a new custom role that holds the permissions.</summary>
+    public static async Task<Guid> AdminWithAsync(string db, params string[] permissions)
+    {
+        var adminId = Guid.NewGuid();
+        await AssignAsync(db, adminId, await CreateCustomAsync(db, permissions));
+        return adminId;
+    }
+
+    public static async Task<Guid> SuperAdminAsync(string db)
+    {
+        var adminId = Guid.NewGuid();
+        await AssignAsync(db, adminId, AdminBuiltInRoleIds.SuperAdmin);
+        return adminId;
+    }
+
+    public static Task RevokeAsync(string db, Guid roleId, string permission) =>
+        Sql.ExecAsync(db, "DELETE FROM admin.role_permissions WHERE role_id = @p0 AND permission = @p1", roleId, permission);
+}

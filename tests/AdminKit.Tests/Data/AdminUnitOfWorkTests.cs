@@ -1,4 +1,6 @@
 using AdminKit.Data;
+using AdminKit.Tests.Authorization;
+using Microsoft.Extensions.Logging;
 
 namespace AdminKit.Tests.Data;
 
@@ -7,9 +9,11 @@ public sealed class AdminUnitOfWorkTests : IDisposable
     private readonly FakeDataSource _dataSource = new();
     private readonly AdminUnitOfWork _unitOfWork;
 
+    private ListLogger<AdminUnitOfWork> Log { get; } = new();
+
     public AdminUnitOfWorkTests()
     {
-        _unitOfWork = new AdminUnitOfWork(new AdminKitDataSource(() => _dataSource));
+        _unitOfWork = new AdminUnitOfWork(new AdminKitDataSource(() => _dataSource), Log);
     }
 
     [Fact]
@@ -113,5 +117,119 @@ public sealed class AdminUnitOfWorkTests : IDisposable
         await Assert.ThrowsAsync<ArgumentNullException>(() => _unitOfWork.ExecuteAsync<int>(null!));
     }
 
+    [Fact]
+    public async Task After_commit_callbacks_run_once_in_order_after_the_commit()
+    {
+        var calls = new List<string>();
+
+        await _unitOfWork.ExecuteAsync(_ =>
+        {
+            _unitOfWork.Current!.OnCommitted(() => calls.Add("first:" + Committed()));
+            _unitOfWork.Current!.OnCommitted(() => calls.Add("second:" + Committed()));
+            Assert.Empty(calls);
+            return Task.FromResult(true);
+        });
+
+        Assert.Equal(["first:True", "second:True"], calls);
+        await _unitOfWork.ExecuteAsync(_ => Task.FromResult(true));
+        Assert.Equal(2, calls.Count);
+    }
+
+    [Fact]
+    public async Task After_commit_callbacks_do_not_run_after_a_rollback()
+    {
+        var ran = false;
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _unitOfWork.ExecuteAsync<bool>(_ =>
+        {
+            _unitOfWork.Current!.OnCommitted(() => ran = true);
+            throw new InvalidOperationException("after the change");
+        }));
+
+        Assert.False(ran);
+    }
+
+    [Fact]
+    public async Task A_callback_of_a_nested_unit_waits_for_the_outer_commit()
+    {
+        var ran = false;
+
+        await _unitOfWork.ExecuteAsync(async ct =>
+        {
+            await _unitOfWork.ExecuteAsync(_ =>
+            {
+                _unitOfWork.Current!.OnCommitted(() => ran = true);
+                return Task.FromResult(true);
+            }, ct);
+
+            // The inner unit returned first; the outer unit has not committed yet.
+            Assert.False(ran);
+            return true;
+        });
+
+        Assert.True(ran);
+    }
+
+    [Fact]
+    public async Task A_callback_of_a_nested_unit_does_not_run_when_the_outer_unit_throws_later()
+    {
+        var ran = false;
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _unitOfWork.ExecuteAsync<bool>(async ct =>
+        {
+            await _unitOfWork.ExecuteAsync(_ =>
+            {
+                _unitOfWork.Current!.OnCommitted(() => ran = true);
+                return Task.FromResult(true);
+            }, ct);
+            throw new InvalidOperationException("outer work failed");
+        }));
+
+        Assert.False(ran);
+    }
+
+    [Fact]
+    public async Task A_failed_callback_is_logged_and_the_commit_and_the_next_callbacks_stay()
+    {
+        var next = false;
+
+        var result = await _unitOfWork.ExecuteAsync(_ =>
+        {
+            _unitOfWork.Current!.OnCommitted(() => throw new InvalidOperationException("callback failed"));
+            _unitOfWork.Current!.OnCommitted(() => next = true);
+            return Task.FromResult(7);
+        });
+
+        Assert.Equal(7, result);
+        Assert.True(Assert.Single(Assert.Single(_dataSource.Connections).Transactions).Committed);
+        Assert.True(next);
+        var entry = Assert.Single(Log.Entries);
+        Assert.Equal(LogLevel.Error, entry.Level);
+        Assert.IsType<InvalidOperationException>(entry.Exception);
+    }
+
+    [Fact]
+    public async Task Unit_items_live_as_long_as_the_unit()
+    {
+        var key = new object();
+
+        await _unitOfWork.ExecuteAsync(_ =>
+        {
+            var first = _unitOfWork.Current!.GetOrAddItem(key, () => new object());
+            Assert.Same(first, _unitOfWork.Current!.GetOrAddItem(key, () => new object()));
+            Assert.True(_unitOfWork.Current!.TryGetItem(key, out var found));
+            Assert.Same(first, found);
+            return Task.FromResult(true);
+        });
+
+        await _unitOfWork.ExecuteAsync(ct =>
+        {
+            Assert.False(_unitOfWork.Current!.TryGetItem(key, out _));
+            return Task.FromResult(true);
+        });
+    }
+
     public void Dispose() => _dataSource.Dispose();
+
+    private bool Committed() => _dataSource.Connections[^1].Transactions[^1].Committed;
 }

@@ -1,4 +1,5 @@
 @using System.ComponentModel
+@using AdminKit.Authorization
 @using Microsoft.AspNetCore.Components
 @using Microsoft.AspNetCore.Components.Routing
 @using Microsoft.Extensions.Localization
@@ -6,10 +7,12 @@
 @namespace AdminKit.Shell
 @attribute [EditorBrowsable(EditorBrowsableState.Never)]
 @inject AdminMenu Menu
+@inject AdminAuthorization Access
 @inject IStringLocalizer<AdminKitStrings> L
-@* The menu from the internal registry. Not a contract. *@
+@* The menu from the internal registry, without the entries whose page the admin may not open
+   (convenience only: the page checks again). Not a contract. *@
 <MudNavMenu>
-  @foreach (var group in Menu.Groups)
+  @foreach (var group in _groups)
   {
     if (group.Title is null)
     {
@@ -23,6 +26,32 @@
 </MudNavMenu>
 
 @code {
+    private IReadOnlyList<AdminMenuGroup> _groups = [];
+
+    /// <inheritdoc />
+    protected override async Task OnInitializedAsync()
+    {
+        var visible = new List<AdminMenuGroup>();
+        foreach (var group in Menu.Groups)
+        {
+            var items = new List<AdminMenuItem>();
+            foreach (var item in group.Items)
+            {
+                if (await Access.CheckPageAsync(item.Page) is null)
+                {
+                    items.Add(item);
+                }
+            }
+
+            if (items.Count > 0)
+            {
+                visible.Add(group with { Items = items });
+            }
+        }
+
+        _groups = visible;
+    }
+
     private RenderFragment Links(IReadOnlyList<AdminMenuItem> items) => __builder =>
     {
         foreach (var item in items)

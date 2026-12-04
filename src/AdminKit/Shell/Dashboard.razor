@@ -6,6 +6,7 @@
 @using MudBlazor
 @namespace AdminKit.Shell
 @attribute [EditorBrowsable(EditorBrowsableState.Never)]
+@attribute [AdminAnyAdmin]
 @inject IStringLocalizer<AdminKitStrings> L
 @* The start page. Modules add widgets with #7. Not a contract. *@
 <AdminPage Title="@L["Dashboard"]">

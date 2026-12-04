@@ -1,3 +1,4 @@
+using AdminKit.Authorization;
 using AdminKit.Hosting;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Http;
@@ -12,6 +13,9 @@ internal static class AdminKitAuthentication
 
     public const string Policy = "AdminKit";
 
+    /// <summary>The access-denied page, relative to the branch path base like the login path.</summary>
+    public const string AccessDeniedPath = "/access-denied";
+
     public static void ConfigureCookie(CookieAuthenticationOptions options)
     {
         options.Cookie.Name = "__Secure-AdminKit";
@@ -22,6 +26,20 @@ internal static class AdminKitAuthentication
         // Relative to the branch path base ({host PathBase}{prefix}). Cookie.Path stays null, so the
         // handler sets the path to the branch path base too.
         options.LoginPath = "/login";
+        options.AccessDeniedPath = AccessDeniedPath;
+
+        // A page that failed for MFA says so on the access-denied page (#4 sends it to the step-up page).
+        options.Events.OnRedirectToAccessDenied = static context =>
+        {
+            var uri = context.RedirectUri;
+            if (context.HttpContext.Items.ContainsKey(AdminPermissionHandler.MfaRequiredKey))
+            {
+                uri += (uri.Contains('?', StringComparison.Ordinal) ? "&" : "?") + "reason=mfa";
+            }
+
+            context.Response.Redirect(uri);
+            return Task.CompletedTask;
+        };
 
         // In a host without a scheme of its own, AdminKit is the implicit default scheme. The admin
         // cookie must never be a host user, so it is valid only for requests to the admin: in the

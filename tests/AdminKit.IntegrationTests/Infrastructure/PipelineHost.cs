@@ -19,13 +19,18 @@ internal static class PipelineHost
 
     private static readonly byte[] JwtKey = RandomNumberGenerator.GetBytes(32);
 
-    public static TestHostFactory Create(string scenario, string? prefix = null)
+    /// <param name="scenario">The host pipeline.</param>
+    /// <param name="prefix">The admin prefix; the default is <c>/admin</c>.</param>
+    /// <param name="connectionString">A migrated database; the default is a database that is never opened.</param>
+    /// <param name="testModule">Adds the pages and permissions of <c>AdminKit.TestModule</c>.</param>
+    public static TestHostFactory Create(string scenario, string? prefix = null, string? connectionString = null, bool testModule = false)
     {
         var settings = new Dictionary<string, string?>
         {
             ["Scenario"] = scenario,
-            ["ConnectionStrings:AdminKit"] = "Host=localhost;Database=unused",
+            ["ConnectionStrings:AdminKit"] = connectionString ?? "Host=localhost;Database=unused",
             ["Jwt:Key"] = Convert.ToBase64String(JwtKey),
+            ["AdminKit:TestModule"] = testModule ? "true" : "false",
         };
         if (prefix is not null)
         {
@@ -40,12 +45,21 @@ internal static class PipelineHost
         factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, HandleCookies = false });
 
     /// <summary>A valid admin cookie, protected with the host's AdminKit cookie options. #4 replaces it with a real sign-in.</summary>
-    public static string AdminCookie(this TestHostFactory factory)
+    public static string AdminCookie(this TestHostFactory factory) => factory.AdminCookie("admin-1", mfa: false);
+
+    /// <summary>A valid admin cookie for an admin ID, with <c>amr</c> = <c>pwd</c> and, for <paramref name="mfa"/>, <c>mfa</c> (the claims #4 issues).</summary>
+    public static string AdminCookie(this TestHostFactory factory, Guid adminId, bool mfa = false) => factory.AdminCookie(adminId.ToString(), mfa);
+
+    private static string AdminCookie(this TestHostFactory factory, string adminId, bool mfa)
     {
         var options = factory.Services.GetRequiredService<IOptionsMonitor<CookieAuthenticationOptions>>().Get(AdminKitAuthentication.Scheme);
-        var identity = new ClaimsIdentity(
-            [new Claim(ClaimTypes.NameIdentifier, "admin-1"), new Claim(ClaimTypes.Name, AdminName)],
-            AdminKitAuthentication.Scheme);
+        var claims = new List<Claim> { new(ClaimTypes.NameIdentifier, adminId), new(ClaimTypes.Name, AdminName), new("amr", "pwd") };
+        if (mfa)
+        {
+            claims.Add(new Claim("amr", "mfa"));
+        }
+
+        var identity = new ClaimsIdentity(claims, AdminKitAuthentication.Scheme);
         var ticket = new AuthenticationTicket(new ClaimsPrincipal(identity), AdminKitAuthentication.Scheme);
         return $"{options.Cookie.Name}={options.TicketDataFormat.Protect(ticket)}";
     }

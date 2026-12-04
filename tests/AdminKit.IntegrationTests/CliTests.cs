@@ -65,7 +65,7 @@ public sealed class CliTests(PostgresFixture postgres) : IClassFixture<PostgresF
             Task.Run(() => AdminKitHosts.RunAsync(o => o.UseNpgsql(db), "admin-kit", "migrate", "--grant-to", runtime))));
 
         Assert.All(results, r => Assert.True(r.ExitCode == 0, r.Error));
-        Assert.Equal(1L, await Sql.ScalarAsync(db, "SELECT count(*) FROM admin.__migrations_history"));
+        Assert.Equal(Sql.MigrationCount, await Sql.ScalarAsync(db, "SELECT count(*) FROM admin.__migrations_history"));
     }
 
     [Fact]

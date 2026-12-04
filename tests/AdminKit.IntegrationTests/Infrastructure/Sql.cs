@@ -1,3 +1,8 @@
+using System.Reflection;
+using AdminKit.Data;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Npgsql;
 
 namespace AdminKit.IntegrationTests.Infrastructure;
@@ -5,6 +10,24 @@ namespace AdminKit.IntegrationTests.Infrastructure;
 /// <summary>Runs one constant SQL statement for a check.</summary>
 internal static class Sql
 {
+    /// <summary>The number of AdminKit migrations: the rows of a full history table.</summary>
+    public static long MigrationCount { get; } = typeof(AdminKitDbContext).Assembly.GetTypes()
+        .Count(t => t.IsSubclassOf(typeof(Migration)) && t.GetCustomAttribute<DbContextAttribute>()?.ContextType == typeof(AdminKitDbContext));
+
+    /// <summary>Runs a statement with named parameters (<c>@p0</c>, <c>@p1</c>, ...).</summary>
+    public static async Task ExecAsync(string connectionString, string sql, params object[] parameters)
+    {
+        await using var connection = new NpgsqlConnection(connectionString);
+        await connection.OpenAsync();
+        await using var command = new NpgsqlCommand(sql, connection);
+        for (var i = 0; i < parameters.Length; i++)
+        {
+            command.Parameters.AddWithValue("p" + i, parameters[i]);
+        }
+
+        await command.ExecuteNonQueryAsync();
+    }
+
     public static async Task<object?> ScalarAsync(string connectionString, string sql)
     {
         await using var connection = new NpgsqlConnection(connectionString);
