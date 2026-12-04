@@ -35,13 +35,23 @@ generated ones, is still tracked. The `PublicAPI` files keep the generated lines
 `~override AdminKit.Components.AdminTable<TItem>.BuildRenderTree(...) -> void` (the `~` marks an
 oblivious signature).
 
-`_Imports.razor` is not used, because its generated type is public; global usings in C# cover the
-Razor files.
+`_Imports.razor` is not used, because the Razor compiler generates a public `_Imports` type for
+it, and that type would become public API. C# `global using` lines do not replace it for markup:
+they apply to C# code in `@code`, but the Razor compiler finds the component for a tag (for
+example `<MudTable>`) only through Razor `@using` directives. Without one, the tag compiles as a
+plain HTML element with warning RZ10012, which is an error here. So every `.razor` file starts
+with its own `@using` lines (for example `@using MudBlazor`), or uses the full tag name.
+
+Check in #3: the first wrapper component uses a MudBlazor tag. The build (warnings as errors)
+fails on RZ10012 if its `@using` is missing, and a bUnit test asserts that the rendered markup is
+the MudBlazor component (for example the `mud-table` class), not a plain element.
 
 ## Consequences
 
 - Public components can be `.razor` files. The C#-class rule in `AGENTS.md` and
   `CONTRIBUTING.md` is replaced by a link to this ADR.
 - Any change to a public component's signature still shows in the `PublicAPI` diff.
+- Each `.razor` file repeats its `@using` lines. This is a few lines per file, and the public API
+  has no `_Imports` type.
 - A nullable-oblivious member in hand-written C# in the Razor project is not caught by RS0041.
   The nullable compiler warnings (errors) still catch nullable mistakes in that code.

@@ -32,7 +32,9 @@ Architecture and decisions: [docs/](docs/README.md).
   The Razor project sets `<NoWarn>$(NoWarn);RS0041</NoWarn>` in its own project file, because the
   generated `BuildRenderTree` is nullable-oblivious. No other project and no other rule is
   suppressed: RS0016 and RS0017 stay on, and the `PublicAPI` files keep the generated
-  `~override ...BuildRenderTree` lines. Do not add `_Imports.razor`; use global usings.
+  `~override ...BuildRenderTree` lines. Do not add `_Imports.razor` (its generated type is
+  public). Start every `.razor` file with its own `@using` lines: C# global usings do not make a
+  component tag such as `<MudTable>` resolve (RZ10012).
 
 ## Workflow
 
