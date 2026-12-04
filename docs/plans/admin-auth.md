@@ -751,6 +751,50 @@ Half a day before PR 2. Results go into this file.
 | A9 | The hub `Origin` check in the branch sees the `Origin` header of the WebSocket upgrade and of negotiate under `TestServer` and Kestrel | Endpoint filter on the hub endpoints |
 | A10 | The attempt reservation `UPDATE ... RETURNING` through EF Core (`FromSql` or `ExecuteSql`) in the unit of work, with `bytea` columns | Raw `NpgsqlCommand` on the unit's connection |
 
+### Spike results (before PR 1: A5, A7, A8, A10)
+
+PR 1 needs A5, A7, A8 and A10. They ran on .NET SDK 10.0.403 and PostgreSQL 17 on 2026-12-04. All
+four pass; the design does not change. A1 to A4, A6 and A9 run before PR 2.
+
+| ID | Result |
+|---|---|
+| A5 | Pass. `Net.Codecrete.QrCodeGenerator` 3.2.1 (2026-09-07, MIT): no package dependency for `net6.0` and `netstandard2.0`, no known vulnerability (NuGetAudit `all`, level `low`; `dotnet list package --vulnerable --include-transitive`). Namespace `Net.Codecrete.QrCodeGenerator`; `QrCode.EncodeText(text, QrCode.Ecc.Medium)`, `ToSvgString(border)`, `GetModule(x, y)`. The SVG has only `<svg>`, `<rect>` and `<path>` with `fill`: no script, style or event attribute. Detail for PR 2: the string starts with an XML declaration and a `DOCTYPE`; the renderer removes them before it writes the SVG inline into HTML |
+| A7 | Pass. With a terminal (`script` pseudo-terminal), `Console.IsInputRedirected` is false and `Console.ReadKey(intercept: true)` reads a key without echo. With redirected input it is true and `Console.In.ReadLine()` reads the line. Both work in a host that is built but not started |
+| A8 | Pass. Without `PersistKeysTo...`, `IOptions<KeyManagementOptions>.Value.XmlRepository` is null (the default repository is chosen later, at run time). It is set after `PersistKeysToFileSystem` and after an own `IConfigureOptions<KeyManagementOptions>`. An ephemeral provider is detected as `IDataProtectionProvider` of type `EphemeralDataProtectionProvider` |
+| A10 | Pass. `Database.SqlQuery<T>($"UPDATE ... RETURNING ...")` with an unmapped result type runs the statement as written (no subquery, because nothing is composed on it), on the unit's connection and transaction, and maps a `bytea` column to `byte[]`. Attempts 1 to 5 return the row; attempt 6 returns no row (locked) |
+
+### Details found in PR 1
+
+- **SuperAdmin before #5.** `create-superadmin` and `setup-token` need the SuperAdmin role, and
+  the roles tables come with #5. PR 1 adds an internal seam `IAdminSuperAdminRole`
+  (`AssignAsync`, `AnyActiveAsync`, both in the caller's unit of work). Its default says "every
+  active admin is a SuperAdmin" and assigns nothing: before #5 there are no roles and no
+  permission checks. #5 replaces it with an implementation on `admin_roles` (with the row lock
+  of section 6). **#5 must give the SuperAdmin role to the admins that exist when it lands**
+  (admins created by `create-superadmin` before #5 have no `admin_roles` row): its migration or
+  first sync inserts the row for every admin that has no role, else the only admin loses
+  access. The last-SuperAdmin check stays #5's `EnsureNotLastSuperAdminAsync`; no PR 1
+  command can remove a SuperAdmin, so PR 1 has no caller for it. The FK
+  `admin_roles.admin_id → admins.id` is added by #5 if #4 PR 1 merges first (Q7).
+- **Options that switch on hardening** (`Hsts`, `RequireHost`, `AllowNetworks`,
+  `StoreDataProtectionKeysInAdminSchema`) come in PR 3 with their behavior, not in PR 1: an
+  option that does nothing yet would let a host think it is protected.
+- **The reservation `RETURNING`** also gives `mfa_enabled` (the next step) and
+  `lockout_end IS NOT NULL` (this attempt started the lockout, for `auth.locked_out`).
+- **TOTP HMAC-SHA1** uses `IncrementalHash.CreateHMAC(HashAlgorithmName.SHA1, ...)`, which
+  CA5350 does not flag. RFC 6238 and authenticator apps need SHA-1; no rule is suppressed.
+- **Parallel migrations.** With two pending migrations, eight parallel `admin-kit migrate` runs
+  failed ("relation admins already exists"): EF Core locks the history table only per migration
+  transaction. The migrator now holds a session-level advisory lock for the whole run, with no
+  command timeout on the lock wait.
+- **Credential checks outside a unit** (review round 1). The checks commit their own units
+  (reservation, success write). Inside a caller's open unit they would join it, and a rollback
+  would give the attempt back or keep a consumed recovery code. They throw
+  `InvalidOperationException` when a unit is open. PR 2 calls them outside any unit.
+- **App Service on Linux** (review round 1). An unset `WEBSITES_ENABLE_APP_SERVICE_STORAGE`
+  counts as app storage only on Windows. On Linux only `true` does (a custom container has it off
+  by default); else the start fails with the opt-out and the setting in the message.
+
 ## 14. Risks
 
 - **R1: lockout as denial of service.** Anybody who knows an admin email can keep it locked

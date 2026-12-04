@@ -22,7 +22,11 @@ public sealed class AddAdminKitTests
         using var provider = new ServiceCollection()
             .AddSingleton(typeof(Microsoft.Extensions.Logging.ILogger<>), typeof(NullLogger<>))
             .AddSingleton<Microsoft.Extensions.Logging.ILoggerFactory>(NullLoggerFactory.Instance)
-            .AddAdminKit(o => o.UseNpgsql("Host=localhost"))
+            .AddAdminKit(o =>
+            {
+                o.UseNpgsql("Host=localhost");
+                o.TotpIssuer = "Example Admin";
+            })
             .BuildServiceProvider();
 
         Assert.IsType<AdminUnitOfWork>(provider.GetRequiredService<IAdminUnitOfWork>());

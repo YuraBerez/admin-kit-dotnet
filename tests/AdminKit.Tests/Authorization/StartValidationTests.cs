@@ -12,7 +12,7 @@ public sealed class StartValidationTests
     {
         var services = new ServiceCollection();
         services.AddLogging();
-        services.AddAdminKit(o => o.UseNpgsql("Host=localhost;Database=unused"));
+        services.AddAdminKit(o => { o.UseNpgsql("Host=localhost;Database=unused"); o.TotpIssuer = "Example Admin"; });
         services.AddSingleton(new AdminKitTestModule(typeof(ReadPage).Assembly, [new("Bad", "bad", "x"), .. EvaluatorKit.TestPermissions]));
         using var provider = services.BuildServiceProvider();
 
@@ -28,7 +28,7 @@ public sealed class StartValidationTests
     {
         var services = new ServiceCollection();
         services.AddLogging();
-        services.AddAdminKit(o => o.UseNpgsql("Host=localhost;Database=unused"));
+        services.AddAdminKit(o => { o.UseNpgsql("Host=localhost;Database=unused"); o.TotpIssuer = "Example Admin"; });
         using var provider = services.BuildServiceProvider();
 
         Assert.NotNull(provider.GetRequiredService<IOptions<AdminKitOptions>>().Value);

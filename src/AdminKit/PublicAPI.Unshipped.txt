@@ -1,13 +1,52 @@
 #nullable enable
+AdminKit.AdminInvitationOptions
+AdminKit.AdminInvitationOptions.AdminInvitationOptions() -> void
+AdminKit.AdminInvitationOptions.Lifetime.get -> System.TimeSpan
+AdminKit.AdminInvitationOptions.Lifetime.set -> void
+AdminKit.AdminInvitationOptions.PasswordResetLifetime.get -> System.TimeSpan
+AdminKit.AdminInvitationOptions.PasswordResetLifetime.set -> void
 AdminKit.AdminKitOptions
 AdminKit.AdminKitOptions.AdminKitOptions() -> void
+AdminKit.AdminKitOptions.AllowUnpersistedDataProtectionKeys.get -> bool
+AdminKit.AdminKitOptions.AllowUnpersistedDataProtectionKeys.set -> void
 AdminKit.AdminKitOptions.ApplyMigrationsOnStart.get -> bool
 AdminKit.AdminKitOptions.ApplyMigrationsOnStart.set -> void
+AdminKit.AdminKitOptions.Invitations.get -> AdminKit.AdminInvitationOptions!
+AdminKit.AdminKitOptions.Mfa.get -> AdminKit.AdminMfaPolicy
+AdminKit.AdminKitOptions.Mfa.set -> void
 AdminKit.AdminKitOptions.MigrationsConnectionString.get -> string?
 AdminKit.AdminKitOptions.MigrationsConnectionString.set -> void
 AdminKit.AdminKitOptions.MigrationsGrantTo.get -> string?
 AdminKit.AdminKitOptions.MigrationsGrantTo.set -> void
+AdminKit.AdminKitOptions.Password.get -> AdminKit.AdminPasswordOptions!
+AdminKit.AdminKitOptions.Session.get -> AdminKit.AdminSessionOptions!
+AdminKit.AdminKitOptions.SignIn.get -> AdminKit.AdminSignInOptions!
+AdminKit.AdminKitOptions.TotpIssuer.get -> string?
+AdminKit.AdminKitOptions.TotpIssuer.set -> void
 AdminKit.AdminKitOptions.UseNpgsql(string! connectionString) -> AdminKit.AdminKitOptions!
+AdminKit.AdminMfaPolicy
+AdminKit.AdminMfaPolicy.Required = 0 -> AdminKit.AdminMfaPolicy
+AdminKit.AdminMfaPolicy.SensitivePermissionsOnly = 1 -> AdminKit.AdminMfaPolicy
+AdminKit.AdminPasswordOptions
+AdminKit.AdminPasswordOptions.AdminPasswordOptions() -> void
+AdminKit.AdminPasswordOptions.MinLength.get -> int
+AdminKit.AdminPasswordOptions.MinLength.set -> void
+AdminKit.AdminSessionOptions
+AdminKit.AdminSessionOptions.AbsoluteTimeout.get -> System.TimeSpan
+AdminKit.AdminSessionOptions.AbsoluteTimeout.set -> void
+AdminKit.AdminSessionOptions.AdminSessionOptions() -> void
+AdminKit.AdminSessionOptions.IdleTimeout.get -> System.TimeSpan
+AdminKit.AdminSessionOptions.IdleTimeout.set -> void
+AdminKit.AdminSessionOptions.SecurityStampValidationInterval.get -> System.TimeSpan
+AdminKit.AdminSessionOptions.SecurityStampValidationInterval.set -> void
+AdminKit.AdminSignInOptions
+AdminKit.AdminSignInOptions.AdminSignInOptions() -> void
+AdminKit.AdminSignInOptions.LockoutDuration.get -> System.TimeSpan
+AdminKit.AdminSignInOptions.LockoutDuration.set -> void
+AdminKit.AdminSignInOptions.MaxFailedAttempts.get -> int
+AdminKit.AdminSignInOptions.MaxFailedAttempts.set -> void
+AdminKit.AdminSignInOptions.RateLimitPerMinute.get -> int
+AdminKit.AdminSignInOptions.RateLimitPerMinute.set -> void
 AdminKit.Components.AdminAuthorizeView
 AdminKit.Components.AdminAuthorizeView.AdminAuthorizeView() -> void
 AdminKit.Components.AdminAuthorizeView.ChildContent.get -> Microsoft.AspNetCore.Components.RenderFragment?

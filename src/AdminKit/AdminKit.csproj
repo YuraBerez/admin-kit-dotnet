@@ -20,6 +20,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="Auth\CommonPasswords.txt" LogicalName="AdminKit.Auth.CommonPasswords.txt" />
+  </ItemGroup>
+
+  <ItemGroup>
     <InternalsVisibleTo Include="AdminKit.Tests" />
     <InternalsVisibleTo Include="AdminKit.IntegrationTests" />
     <InternalsVisibleTo Include="AdminKit.DesignHost" />

@@ -678,11 +678,10 @@ No open questions at the moment.
 - The deny matrix covers pages; admin endpoints come with #7. A test module assembly
   (`tests/AdminKit.TestModule`, internal hook `AdminKitTestModule`) gives it permission pages
   until the module API.
-- Core fix: with a second migration, parallel `admin-kit migrate` runs applied `Roles` twice (EF
-  Core locks the history table per migration). `AdminKitMigrator` now holds a session-level
-  advisory lock around the whole migration.
-- Q7: `admin_roles.admin_id` has no foreign key yet; the PR of #4 or #5 that merges second adds
-  it and the `is_active` join in the set query.
+- Q7: #4 PR 1 merged first, so this PR adds the foreign key `admin_roles.admin_id → admins.id`
+  (cascade), the `is_active` filter in the set query, and replaces the #4 seam
+  `IAdminSuperAdminRole` (every active admin counted as SuperAdmin) with an implementation on
+  `admin_roles`.
 
 ## Revision log
 

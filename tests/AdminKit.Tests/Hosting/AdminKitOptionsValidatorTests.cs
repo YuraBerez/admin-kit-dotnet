@@ -10,7 +10,7 @@ public sealed class AdminKitOptionsValidatorTests
     [Fact]
     public void Valid_options_pass()
     {
-        var options = new AdminKitOptions { MigrationsConnectionString = Valid, MigrationsGrantTo = "runtime", ApplyMigrationsOnStart = true }.UseNpgsql(Valid);
+        var options = new AdminKitOptions { MigrationsConnectionString = Valid, MigrationsGrantTo = "runtime", ApplyMigrationsOnStart = true, TotpIssuer = "Example Admin" }.UseNpgsql(Valid);
 
         Assert.True(_validator.Validate(null, options).Succeeded);
     }
@@ -86,4 +86,98 @@ public sealed class AdminKitOptionsValidatorTests
     {
         Assert.ThrowsAny<ArgumentException>(() => new AdminKitOptions().UseNpgsql(connectionString!));
     }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("  ")]
+    public void TotpIssuer_is_required(string? issuer)
+    {
+        var result = _validator.Validate(null, new AdminKitOptions { TotpIssuer = issuer }.UseNpgsql(Valid));
+
+        Assert.True(result.Failed);
+        Assert.Contains(nameof(AdminKitOptions.TotpIssuer), result.FailureMessage, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Defaults_are_valid()
+    {
+        var options = Auth();
+
+        Assert.True(_validator.Validate(null, options).Succeeded);
+        Assert.Equal(AdminMfaPolicy.Required, options.Mfa);
+        Assert.Equal(TimeSpan.FromMinutes(30), options.Session.IdleTimeout);
+        Assert.Equal(TimeSpan.FromHours(8), options.Session.AbsoluteTimeout);
+        Assert.Equal(TimeSpan.FromMinutes(1), options.Session.SecurityStampValidationInterval);
+        Assert.Equal(5, options.SignIn.MaxFailedAttempts);
+        Assert.Equal(TimeSpan.FromMinutes(15), options.SignIn.LockoutDuration);
+        Assert.Equal(10, options.SignIn.RateLimitPerMinute);
+        Assert.Equal(12, options.Password.MinLength);
+        Assert.Equal(TimeSpan.FromHours(72), options.Invitations.Lifetime);
+        Assert.Equal(TimeSpan.FromHours(24), options.Invitations.PasswordResetLifetime);
+        Assert.False(options.AllowUnpersistedDataProtectionKeys);
+    }
+
+    public static TheoryData<string, Action<AdminKitOptions>> OutOfRange => new()
+    {
+        { "Mfa", o => o.Mfa = (AdminMfaPolicy)7 },
+        { "Session.IdleTimeout", o => o.Session.IdleTimeout = TimeSpan.FromMinutes(4) },
+        { "Session.IdleTimeout", o => { o.Session.IdleTimeout = TimeSpan.FromHours(13); o.Session.AbsoluteTimeout = TimeSpan.FromDays(1); } },
+        { "Session.AbsoluteTimeout", o => o.Session.AbsoluteTimeout = TimeSpan.FromMinutes(29) },
+        { "Session.AbsoluteTimeout", o => o.Session.AbsoluteTimeout = TimeSpan.FromDays(8) },
+        { "Session.SecurityStampValidationInterval", o => o.Session.SecurityStampValidationInterval = TimeSpan.FromSeconds(-1) },
+        { "Session.SecurityStampValidationInterval", o => o.Session.SecurityStampValidationInterval = TimeSpan.FromMinutes(31) },
+        { "SignIn.MaxFailedAttempts", o => o.SignIn.MaxFailedAttempts = 2 },
+        { "SignIn.MaxFailedAttempts", o => o.SignIn.MaxFailedAttempts = 21 },
+        { "SignIn.LockoutDuration", o => o.SignIn.LockoutDuration = TimeSpan.FromSeconds(59) },
+        { "SignIn.LockoutDuration", o => o.SignIn.LockoutDuration = TimeSpan.FromHours(25) },
+        { "SignIn.RateLimitPerMinute", o => o.SignIn.RateLimitPerMinute = 2 },
+        { "SignIn.RateLimitPerMinute", o => o.SignIn.RateLimitPerMinute = 101 },
+        { "Password.MinLength", o => o.Password.MinLength = 7 },
+        { "Password.MinLength", o => o.Password.MinLength = 65 },
+        { "Invitations.Lifetime", o => o.Invitations.Lifetime = TimeSpan.FromMinutes(59) },
+        { "Invitations.Lifetime", o => o.Invitations.Lifetime = TimeSpan.FromDays(15) },
+        { "Invitations.PasswordResetLifetime", o => o.Invitations.PasswordResetLifetime = TimeSpan.FromMinutes(14) },
+        { "Invitations.PasswordResetLifetime", o => o.Invitations.PasswordResetLifetime = TimeSpan.FromDays(8) },
+    };
+
+    [Theory]
+    [MemberData(nameof(OutOfRange))]
+    public void Values_out_of_range_fail_with_the_option_name(string name, Action<AdminKitOptions> change)
+    {
+        var options = Auth();
+        change(options);
+
+        var result = _validator.Validate(null, options);
+
+        Assert.True(result.Failed);
+        Assert.Contains(name, result.FailureMessage, StringComparison.Ordinal);
+    }
+
+    public static TheoryData<Action<AdminKitOptions>> Limits => new()
+    {
+        o => { o.Session.IdleTimeout = TimeSpan.FromMinutes(5); o.Session.AbsoluteTimeout = TimeSpan.FromMinutes(5); },
+        o => { o.Session.IdleTimeout = TimeSpan.FromHours(12); o.Session.AbsoluteTimeout = TimeSpan.FromDays(7); },
+        o => o.Session.SecurityStampValidationInterval = TimeSpan.Zero,
+        o => o.Session.SecurityStampValidationInterval = TimeSpan.FromMinutes(30),
+        o => { o.SignIn.MaxFailedAttempts = 3; o.SignIn.LockoutDuration = TimeSpan.FromMinutes(1); o.SignIn.RateLimitPerMinute = 3; },
+        o => { o.SignIn.MaxFailedAttempts = 20; o.SignIn.LockoutDuration = TimeSpan.FromHours(24); o.SignIn.RateLimitPerMinute = 100; },
+        o => o.Password.MinLength = 8,
+        o => o.Password.MinLength = 64,
+        o => { o.Invitations.Lifetime = TimeSpan.FromHours(1); o.Invitations.PasswordResetLifetime = TimeSpan.FromMinutes(15); },
+        o => { o.Invitations.Lifetime = TimeSpan.FromDays(14); o.Invitations.PasswordResetLifetime = TimeSpan.FromDays(7); },
+        o => o.Mfa = AdminMfaPolicy.SensitivePermissionsOnly,
+    };
+
+    [Theory]
+    [MemberData(nameof(Limits))]
+    public void Values_at_the_limits_pass(Action<AdminKitOptions> change)
+    {
+        var options = Auth();
+        change(options);
+
+        Assert.True(_validator.Validate(null, options).Succeeded, _validator.Validate(null, options).FailureMessage);
+    }
+
+    private static AdminKitOptions Auth() => new AdminKitOptions { TotpIssuer = "Example Admin" }.UseNpgsql(Valid);
 }

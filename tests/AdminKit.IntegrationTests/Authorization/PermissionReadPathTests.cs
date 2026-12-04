@@ -93,6 +93,20 @@ public sealed class PermissionReadPathTests(PostgresFixture postgres) : IClassFi
     }
 
     [Fact]
+    public async Task A_deactivated_admin_has_no_permissions()
+    {
+        var (db, _, adminId) = await SetUpAsync();
+        using var host = Host(db, new ManualTime());
+        using var scope = Scope(host, adminId);
+        var authorization = scope.ServiceProvider.GetRequiredService<IAdminAuthorization>();
+        var unitOfWork = scope.ServiceProvider.GetRequiredService<IAdminUnitOfWork>();
+
+        await RoleRows.DeactivateAsync(db, adminId);
+
+        Assert.False(await unitOfWork.ExecuteAsync(ct => authorization.HasPermissionAsync(TestModulePermissions.Read, ct)));
+    }
+
+    [Fact]
     public async Task The_set_inside_a_unit_is_read_in_its_transaction()
     {
         var (db, roleId, adminId) = await SetUpAsync();

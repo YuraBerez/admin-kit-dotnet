@@ -24,8 +24,10 @@ internal sealed partial class AdminKitMigrator(
     internal const long GrantLockKey = 0x41646D6E4B697447;
 
     /// <summary>
-    /// The key of the session-level advisory lock around the migrations. EF Core locks the history
-    /// table per migration, so two hosts that migrate together can both apply a later migration.
+    /// The key of the session-level advisory lock that serializes the migrations of hosts that
+    /// start together. EF Core locks the history table only per migration transaction, so with
+    /// more than one pending migration a second host can start the next migration at the same
+    /// time. The value is the ASCII text "AdmnKitM" as a 64-bit integer; it never changes.
     /// </summary>
     internal const long MigrateLockKey = 0x41646D6E4B69744D;
 
@@ -82,11 +84,26 @@ internal sealed partial class AdminKitMigrator(
             await CheckGrantRoleAsync(connectionString, grantTo, cancellationToken).ConfigureAwait(false);
         }
 
+        await MigrateWithLockAsync(connectionString, cancellationToken).ConfigureAwait(false);
+
+        LogMigrated(logger);
+
+        if (grantTo is not null)
+        {
+            await GrantRuntimeRightsAsync(connectionString, grantTo, cancellationToken).ConfigureAwait(false);
+            LogGranted(logger, grantTo);
+        }
+    }
+
+    // The lock is held on its own connection for the whole migration and released in finally (a
+    // closed connection releases it too).
+    private async Task MigrateWithLockAsync(string connectionString, CancellationToken cancellationToken)
+    {
         var lockConnection = new NpgsqlConnection(connectionString);
         await using (lockConnection.ConfigureAwait(false))
         {
             await lockConnection.OpenAsync(cancellationToken).ConfigureAwait(false);
-            await AdvisoryLockAsync(lockConnection, "SELECT pg_advisory_lock(@key)", cancellationToken).ConfigureAwait(false);
+            await ExecuteLockAsync(lockConnection, "SELECT pg_advisory_lock(@lock_key)", cancellationToken).ConfigureAwait(false);
             try
             {
                 var context = new AdminKitDbContext(AdminKitDbContextOptions.Create(
@@ -98,25 +115,21 @@ internal sealed partial class AdminKitMigrator(
             }
             finally
             {
-                await AdvisoryLockAsync(lockConnection, "SELECT pg_advisory_unlock(@key)", CancellationToken.None).ConfigureAwait(false);
+                await ExecuteLockAsync(lockConnection, "SELECT pg_advisory_unlock(@lock_key)", CancellationToken.None).ConfigureAwait(false);
             }
-        }
-
-        LogMigrated(logger);
-
-        if (grantTo is not null)
-        {
-            await GrantRuntimeRightsAsync(connectionString, grantTo, cancellationToken).ConfigureAwait(false);
-            LogGranted(logger, grantTo);
         }
     }
 
-    private static async Task AdvisoryLockAsync(NpgsqlConnection connection, string sql, CancellationToken cancellationToken)
+    private static async Task ExecuteLockAsync(NpgsqlConnection connection, string sql, CancellationToken cancellationToken)
     {
         var command = new NpgsqlCommand(sql, connection);
         await using (command.ConfigureAwait(false))
         {
-            command.Parameters.AddWithValue("key", MigrateLockKey);
+            command.Parameters.AddWithValue("lock_key", MigrateLockKey);
+
+            // No command timeout: a host waits for the whole migration of another host, which
+            // can take longer than the default 30 seconds. Cancellation still ends the wait.
+            command.CommandTimeout = 0;
             await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         }
     }

@@ -51,6 +51,22 @@ public sealed class RolesMigrationTests(PostgresFixture postgres) : IClassFixtur
     }
 
     [Fact]
+    public async Task An_admin_delete_removes_its_role_assignments_and_an_unknown_admin_cannot_get_a_role()
+    {
+        var db = await MigratedDatabaseAsync();
+        var adminId = Guid.NewGuid();
+        await RoleRows.AssignAsync(db, adminId, AdminKit.Authorization.AdminBuiltInRoleIds.Manager);
+
+        await Sql.ExecAsync(db, "DELETE FROM admin.admins WHERE id = @p0", adminId);
+        var unknown = await Assert.ThrowsAsync<PostgresException>(() => Sql.ExecAsync(db,
+            "INSERT INTO admin.admin_roles (admin_id, role_id, assigned_at, assigned_by) VALUES (@p0, @p1, now(), 'system:test')",
+            Guid.NewGuid(), AdminKit.Authorization.AdminBuiltInRoleIds.Manager));
+
+        Assert.Equal(0L, await Sql.ScalarAsync(db, "SELECT count(*) FROM admin.admin_roles"));
+        Assert.Equal(PostgresErrorCodes.ForeignKeyViolation, unknown.SqlState);
+    }
+
+    [Fact]
     public async Task The_model_has_no_change_without_a_migration()
     {
         var db = await MigratedDatabaseAsync();

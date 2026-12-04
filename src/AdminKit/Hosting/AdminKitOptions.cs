@@ -25,6 +25,40 @@ public sealed class AdminKitOptions
     /// </summary>
     public string? MigrationsGrantTo { get; set; }
 
+    /// <summary>
+    /// Who must use MFA. The default is <see cref="AdminMfaPolicy.Required"/>: every admin enrolls
+    /// TOTP at the first sign-in.
+    /// </summary>
+    public AdminMfaPolicy Mfa { get; set; } = AdminMfaPolicy.Required;
+
+    /// <summary>
+    /// The issuer name that authenticator apps show next to the account, for example
+    /// <c>"Example Admin"</c>. Required. There is no default from the host name, so a test issuer
+    /// never reaches a real application.
+    /// </summary>
+    public string? TotpIssuer { get; set; }
+
+    /// <summary>Session lifetimes.</summary>
+    public AdminSessionOptions Session { get; } = new();
+
+    /// <summary>Lockout and the sign-in rate limit.</summary>
+    public AdminSignInOptions SignIn { get; } = new();
+
+    /// <summary>The password rules.</summary>
+    public AdminPasswordOptions Password { get; } = new();
+
+    /// <summary>Lifetimes of invitation and password reset links.</summary>
+    public AdminInvitationOptions Invitations { get; } = new();
+
+    /// <summary>
+    /// Lets the host start outside Development when AdminKit cannot see a persisted Data Protection
+    /// key ring (a warning instead of a start failure). Set it only when the keys are persisted in
+    /// a way that AdminKit cannot detect, for example an IIS app pool with a loaded user profile or
+    /// a mounted key directory. Without persisted keys, TOTP secrets and admin cookies do not
+    /// survive a restart. The default is false.
+    /// </summary>
+    public bool AllowUnpersistedDataProtectionKeys { get; set; }
+
     /// <summary>Sets the PostgreSQL connection string that AdminKit uses at run time. Required.</summary>
     /// <param name="connectionString">An Npgsql connection string to the host's database.</param>
     /// <returns>These options.</returns>

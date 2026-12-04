@@ -2,7 +2,7 @@ using AdminKit.Authorization;
 
 namespace AdminKit.IntegrationTests.Infrastructure;
 
-/// <summary>Role rows by direct inserts, until the role services (#5 PR 3). The admins table comes with #4.</summary>
+/// <summary>Admin and role rows by direct inserts, until the role services (#5 PR 3).</summary>
 internal static class RoleRows
 {
     /// <summary>Creates a custom role with the permissions and returns its ID.</summary>
@@ -22,8 +22,20 @@ internal static class RoleRows
         return id;
     }
 
-    public static Task AssignAsync(string db, Guid adminId, Guid roleId) =>
-        Sql.ExecAsync(db, "INSERT INTO admin.admin_roles (admin_id, role_id, assigned_at, assigned_by) VALUES (@p0, @p1, now(), 'system:test')", adminId, roleId);
+    /// <summary>Creates the admin row when it does not exist (active), then assigns the role.</summary>
+    public static async Task AssignAsync(string db, Guid adminId, Guid roleId)
+    {
+        await Sql.ExecAsync(db, """
+            INSERT INTO admin.admins (id, email, normalized_email, display_name, password_hash, password_changed_at, security_stamp,
+                mfa_enabled, access_failed_count, is_active, created_at, created_by, version)
+            VALUES (@p0, @p1, upper(@p1), 'Test Admin', 'not-a-hash', now(), 'stamp', false, 0, true, now(), 'system:test', 1)
+            ON CONFLICT (id) DO NOTHING
+            """, adminId, adminId.ToString("N") + "@example.com");
+        await Sql.ExecAsync(db, "INSERT INTO admin.admin_roles (admin_id, role_id, assigned_at, assigned_by) VALUES (@p0, @p1, now(), 'system:test')", adminId, roleId);
+    }
+
+    public static Task DeactivateAsync(string db, Guid adminId) =>
+        Sql.ExecAsync(db, "UPDATE admin.admins SET is_active = false WHERE id = @p0", adminId);
 
     /// <summary>A new admin ID with a new custom role that holds the permissions.</summary>
     public static async Task<Guid> AdminWithAsync(string db, params string[] permissions)

@@ -17,13 +17,13 @@ All notable changes are listed here. The format follows
 - Permission registry with name rules, checked on start with the access rule of every admin page
   (exactly one of `[AdminPermission]`, `[AdminAnyAdmin]`, `[AllowAnonymous]`; the last two only on
   AdminKit pages).
-- Migration `Roles`: tables `roles`, `role_permissions` and `admin_roles`, with the built-in
-  roles SuperAdmin, Admin and Manager.
+- Migration `Roles`: tables `roles`, `role_permissions` and `admin_roles` (foreign keys to
+  `roles` and `admins`), with the built-in roles SuperAdmin, Admin and Manager. A deactivated
+  admin has no permissions. `create-superadmin` now writes the SuperAdmin role assignment, and
+  only an active admin with that role counts as an existing SuperAdmin.
 - One permission check for endpoints, the router, the menu, `AdminAuthorizeView` and services. A
   check inside a unit of work reads the database in its transaction; views use a cache of 10
   seconds that a role change clears after its commit.
-- `admin-kit migrate` and `ApplyMigrationsOnStart` hold a session-level advisory lock for the
-  whole migration, so hosts that migrate together do not apply a later migration twice.
 - Access-denied page `{prefix}/access-denied`; the menu hides pages that the admin may not open; a
   denied action in a page shows a message and keeps the circuit.
 - Solution `AdminKit.slnx`: the `AdminKit` Razor Class Library (`net10.0`), unit tests (xUnit,
@@ -78,5 +78,30 @@ All notable changes are listed here. The format follows
   request culture does not change the lookup.
 - The sample host calls `AddAdminKit`, `MapAdminKit` and `RunAdminKitCommandsAsync`; its root
   redirects to the admin.
+- Admin accounts (migration `Admins`): tables `admins`, `admin_recovery_codes`,
+  `admin_invitations`, `admin_tokens` and `data_protection_keys` in schema `admin`.
+- Passwords: the Identity password hasher with own options (PBKDF2-HMAC-SHA512, 210,000
+  iterations, NFC-normalized input, rehash of older hashes at sign-in) and a password policy
+  (minimum length, maximum 128, not the email or the display name, not a common password).
+- Lockout with an atomic attempt reservation before every password, TOTP and recovery code
+  check; one counter for all three. TOTP (RFC 6238) with replay protection by time step,
+  single-use hashed recovery codes, TOTP secrets encrypted with Data Protection.
+- Options: `Mfa` (`AdminMfaPolicy`), `TotpIssuer` (required), `Session`, `SignIn`, `Password`,
+  `Invitations` and `AllowUnpersistedDataProtectionKeys`, with range checks at start.
+- Start check: outside Development, the host does not start when the Data Protection keys are
+  not persisted (opt-out `AllowUnpersistedDataProtectionKeys`); Azure App Service storage is
+  detected.
+- Commands `admin-kit create-superadmin`, `setup-token`, `unlock`, `reset-mfa` and
+  `reset-password`. A password comes from an environment variable or standard input, never
+  from an argument.
+
+### Changed
+
+- `AdminKitOptions.TotpIssuer` is required: a host without it does not start.
+
+### Fixed
+
+- Hosts that apply migrations at the same time no longer fail when more than one migration is
+  pending: the migration holds an advisory lock for the whole run.
 
 [Unreleased]: https://github.com/YuraBerez/admin-kit-dotnet/commits/main

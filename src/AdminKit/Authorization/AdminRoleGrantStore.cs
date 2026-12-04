@@ -20,9 +20,9 @@ internal sealed class AdminRoleGrantStore(AdminDbContextFactory factory) : IAdmi
         var context = await factory.CreateAsync(cancellationToken).ConfigureAwait(false);
         await using (context.ConfigureAwait(false))
         {
-            // After #4: join admins and keep only active admins.
+            // A deactivated admin has no permissions.
             var rows = await context.RoleAssignments.AsNoTracking()
-                .Where(a => a.AdminId == adminId)
+                .Where(a => a.AdminId == adminId && context.Admins.Any(admin => admin.Id == a.AdminId && admin.IsActive))
                 .Select(a => new
                 {
                     a.Role!.Id,

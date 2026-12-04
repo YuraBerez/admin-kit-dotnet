@@ -49,6 +49,13 @@ internal partial class Roles : Migration
             {
                 table.PrimaryKey("pk_admin_roles", x => new { x.admin_id, x.role_id });
                 table.ForeignKey(
+                    name: "fk_admin_roles_admins_admin_id",
+                    column: x => x.admin_id,
+                    principalSchema: "admin",
+                    principalTable: "admins",
+                    principalColumn: "id",
+                    onDelete: ReferentialAction.Cascade);
+                table.ForeignKey(
                     name: "fk_admin_roles_roles_role_id",
                     column: x => x.role_id,
                     principalSchema: "admin",

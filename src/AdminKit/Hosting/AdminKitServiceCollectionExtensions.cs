@@ -1,5 +1,7 @@
 using AdminKit;
+using AdminKit.Auth;
 using AdminKit.Authorization;
+using AdminKit.Cli;
 using AdminKit.Data;
 using AdminKit.Hosting;
 using AdminKit.Security;
@@ -78,6 +80,20 @@ public static class AdminKitServiceCollectionExtensions
         services.AddScoped<AdminContext>();
         services.AddScoped<IAdminContext>(sp => sp.GetRequiredService<AdminContext>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<CircuitHandler, AdminCircuitHandler>());
+
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddDataProtection();
+        services.AddHostedService<AdminKitKeyPersistenceCheck>();
+        services.AddSingleton<IAdminPasswordHasher, AdminPasswordHasher>();
+        services.AddSingleton<IAdminTotpVerifier, AdminTotp>();
+        services.AddSingleton<AdminTotpSecretProtector>();
+        services.AddSingleton<AdminCredentialService>();
+        services.AddSingleton<AdminAccountCommands>();
+
+        // Seams: the permissions (#5) and audit (#6) features replace these registrations.
+        services.TryAddSingleton<IAdminSecurityStamp, AdminSecurityStamp>();
+        services.TryAddSingleton<IAdminSuperAdminRole, AdminSuperAdminRole>();
+        services.TryAddSingleton<IAdminAuthAuditHook, NoOpAdminAuthAuditHook>();
 
         return services;
     }
