@@ -55,6 +55,7 @@ else if (HttpMethods.IsPost(HttpContext.Request.Method))
 
 @code {
     private bool _available;
+    private bool _notFound;
     private string? _message;
 
     [CascadingParameter]
@@ -84,15 +85,29 @@ else if (HttpMethods.IsPost(HttpContext.Request.Method))
         // A POST answers 404 from its handler: the form must be found first (else 400).
         if (!_available && !HttpMethods.IsPost(HttpContext.Request.Method))
         {
-            Navigation.NotFound();
+            AnswerNotFound();
         }
+    }
+
+    /// <inheritdoc />
+    protected override bool ShouldRender() => !_notFound;
+
+    // NotFound renders the not-found page in place of this one. When the submit handler completes
+    // at once, that render and the re-render of this page after the handler share one batch, and
+    // the batch disposes this page. A named form that this page adds in that batch then makes the
+    // renderer throw ("does not have a component with ID"). So after NotFound this page does not
+    // render again, and its forms stay as they are.
+    private void AnswerNotFound()
+    {
+        _notFound = true;
+        Navigation.NotFound();
     }
 
     private async Task SubmitAsync()
     {
         if (!_available)
         {
-            Navigation.NotFound();
+            AnswerNotFound();
             return;
         }
 
@@ -109,8 +124,7 @@ else if (HttpMethods.IsPost(HttpContext.Request.Method))
                 Navigation.NavigateTo(await SignIn.StartNewAccountAsync(HttpContext, result.AdminId!.Value, HttpContext.RequestAborted));
                 return;
             case AdminLinkOutcome.NotAvailable:
-                _available = false;
-                Navigation.NotFound();
+                AnswerNotFound();
                 return;
             default:
                 _message = LinkMessages.For(L, result, Options.Value.Password.MinLength, "SetupInvalid");
