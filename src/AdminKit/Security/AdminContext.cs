@@ -29,7 +29,8 @@ internal sealed class AdminContext(AdminAuthenticationState authentication) : IA
         CorrelationId = Activity.Current is { } activity ? activity.TraceId.ToString() : context.TraceIdentifier;
     }
 
-    private static AdminActor ActorOf(ClaimsPrincipal user)
+    /// <summary>The actor of a principal: the admin with the display name of its session claims, or anonymous.</summary>
+    internal static AdminActor ActorOf(ClaimsPrincipal user)
     {
         if (user.Identity?.IsAuthenticated != true || user.FindFirstValue(ClaimTypes.NameIdentifier) is not { Length: > 0 } id)
         {

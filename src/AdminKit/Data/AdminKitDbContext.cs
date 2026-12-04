@@ -1,5 +1,7 @@
+using AdminKit.Audit;
 using AdminKit.Authorization;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace AdminKit.Data;
 
@@ -27,6 +29,8 @@ internal sealed class AdminKitDbContext(DbContextOptions<AdminKitDbContext> opti
     public DbSet<AdminToken> Tokens => Set<AdminToken>();
 
     public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
+
+    public DbSet<AdminAuditEntryRow> AuditEntries => Set<AdminAuditEntryRow>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
@@ -124,6 +128,47 @@ internal sealed class AdminKitDbContext(DbContextOptions<AdminKitDbContext> opti
             key.HasKey(k => k.Id);
             key.Property(k => k.Id).UseIdentityAlwaysColumn();
         });
+
+        modelBuilder.Entity<AdminAuditEntryRow>(ConfigureAudit);
+    }
+
+    // The guard function and the triggers are in the migration (SQL); the model has the table only.
+    private static void ConfigureAudit(EntityTypeBuilder<AdminAuditEntryRow> audit)
+    {
+        audit.ToTable(AdminAuditEntryRow.TableName, t =>
+        {
+            t.HasCheckConstraint("ck_audit_entries_actor_kind",
+                $"actor_kind IN ('{AdminAuditValues.ActorAdmin}', '{AdminAuditValues.ActorSystem}', '{AdminAuditValues.ActorAnonymous}')");
+            t.HasCheckConstraint("ck_audit_entries_outcome",
+                $"outcome IN ('{AdminAuditValues.Succeeded}', '{AdminAuditValues.Failed}', '{AdminAuditValues.Attempted}')");
+            t.HasCheckConstraint("ck_audit_entries_action", $"action ~ '{AdminAuditValues.ActionPattern}'");
+        });
+        audit.HasKey(e => e.Id);
+
+        // Database-generated only: no code path sets the ID (no OVERRIDING SYSTEM VALUE), and the
+        // insert trigger sets the time. EF Core reads both back with RETURNING.
+        audit.Property(e => e.Id).UseIdentityAlwaysColumn();
+        audit.Property(e => e.OccurredAt).HasDefaultValueSql("now()").ValueGeneratedOnAdd();
+        audit.Property(e => e.ActorKind).HasMaxLength(10);
+        audit.Property(e => e.ActorId).HasMaxLength(AdminAuditEntryRow.ActorMaxLength);
+        audit.Property(e => e.ActorName).HasMaxLength(AdminAuditEntryRow.ActorMaxLength);
+        audit.Property(e => e.Ip).HasColumnType("inet");
+        audit.Property(e => e.Action).HasMaxLength(AdminAuditEntryRow.ActionMaxLength);
+        audit.Property(e => e.Module).HasMaxLength(AdminAuditEntryRow.ModuleMaxLength);
+        audit.Property(e => e.TargetType).HasMaxLength(AdminAuditEntryRow.TargetTypeMaxLength);
+        audit.Property(e => e.TargetId).HasMaxLength(AdminAuditEntryRow.TargetIdMaxLength);
+        audit.Property(e => e.Outcome).HasMaxLength(10);
+        audit.Property(e => e.Before).HasColumnType("jsonb");
+        audit.Property(e => e.After).HasColumnType("jsonb");
+        audit.Property(e => e.Reason).HasMaxLength(AdminAuditEntryRow.ReasonMaxLength);
+        audit.Property(e => e.CorrelationId).HasMaxLength(AdminAuditEntryRow.CorrelationIdMaxLength);
+
+        audit.HasIndex(e => new { e.OccurredAt, e.Id });
+        audit.HasIndex(e => new { e.ActorId, e.Id });
+        audit.HasIndex(e => new { e.TargetType, e.TargetId, e.Id });
+        audit.HasIndex(e => new { e.Module, e.Action, e.Id });
+        audit.HasIndex(e => e.CorrelationId);
+        audit.HasIndex(e => e.AttemptId).HasFilter("attempt_id IS NOT NULL");
     }
 
     private static readonly DateTimeOffset SeedTime = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);

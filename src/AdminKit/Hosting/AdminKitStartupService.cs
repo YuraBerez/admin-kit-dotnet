@@ -1,3 +1,4 @@
+using AdminKit.Audit;
 using AdminKit.Authorization;
 using AdminKit.Data;
 using Microsoft.Extensions.Hosting;
@@ -15,6 +16,7 @@ internal sealed partial class AdminKitStartupService(
     AdminKitPath path,
     AdminKitMigrator migrator,
     AdminCodeRoleSync codeRoles,
+    IAdminAuditStartCheck auditCheck,
     ILogger<AdminKitStartupService> logger) : IHostedLifecycleService
 {
     public async Task StartingAsync(CancellationToken cancellationToken)
@@ -26,20 +28,25 @@ internal sealed partial class AdminKitStartupService(
         }
 
         var value = options.Value;
-        if (!value.ApplyMigrationsOnStart)
+        if (value.ApplyMigrationsOnStart)
         {
-            return;
+            if (value.MigrationsConnectionString is not null && value.MigrationsGrantTo is null)
+            {
+                LogNoGrant(logger);
+            }
+
+            await migrator.MigrateAsync(value.MigrationsGrantTo, cancellationToken).ConfigureAwait(false);
         }
 
-        if (value.MigrationsConnectionString is not null && value.MigrationsGrantTo is null)
+        // Also without start migrations: a missing audit table or a runtime role that cannot
+        // insert stops the start (fail closed).
+        await auditCheck.CheckAsync(cancellationToken).ConfigureAwait(false);
+
+        if (value.ApplyMigrationsOnStart)
         {
-            LogNoGrant(logger);
+            // A failed sync stops the start, as a failed migration does.
+            await codeRoles.SyncAsync(cancellationToken).ConfigureAwait(false);
         }
-
-        await migrator.MigrateAsync(value.MigrationsGrantTo, cancellationToken).ConfigureAwait(false);
-
-        // A failed sync stops the start, as a failed migration does.
-        await codeRoles.SyncAsync(cancellationToken).ConfigureAwait(false);
     }
 
     public Task StartAsync(CancellationToken cancellationToken) => Task.CompletedTask;

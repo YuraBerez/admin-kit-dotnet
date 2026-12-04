@@ -31,7 +31,7 @@ PostgreSQL database, behind its own authentication.
 ## Requirements
 
 - .NET 10
-- PostgreSQL
+- PostgreSQL 16 or later (the tests run on PostgreSQL 18)
 
 ## Documentation
 

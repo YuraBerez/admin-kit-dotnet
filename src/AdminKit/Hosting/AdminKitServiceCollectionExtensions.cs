@@ -1,4 +1,5 @@
 using AdminKit;
+using AdminKit.Audit;
 using AdminKit.Auth;
 using AdminKit.Authorization;
 using AdminKit.Cli;
@@ -112,10 +113,15 @@ public static class AdminKitServiceCollectionExtensions
         services.AddSingleton<AdminSignInService>();
         services.AddSingleton<AdminAccountCommands>();
 
-        // Seams: the permissions (#5) and audit (#6) features replace these registrations.
+        // Audit: the writer, the public log and the hook of the sign-in and account code.
+        services.AddSingleton<AdminAuditWriter>();
+        services.AddScoped<IAdminAuditLog, AdminAuditLog>();
+        services.TryAddSingleton<IAdminAuthAuditHook, AdminAuthAuditHook>();
+        services.TryAddSingleton<IAdminAuditStartCheck, AdminAuditStartCheck>();
+
+        // Seams: the permissions feature (#5) replaces these registrations.
         services.TryAddSingleton<IAdminSecurityStamp, AdminSecurityStamp>();
         services.TryAddSingleton<IAdminSuperAdminRole, AdminSuperAdminRole>();
-        services.TryAddSingleton<IAdminAuthAuditHook, NoOpAdminAuthAuditHook>();
 
         return services;
     }

@@ -355,7 +355,7 @@ Table and column names use `snake_case`. All times are `timestamptz` in UTC. IDs
 | `roles` | Built-in, code and custom roles | `id`, `name`, `normalized_name` (unique, upper invariant), `description`, `kind` (`built_in`, `code`, `custom`, check constraint), `created_at`, `updated_at`, `updated_by` (`text`), `version` (concurrency token), `code_removed_at` |
 | `role_permissions` | Permissions of a custom or code role | `role_id` (cascade delete), `permission` |
 | `admin_roles` | Role assignment | `admin_id` (cascade delete with the admin), `role_id` (restrict delete), `assigned_at`, `assigned_by` |
-| `audit_entries` | Append-only audit | `id` (`bigint` identity), `occurred_at`, `actor_id`, `actor_name` (copy at write time), `ip`, `action`, `module`, `target_type`, `target_id`, `outcome` (`succeeded`, `failed`, `attempted`), `before` (`jsonb`), `after` (`jsonb`), `reason`, `correlation_id` |
+| `audit_entries` | Append-only audit | `id` (`bigint`, `GENERATED ALWAYS AS IDENTITY`), `occurred_at` (set by the insert trigger to the database `now()`), `actor_kind` (`admin`, `system`, `anonymous`), `actor_id`, `actor_name` (copy at write time), `ip` (`inet`), `action` (two to four lower-case segments, check constraint), `module` (first segment of `action`), `target_type`, `target_id`, `outcome` (`succeeded`, `failed`, `attempted`), `attempt_id` (in a result entry: the `id` of its `attempted` entry; no foreign key), `before` (`jsonb`), `after` (`jsonb`), `reason` (cut at 1,000 characters), `correlation_id`. Indexes: `(occurred_at, id)`, `(actor_id, id)`, `(target_type, target_id, id)`, `(module, action, id)`, `(correlation_id)`, `(attempt_id)` where not null |
 | `code_role_sync` | One row: the last sync that wrote the code roles | `id` (always 1, check constraint), `process_started_at`, `roles_hash` (SHA-256 of the declared set), `synced_at` |
 | `settings` | Admin and module settings | `key` (`text`), `value` (`jsonb`), `updated_at`, `updated_by` (`text`: an admin ID or a system actor such as `system:cli`) |
 | `data_protection_keys` | Opt-in Data Protection key ring (see below) | `id`, `friendly_name`, `xml` |
@@ -464,7 +464,8 @@ Recommended setup: two PostgreSQL roles.
   (`o.MigrationsConnectionString`).
 - **Runtime role**: used by the running host. `--grant-to` gives it `USAGE` on schema `admin`,
   `SELECT`, `INSERT`, `UPDATE` and `DELETE` on the tables, `USAGE` and `SELECT` on the sequences,
-  and only `SELECT`, `INSERT` and `DELETE` on `audit_entries`. It gets no rights on
+  and only `SELECT`, `INSERT` and `DELETE` on `audit_entries` (the grant revokes `UPDATE`,
+  `TRUNCATE`, `REFERENCES` and `TRIGGER` there after the table grant, on every run). It gets no rights on
   `admin.__migrations_history`: a changed row there would make a later migration run again or be
   skipped. It does not own the tables, so it cannot drop or disable a trigger.
 - The grant takes a transaction-level advisory lock with a fixed key first, so hosts that start
@@ -480,6 +481,18 @@ Recommended setup: two PostgreSQL roles.
   is the user of `MigrationsConnectionString`, else a start failure). A one-role setup has
   nothing to grant, and the revoke on the history table would lock the owner out of it. The name never goes into the SQL text: it is a parameter, and
   `format('%I')` quotes it as one identifier.
+- The role must also not be a superuser, have `CREATEROLE` (on PostgreSQL 15 and earlier it can
+  grant itself the owner role; rejected on every version) or be a member
+  (`pg_has_role(..., 'MEMBER')`, so also a member without `INHERIT`, which can `SET ROLE`) of the
+  migration role, of the owner of schema `admin` or of the owner of the history or audit table:
+  such a role can disable the audit triggers. Exit code 2 in the CLI; a start failure for
+  `MigrationsGrantTo`. The minimum supported version is PostgreSQL 16.
+- Start check (every start, also without `ApplyMigrationsOnStart`): one query on the runtime
+  connection. A missing `audit_entries` table or no `INSERT` right (or no `USAGE` on the schema)
+  stops the start with the command to run (fail closed: sign-in writes its entry in the sign-in
+  transaction). A runtime role that is a superuser, has `CREATEROLE` or is a member of the table
+  owner (also the one-role setup) gives a warning; an `UPDATE` right without owner rights gives a warning to grant
+  again.
 
 With one role for both, the audit triggers protect against bugs and the UI, not against code that
 runs with the database role (modules have full trust, T14).
@@ -488,7 +501,31 @@ runs with the database role (modules have full trust, T14).
 
 - `audit_entries` is append-only. Row-level triggers reject every `UPDATE`, and reject a `DELETE`
   of a row newer than the minimum retention (90 days, fixed in the trigger function). A
-  statement-level `BEFORE TRUNCATE` trigger rejects `TRUNCATE`.
+  statement-level `BEFORE TRUNCATE` trigger rejects `TRUNCATE`. A guard error has `SQLSTATE`
+  `42501`. The triggers apply to every role, the owner too; only the owner or a superuser can
+  disable them.
+- The `BEFORE INSERT` trigger sets `occurred_at` to the database `now()` (the transaction start),
+  so a writer cannot backdate an entry, and sets `id` to the next value of the identity sequence.
+  `GENERATED ALWAYS` alone still accepts an ID with `OVERRIDING SYSTEM VALUE`; a forged ID would
+  break the log order and, as a future ID, block later inserts. No code path sets the ID.
+- `IAdminAuditLog.WriteAsync` throws `InvalidOperationException` outside a unit of work (an entry
+  must not commit without its change), and `ArgumentException` for a bad action, a value that is
+  too long, or `Outcome = Attempted` (only the "attempted + result" helper writes an attempted
+  entry). A failed insert throws, so the unit rolls back the change too.
+- Redaction (T10) of `before` and `after`: a member with `[AdminAuditRedact]` is written as
+  `***` without a call to its getter; a member name or dictionary key that, in lower case and
+  without `_`, `-` and spaces, contains `password`, `passwd`, `passphrase`, `pwd`, `jwt`,
+  `secret`, `token`, `apikey`, `privatekey`, `accesskey`, `signingkey`, `encryptionkey`, `hash`,
+  `salt`, `otp`, `recovery`, `credential`, `connectionstring`, `authorization`, `cookie`, `nonce`
+  or `pincode`, or ends with `pin`, is written as `***` (a C# member is checked by its C# name and
+  by its JSON name, so `[JsonPropertyName]` does not hide it); bytes as
+  `[bytes]`; nodes deeper than 8 as `[depth]`; cycles are ignored; enums are strings; JSON larger
+  than 16 KB is replaced by `{"_truncated": true, "bytes": n}`; a serialization error stores
+  `{"_error": "<exception type>"}` only. String values, `reason` and `target_id` are not scanned.
+- Sign-in, account and command-line entries go through the internal auth audit hook to the same
+  table, in the caller's unit. The credential checks commit their own units and refuse to run
+  inside an open unit, so a failed sign-in, a failed MFA step and a lockout entry stay when the
+  caller fails later.
 - The retention setting can only be longer than the minimum. The retention job deletes older rows
   and writes its own audit entry with the system actor.
 - Every AdminKit `DbContext` in a scope (core and module contexts) shares one `NpgsqlConnection`
@@ -742,12 +779,21 @@ public interface IAdminUnitOfWork
 
 public interface IAdminAuditLog
 {
-    // Actor, time, IP and correlation ID come from IAdminContext. Joins the current unit of work.
+    // Actor, IP and correlation ID come from IAdminContext; the time from the database. Joins the
+    // current unit of work; throws outside one.
     Task WriteAsync(AdminAuditEntry entry, CancellationToken ct = default);
 }
 
 public sealed record AdminAuditEntry(string Action, string TargetType, string? TargetId,
-    object? Before = null, object? After = null, string? Reason = null);
+    object? Before = null, object? After = null, string? Reason = null)
+{
+    public AdminAuditOutcome Outcome { get; init; } = AdminAuditOutcome.Succeeded;
+}
+
+public enum AdminAuditOutcome { Succeeded = 0, Failed = 1, Attempted = 2 }
+
+[AttributeUsage(AttributeTargets.Property | AttributeTargets.Field)]
+public sealed class AdminAuditRedactAttribute : Attribute;
 
 public interface IAdminEvent;
 public interface IAdminEventHandler<in TEvent> where TEvent : IAdminEvent
@@ -946,7 +992,7 @@ pull request (#1).
 |---|---|---|
 | Hosting model | Embedded in the host, shipped as a Razor Class Library | [0001](adr/0001-embedded-razor-class-library.md) |
 | UI | Blazor Interactive Server + MudBlazor behind wrapper components | [0002](adr/0002-blazor-server-mudblazor.md) |
-| Storage | Own `AdminKitDbContext`, migrations and schema `admin`; PostgreSQL only | [0003](adr/0003-own-dbcontext-admin-schema.md) |
+| Storage | Own `AdminKitDbContext`, migrations and schema `admin`; PostgreSQL only, version 16 or later | [0003](adr/0003-own-dbcontext-admin-schema.md) |
 | Admin auth | Separate cookie scheme on the admin path; TOTP MFA for all admins; lockout; no open registration | [0004](adr/0004-separate-admin-auth-scheme.md) |
 | Authorization | Permissions declared by modules; roles are permission sets | [0005](adr/0005-permission-based-rbac.md) |
 | Extension | `IAdminModule`; built-in modules use the same API | [0006](adr/0006-module-api.md) |

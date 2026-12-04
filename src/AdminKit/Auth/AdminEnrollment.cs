@@ -27,6 +27,9 @@ internal sealed class AdminEnrollmentService(
     IAdminAuthAuditHook audit,
     TimeProvider time)
 {
+    /// <summary>The audit action of an enrollment confirm, <c>succeeded</c> or <c>failed</c>.</summary>
+    public const string EnrollAction = "admins.mfa.enroll";
+
     /// <summary>Returns the pending secret of the admin; makes one when there is none (or it cannot be decrypted).</summary>
     public async Task<byte[]> GetOrCreatePendingSecretAsync(Guid adminId, CancellationToken cancellationToken)
     {
@@ -135,7 +138,8 @@ internal sealed class AdminEnrollmentService(
                         CreatedAt = now,
                     }));
                     await context.SaveChangesAsync(ct).ConfigureAwait(false);
-                    await audit.WriteAsync(new AdminAuthAuditEntry("auth.mfa.enrolled", AdminAuthAuditEntry.Succeeded, AdminActor.Anonymous, "admin", adminId.ToString()), ct).ConfigureAwait(false);
+                    var actor = await AdminAuditActors.AdminAsync(context, adminId, ct).ConfigureAwait(false);
+                    await audit.WriteAsync(new AdminAuthAuditEntry(EnrollAction, AdminAuthAuditEntry.Succeeded, actor, "admin", adminId.ToString()), ct).ConfigureAwait(false);
                     return true;
                 }
             },
@@ -177,7 +181,8 @@ internal sealed class AdminEnrollmentService(
         unitOfWork.ExecuteAsync(
             async ct =>
             {
-                await audit.WriteAsync(new AdminAuthAuditEntry("auth.mfa.enroll", outcome, AdminActor.Anonymous, "admin", adminId.ToString(), reason), ct).ConfigureAwait(false);
+                var actor = await QueryAsync(c => AdminAuditActors.AdminAsync(c, adminId, ct), ct).ConfigureAwait(false);
+                await audit.WriteAsync(new AdminAuthAuditEntry(EnrollAction, outcome, actor, "admin", adminId.ToString(), reason), ct).ConfigureAwait(false);
                 return true;
             },
             cancellationToken);

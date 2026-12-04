@@ -34,7 +34,9 @@ internal sealed partial class AdminKitMigrator(
     // The role name is never part of the SQL text. It goes in as a parameter, and format('%I')
     // quotes it as one identifier. The DO block rejects PUBLIC and pg_* again. The runtime role gets
     // no rights on the migrations history table: a row change there would make a later migration
-    // run again or be skipped.
+    // run again or be skipped. The table grant gives UPDATE on admin.audit_entries again on every
+    // run, so the REVOKE follows it: the runtime role keeps SELECT, INSERT and DELETE there (the
+    // guard trigger allows a DELETE only of an entry older than 90 days).
     private const string GrantSql = """
         SELECT pg_advisory_xact_lock(@lock_key);
         SELECT set_config('adminkit.grant_to', @role, true);
@@ -49,17 +51,27 @@ internal sealed partial class AdminKitMigrator(
           EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA admin TO %I', role_name);
           EXECUTE format('GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA admin TO %I', role_name);
           EXECUTE format('REVOKE ALL ON admin.__migrations_history FROM %I', role_name);
+          EXECUTE format('REVOKE UPDATE, TRUNCATE, REFERENCES, TRIGGER ON admin.audit_entries FROM %I', role_name);
         END
         $grant$;
         """;
 
-    // One row when the role exists: is it the connection's own role, and does it own schema admin
-    // or the history table?
+    // One row when the role exists: is it the connection's own role; does it own schema admin or
+    // the history table; and can it act as the owner: a superuser, or a member of the migration
+    // role or of an owner, or a role with CREATEROLE (it could disable the audit triggers; on
+    // PostgreSQL 15 and earlier CREATEROLE can grant itself the owner role). MEMBER, not USAGE: a
+    // member without INHERIT can still SET ROLE to the owner.
     private const string GrantRoleSql = """
         SELECT r.rolname = current_user,
                EXISTS (SELECT 1 FROM pg_namespace n WHERE n.nspname = 'admin' AND n.nspowner = r.oid)
                OR EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-                          WHERE n.nspname = 'admin' AND c.relname = '__migrations_history' AND c.relowner = r.oid)
+                          WHERE n.nspname = 'admin' AND c.relname = '__migrations_history' AND c.relowner = r.oid),
+               r.rolsuper OR r.rolcreaterole
+               OR pg_has_role(r.oid, current_user, 'MEMBER')
+               OR EXISTS (SELECT 1 FROM pg_namespace n WHERE n.nspname = 'admin' AND pg_has_role(r.oid, n.nspowner, 'MEMBER'))
+               OR EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+                          WHERE n.nspname = 'admin' AND c.relname IN ('__migrations_history', 'audit_entries')
+                            AND pg_has_role(r.oid, c.relowner, 'MEMBER'))
         FROM pg_roles r
         WHERE r.rolname = @role
         """;
@@ -67,7 +79,10 @@ internal sealed partial class AdminKitMigrator(
     /// <summary>Applies the pending migrations, then grants the runtime rights to <paramref name="grantTo"/> when it is set.</summary>
     /// <exception cref="ArgumentException">The role name is not allowed.</exception>
     /// <exception cref="InvalidOperationException">The role does not exist.</exception>
-    /// <exception cref="GrantRoleRejectedException">The role is the migration role or owns schema <c>admin</c>.</exception>
+    /// <exception cref="GrantRoleRejectedException">
+    /// The role is the migration role or owns schema <c>admin</c>, or it is a superuser, has
+    /// <c>CREATEROLE</c> or is a member of the owner role (it could disable the audit triggers).
+    /// </exception>
     public async Task MigrateAsync(string? grantTo, CancellationToken cancellationToken)
     {
         var value = options.Value;
@@ -157,6 +172,12 @@ internal sealed partial class AdminKitMigrator(
                     {
                         throw new GrantRoleRejectedException(
                             $"The role '{role}' is the migration role or owns schema admin. It needs no grant. Grant to a separate runtime role, or leave out the grant when one role does both.");
+                    }
+
+                    if (reader.GetBoolean(2))
+                    {
+                        throw new GrantRoleRejectedException(
+                            $"The role '{role}' is a superuser, has CREATEROLE or is a member of the owner role of schema admin; it can disable the audit triggers. Use a runtime role without these rights.");
                     }
                 }
             }

@@ -632,6 +632,23 @@ details in section 11.
 | S2 | The runtime role (not the owner) gets `42501` on `ALTER TABLE ... DISABLE TRIGGER`, and a member of the owner role does not (so the grant check must reject members); `REVOKE UPDATE` after `GRANT ... ON ALL TABLES` holds on the second grant run | Grant per table, `audit_entries` left out of the loop |
 | S3 | `session_replication_role = replica` in the Testcontainers superuser session lets the tests insert old rows | `ALTER TABLE ... DISABLE TRIGGER audit_entries_insert` as the owner in the test, enabled again after |
 
+Results (PostgreSQL 18, before PR 1; the PR 1 tests repeat them on the real migration):
+
+- **S1: works, no fallback.** `UseIdentityAlwaysColumn` plus `HasDefaultValueSql("now()")` with
+  `ValueGeneratedOnAdd`: the insert sends no `id` and no `occurred_at`, and EF Core reads both
+  back with `RETURNING` (the value equals the transaction `now()`). The model has no pending
+  change.
+- **S2: works, one change to section 5.** The runtime role gets `42501` on `DISABLE TRIGGER`,
+  `DROP TRIGGER`, `SET ROLE <owner>` and `SET session_replication_role`. A member of the owner
+  role (default `INHERIT`) disables the triggers. A member granted `WITH INHERIT FALSE` has
+  `pg_has_role(..., 'USAGE') = false` but can `SET ROLE` to the owner and then disable the
+  triggers, so the grant check and the start check use `pg_has_role(..., 'MEMBER')`, not
+  `'USAGE'`. `REVOKE UPDATE, TRUNCATE` after `GRANT ... ON ALL TABLES` holds after a second grant
+  run. Also: `to_regclass` fails with "permission denied for schema" for a role without `USAGE`
+  on schema `admin`, so the start check reads `pg_class` and checks `has_schema_privilege`.
+- **S3: works.** The superuser with `session_replication_role = replica` inserts a row of 91
+  days; the runtime role then deletes it.
+
 ## Revision log
 
 - Round 2 (plan review CHANGES, 4 🟠, 1 🟡): the grant rejects a member of the owner role and a

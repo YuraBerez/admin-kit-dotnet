@@ -33,6 +33,7 @@ internal static class PipelineHost
             ["ConnectionStrings:AdminKit"] = connectionString ?? "Host=localhost;Database=unused",
             ["Jwt:Key"] = Convert.ToBase64String(JwtKey),
             ["AdminKit:TestModule"] = testModule ? "true" : "false",
+            ["AdminKit:SkipAuditStartCheck"] = connectionString is null ? "true" : "false",
         };
         if (prefix is not null)
         {
