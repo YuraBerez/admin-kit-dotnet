@@ -20,7 +20,9 @@ internal static class AdminKitBranch
 
     private static readonly object AdminRequestKey = new();
 
-    private static readonly string[] AnonymousAssetPrefixes = ["_framework/", "_content/AdminKit/"];
+    // Only the files the admin shell loads: blazor.web.js (also fingerprinted and compressed) and
+    // the package files. Other _framework files (for example a host WebAssembly client) stay protected.
+    private static readonly string[] AnonymousAssetPrefixes = ["_framework/blazor.web.", "_content/AdminKit/"];
 
     public static void Configure(IApplicationBuilder branch)
     {

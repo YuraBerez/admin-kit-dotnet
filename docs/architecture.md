@@ -123,8 +123,8 @@ A/B tests, see #15; admin SSO) use the same module API.
   the host's default scheme). It first sets `IAuthenticationFeature` to the branch path base, so the
   login redirect goes to `{host PathBase}{prefix}/login` and the cookie gets
   `Path={host PathBase}{prefix}`.
-- Static assets: `MapStaticAssets()` in the branch maps the host's manifest. Only the framework
-  and AdminKit files (`_framework/*`, `_content/AdminKit/*`) are `AllowAnonymous`, so a host
+- Static assets: `MapStaticAssets()` in the branch maps the host's manifest. Only the files that
+  the admin shell loads (`_framework/blazor.web.*`, `_content/AdminKit/*`) are `AllowAnonymous`, so a host
   fallback policy does not block them. Every other file under the prefix (for example a host
   `index.html`) requires the `AdminKit` policy, so the branch never opens a file that the host
   protects.
