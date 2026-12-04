@@ -179,5 +179,33 @@ public sealed class AdminKitOptionsValidatorTests
         Assert.True(_validator.Validate(null, options).Succeeded, _validator.Validate(null, options).FailureMessage);
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData(90)]
+    [InlineData(3650)]
+    public void Audit_RetentionDays_accepts_null_and_90_to_3650(int? days)
+    {
+        var options = Auth();
+        options.Audit.RetentionDays = days;
+
+        Assert.True(_validator.Validate(null, options).Succeeded);
+    }
+
+    [Theory]
+    [InlineData(89)]
+    [InlineData(0)]
+    [InlineData(-1)]
+    [InlineData(3651)]
+    public void Audit_RetentionDays_outside_90_to_3650_fails(int days)
+    {
+        var options = Auth();
+        options.Audit.RetentionDays = days;
+
+        var result = _validator.Validate(null, options);
+
+        Assert.True(result.Failed);
+        Assert.Contains("Audit.RetentionDays", result.FailureMessage, StringComparison.Ordinal);
+    }
+
     private static AdminKitOptions Auth() => new AdminKitOptions { TotpIssuer = "Example Admin" }.UseNpgsql(Valid);
 }

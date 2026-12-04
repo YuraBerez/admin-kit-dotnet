@@ -119,7 +119,7 @@ public sealed class AdminAuditWriterTests
     [Fact]
     public async Task The_public_log_rejects_an_attempted_entry()
     {
-        var log = new AdminAuditLog(new AdminContext(new AdminAuthenticationState()), _writer);
+        var log = new AdminAuditLog(new AdminContext(new AdminAuthenticationState()), _writer, null!, NullLogger<AdminAuditLog>.Instance);
 
         await Assert.ThrowsAsync<ArgumentException>(() => log.WriteAsync(new AdminAuditEntry("orders.refund", "order", "1") { Outcome = AdminAuditOutcome.Attempted }));
     }

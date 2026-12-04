@@ -1,4 +1,8 @@
 #nullable enable
+AdminKit.AdminAuditOptions
+AdminKit.AdminAuditOptions.AdminAuditOptions() -> void
+AdminKit.AdminAuditOptions.RetentionDays.get -> int?
+AdminKit.AdminAuditOptions.RetentionDays.set -> void
 AdminKit.AdminInvitationOptions
 AdminKit.AdminInvitationOptions.AdminInvitationOptions() -> void
 AdminKit.AdminInvitationOptions.Lifetime.get -> System.TimeSpan
@@ -8,6 +12,7 @@ AdminKit.AdminInvitationOptions.PasswordResetLifetime.set -> void
 AdminKit.AdminKitOptions
 AdminKit.AdminKitOptions.AdminKitOptions() -> void
 AdminKit.AdminKitOptions.AddRole(string! name, params string![]! permissions) -> AdminKit.AdminKitOptions!
+AdminKit.AdminKitOptions.Audit.get -> AdminKit.AdminAuditOptions!
 AdminKit.AdminKitOptions.AllowUnpersistedDataProtectionKeys.get -> bool
 AdminKit.AdminKitOptions.AllowUnpersistedDataProtectionKeys.set -> void
 AdminKit.AdminKitOptions.ApplyMigrationsOnStart.get -> bool
@@ -134,3 +139,4 @@ static Microsoft.Extensions.Hosting.AdminKitHostExtensions.RunAdminKitCommandsAs
 ~override AdminKit.Shell.RoleEditor.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
 ~override AdminKit.Shell.RoleList.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
 ~override AdminKit.Shell.SignInLayout.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+const AdminKit.AdminAuditOptions.MinimumRetentionDays = 90 -> int

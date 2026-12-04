@@ -74,10 +74,18 @@ AdminKit.AdminAuditOutcome.Failed = 1 -> AdminKit.AdminAuditOutcome
 AdminKit.AdminAuditOutcome.Succeeded = 0 -> AdminKit.AdminAuditOutcome
 AdminKit.AdminAuditRedactAttribute
 AdminKit.AdminAuditRedactAttribute.AdminAuditRedactAttribute() -> void
+AdminKit.AdminAuditResult
+AdminKit.AdminAuditResult.After.get -> object?
+AdminKit.AdminAuditResult.Outcome.get -> AdminKit.AdminAuditOutcome
+AdminKit.AdminAuditResult.Reason.get -> string?
 AdminKit.IAdminAuditLog
+AdminKit.IAdminAuditLog.WriteAroundAsync<T>(AdminKit.AdminAuditEntry! entry, System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<T>!>! operation, System.Func<T, AdminKit.AdminAuditResult!>! result, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<T>!
+AdminKit.IAdminAuditLog.WriteAroundAsync<T>(AdminKit.AdminAuditEntry! entry, System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<T>!>! operation, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<T>!
 AdminKit.IAdminAuditLog.WriteAsync(AdminKit.AdminAuditEntry! entry, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
 override AdminKit.AdminAuditEntry.Equals(object? obj) -> bool
 override AdminKit.AdminAuditEntry.GetHashCode() -> int
 override AdminKit.AdminAuditEntry.ToString() -> string!
 static AdminKit.AdminAuditEntry.operator !=(AdminKit.AdminAuditEntry? left, AdminKit.AdminAuditEntry? right) -> bool
 static AdminKit.AdminAuditEntry.operator ==(AdminKit.AdminAuditEntry? left, AdminKit.AdminAuditEntry? right) -> bool
+static AdminKit.AdminAuditResult.Failed(string? reason = null, object? after = null) -> AdminKit.AdminAuditResult!
+static AdminKit.AdminAuditResult.Succeeded(object? after = null, string? reason = null) -> AdminKit.AdminAuditResult!

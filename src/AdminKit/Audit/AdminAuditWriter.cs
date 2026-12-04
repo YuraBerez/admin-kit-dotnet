@@ -20,7 +20,13 @@ internal sealed partial class AdminAuditWriter(
     /// <summary>Inserts the entry in the current unit and returns its database ID.</summary>
     /// <exception cref="InvalidOperationException">No unit of work is active.</exception>
     /// <exception cref="ArgumentException">A value is not valid.</exception>
-    public async Task<long> WriteAsync(AdminActor actor, AdminAuditEntry entry, IPAddress? ip, string correlationId, CancellationToken cancellationToken)
+    public Task<long> WriteAsync(AdminActor actor, AdminAuditEntry entry, IPAddress? ip, string correlationId, CancellationToken cancellationToken) =>
+        WriteAsync(actor, entry, ip, correlationId, attemptId: null, cancellationToken);
+
+    /// <summary>Inserts the entry in the current unit, as the result of the attempted entry <paramref name="attemptId"/>, and returns its database ID.</summary>
+    /// <exception cref="InvalidOperationException">No unit of work is active.</exception>
+    /// <exception cref="ArgumentException">A value is not valid.</exception>
+    public async Task<long> WriteAsync(AdminActor actor, AdminAuditEntry entry, IPAddress? ip, string correlationId, long? attemptId, CancellationToken cancellationToken)
     {
         if (unitOfWork.Current is null)
         {
@@ -29,6 +35,7 @@ internal sealed partial class AdminAuditWriter(
         }
 
         var row = CreateRow(actor, entry, ip, correlationId);
+        row.AttemptId = attemptId;
         var context = await contexts.CreateAsync(cancellationToken).ConfigureAwait(false);
         await using (context.ConfigureAwait(false))
         {
