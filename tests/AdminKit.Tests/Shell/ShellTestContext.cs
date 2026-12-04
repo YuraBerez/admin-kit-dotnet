@@ -1,5 +1,6 @@
 using AdminKit.Authorization;
 using AdminKit.Data;
+using AdminKit.Roles;
 using AdminKit.Security;
 using AdminKit.Shell;
 using AdminKit.Tests.Authorization;
@@ -29,6 +30,8 @@ public abstract class ShellTestContext : BunitContext, IAsyncLifetime
         Services.AddSingleton(new AdminUnitOfWork(new AdminKitDataSource(() => new FakeDataSource()), NullLogger<AdminUnitOfWork>.Instance));
         Services.AddSingleton<IAdminCodeRoleSync>(new FakeCodeRoleSync());
         Services.AddSingleton<AdminPermissionEvaluator>();
+        Services.AddSingleton<AdminPermissionsChanged>();
+        Services.AddScoped<AdminPageCheck>();
         Services.AddScoped<AdminContext>();
         Services.AddScoped<IAdminContext>(sp => sp.GetRequiredService<AdminContext>());
         Services.AddScoped<AdminAuthorization>();
@@ -44,6 +47,10 @@ public abstract class ShellTestContext : BunitContext, IAsyncLifetime
     internal AdminCircuitSession Session { get; } = new();
 
     internal Microsoft.Extensions.Time.Testing.FakeTimeProvider Time { get; } = new(new DateTimeOffset(2026, 12, 4, 12, 0, 0, TimeSpan.Zero));
+
+    /// <summary>Publishes a committed role change, as the role services do after the commit.</summary>
+    internal void PublishRoleChange() =>
+        Services.GetRequiredService<AdminPermissionsChanged>().AfterCommit(Services.GetRequiredService<AdminUnitOfWork>(), new AdminRoleChanged(Guid.NewGuid(), "Support", "roles.update"));
 
     Task IAsyncLifetime.InitializeAsync() => Task.CompletedTask;
 

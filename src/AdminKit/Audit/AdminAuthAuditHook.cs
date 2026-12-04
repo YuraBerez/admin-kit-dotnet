@@ -1,7 +1,5 @@
-using System.Diagnostics;
 using AdminKit.Auth;
 using Microsoft.AspNetCore.Http;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace AdminKit.Audit;
 
@@ -17,13 +15,12 @@ internal sealed class AdminAuthAuditHook(AdminAuditWriter writer, IHttpContextAc
     public async Task WriteAsync(AdminAuthAuditEntry entry, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(entry);
-        var context = accessor.HttpContext?.RequestServices.GetService<IAdminContext>();
-        var correlationId = context?.CorrelationId ?? Activity.Current?.TraceId.ToString() ?? Guid.NewGuid().ToString("N");
+        var (ip, correlationId) = AdminAuditRequest.Of(accessor);
         var auditEntry = new AdminAuditEntry(entry.Action, entry.TargetType, entry.TargetId, Reason: entry.Reason)
         {
             Outcome = OutcomeOf(entry.Outcome),
         };
-        await writer.WriteAsync(entry.Actor, auditEntry, context?.RemoteIp, correlationId, cancellationToken).ConfigureAwait(false);
+        await writer.WriteAsync(entry.Actor, auditEntry, ip, correlationId, cancellationToken).ConfigureAwait(false);
     }
 
     internal static AdminAuditOutcome OutcomeOf(string outcome) => outcome switch

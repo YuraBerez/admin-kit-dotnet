@@ -1,16 +1,20 @@
 @using System.ComponentModel
 @using AdminKit.Authorization
+@using AdminKit.Roles
 @using Microsoft.AspNetCore.Components
 @using Microsoft.AspNetCore.Components.Routing
 @using Microsoft.Extensions.Localization
 @using MudBlazor
 @namespace AdminKit.Shell
 @attribute [EditorBrowsable(EditorBrowsableState.Never)]
+@implements IDisposable
 @inject AdminMenu Menu
+@inject AdminPermissionsChanged Changes
 @inject AdminAuthorization Access
 @inject IStringLocalizer<AdminKitStrings> L
 @* The menu from the internal registry, without the entries whose page the admin may not open
-   (convenience only: the page checks again). Not a contract. *@
+   (convenience only: the page checks again). It filters again after a committed role change.
+   Not a contract. *@
 <MudNavMenu>
   @foreach (var group in _groups)
   {
@@ -28,8 +32,23 @@
 @code {
     private IReadOnlyList<AdminMenuGroup> _groups = [];
 
+    /// <summary>Stops the filter after role changes.</summary>
+    public void Dispose() => Changes.Changed -= OnPermissionsChanged;
+
     /// <inheritdoc />
     protected override async Task OnInitializedAsync()
+    {
+        Changes.Changed += OnPermissionsChanged;
+        await FilterAsync();
+    }
+
+    private void OnPermissionsChanged(object? sender, AdminRoleEvent change) => _ = InvokeAsync(async () =>
+    {
+        await FilterAsync();
+        StateHasChanged();
+    });
+
+    private async Task FilterAsync()
     {
         var visible = new List<AdminMenuGroup>();
         foreach (var group in Menu.Groups)

@@ -526,16 +526,30 @@ runs with the database role (modules have full trust, T14).
   table, in the caller's unit. The credential checks commit their own units and refuse to run
   inside an open unit, so a failed sign-in, a failed MFA step and a lockout entry stay when the
   caller fails later.
-- The retention setting can only be longer than the minimum. The retention job deletes older rows
-  and writes its own audit entry with the system actor.
+- Retention (`AdminKitOptions.Audit.RetentionDays`): null by default (keep every entry); else 90
+  to 3,650 days, checked on start. The job (a hosted service) runs 5 minutes after start, then
+  every 24 hours, as the runtime role: the delete trigger refuses an entry newer than 90 days, and
+  the job also uses at least 90 days. One instance runs at a time (session advisory lock). It
+  deletes batches of 5,000 rows with a short pause between them, each in its own unit of work with its `audit.retention` entry
+  (actor `system:audit-retention`, target `audit`, `after = {deleted, cutoff, olderThanDays}`),
+  so a stop between batches leaves no deletion without its entry. A batch that deletes nothing
+  writes no entry. A guard error (`42501`) stops the run and writes `audit.retention` `failed`
+  with reason `guard`. The command line does not run the job.
 - Every AdminKit `DbContext` in a scope (core and module contexts) shares one `NpgsqlConnection`
   and one transaction through `IAdminUnitOfWork`. `IAdminAuditLog.WriteAsync` adds the entry to
   that unit of work. So a change in schema `admin` and its audit entry commit together, or not
   at all.
-- A host store call (`IAdminUserStore`, StoreBilling) is outside this transaction. The action
-  runner first commits an `attempted` entry, then calls the store, then appends a `succeeded` or
-  `failed` entry with the same correlation ID. No row is updated. An `attempted` entry without a
-  result shows as "unknown outcome" on the audit page.
+- A host store call (`IAdminUserStore`, StoreBilling) is outside this transaction.
+  `IAdminAuditLog.WriteAroundAsync` (used by the action runner) commits an `attempted` entry in
+  its own unit, runs the call, then commits a result entry whose `attempt_id` is the `id` of the
+  attempt. With a result mapper (`Func<T, AdminAuditResult>`), the mapper decides `succeeded` or
+  `failed` from the returned value and gives `after` and the reason, after the call; without one,
+  a return is `succeeded`. An exception or a cancel gives `failed` with the exception type name,
+  and the exception is thrown again. A mapper that throws or returns null after the call returned
+  writes no result entry (the outcome is unknown; an error is logged), and the call result is
+  returned. It throws inside a unit. No row is updated. An `attempted`
+  entry without a result (the result write failed, or the process stopped) shows as "unknown
+  outcome" on the audit page.
 
 ### Data Protection keys: persistence check
 
@@ -678,10 +692,45 @@ set below is read from the database in that transaction, never from the cache.
   `EnsureInviterCanAssignAsync` at accept: the inviter's current set must hold `admins.manage`
   and pass E6 and E8. No MFA check at accept.
 
-Audit actions, through the internal hook `IAdminRoleAuditHook` in the same unit of work (a no-op
-until the audit feature replaces it): `roles.create`, `roles.update`, `roles.delete`,
+Pages (`AdminKit` assembly, menu group "Administration"; all `[AdminPermission("roles.manage")]`):
+
+| Route | Content |
+|---|---|
+| `/roles` | Every role with its source (built in, defined in code, custom), the number of permissions and admins; warnings for a custom role that blocks a code role and for code roles removed from code |
+| `/roles/new` | Name, description and the permission picker |
+| `/roles/{id}` | Custom role: edit, delete with a confirmation. Built-in and code role: read-only with the source. Code role removed from code: delete or convert to custom |
+
+- The permission picker is grouped by module, with the description and a sensitive mark. It lists
+  only the permissions that `IAdminRoleService.GetGrantablePermissionsAsync` returns: registered,
+  not SuperAdmin only and in the caller's set (E3, E4). A custom role that gives a permission
+  outside that list opens read-only with a note (E5 refuses its save and delete). Stored
+  permissions that give nothing (not registered, or SuperAdmin only) show in a note; a save
+  removes them.
+- The role picker (internal `AdminRolePicker`, placed by #4 on the admin and invitation pages)
+  reads `IAdminRoleAssignmentService.ListAssignableAsync` and disables every role that the caller
+  may not add or remove (E6, E8), also a selected one.
+- Every `AdminRoleError` has a text `RoleError<Code>` in `AdminKitStrings.resx`. An
+  `AdminForbiddenException` from a page action is not caught by the page: the layout's error
+  boundary shows it (below).
+- The pages are convenience only: every write checks every rule again in the service.
+
+Live changes in an open circuit:
+
+- `AdminRouteView`, `AdminNavMenu` and `AdminAuthorizeView` subscribe to
+  `AdminPermissionsChanged`. The route view checks the shown page again and shows the
+  access-denied content when it is no longer allowed (an allowed page is not rendered again); the
+  menu filters again; `AdminAuthorizeView` checks again.
+- A denied action (`AdminForbiddenException` in a page) reaches the layout's error boundary: it
+  shows a message, keeps the circuit and asks the route view (scoped `AdminPageCheck`) to check
+  the page again from the database (in a unit of work, not the cache), so a revoke on another
+  instance also closes the page. `MfaRequired` adds a hint and a sign-out link; the step-up page
+  (#4) replaces the hint when it ships.
+
+Audit actions, through the internal hook `IAdminRoleAuditHook` in the same unit of work (written
+to `audit_entries`; target `role` with the role ID, or `admin` with the admin ID for an
+assignment): `roles.create`, `roles.update`, `roles.delete`,
 `roles.convert` (before and after = name, description, kind, sorted permissions),
-`admins.roles.assign` (before and after = sorted role names) and `roles.sync` (actor
+`admins.roles.assign` (before and after = `{"Roles": [sorted role names]}`) and `roles.sync` (actor
 `system:role-sync`; insert, change, mark removed).
 
 ## Module API
@@ -782,6 +831,24 @@ public interface IAdminAuditLog
     // Actor, IP and correlation ID come from IAdminContext; the time from the database. Joins the
     // current unit of work; throws outside one.
     Task WriteAsync(AdminAuditEntry entry, CancellationToken ct = default);
+
+    // A call outside the transaction: attempted entry, the call, result entry (attempt_id).
+    // Throws inside a unit. A return is succeeded; an exception or a cancel is failed.
+    Task<T> WriteAroundAsync<T>(AdminAuditEntry entry, Func<CancellationToken, Task<T>> operation,
+        CancellationToken ct);
+
+    // The same; the mapper decides the outcome, after and reason from the returned value.
+    Task<T> WriteAroundAsync<T>(AdminAuditEntry entry, Func<CancellationToken, Task<T>> operation,
+        Func<T, AdminAuditResult> result, CancellationToken ct = default);
+}
+
+public sealed class AdminAuditResult
+{
+    public static AdminAuditResult Succeeded(object? after = null, string? reason = null);
+    public static AdminAuditResult Failed(string? reason = null, object? after = null);
+    public AdminAuditOutcome Outcome { get; }
+    public object? After { get; }
+    public string? Reason { get; }
 }
 
 public sealed record AdminAuditEntry(string Action, string TargetType, string? TargetId,

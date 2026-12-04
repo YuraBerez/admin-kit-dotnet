@@ -2,7 +2,7 @@ using AdminKit.Data;
 
 namespace AdminKit.Roles;
 
-/// <summary>The audit actions of role management. The names are what the audit table (#6) stores.</summary>
+/// <summary>The audit actions of role management. The names are what the audit table stores.</summary>
 internal static class AdminRoleAuditActions
 {
     public const string Create = "roles.create";
@@ -52,7 +52,7 @@ internal sealed record AdminRoleAssignmentChange(AdminActor Actor, Guid AdminId,
 
 /// <summary>
 /// Writes the audit entries of role management in the caller's unit of work, so the change and its
-/// entry commit together. The audit feature (#6) replaces the no-op registration.
+/// entry commit together. <c>AdminRoleAuditHook</c> writes them to the audit table.
 /// </summary>
 internal interface IAdminRoleAuditHook
 {
@@ -61,7 +61,7 @@ internal interface IAdminRoleAuditHook
     Task OnRolesAssignedAsync(AdminRoleAssignmentChange change, CancellationToken cancellationToken);
 }
 
-/// <summary>The default until the audit table exists: writes nothing.</summary>
+/// <summary>Writes nothing: for unit tests that build the role services without a database.</summary>
 internal sealed class NoOpAdminRoleAuditHook : IAdminRoleAuditHook
 {
     public Task OnRoleChangedAsync(AdminRoleChange change, CancellationToken cancellationToken) => Task.CompletedTask;

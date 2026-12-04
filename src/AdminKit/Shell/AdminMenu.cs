@@ -35,6 +35,10 @@ internal sealed class AdminMenu
 
     public IReadOnlyList<AdminMenuGroup> Groups { get; }
 
-    /// <summary>The built-in entries: the dashboard at the prefix root.</summary>
-    public static AdminMenu CreateDefault() => new([new AdminMenuItem("Dashboard", string.Empty, Icons.Material.Outlined.Dashboard, typeof(Dashboard))]);
+    /// <summary>The built-in entries: the dashboard at the prefix root and the roles in group "Administration".</summary>
+    public static AdminMenu CreateDefault() => new(
+    [
+        new AdminMenuItem("Dashboard", string.Empty, Icons.Material.Outlined.Dashboard, typeof(Dashboard)),
+        new AdminMenuItem("RolesTitle", "roles", Icons.Material.Outlined.AdminPanelSettings, typeof(RoleList), "MenuAdministration", 100),
+    ]);
 }

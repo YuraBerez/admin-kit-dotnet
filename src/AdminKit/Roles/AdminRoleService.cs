@@ -42,6 +42,13 @@ internal interface IAdminRoleService
 
     Task<AdminRoleDetails?> GetAsync(Guid roleId, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// The permissions that the caller may put in a role (E3, E4): registered, not SuperAdmin only and
+    /// in the caller's effective set, sorted by module and name. For the permission picker only; the
+    /// writes check again.
+    /// </summary>
+    Task<IReadOnlyList<AdminPermissionDefinition>> GetGrantablePermissionsAsync(CancellationToken cancellationToken = default);
+
     Task<Guid> CreateAsync(string name, string? description, IReadOnlySet<string> permissions, CancellationToken cancellationToken = default);
 
     Task UpdateAsync(Guid roleId, int version, string name, string? description, IReadOnlySet<string> permissions, CancellationToken cancellationToken = default);
@@ -110,6 +117,16 @@ internal sealed class AdminRoleService(
                 return new AdminRoleDetails(role.Id, role.Name, role.Description, role.Kind, role.Version, role.CodeRemovedAt is not null,
                     IsConflict(role, CodeRoleNames()), [.. permissions.Order(StringComparer.Ordinal)], admins);
             }
+        }, cancellationToken);
+
+    public Task<IReadOnlyList<AdminPermissionDefinition>> GetGrantablePermissionsAsync(CancellationToken cancellationToken = default) =>
+        unitOfWork.ExecuteAsync<IReadOnlyList<AdminPermissionDefinition>>(async ct =>
+        {
+            var caller = await access.EnsureCallerAsync(Permission, ct).ConfigureAwait(false);
+            return [.. registry.Permissions.Values
+                .Where(p => !p.SuperAdminOnly && caller.Set.Contains(p.Name))
+                .OrderBy(p => p.ModuleId, StringComparer.Ordinal)
+                .ThenBy(p => p.Name, StringComparer.Ordinal)];
         }, cancellationToken);
 
     public Task<Guid> CreateAsync(string name, string? description, IReadOnlySet<string> permissions, CancellationToken cancellationToken = default)

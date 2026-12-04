@@ -10,8 +10,9 @@
 @attribute [EditorBrowsable(EditorBrowsableState.Never)]
 @inject IStringLocalizer<AdminKitStrings> L
 @* The admin layout: app bar, menu drawer and the page in an error boundary. An anonymous user
-   (the 404 page) gets no menu. A denied action (AdminForbiddenException) shows a message and
-   keeps the circuit. Not a contract. *@
+   (the 404 page) gets no menu. A denied action (AdminForbiddenException) shows a message, keeps
+   the circuit and checks the page again; a missing two-factor step shows how to get one (the
+   step-up page of the sign-in plan replaces the sign-out hint when it ships). Not a contract. *@
 <MudThemeProvider />
 @* The keeper is internal: rendered by type, so it is not a public component. *@
 <DynamicComponent Type="typeof(AdminSessionKeeper)" />
@@ -44,7 +45,19 @@
           <ErrorContent Context="error">
             @if (error is AdminForbiddenException forbidden)
             {
-              <MudAlert Severity="Severity.Warning" Class="adminkit-forbidden">@(forbidden.Reason == AdminForbiddenReason.MfaRequired ? L["AccessDeniedMfa"] : L["ForbiddenAction"])</MudAlert>
+              @* The circuit stays. The route view checks the page again; a page that the admin may
+                 no longer open goes to the access-denied content. *@
+              <DynamicComponent Type="typeof(AdminPageRecheck)" />
+              @if (forbidden.Reason == AdminForbiddenReason.MfaRequired)
+              {
+                <MudAlert Severity="Severity.Warning" Class="adminkit-forbidden">@L["AccessDeniedMfa"]</MudAlert>
+                <MudText Typo="Typo.body2" Class="adminkit-forbidden-mfa">@L["ForbiddenMfaHint"]</MudText>
+                <MudButton Href="logout" Variant="Variant.Outlined" Class="adminkit-forbidden-signout">@L["SignOutButton"]</MudButton>
+              }
+              else
+              {
+                <MudAlert Severity="Severity.Warning" Class="adminkit-forbidden">@L["ForbiddenAction"]</MudAlert>
+              }
             }
             else
             {

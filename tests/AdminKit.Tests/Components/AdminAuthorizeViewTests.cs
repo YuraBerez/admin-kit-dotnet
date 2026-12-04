@@ -71,4 +71,36 @@ public sealed class AdminAuthorizeViewTests : ShellTestContext
 
         Assert.Equal(string.Empty, view.Markup.Trim());
     }
+
+    [Fact]
+    public void Renders_again_after_a_committed_role_change()
+    {
+        Grants.Custom(_admin, EvaluatorKit.Read);
+        var view = Render<AdminAuthorizeView>(p => p
+            .Add(v => v.Permission, EvaluatorKit.Read)
+            .AddChildContent("<b class=\"yes\">yes</b>")
+            .Add(v => v.NotAuthorized, "<b class=\"no\">no</b>"));
+        Assert.Single(view.FindAll(".yes"));
+
+        Grants.Clear(_admin);
+        PublishRoleChange();
+        view.WaitForAssertion(() => Assert.Single(view.FindAll(".no")));
+
+        Grants.Custom(_admin, EvaluatorKit.Read);
+        PublishRoleChange();
+        view.WaitForAssertion(() => Assert.Single(view.FindAll(".yes")));
+    }
+
+    [Fact]
+    public void A_disposed_view_no_longer_listens()
+    {
+        Grants.Custom(_admin, EvaluatorKit.Read);
+        var view = Render<AdminAuthorizeView>(p => p.Add(v => v.Permission, EvaluatorKit.Read).AddChildContent("<b class=\"yes\">yes</b>"));
+        var reads = Grants.Reads;
+
+        view.Instance.Dispose();
+        PublishRoleChange();
+
+        Assert.Equal(reads, Grants.Reads);
+    }
 }

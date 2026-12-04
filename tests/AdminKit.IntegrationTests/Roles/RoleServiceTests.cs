@@ -65,6 +65,23 @@ public sealed class RoleServiceTests(PostgresFixture postgres) : IClassFixture<P
     }
 
     [Fact]
+    public async Task A_SuperAdmin_may_give_every_permission_except_the_SuperAdmin_only_ones_and_every_role()
+    {
+        using var host = await RoleHost.CreateAsync(postgres);
+        var superAdmin = await RoleRows.SuperAdminAsync(host.Db);
+        var custom = await RoleRows.CreateCustomAsync(host.Db, Read);
+        using var scope = host.As(superAdmin);
+
+        var permissions = await scope.Roles.GetGrantablePermissionsAsync(default);
+        var roles = await scope.Assignments.ListAssignableAsync(default);
+
+        Assert.Equal([Read, Secret], permissions.Select(p => p.Name));
+        Assert.Equal(["Admin", "Manager", "SuperAdmin"], roles.Take(3).Select(r => r.Name)); // built-in first, then by name
+        Assert.Contains(roles, r => r.Id == custom && r.Kind == AdminRoleKinds.Custom);
+        Assert.All(roles, r => Assert.True(r.Assignable, r.Name));
+    }
+
+    [Fact]
     public async Task E2_built_in_and_code_roles_are_read_only_also_for_a_SuperAdmin()
     {
         using var host = await RoleHost.CreateAsync(postgres, configure: o => o.AddRole("Auditor", Read));

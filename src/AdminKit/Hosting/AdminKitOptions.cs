@@ -54,6 +54,9 @@ public sealed class AdminKitOptions
     /// <summary>Lifetimes of invitation and password reset links.</summary>
     public AdminInvitationOptions Invitations { get; } = new();
 
+    /// <summary>The audit log: retention.</summary>
+    public AdminAuditOptions Audit { get; } = new();
+
     /// <summary>
     /// Lets the host start outside Development when AdminKit cannot see a persisted Data Protection
     /// key ring (a warning instead of a start failure). Set it only when the keys are persisted in

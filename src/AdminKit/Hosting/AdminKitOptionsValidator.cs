@@ -8,6 +8,8 @@ namespace AdminKit.Hosting;
 /// <summary>Checks <see cref="AdminKitOptions"/> on start and before a command runs.</summary>
 internal sealed class AdminKitOptionsValidator : IValidateOptions<AdminKitOptions>
 {
+    private const int MaximumRetentionDays = 3650;
+
     public ValidateOptionsResult Validate(string? name, AdminKitOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -91,6 +93,11 @@ internal sealed class AdminKitOptionsValidator : IValidateOptions<AdminKitOption
             {
                 failures.Add($"AdminKitOptions.AllowNetworks: '{network}' is not a network in CIDR notation, for example 10.0.0.0/8 or 2001:db8::/32 (no bits set after the prefix).");
             }
+        }
+
+        if (options.Audit.RetentionDays is int retentionDays)
+        {
+            Range(failures, "Audit.RetentionDays", retentionDays, AdminAuditOptions.MinimumRetentionDays, MaximumRetentionDays);
         }
     }
 
