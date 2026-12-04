@@ -24,14 +24,17 @@ public sealed class BranchTests
     }
 
     [Fact]
-    public async Task The_login_page_is_not_there_yet()
+    public async Task The_login_page_is_anonymous_with_an_antiforgery_form()
     {
         await using var host = PipelineHost.Create("plain");
         using var client = host.Client();
 
         using var response = await client.GetAsync("/admin/login");
+        var html = await response.Content.ReadAsStringAsync();
 
-        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Contains("name=\"__RequestVerificationToken\"", html, StringComparison.Ordinal);
+        Assert.Contains("name=\"Password\"", html, StringComparison.Ordinal);
     }
 
     [Fact]

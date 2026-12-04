@@ -29,11 +29,13 @@ public sealed class AdminPermissionRegistryTests
     }
 
     [Fact]
-    public void Only_the_not_found_page_is_anonymous()
+    public void Only_the_not_found_page_and_the_sign_in_pages_are_anonymous()
     {
         var registry = AdminPermissionRegistry.Build(AdminKitPermissions.All, []);
 
-        Assert.Equal([typeof(NotFound)], registry.Pages.Values.Where(p => p.Access == AdminPageAccess.Anonymous).Select(p => p.Page));
+        Assert.Equal(
+            new[] { typeof(Login), typeof(LoginEnroll), typeof(LoginMfa), typeof(LoginRecovery), typeof(Logout), typeof(NotFound) }.Select(t => t.Name).Order(),
+            registry.Pages.Values.Where(p => p.Access == AdminPageAccess.Anonymous).Select(p => p.Page.Name).Order());
     }
 
     [Theory]

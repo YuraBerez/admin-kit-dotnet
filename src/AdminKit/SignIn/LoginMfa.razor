@@ -1,0 +1,70 @@
+@page "/login/mfa"
+@using System.ComponentModel
+@using AdminKit.Auth
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Components
+@using Microsoft.AspNetCore.Components.Forms
+@using Microsoft.AspNetCore.Components.Web
+@using Microsoft.AspNetCore.Http
+@using Microsoft.Extensions.Localization
+@namespace AdminKit.Shell
+@layout SignInLayout
+@attribute [EditorBrowsable(EditorBrowsableState.Never)]
+@attribute [AllowAnonymous]
+@attribute [ExcludeFromInteractiveRouting]
+@inject AdminSignInService SignIn
+@inject NavigationManager Navigation
+@inject IStringLocalizer<AdminKitStrings> L
+@* The TOTP step of a pending sign-in. Not a contract. *@
+<PageTitle>@L["PageTitle", L["MfaTitle"]]</PageTitle>
+<h1>@L["MfaTitle"]</h1>
+<p>@L["MfaText"]</p>
+@if (_message is not null)
+{
+  <p class="adminkit-signin-error" role="alert">@_message</p>
+}
+<form method="post" @formname="adminkit-mfa" @onsubmit="SubmitAsync">
+  <AntiforgeryToken />
+  <label for="adminkit-code">@L["Code"]</label>
+  <input id="adminkit-code" name="Code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="10" required />
+  <button type="submit">@L["Verify"]</button>
+</form>
+<p><a href="login/recovery">@L["UseRecoveryCode"]</a></p>
+
+@code {
+    private PendingSignIn? _pending;
+    private string? _message;
+
+    [CascadingParameter]
+    private HttpContext HttpContext { get; set; } = default!;
+
+    [SupplyParameterFromForm(FormName = "adminkit-mfa")]
+    private string? Code { get; set; }
+
+    /// <inheritdoc />
+    protected override async Task OnInitializedAsync()
+    {
+        _pending = await SignIn.ReadPendingAsync(HttpContext, PendingStep.Mfa, HttpContext.RequestAborted);
+        if (_pending is null)
+        {
+            Navigation.NavigateTo(AdminSignInService.LoginAgain(HttpContext));
+        }
+    }
+
+    private async Task SubmitAsync()
+    {
+        if (_pending is null)
+        {
+            return;
+        }
+
+        var result = await SignIn.TotpAsync(HttpContext, _pending, Code ?? string.Empty, HttpContext.RequestAborted);
+        if (result.Redirect is not null)
+        {
+            Navigation.NavigateTo(result.Redirect);
+            return;
+        }
+
+        _message = result.Outcome == CredentialOutcome.Replay ? L["CodeReplay"] : L["CodeFailed"];
+    }
+}

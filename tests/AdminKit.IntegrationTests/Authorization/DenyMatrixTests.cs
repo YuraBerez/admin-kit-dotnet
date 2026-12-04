@@ -13,6 +13,11 @@ public sealed class DenyMatrixTests(PostgresFixture postgres) : IClassFixture<Po
         new(typeof(Dashboard), "/"),
         new(typeof(AccessDenied), "/access-denied"),
         new(typeof(NotFound), "/not-found"),
+        new(typeof(Login), "/login"),
+        new(typeof(LoginMfa), "/login/mfa"),
+        new(typeof(LoginRecovery), "/login/recovery"),
+        new(typeof(LoginEnroll), "/login/enroll"),
+        new(typeof(Logout), "/logout"),
         new(typeof(ModuleReadPage), "/module/read"),
         new(typeof(ModuleSecretPage), "/module/secret"),
     ];
@@ -20,8 +25,10 @@ public sealed class DenyMatrixTests(PostgresFixture postgres) : IClassFixture<Po
     [Fact]
     public async Task Every_admin_page_denies_without_its_permission_and_opens_with_it()
     {
+        // A session without MFA exists only with SensitivePermissionsOnly (Required ends it), so the
+        // matrix runs there and checks that a sensitive page needs MFA.
         var db = await MigratedDatabaseAsync();
-        await using var host = PipelineHost.Create("jwt", connectionString: db, testModule: true);
+        await using var host = PipelineHost.Create("jwt", connectionString: db, testModule: true, mfa: AdminMfaPolicy.SensitivePermissionsOnly);
 
         await AdminDenyMatrix.RunAsync(host, db, Cases);
     }
@@ -35,7 +42,7 @@ public sealed class DenyMatrixTests(PostgresFixture postgres) : IClassFixture<Po
         using var client = host.Client();
         var admin = await RoleRows.AdminWithAsync(db, TestModulePermissions.Read);
 
-        using var response = await client.GetAsync("/admin/module/read", host.AdminCookie(admin));
+        using var response = await client.GetAsync("/admin/module/read", host.AdminCookie(admin, mfa: true));
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Contains("ModuleReadPage", await response.Content.ReadAsStringAsync(), StringComparison.Ordinal);
@@ -63,7 +70,7 @@ public sealed class DenyMatrixTests(PostgresFixture postgres) : IClassFixture<Po
         var db = await MigratedDatabaseAsync();
         await using var host = PipelineHost.Create("jwt", connectionString: db, testModule: true);
         using var client = host.Client();
-        var cookie = host.AdminCookie(Guid.NewGuid());
+        var cookie = host.AdminCookie(Guid.NewGuid(), mfa: true);
 
         var plain = await (await client.GetAsync("/admin/access-denied", cookie)).Content.ReadAsStringAsync();
         var mfa = await (await client.GetAsync("/admin/access-denied?reason=mfa", cookie)).Content.ReadAsStringAsync();

@@ -32,13 +32,17 @@ public abstract class ShellTestContext : BunitContext, IAsyncLifetime
         Services.AddScoped<IAdminContext>(sp => sp.GetRequiredService<AdminContext>());
         Services.AddScoped<AdminAuthorization>();
         Services.AddScoped<IAdminAuthorization>(sp => sp.GetRequiredService<AdminAuthorization>());
+        Services.AddSingleton(Session);
+        Services.AddSingleton(Microsoft.Extensions.Options.Options.Create(new AdminKitOptions { TotpIssuer = "Example Admin" }));
     }
 
     internal AdminAuthenticationState AdminState { get; } = new();
 
     internal FakeGrantStore Grants { get; } = new();
 
-    internal ManualTime Time { get; } = new();
+    internal AdminCircuitSession Session { get; } = new();
+
+    internal Microsoft.Extensions.Time.Testing.FakeTimeProvider Time { get; } = new(new DateTimeOffset(2026, 12, 4, 12, 0, 0, TimeSpan.Zero));
 
     Task IAsyncLifetime.InitializeAsync() => Task.CompletedTask;
 

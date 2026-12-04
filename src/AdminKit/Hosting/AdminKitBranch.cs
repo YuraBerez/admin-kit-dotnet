@@ -44,7 +44,12 @@ internal static class AdminKitBranch
         // 2. Own route table, not the host's.
         branch.Properties.Remove(GlobalEndpointRouteBuilderKey);
 
-        // 3. Security headers and the host and IP allowlist come here.
+        // 3. Security headers and the host and IP allowlist come here (#4 PR 3). The hub Origin
+        // check and the sign-in rate limit answer before the status code pages, so a 403 or 429
+        // keeps its own response.
+        branch.Use(AdminHubOriginCheck.InvokeAsync);
+        var rateLimiter = branch.ApplicationServices.GetRequiredService<AdminSignInRateLimiter>();
+        branch.Use(rateLimiter.InvokeAsync);
 
         // The 404 page inside the shell, in a new scope (the steps below run again for it).
         branch.UseStatusCodePagesWithReExecute(NotFoundPath, createScopeForStatusCodePages: true);
@@ -86,6 +91,13 @@ internal static class AdminKitBranch
                     endpoint.Metadata.Add(new AuthorizeAttribute(AdminKitAuthentication.Policy));
                 }
             });
+            endpoints.MapGet(AdminCookieEvents.KeepAlivePath, static (HttpContext context) =>
+                {
+                    context.Response.Headers.CacheControl = "no-store";
+                    return Results.NoContent();
+                })
+                .RequireAuthorization(AdminKitAuthentication.Policy)
+                .ExcludeFromDescription();
             var pageAssemblies = endpoints.ServiceProvider.GetRequiredService<AdminPermissionRegistry>().PageAssemblies.Skip(1).ToArray();
             endpoints.MapRazorComponents<AdminApp>()
                 .AddAdditionalAssemblies(pageAssemblies)
@@ -115,7 +127,7 @@ internal static class AdminKitBranch
 
     // The branch path base has the casing of the request (/ADMIN). The cookie path and the login
     // redirect use the configured prefix, so the cookie path is always the same.
-    private static PathString CanonicalPathBase(HttpContext context)
+    public static PathString CanonicalPathBase(HttpContext context)
     {
         var pathBase = context.Request.PathBase.Value ?? string.Empty;
         var prefix = context.RequestServices.GetRequiredService<AdminKitPath>().Prefix;

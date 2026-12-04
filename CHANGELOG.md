@@ -95,6 +95,29 @@ All notable changes are listed here. The format follows
 - Commands `admin-kit create-superadmin`, `setup-token`, `unlock`, `reset-mfa` and
   `reset-password`. A password comes from an environment variable or standard input, never
   from an argument.
+- Sign-in pages (static server-rendered forms with antiforgery tokens): `login`, `login/mfa`,
+  `login/recovery`, `login/enroll` (QR code as inline SVG, then 10 recovery codes shown once)
+  and `logout` (a POST; a GET never signs out). Between the password step and the MFA step the
+  browser holds only the pending cookie `__Secure-AdminKit.Pending` (10 minutes) with a
+  single-use nonce that is stored as a hash on the admin row. The return URL stays under the
+  admin path.
+- Admin session: a browser session cookie with a sliding idle limit
+  (`Session.IdleTimeout`) and an absolute limit from the sign-in time
+  (`Session.AbsoluteTimeout`), claims `amr` (`pwd`, `mfa`) and the security stamp. The stamp
+  and the active state are checked once per `Session.SecurityStampValidationInterval`, in
+  requests and in open circuits. With `Mfa = Required` a session without `mfa` ends.
+- Interactive pages: an unused circuit signs out at the idle limit, and the endpoint
+  `{prefix}/_session/keepalive` renews the cookie after user input (within the absolute limit).
+- `IAdminContext.IsMfaSession` is true for a session with the `amr` value `mfa`.
+- The admin hub refuses a request from another origin (403): a WebSocket upgrade and a non-GET
+  request need the own `Origin`; a GET without `Origin` is refused only with a cross-origin
+  `Sec-Fetch-Site`. Behind a proxy that ends TLS, configure forwarded headers so the request
+  scheme is `https`.
+- Requests to the hub, to the keep-alive endpoint and every non-GET request without a valid
+  session get 401 (403 for access denied) instead of a redirect to the login page.
+- Sign-in form posts are limited per client address (`SignIn.RateLimitPerMinute`, a /64 for
+  IPv6): over the limit gives 429 with `Retry-After`.
+- Package dependency `Net.Codecrete.QrCodeGenerator` 3.2.1 (ADR-0008).
 
 ### Changed
 

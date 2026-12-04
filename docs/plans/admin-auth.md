@@ -795,6 +795,37 @@ four pass; the design does not change. A1 to A4, A6 and A9 run before PR 2.
   counts as app storage only on Windows. On Linux only `true` does (a custom container has it off
   by default); else the start fails with the opt-out and the setting in the message.
 
+### Spike results and details found in PR 2
+
+A1, A2, A4 and A9 ran with PR 2 (.NET SDK 10.0.403). A3 (CSP) and A6 (log line) belong to PR 3
+and PR 4.
+
+| ID | Result |
+|---|---|
+| A1 | Pass. A static SSR form handler in the branch calls `SignInAsync("AdminKit")` and appends the pending cookie; `NavigationManager.NavigateTo` gives a 302 for a non-enhanced POST. In .NET 10 `NavigateTo` throws `NavigationException` unless the host sets the switch `...DisableThrowNavigationException`; the pages `return` after it in both cases |
+| A2 | Changed. `OnValidatePrincipal` with `ShouldRenew` and a check time in the ticket properties works. **`CreateInboundActivityHandler` sees render acknowledgements too** (`CircuitHost.OnRenderCompletedAsync` goes through the inbound activity dispatcher in .NET 10), so a server push would count as activity. The activity source is user input that `adminkit-session.js` reports to the circuit (pointer, key, wheel, touch; at most once per minute). The circuit timer (30 s) and the layout keep-alive are as planned |
+| A4 | Pass. A `PartitionedRateLimiter<HttpContext>` in a branch middleware works under `WebApplicationFactory` without `AddRateLimiter` |
+| A9 | Pass. The branch middleware sees `Origin` on negotiate, on the long-polling requests and on the WebSocket upgrade under `TestServer` |
+
+- **Validation before the branch.** In a host without a scheme of its own, `AdminKit` is the
+  implicit default scheme, so the host's implicit `UseAuthentication` reads and validates the
+  cookie before the branch (the branch reuses the result). There the path still has the prefix.
+  The keep-alive path check and the cookie delete on reject use the admin-relative path and the
+  admin cookie path in both cases; the reject deletes the cookie directly, not with
+  `SignOutAsync` (which builds the path from the host's path base).
+- **Pending cookie expiry** is a field in the protected payload, checked with `TimeProvider`,
+  not `ITimeLimitedDataProtector` (it reads the system clock, so the 10-minute test needs no
+  real wait).
+- **Recovery code notice** is on the response of the recovery code POST (with a "Continue" link
+  to the return URL), as the enrollment shows its codes; no query flag on the next page.
+- **Enrollment confirm** reserves an attempt (the lockout applies to enrollment codes too).
+- **The session keeper** is an internal C# component, rendered by type from `AdminLayout`, so it
+  is not public API.
+- **Not in PR 2, moved to a later PR:** `/setup`, `/step-up` and the own profile page (with
+  re-enrollment). `/step-up` sends an admin without MFA to `/profile/mfa`, so they come together.
+  The interactive long-polling test (a click in a circuit) needs a browser; PR 2 tests the
+  long-polling transport over HTTP (negotiate, handshake POST with `Origin`, poll GET without it).
+
 ## 14. Risks
 
 - **R1: lockout as denial of service.** Anybody who knows an admin email can keep it locked

@@ -33,6 +33,9 @@ public sealed class Program
     /// <summary>The remote IP of every request (the test server has none).</summary>
     public static readonly IPAddress TestRemoteIp = IPAddress.Parse("192.0.2.10");
 
+    /// <summary>A request header that sets the remote IP of the request.</summary>
+    public const string TestRemoteIpHeader = "X-Test-Remote-Ip";
+
     /// <summary>
     /// <c>plain</c>; <c>fallback</c> (catch-all and fallback file); <c>jwt</c> (JWT default, JWT-only
     /// default policy that needs a <c>sub</c> claim, fallback policy, explicit auth calls after the map); <c>jwt-single</c> (one JWT scheme, no default);
@@ -82,6 +85,9 @@ public sealed class Program
             o.MigrationsGrantTo = configuration["AdminKit:MigrationsGrantTo"];
             o.TotpIssuer = "AdminKit Test";
             o.AllowUnpersistedDataProtectionKeys = configuration.GetValue<bool>("AdminKit:AllowUnpersistedDataProtectionKeys");
+
+            // Sign-in and session options of a test, for example AdminKit:Options:Session:IdleTimeout.
+            configuration.GetSection("AdminKit:Options").Bind(o);
         });
         services.AddSingleton(new AdminKitTestEndpoints(MapProbes));
         if (configuration.GetValue<bool>("AdminKit:TestModule"))
@@ -134,6 +140,12 @@ public sealed class Program
 
         app.Use((context, next) =>
         {
+            // A test can act as another client address (the rate limit is per address).
+            if (context.Request.Headers.TryGetValue(TestRemoteIpHeader, out var ip) && IPAddress.TryParse(ip, out var address))
+            {
+                context.Connection.RemoteIpAddress = address;
+            }
+
             context.Connection.RemoteIpAddress ??= TestRemoteIp;
             return next(context);
         });
@@ -228,6 +240,7 @@ public sealed class Program
             displayName = context.Actor.DisplayName,
             kind = context.Actor.Kind.ToString(),
             remoteIp = context.RemoteIp?.ToString(),
+            mfa = context.IsMfaSession,
             correlationId = context.CorrelationId,
         })).AllowAnonymous().ExcludeFromDescription();
 

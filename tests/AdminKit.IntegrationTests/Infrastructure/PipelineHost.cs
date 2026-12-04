@@ -23,7 +23,7 @@ internal static class PipelineHost
     /// <param name="prefix">The admin prefix; the default is <c>/admin</c>.</param>
     /// <param name="connectionString">A migrated database; the default is a database that is never opened.</param>
     /// <param name="testModule">Adds the pages and permissions of <c>AdminKit.TestModule</c>.</param>
-    public static TestHostFactory Create(string scenario, string? prefix = null, string? connectionString = null, bool testModule = false)
+    public static TestHostFactory Create(string scenario, string? prefix = null, string? connectionString = null, bool testModule = false, AdminMfaPolicy? mfa = null)
     {
         var settings = new Dictionary<string, string?>
         {
@@ -37,6 +37,11 @@ internal static class PipelineHost
             settings["AdminKit:Prefix"] = prefix;
         }
 
+        if (mfa is not null)
+        {
+            settings["AdminKit:Options:Mfa"] = mfa.ToString();
+        }
+
         return new TestHostFactory(settings);
     }
 
@@ -44,25 +49,39 @@ internal static class PipelineHost
     public static HttpClient Client(this TestHostFactory factory) =>
         factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, HandleCookies = false });
 
-    /// <summary>A valid admin cookie, protected with the host's AdminKit cookie options. #4 replaces it with a real sign-in.</summary>
-    public static string AdminCookie(this TestHostFactory factory) => factory.AdminCookie("admin-1", mfa: false);
-
-    /// <summary>A valid admin cookie for an admin ID, with <c>amr</c> = <c>pwd</c> and, for <paramref name="mfa"/>, <c>mfa</c> (the claims #4 issues).</summary>
+    /// <summary>A valid admin cookie for an admin ID, with <c>amr</c> = <c>pwd</c> and, for <paramref name="mfa"/>, <c>mfa</c>.</summary>
     public static string AdminCookie(this TestHostFactory factory, Guid adminId, bool mfa = false) => factory.AdminCookie(adminId.ToString(), mfa);
 
-    private static string AdminCookie(this TestHostFactory factory, string adminId, bool mfa)
+    /// <summary>
+    /// A valid admin cookie, protected with the host's AdminKit cookie options, for tests of other
+    /// features (the sign-in tests use a real sign-in). It has the claims of a real sign-in; its
+    /// stamp check is fresh, so the session validation reads no database for the next minute.
+    /// </summary>
+    public static string AdminCookie(this TestHostFactory factory, string adminId = "admin-1", bool mfa = true, DateTimeOffset? authTime = null, DateTimeOffset? checkedAt = null)
     {
         var options = factory.Services.GetRequiredService<IOptionsMonitor<CookieAuthenticationOptions>>().Get(AdminKitAuthentication.Scheme);
-        var claims = new List<Claim> { new(ClaimTypes.NameIdentifier, adminId), new(ClaimTypes.Name, AdminName), new("amr", "pwd") };
+        var now = factory.Services.GetRequiredService<TimeProvider>().GetUtcNow();
+        List<Claim> claims =
+        [
+            new(ClaimTypes.NameIdentifier, adminId),
+            new(ClaimTypes.Name, AdminName),
+            new(AdminClaims.Stamp, "stamp"),
+            new(AdminClaims.AuthTime, (authTime ?? now).ToUnixTimeSeconds().ToString(System.Globalization.CultureInfo.InvariantCulture)),
+            new(AdminClaims.Amr, AdminClaims.Password),
+        ];
         if (mfa)
         {
-            claims.Add(new Claim("amr", "mfa"));
+            claims.Add(new Claim(AdminClaims.Amr, AdminClaims.Mfa));
         }
 
-        var identity = new ClaimsIdentity(claims, AdminKitAuthentication.Scheme);
-        var ticket = new AuthenticationTicket(new ClaimsPrincipal(identity), AdminKitAuthentication.Scheme);
+        var properties = new AuthenticationProperties { IssuedUtc = now, ExpiresUtc = now + options.ExpireTimeSpan };
+        AdminClaims.SetChecked(properties, checkedAt ?? now);
+        var ticket = new AuthenticationTicket(new ClaimsPrincipal(new ClaimsIdentity(claims, AdminKitAuthentication.Scheme)), properties, AdminKitAuthentication.Scheme);
         return $"{options.Cookie.Name}={options.TicketDataFormat.Protect(ticket)}";
     }
+
+    /// <summary>The origin of the test server, as a browser sends it on hub requests.</summary>
+    public const string OwnOrigin = "http://localhost";
 
     public static string Jwt() => new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
     {
@@ -73,9 +92,14 @@ internal static class PipelineHost
         SigningCredentials = new SigningCredentials(new SymmetricSecurityKey(JwtKey), SecurityAlgorithms.HmacSha256),
     });
 
-    public static async Task<HttpResponseMessage> SendAsync(this HttpClient client, HttpMethod method, string url, string? cookie = null, string? jwt = null)
+    public static async Task<HttpResponseMessage> SendAsync(this HttpClient client, HttpMethod method, string url, string? cookie = null, string? jwt = null, string? origin = null)
     {
         using var request = new HttpRequestMessage(method, new Uri(url, UriKind.Relative));
+        if (origin is not null)
+        {
+            request.Headers.Add("Origin", origin);
+        }
+
         if (cookie is not null)
         {
             request.Headers.Add("Cookie", cookie);
@@ -97,9 +121,9 @@ internal static class PipelineHost
     public static Task<HttpResponseMessage> GetAsync(this HttpClient client, string url, string? cookie = null, string? jwt = null) =>
         client.SendAsync(HttpMethod.Get, url, cookie, jwt);
 
-    /// <summary>The negotiate request of a SignalR client.</summary>
-    public static Task<HttpResponseMessage> NegotiateAsync(this HttpClient client, string hub, string? cookie = null, string? jwt = null) =>
-        client.SendAsync(HttpMethod.Post, hub + "/negotiate?negotiateVersion=1", cookie, jwt);
+    /// <summary>The negotiate request of a SignalR client in a browser (with the own origin).</summary>
+    public static Task<HttpResponseMessage> NegotiateAsync(this HttpClient client, string hub, string? cookie = null, string? jwt = null, string? origin = OwnOrigin) =>
+        client.SendAsync(HttpMethod.Post, hub + "/negotiate?negotiateVersion=1", cookie, jwt, origin);
 
     public static void AssertLoginRedirect(HttpResponseMessage response, string loginPath, string returnUrl)
     {

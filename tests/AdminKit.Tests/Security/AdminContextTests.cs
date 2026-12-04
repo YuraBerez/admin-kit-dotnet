@@ -80,14 +80,16 @@ public sealed class AdminContextTests
     public async Task Circuit_handler_captures_only_an_admin_hub_request()
     {
         var hostRequest = Request(Admin("host", "Host user"));
-        var hostContext = new AdminContext(new AdminAuthenticationState());
-        await new AdminCircuitHandler(new HttpContextAccessor { HttpContext = hostRequest }, hostContext).OnCircuitOpenedAsync(null!, CancellationToken.None);
+        var hostState = new AdminAuthenticationState();
+        var hostContext = new AdminContext(hostState);
+        await new SessionFixture().Handler(hostRequest, hostState).OnCircuitOpenedAsync(null!, CancellationToken.None);
         Assert.Same(AdminActor.Anonymous, hostContext.Actor);
 
         var adminRequest = Request(Admin("a-1", "Ada"));
         AdminKitBranch.MarkAdminRequest(adminRequest);
-        var adminContext = new AdminContext(new AdminAuthenticationState());
-        await new AdminCircuitHandler(new HttpContextAccessor { HttpContext = adminRequest }, adminContext).OnCircuitOpenedAsync(null!, CancellationToken.None);
+        var adminState = new AdminAuthenticationState();
+        var adminContext = new AdminContext(adminState);
+        await new SessionFixture().Handler(adminRequest, adminState, context: adminContext).OnCircuitOpenedAsync(null!, CancellationToken.None);
         Assert.Equal("a-1", adminContext.Actor.Id);
         Assert.Equal(IPAddress.Parse("192.0.2.10"), adminContext.RemoteIp);
     }
@@ -95,11 +97,49 @@ public sealed class AdminContextTests
     [Fact]
     public async Task Circuit_handler_without_a_request_changes_nothing()
     {
-        var context = new AdminContext(new AdminAuthenticationState());
+        var state = new AdminAuthenticationState();
+        var context = new AdminContext(state);
 
-        await new AdminCircuitHandler(new HttpContextAccessor(), context).OnCircuitOpenedAsync(null!, CancellationToken.None);
+        await new SessionFixture().Handler(null, state).OnCircuitOpenedAsync(null!, CancellationToken.None);
 
         Assert.Same(AdminActor.Anonymous, context.Actor);
+    }
+
+    [Fact]
+    public void Mfa_session_only_with_the_amr_value_mfa()
+    {
+        var fixture = new SessionFixture();
+        Assert.True(Context(fixture.Admin(Guid.NewGuid(), mfa: true)).IsMfaSession);
+        Assert.False(Context(fixture.Admin(Guid.NewGuid(), mfa: false)).IsMfaSession);
+        Assert.False(Context(new ClaimsPrincipal(new ClaimsIdentity())).IsMfaSession);
+
+        // A host principal with an amr claim but not authenticated by any scheme.
+        Assert.False(Context(new ClaimsPrincipal(new ClaimsIdentity([new Claim(AdminClaims.Amr, AdminClaims.Mfa)]))).IsMfaSession);
+    }
+
+    [Fact]
+    public async Task Mfa_session_in_a_circuit_follows_the_hub_request_and_ends_with_the_sign_out()
+    {
+        var fixture = new SessionFixture();
+        var request = Request(fixture.Admin(Guid.NewGuid(), mfa: true));
+        AdminKitBranch.MarkAdminRequest(request);
+        var state = new AdminAuthenticationState();
+        var context = new AdminContext(state);
+        using var handler = fixture.Handler(request, state);
+
+        await handler.OnCircuitOpenedAsync(null!, CancellationToken.None);
+        Assert.True(context.IsMfaSession);
+
+        state.SignOut();
+        Assert.False(context.IsMfaSession);
+        Assert.Same(AdminActor.Anonymous, context.Actor);
+    }
+
+    private static AdminContext Context(ClaimsPrincipal user)
+    {
+        var context = new AdminContext(new AdminAuthenticationState());
+        context.Capture(Request(user));
+        return context;
     }
 
     internal static ClaimsPrincipal Admin(string id, string? name)

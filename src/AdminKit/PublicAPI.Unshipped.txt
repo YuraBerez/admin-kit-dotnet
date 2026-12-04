@@ -77,8 +77,20 @@ AdminKit.Shell.AdminRoutes
 AdminKit.Shell.AdminRoutes.AdminRoutes() -> void
 AdminKit.Shell.Dashboard
 AdminKit.Shell.Dashboard.Dashboard() -> void
+AdminKit.Shell.Login
+AdminKit.Shell.Login.Login() -> void
+AdminKit.Shell.LoginEnroll
+AdminKit.Shell.LoginEnroll.LoginEnroll() -> void
+AdminKit.Shell.LoginMfa
+AdminKit.Shell.LoginMfa.LoginMfa() -> void
+AdminKit.Shell.LoginRecovery
+AdminKit.Shell.LoginRecovery.LoginRecovery() -> void
+AdminKit.Shell.Logout
+AdminKit.Shell.Logout.Logout() -> void
 AdminKit.Shell.NotFound
 AdminKit.Shell.NotFound.NotFound() -> void
+AdminKit.Shell.SignInLayout
+AdminKit.Shell.SignInLayout.SignInLayout() -> void
 Microsoft.AspNetCore.Builder.AdminKitApplicationBuilderExtensions
 Microsoft.Extensions.DependencyInjection.AdminKitServiceCollectionExtensions
 Microsoft.Extensions.Hosting.AdminKitHostExtensions
@@ -86,6 +98,9 @@ override AdminKit.Components.AdminAuthorizeView.OnParametersSetAsync() -> System
 override AdminKit.Shell.AdminLayout.OnParametersSetAsync() -> System.Threading.Tasks.Task!
 override AdminKit.Shell.AdminNavMenu.OnInitializedAsync() -> System.Threading.Tasks.Task!
 override AdminKit.Shell.AdminRoutes.OnInitialized() -> void
+override AdminKit.Shell.LoginEnroll.OnInitializedAsync() -> System.Threading.Tasks.Task!
+override AdminKit.Shell.LoginMfa.OnInitializedAsync() -> System.Threading.Tasks.Task!
+override AdminKit.Shell.LoginRecovery.OnInitializedAsync() -> System.Threading.Tasks.Task!
 override AdminKit.Shell.NotFound.OnInitialized() -> void
 static Microsoft.AspNetCore.Builder.AdminKitApplicationBuilderExtensions.MapAdminKit(this Microsoft.AspNetCore.Builder.IApplicationBuilder! app, string! prefix = "/admin") -> Microsoft.AspNetCore.Builder.IApplicationBuilder!
 static Microsoft.Extensions.DependencyInjection.AdminKitServiceCollectionExtensions.AddAdminKit(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, System.Action<AdminKit.AdminKitOptions!>! configure) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
@@ -98,4 +113,10 @@ static Microsoft.Extensions.Hosting.AdminKitHostExtensions.RunAdminKitCommandsAs
 ~override AdminKit.Shell.AdminNavMenu.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
 ~override AdminKit.Shell.AdminRoutes.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
 ~override AdminKit.Shell.Dashboard.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+~override AdminKit.Shell.Login.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+~override AdminKit.Shell.LoginEnroll.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+~override AdminKit.Shell.LoginMfa.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+~override AdminKit.Shell.LoginRecovery.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+~override AdminKit.Shell.Logout.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
 ~override AdminKit.Shell.NotFound.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+~override AdminKit.Shell.SignInLayout.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void

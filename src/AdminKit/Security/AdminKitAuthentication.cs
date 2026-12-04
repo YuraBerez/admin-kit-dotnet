@@ -42,7 +42,8 @@ internal static class AdminKitAuthentication
             var request = context.Request;
             var ajax = string.Equals(request.Headers.XRequestedWith, "XMLHttpRequest", StringComparison.Ordinal)
                 || string.Equals(request.Query["X-Requested-With"], "XMLHttpRequest", StringComparison.Ordinal);
-            if (ajax || !(HttpMethods.IsGet(request.Method) || HttpMethods.IsHead(request.Method)))
+            // Also the hub and the keep-alive (AdminCookieEvents.NeedsStatusCode).
+            if (ajax || AdminCookieEvents.NeedsStatusCode(request))
             {
                 context.Response.StatusCode = StatusCodes.Status403Forbidden;
                 if (ajax)
@@ -63,14 +64,14 @@ internal static class AdminKitAuthentication
         // and the handler keeps its result for the request). Requests under the prefix go only to
         // the terminal branch, never to a host endpoint.
         options.Events.OnValidatePrincipal = static context =>
-        {
-            if (!IsAdminRequest(context.HttpContext))
-            {
-                context.RejectPrincipal();
-            }
+            IsAdminRequest(context.HttpContext) ? AdminCookieEvents.ValidatePrincipalAsync(context) : Reject(context);
+        options.Events.OnRedirectToLogin = AdminCookieEvents.RedirectToLoginAsync;
+    }
 
-            return Task.CompletedTask;
-        };
+    private static Task Reject(CookieValidatePrincipalContext context)
+    {
+        context.RejectPrincipal();
+        return Task.CompletedTask;
     }
 
     private static bool IsAdminRequest(HttpContext context)

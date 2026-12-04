@@ -1,12 +1,14 @@
 using System.Collections.Concurrent;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 namespace AdminKit.IntegrationTests.Infrastructure;
 
 /// <summary>Starts <c>AdminKit.TestHost</c> with the given settings and records its log.</summary>
-public sealed class TestHostFactory(IReadOnlyDictionary<string, string?> settings) : WebApplicationFactory<TestHost.Program>
+public sealed class TestHostFactory(IReadOnlyDictionary<string, string?> settings, Action<IServiceCollection>? services = null) : WebApplicationFactory<TestHost.Program>
 {
     public LogSink Log { get; } = new();
 
@@ -19,6 +21,10 @@ public sealed class TestHostFactory(IReadOnlyDictionary<string, string?> setting
         }
 
         builder.ConfigureLogging(logging => logging.AddProvider(Log));
+        if (services is not null)
+        {
+            builder.ConfigureTestServices(services);
+        }
     }
 }
 

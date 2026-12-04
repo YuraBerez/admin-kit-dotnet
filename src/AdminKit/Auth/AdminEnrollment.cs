@@ -1,0 +1,193 @@
+using System.Security.Cryptography;
+using AdminKit.Data;
+using Microsoft.EntityFrameworkCore;
+using Net.Codecrete.QrCodeGenerator;
+
+namespace AdminKit.Auth;
+
+/// <summary>What the enrollment page shows: the secret, its URI and the QR code.</summary>
+internal sealed record EnrollmentStart(string SecretBase32, string Uri, string QrSvg);
+
+/// <summary>The result of an enrollment confirm. <see cref="RecoveryCodes"/> and <see cref="SecurityStamp"/> are set on success.</summary>
+internal sealed record EnrollmentResult(CredentialOutcome Outcome, IReadOnlyList<string>? RecoveryCodes = null, string? SecurityStamp = null);
+
+/// <summary>
+/// TOTP enrollment. The new secret waits in <c>totp_pending_secret</c> and becomes live only on
+/// confirm, so an abandoned enrollment leaves the live secret working. The confirm counts as a
+/// code attempt (the lockout applies) and, in one unit of work, moves the secret, accepts the time
+/// step, turns MFA on, writes a new recovery code set, renews the stamp and clears the pending
+/// sign-in nonce.
+/// </summary>
+internal sealed class AdminEnrollmentService(
+    AdminUnitOfWork unitOfWork,
+    AdminDbContextFactory contexts,
+    AdminCredentialService credentials,
+    IAdminTotpVerifier totpVerifier,
+    AdminTotpSecretProtector secretProtector,
+    IAdminAuthAuditHook audit,
+    TimeProvider time)
+{
+    /// <summary>Returns the pending secret of the admin; makes one when there is none (or it cannot be decrypted).</summary>
+    public async Task<byte[]> GetOrCreatePendingSecretAsync(Guid adminId, CancellationToken cancellationToken)
+    {
+        for (var attempt = 0; attempt < 3; attempt++)
+        {
+            var stored = await QueryAsync(c => c.Admins.AsNoTracking().Where(a => a.Id == adminId).Select(a => a.TotpPendingSecret).SingleOrDefaultAsync(cancellationToken), cancellationToken).ConfigureAwait(false);
+            if (stored is not null && secretProtector.TryUnprotect(stored) is { } existing)
+            {
+                return existing;
+            }
+
+            var secret = RandomNumberGenerator.GetBytes(AdminTotp.SecretBytes);
+            var protectedSecret = secretProtector.Protect(secret);
+
+            // Only replaces the value that was read, so two parallel page loads show one secret.
+            var rows = await QueryAsync(
+                c => stored is null
+                    ? c.Database.ExecuteSqlAsync($"UPDATE admin.admins SET totp_pending_secret = {protectedSecret}, version = version + 1 WHERE id = {adminId} AND totp_pending_secret IS NULL", cancellationToken)
+                    : c.Database.ExecuteSqlAsync($"UPDATE admin.admins SET totp_pending_secret = {protectedSecret}, version = version + 1 WHERE id = {adminId} AND totp_pending_secret = {stored}", cancellationToken),
+                cancellationToken).ConfigureAwait(false);
+            if (rows == 1)
+            {
+                return secret;
+            }
+        }
+
+        throw new InvalidOperationException("The pending TOTP secret changed during the enrollment start.");
+    }
+
+    /// <summary>
+    /// Checks <paramref name="code"/> against the pending secret and completes the enrollment.
+    /// <paramref name="pendingNonceHash"/> is the nonce of the pending sign-in; the confirm writes
+    /// only while it is stored, and clears it.
+    /// </summary>
+    public async Task<EnrollmentResult> ConfirmAsync(Guid adminId, string code, byte[] pendingNonceHash, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(code);
+        ArgumentNullException.ThrowIfNull(pendingNonceHash);
+
+        var reserved = await credentials.ReserveAsync(adminId, cancellationToken).ConfigureAwait(false);
+        if (reserved is null)
+        {
+            return new EnrollmentResult(CredentialOutcome.LockedOut);
+        }
+
+        if (!reserved.IsActive)
+        {
+            return new EnrollmentResult(CredentialOutcome.Inactive);
+        }
+
+        var stored = await QueryAsync(c => c.Admins.AsNoTracking().Where(a => a.Id == adminId).Select(a => a.TotpPendingSecret).SingleOrDefaultAsync(cancellationToken), cancellationToken).ConfigureAwait(false);
+        var normalized = string.Concat(code.Where(c => !char.IsWhiteSpace(c)));
+        if (stored is null || !AdminTotp.IsWellFormed(normalized) || secretProtector.TryUnprotect(stored) is not { } secret)
+        {
+            await AuditAsync(AdminAuthAuditEntry.Failed, adminId, "totp", cancellationToken).ConfigureAwait(false);
+            return new EnrollmentResult(CredentialOutcome.Failed);
+        }
+
+        TotpMatch match;
+        try
+        {
+            match = totpVerifier.Verify(secret, normalized, null, time.GetUtcNow());
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(secret);
+        }
+
+        if (match.Kind != TotpMatchKind.Match)
+        {
+            await AuditAsync(AdminAuthAuditEntry.Failed, adminId, "totp", cancellationToken).ConfigureAwait(false);
+            return new EnrollmentResult(CredentialOutcome.Failed);
+        }
+
+        var now = time.GetUtcNow();
+        var step = match.Step;
+        var stamp = AdminSecrets.CreateSecurityStamp();
+        var codes = Enumerable.Range(0, AdminSecrets.RecoveryCodeCount).Select(_ => AdminSecrets.CreateRecoveryCode()).ToList();
+        var accepted = await unitOfWork.ExecuteAsync(
+            async ct =>
+            {
+                var context = await contexts.CreateAsync(ct).ConfigureAwait(false);
+                await using (context.ConfigureAwait(false))
+                {
+                    var rows = await context.Database.ExecuteSqlAsync(
+                        $"""
+                        UPDATE admin.admins
+                        SET totp_secret = totp_pending_secret, totp_pending_secret = NULL, totp_last_time_step = {step},
+                            mfa_enabled = true, access_failed_count = 0, lockout_end = NULL,
+                            pending_sign_in_hash = NULL, pending_sign_in_step = NULL, last_sign_in_at = {now},
+                            security_stamp = {stamp}, version = version + 1
+                        WHERE id = {adminId} AND pending_sign_in_hash = {pendingNonceHash} AND totp_pending_secret = {stored}
+                        """,
+                        ct).ConfigureAwait(false);
+                    if (rows != 1)
+                    {
+                        return false;
+                    }
+
+                    await context.RecoveryCodes.Where(r => r.AdminId == adminId).ExecuteDeleteAsync(ct).ConfigureAwait(false);
+                    context.RecoveryCodes.AddRange(codes.Select(c => new AdminRecoveryCode
+                    {
+                        Id = Guid.CreateVersion7(now),
+                        AdminId = adminId,
+                        CodeHash = AdminSecrets.HashRecoveryCode(AdminSecrets.NormalizeRecoveryCode(c)!),
+                        CreatedAt = now,
+                    }));
+                    await context.SaveChangesAsync(ct).ConfigureAwait(false);
+                    await audit.WriteAsync(new AdminAuthAuditEntry("auth.mfa.enrolled", AdminAuthAuditEntry.Succeeded, AdminActor.Anonymous, "admin", adminId.ToString()), ct).ConfigureAwait(false);
+                    return true;
+                }
+            },
+            cancellationToken).ConfigureAwait(false);
+
+        if (!accepted)
+        {
+            await AuditAsync(AdminAuthAuditEntry.Failed, adminId, "replay", cancellationToken).ConfigureAwait(false);
+            return new EnrollmentResult(CredentialOutcome.Replay);
+        }
+
+        return new EnrollmentResult(CredentialOutcome.Succeeded, codes, stamp);
+    }
+
+    /// <summary>
+    /// The <c>otpauth</c> URI that authenticator apps read:
+    /// <c>otpauth://totp/{issuer}:{email}?secret=…&amp;issuer=…&amp;algorithm=SHA1&amp;digits=6&amp;period=30</c>.
+    /// </summary>
+    public static string OtpAuthUri(string issuer, string email, string secretBase32)
+    {
+        ArgumentNullException.ThrowIfNull(issuer);
+        ArgumentNullException.ThrowIfNull(email);
+        var label = Uri.EscapeDataString(issuer) + ":" + Uri.EscapeDataString(email);
+        return $"otpauth://totp/{label}?secret={secretBase32}&issuer={Uri.EscapeDataString(issuer)}&algorithm=SHA1&digits=6&period=30";
+    }
+
+    /// <summary>
+    /// The QR code of <paramref name="text"/> as inline SVG (error correction M, border 4). The XML
+    /// declaration and the DOCTYPE of the package output are removed: they are not valid inside HTML.
+    /// </summary>
+    public static string QrSvg(string text)
+    {
+        var svg = QrCode.EncodeText(text, QrCode.Ecc.Medium).ToSvgString(4);
+        var start = svg.IndexOf("<svg", StringComparison.Ordinal);
+        return start < 0 ? throw new InvalidOperationException("The QR code renderer returned no <svg> element.") : svg[start..].Trim();
+    }
+
+    private Task<bool> AuditAsync(string outcome, Guid adminId, string reason, CancellationToken cancellationToken) =>
+        unitOfWork.ExecuteAsync(
+            async ct =>
+            {
+                await audit.WriteAsync(new AdminAuthAuditEntry("auth.mfa.enroll", outcome, AdminActor.Anonymous, "admin", adminId.ToString(), reason), ct).ConfigureAwait(false);
+                return true;
+            },
+            cancellationToken);
+
+    private async Task<T> QueryAsync<T>(Func<AdminKitDbContext, Task<T>> work, CancellationToken cancellationToken)
+    {
+        var context = await contexts.CreateAsync(cancellationToken).ConfigureAwait(false);
+        await using (context.ConfigureAwait(false))
+        {
+            return await work(context).ConfigureAwait(false);
+        }
+    }
+}
