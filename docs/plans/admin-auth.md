@@ -819,6 +819,9 @@ and PR 4.
 - **Recovery code notice** is on the response of the recovery code POST (with a "Continue" link
   to the return URL), as the enrollment shows its codes; no query flag on the next page.
 - **Enrollment confirm** reserves an attempt (the lockout applies to enrollment codes too).
+- **Sign-out renews the security stamp** and so ends the admin's sessions on every device, not
+  only the other tabs and circuits of this browser (review of PR 2). The plan had a cookie delete
+  only, which left other open tabs usable until the idle limit.
 - **The session keeper** is an internal C# component, rendered by type from `AdminLayout`, so it
   is not public API.
 - **Not in PR 2, moved to a later PR:** `/setup`, `/step-up` and the own profile page (with

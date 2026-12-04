@@ -230,7 +230,6 @@ internal sealed class AdminSignInService(
         return new SignInStepResult(CredentialOutcome.Succeeded, pending.ReturnUrl, RecoveryCodes: result.RecoveryCodes);
     }
 
-    /// <summary>Deletes the <c>AdminKit</c> cookie and the pending cookie.</summary>
     /// <summary>
     /// Deletes the <c>AdminKit</c> cookie and the pending cookie, and renews the security stamp: every
     /// other session of the admin (other tabs and circuits of this browser, and other devices) ends
