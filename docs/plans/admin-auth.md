@@ -770,7 +770,10 @@ four pass; the design does not change. A1 to A4, A6 and A9 run before PR 2.
   (`AssignAsync`, `AnyActiveAsync`, both in the caller's unit of work). Its default says "every
   active admin is a SuperAdmin" and assigns nothing: before #5 there are no roles and no
   permission checks. #5 replaces it with an implementation on `admin_roles` (with the row lock
-  of section 6). The last-SuperAdmin check stays #5's `EnsureNotLastSuperAdminAsync`; no PR 1
+  of section 6). **#5 must give the SuperAdmin role to the admins that exist when it lands**
+  (admins created by `create-superadmin` before #5 have no `admin_roles` row): its migration or
+  first sync inserts the row for every admin that has no role, else the only admin loses
+  access. The last-SuperAdmin check stays #5's `EnsureNotLastSuperAdminAsync`; no PR 1
   command can remove a SuperAdmin, so PR 1 has no caller for it. The FK
   `admin_roles.admin_id → admins.id` is added by #5 if #4 PR 1 merges first (Q7).
 - **Options that switch on hardening** (`Hsts`, `RequireHost`, `AllowNetworks`,
@@ -782,7 +785,15 @@ four pass; the design does not change. A1 to A4, A6 and A9 run before PR 2.
   CA5350 does not flag. RFC 6238 and authenticator apps need SHA-1; no rule is suppressed.
 - **Parallel migrations.** With two pending migrations, eight parallel `admin-kit migrate` runs
   failed ("relation admins already exists"): EF Core locks the history table only per migration
-  transaction. The migrator now holds a session-level advisory lock for the whole run.
+  transaction. The migrator now holds a session-level advisory lock for the whole run, with no
+  command timeout on the lock wait.
+- **Credential checks outside a unit** (review round 1). The checks commit their own units
+  (reservation, success write). Inside a caller's open unit they would join it, and a rollback
+  would give the attempt back or keep a consumed recovery code. They throw
+  `InvalidOperationException` when a unit is open. PR 2 calls them outside any unit.
+- **App Service on Linux** (review round 1). An unset `WEBSITES_ENABLE_APP_SERVICE_STORAGE`
+  counts as app storage only on Windows. On Linux only `true` does (a custom container has it off
+  by default); else the start fails with the opt-out and the setting in the message.
 
 ## 14. Risks
 

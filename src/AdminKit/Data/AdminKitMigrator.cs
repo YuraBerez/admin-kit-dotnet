@@ -126,6 +126,10 @@ internal sealed partial class AdminKitMigrator(
         await using (command.ConfigureAwait(false))
         {
             command.Parameters.AddWithValue("lock_key", MigrateLockKey);
+
+            // No command timeout: a host waits for the whole migration of another host, which
+            // can take longer than the default 30 seconds. Cancellation still ends the wait.
+            command.CommandTimeout = 0;
             await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         }
     }

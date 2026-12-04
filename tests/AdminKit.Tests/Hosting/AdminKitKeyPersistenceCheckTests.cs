@@ -18,13 +18,13 @@ public sealed class AdminKitKeyPersistenceCheckTests
     {
         var keyManagement = new KeyManagementOptions { XmlRepository = new NoKeysRepository() };
 
-        Assert.Equal(KeyPersistence.Persisted, AdminKitKeyPersistenceCheck.Classify(keyManagement, KeyRingProvider, Config()));
+        Assert.Equal(KeyPersistence.Persisted, AdminKitKeyPersistenceCheck.Classify(keyManagement, KeyRingProvider, Config(), isWindows: false));
     }
 
     [Fact]
     public void No_repository_is_not_persisted()
     {
-        Assert.Equal(KeyPersistence.NotPersisted, AdminKitKeyPersistenceCheck.Classify(new KeyManagementOptions(), KeyRingProvider, Config()));
+        Assert.Equal(KeyPersistence.NotPersisted, AdminKitKeyPersistenceCheck.Classify(new KeyManagementOptions(), KeyRingProvider, Config(), isWindows: false));
     }
 
     [Fact]
@@ -32,20 +32,25 @@ public sealed class AdminKitKeyPersistenceCheckTests
     {
         var keyManagement = new KeyManagementOptions { XmlRepository = new NoKeysRepository() };
 
-        Assert.Equal(KeyPersistence.NotPersisted, AdminKitKeyPersistenceCheck.Classify(keyManagement, new EphemeralDataProtectionProvider(), Config()));
+        Assert.Equal(KeyPersistence.NotPersisted, AdminKitKeyPersistenceCheck.Classify(keyManagement, new EphemeralDataProtectionProvider(), Config(), isWindows: true));
     }
 
     [Theory]
-    [InlineData(null, nameof(KeyPersistence.AppServiceStorage))]
-    [InlineData("true", nameof(KeyPersistence.AppServiceStorage))]
-    [InlineData("false", nameof(KeyPersistence.NotPersisted))]
-    [InlineData("FALSE", nameof(KeyPersistence.NotPersisted))]
-    public void Azure_App_Service_storage_is_detected(string? enableStorage, string expectedName)
+    [InlineData(true, null, nameof(KeyPersistence.AppServiceStorage))]
+    [InlineData(true, "true", nameof(KeyPersistence.AppServiceStorage))]
+    [InlineData(true, "false", nameof(KeyPersistence.NotPersisted))]
+    [InlineData(true, "FALSE", nameof(KeyPersistence.NotPersisted))]
+    [InlineData(false, null, nameof(KeyPersistence.NotPersisted))]
+    [InlineData(false, "", nameof(KeyPersistence.NotPersisted))]
+    [InlineData(false, "true", nameof(KeyPersistence.AppServiceStorage))]
+    [InlineData(false, "TRUE", nameof(KeyPersistence.AppServiceStorage))]
+    [InlineData(false, "false", nameof(KeyPersistence.NotPersisted))]
+    public void Azure_App_Service_storage_is_detected(bool isWindows, string? enableStorage, string expectedName)
     {
         var expected = Enum.Parse<KeyPersistence>(expectedName);
         var configuration = Config(("WEBSITE_INSTANCE_ID", "abc123"), ("WEBSITES_ENABLE_APP_SERVICE_STORAGE", enableStorage));
 
-        Assert.Equal(expected, AdminKitKeyPersistenceCheck.Classify(new KeyManagementOptions(), KeyRingProvider, configuration));
+        Assert.Equal(expected, AdminKitKeyPersistenceCheck.Classify(new KeyManagementOptions(), KeyRingProvider, configuration, isWindows));
     }
 
     [Theory]
@@ -90,7 +95,9 @@ public sealed class AdminKitKeyPersistenceCheckTests
     {
         var logger = new ListLogger();
 
-        await Check(new KeyManagementOptions(), "Production", false, Config(("WEBSITE_INSTANCE_ID", "abc123")), logger).StartingAsync(CancellationToken.None);
+        var configuration = Config(("WEBSITE_INSTANCE_ID", "abc123"), ("WEBSITES_ENABLE_APP_SERVICE_STORAGE", "true"));
+
+        await Check(new KeyManagementOptions(), "Production", false, configuration, logger).StartingAsync(CancellationToken.None);
 
         Assert.Equal([LogLevel.Information], logger.Levels);
     }

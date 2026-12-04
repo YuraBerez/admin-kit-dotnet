@@ -27,10 +27,13 @@ public sealed class KeyPersistenceStartTests(PostgresFixture postgres) : IClassF
     }
 
     [Theory]
-    [InlineData(null, true)]
+    [InlineData("true", true)]
     [InlineData("false", false)]
-    public async Task Azure_App_Service_storage_is_accepted(string? enableStorage, bool starts)
+    [InlineData(null, null)]
+    public async Task Azure_App_Service_storage_is_accepted(string? enableStorage, bool? startsOrOnWindowsOnly)
     {
+        // Unset: app storage on Windows; off by default on a Linux custom container, so refused there.
+        var starts = startsOrOnWindowsOnly ?? OperatingSystem.IsWindows();
         await using var factory = Factory(
             await postgres.CreateDatabaseAsync(),
             ("AdminKit:AllowUnpersistedDataProtectionKeys", "false"),

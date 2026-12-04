@@ -288,7 +288,9 @@ cannot run more verifies than `o.SignIn.MaxFailedAttempts` (default 5) per locko
 (`o.SignIn.LockoutDuration`, default 15 minutes). An expired lockout starts a new count at 1.
 Password, TOTP and recovery codes share the counter; only the step that completes a sign-in
 resets it, so a known password does not buy new TOTP guesses. The password hasher runs once for
-every outcome (a dummy hash for an unknown email or a locked account).
+every outcome (a dummy hash for an unknown email or a locked account). The checks commit their own
+transactions and throw inside an open `IAdminUnitOfWork` unit: a rollback of the caller must not
+give a counted attempt back or keep a consumed recovery code.
 - A package that stores data owns its own `DbContext` and migrations in schema `admin`, with a
   table prefix (ADR-0003).
 
@@ -321,7 +323,8 @@ dotnet MyApi.dll admin-kit reset-password --email owner@example.com
 - `ApplyMigrationsOnStart` migrates in `IHostedLifecycleService.StartingAsync`, before the server
   accepts requests. A failed migration stops the start. Hosts that start at the same time are
   safe: the migration holds a session-level advisory lock with a fixed key on its own
-  connection for the whole run. (EF Core locks the history table only per migration
+  connection for the whole run. A waiting host has no command timeout on the lock, so it waits
+  for a long migration of another host; cancellation still ends the wait. (EF Core locks the history table only per migration
   transaction, which does not stop a second host between two pending migrations.)
 - Migrations and grants use `MigrationsConnectionString` when it is set, else the runtime
   connection string.
@@ -402,9 +405,11 @@ TOTP secrets and admin cookies need a key ring that survives a restart. A start 
 `IOptions<KeyManagementOptions>.Value.XmlRepository`:
 
 - Set (`PersistKeysTo...`, an own repository): nothing to report.
-- Not set on Azure App Service with app storage (`WEBSITE_INSTANCE_ID` set and
-  `WEBSITES_ENABLE_APP_SERVICE_STORAGE` not `false`): an information line; the default
-  repository is the shared `%HOME%` key directory.
+- Not set on Azure App Service with app storage (`WEBSITE_INSTANCE_ID` set, and
+  `WEBSITES_ENABLE_APP_SERVICE_STORAGE` not `false` on Windows or exactly `true` on Linux): an
+  information line; the default repository is the shared `%HOME%` key directory. On Linux an
+  unset value counts as off, because a custom container has app storage off by default and the
+  check cannot tell it from a built-in image.
 - Not set elsewhere, or the `IDataProtectionProvider` is `EphemeralDataProtectionProvider`: a
   warning in Development; in other environments the start fails with an
   `OptionsValidationException`. `o.AllowUnpersistedDataProtectionKeys = true` turns the error

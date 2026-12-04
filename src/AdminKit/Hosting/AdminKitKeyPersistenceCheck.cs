@@ -13,7 +13,12 @@ internal enum KeyPersistence
     /// <summary><c>KeyManagementOptions.XmlRepository</c> is set (<c>PersistKeysTo...</c> or an own repository).</summary>
     Persisted = 0,
 
-    /// <summary>Azure App Service with app storage: the default repository is the shared <c>%HOME%</c> key directory.</summary>
+    /// <summary>
+    /// Azure App Service with app storage: the default repository is the shared <c>%HOME%</c> key
+    /// directory. On Windows app storage is on unless <c>WEBSITES_ENABLE_APP_SERVICE_STORAGE</c> is
+    /// <c>false</c>. On Linux only an explicit <c>true</c> counts: a custom container has it off by
+    /// default, and the check cannot tell a custom container from a built-in image.
+    /// </summary>
     AppServiceStorage = 1,
 
     /// <summary>No repository set (chosen at run time, can be in memory or in a container layer), or the ephemeral provider.</summary>
@@ -34,9 +39,9 @@ internal sealed partial class AdminKitKeyPersistenceCheck(
     ILogger<AdminKitKeyPersistenceCheck> logger) : IHostedLifecycleService
 {
     internal const string NotPersistedMessage =
-        "Data Protection keys are not persisted. TOTP secrets and admin cookies will not survive a restart. Call PersistKeysTo... or StoreDataProtectionKeysInAdminSchema(), or set AllowUnpersistedDataProtectionKeys.";
+        "Data Protection keys are not persisted. TOTP secrets and admin cookies will not survive a restart. Call PersistKeysTo... or StoreDataProtectionKeysInAdminSchema(), or set AllowUnpersistedDataProtectionKeys. On Azure App Service for Linux, WEBSITES_ENABLE_APP_SERVICE_STORAGE=true also persists them.";
 
-    public static KeyPersistence Classify(KeyManagementOptions keyManagement, IDataProtectionProvider provider, IConfiguration configuration)
+    public static KeyPersistence Classify(KeyManagementOptions keyManagement, IDataProtectionProvider provider, IConfiguration configuration, bool isWindows)
     {
         ArgumentNullException.ThrowIfNull(keyManagement);
         ArgumentNullException.ThrowIfNull(configuration);
@@ -50,15 +55,21 @@ internal sealed partial class AdminKitKeyPersistenceCheck(
             return KeyPersistence.Persisted;
         }
 
-        return !string.IsNullOrEmpty(configuration["WEBSITE_INSTANCE_ID"])
-            && !string.Equals(configuration["WEBSITES_ENABLE_APP_SERVICE_STORAGE"], "false", StringComparison.OrdinalIgnoreCase)
-            ? KeyPersistence.AppServiceStorage
-            : KeyPersistence.NotPersisted;
+        if (string.IsNullOrEmpty(configuration["WEBSITE_INSTANCE_ID"]))
+        {
+            return KeyPersistence.NotPersisted;
+        }
+
+        var storage = configuration["WEBSITES_ENABLE_APP_SERVICE_STORAGE"];
+        var enabled = isWindows
+            ? !string.Equals(storage, "false", StringComparison.OrdinalIgnoreCase)
+            : string.Equals(storage, "true", StringComparison.OrdinalIgnoreCase);
+        return enabled ? KeyPersistence.AppServiceStorage : KeyPersistence.NotPersisted;
     }
 
     public Task StartingAsync(CancellationToken cancellationToken)
     {
-        switch (Classify(keyManagement.Value, provider, configuration))
+        switch (Classify(keyManagement.Value, provider, configuration, OperatingSystem.IsWindows()))
         {
             case KeyPersistence.AppServiceStorage:
                 LogAppServiceStorage(logger);

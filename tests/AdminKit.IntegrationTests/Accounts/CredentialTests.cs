@@ -1,6 +1,7 @@
 using AdminKit.Auth;
 using AdminKit.IntegrationTests.Infrastructure;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace AdminKit.IntegrationTests.Accounts;
 
@@ -369,6 +370,37 @@ public sealed class CredentialTests(PostgresFixture postgres) : IClassFixture<Po
         Assert.NotEqual(oldHash, newHash);
         Assert.Equal(PasswordVerificationResult.Success, new AdminPasswordHasher().Verify(newHash, AccountsHost.Password));
         Assert.Equal(id, (await host.Credentials.CheckPasswordAsync(Email, AccountsHost.Password, default)).AdminId);
+    }
+
+    [Fact]
+    public async Task Checks_inside_an_open_unit_of_work_throw_and_count_nothing()
+    {
+        using var host = await AccountsHost.CreateAsync(postgres);
+        var id = await host.CreateAdminAsync();
+        var unit = host.Host.Services.GetRequiredService<IAdminUnitOfWork>();
+        host.Hasher.Reset();
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => unit.ExecuteAsync(ct => host.Credentials.CheckPasswordAsync(Email, WrongPassword, ct)));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => unit.ExecuteAsync(ct => host.Credentials.CheckTotpAsync(id, "123456", null, ct)));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => unit.ExecuteAsync(ct => host.Credentials.CheckRecoveryCodeAsync(id, "ABCD-EFGH-IJKL-MNOP", null, ct)));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => unit.ExecuteAsync(ct => host.Credentials.ReserveAsync(id, ct)));
+
+        Assert.Equal(0, host.Hasher.AllVerifies);
+        Assert.Equal(0, await host.ScalarAsync<int>("SELECT access_failed_count FROM admin.admins"));
+    }
+
+    [Fact]
+    public async Task Checks_outside_a_unit_count_the_attempt_even_when_the_caller_fails_later()
+    {
+        using var host = await AccountsHost.CreateAsync(postgres);
+        await host.CreateAdminAsync();
+        var unit = host.Host.Services.GetRequiredService<IAdminUnitOfWork>();
+
+        var result = await host.Credentials.CheckPasswordAsync(Email, WrongPassword, default);
+        await Assert.ThrowsAsync<TimeoutException>(() => unit.ExecuteAsync<int>(_ => throw new TimeoutException("caller fails after the check")));
+
+        Assert.Equal(CredentialOutcome.Failed, result.Outcome);
+        Assert.Equal(1, await host.ScalarAsync<int>("SELECT access_failed_count FROM admin.admins"));
     }
 
     private static Task<string> Stamp(AccountsHost host, Guid id) => host.ScalarAsync<string>($"SELECT security_stamp FROM admin.admins WHERE id = '{id}'");

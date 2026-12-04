@@ -38,10 +38,11 @@ internal sealed record CodeCheckResult(CredentialOutcome Outcome, int? RecoveryC
 /// Password, TOTP and recovery code checks with the lockout. Every attempt for a known admin first
 /// reserves itself with one atomic <c>UPDATE</c> (count and lockout check together, before the
 /// verify), so a parallel burst cannot run more verifies than the lockout allows. Password, TOTP
-/// and recovery codes share one counter. Only a step that completes a sign-in resets it.
+/// and recovery codes share one counter. Only a step that completes a sign-in resets it. The
+/// checks throw <see cref="InvalidOperationException"/> inside an open unit of work.
 /// </summary>
 internal sealed partial class AdminCredentialService(
-    IAdminUnitOfWork unitOfWork,
+    AdminUnitOfWork unitOfWork,
     AdminDbContextFactory contexts,
     IAdminPasswordHasher passwordHasher,
     IAdminTotpVerifier totpVerifier,
@@ -62,6 +63,7 @@ internal sealed partial class AdminCredentialService(
     {
         ArgumentNullException.ThrowIfNull(email);
         ArgumentNullException.ThrowIfNull(password);
+        EnsureNoOpenUnit();
 
         var adminId = await FindIdAsync(AdminEmail.Normalize(email), cancellationToken).ConfigureAwait(false);
         if (adminId is not { } id)
@@ -111,6 +113,7 @@ internal sealed partial class AdminCredentialService(
     public async Task<CodeCheckResult> CheckTotpAsync(Guid adminId, string code, byte[]? pendingNonceHash, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(code);
+        EnsureNoOpenUnit();
 
         var reserved = await ReserveAsync(adminId, cancellationToken).ConfigureAwait(false);
         if (reserved is null)
@@ -205,6 +208,7 @@ internal sealed partial class AdminCredentialService(
     public async Task<CodeCheckResult> CheckRecoveryCodeAsync(Guid adminId, string code, byte[]? pendingNonceHash, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(code);
+        EnsureNoOpenUnit();
 
         var reserved = await ReserveAsync(adminId, cancellationToken).ConfigureAwait(false);
         if (reserved is null)
@@ -294,6 +298,7 @@ internal sealed partial class AdminCredentialService(
     /// </summary>
     internal Task<ReservedAdmin?> ReserveAsync(Guid adminId, CancellationToken cancellationToken)
     {
+        EnsureNoOpenUnit();
         var signIn = options.Value.SignIn;
         var max = signIn.MaxFailedAttempts;
         var now = time.GetUtcNow();
@@ -313,6 +318,18 @@ internal sealed partial class AdminCredentialService(
                     """).ToListAsync(ct).ConfigureAwait(false)).SingleOrDefault(),
                 ct),
             cancellationToken);
+    }
+
+    // Every check commits its own units: the reservation before the verify, and the success write
+    // with its rollback rules. Inside an open unit they would join it, so a later rollback of the
+    // caller would give the counted attempt back (a lockout bypass) or keep a consumed recovery code.
+    private void EnsureNoOpenUnit()
+    {
+        if (unitOfWork.Current is not null)
+        {
+            throw new InvalidOperationException(
+                "Credential checks commit their own transactions and must not run inside IAdminUnitOfWork.ExecuteAsync. Call them outside the unit of work.");
+        }
     }
 
     private async Task<Guid?> FindIdAsync(string normalizedEmail, CancellationToken cancellationToken) =>
