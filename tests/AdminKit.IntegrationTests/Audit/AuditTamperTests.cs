@@ -62,6 +62,27 @@ public sealed class AuditTamperTests(PostgresFixture postgres) : IClassFixture<P
             "(actor_kind,", "(id, actor_kind,", StringComparison.Ordinal).Replace("VALUES (", "VALUES (999, ", StringComparison.Ordinal)));
     }
 
+    // OVERRIDING SYSTEM VALUE passes GENERATED ALWAYS; the insert trigger replaces the ID, so a
+    // forged (future) ID cannot break the order or block the next inserts.
+    [Fact]
+    public async Task A_forged_id_with_overriding_system_value_is_replaced()
+    {
+        var db = await AuditDatabase.CreateAsync(postgres);
+        await Sql.ExecAsync(db.Runtime, AuditDatabase.InsertSql);
+        var forged = AuditDatabase.InsertSql
+            .Replace("(actor_kind,", "(id, actor_kind,", StringComparison.Ordinal)
+            .Replace("VALUES (", "OVERRIDING SYSTEM VALUE VALUES (1000000, ", StringComparison.Ordinal);
+
+        Assert.Null(await AuditDatabase.ErrorOfAsync(db.Runtime, forged));
+        Assert.Null(await AuditDatabase.ErrorOfAsync(db.Runtime, forged));
+        Assert.Null(await AuditDatabase.ErrorOfAsync(db.Runtime, AuditDatabase.InsertSql));
+
+        Assert.Equal(0L, await Sql.ScalarAsync(db.Superuser, "SELECT count(*) FROM admin.audit_entries WHERE id >= 1000000"));
+        Assert.Equal(4L, await Sql.ScalarAsync(db.Superuser, "SELECT count(*) FROM admin.audit_entries"));
+        Assert.Equal(true, await Sql.ScalarAsync(db.Superuser,
+            "SELECT bool_and(ordered) FROM (SELECT occurred_at >= lag(occurred_at, 1, '-infinity') OVER (ORDER BY id) AS ordered FROM admin.audit_entries) t"));
+    }
+
     [Fact]
     public async Task A_second_grant_does_not_give_update_back()
     {

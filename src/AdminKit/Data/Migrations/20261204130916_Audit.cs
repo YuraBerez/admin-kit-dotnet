@@ -12,12 +12,16 @@ internal partial class Audit : Migration
 {
     // The guard of the append-only log. It applies to every role, the owner too; only the owner
     // or a superuser can disable it. The 90 days are a constant: only a new migration changes the
-    // floor. ERRCODE 42501 (insufficient_privilege) marks a guard error.
+    // floor. ERRCODE 42501 (insufficient_privilege) marks a guard error. The insert branch sets the
+    // time and the ID: GENERATED ALWAYS still accepts an ID with OVERRIDING SYSTEM VALUE, and a
+    // forged ID would break the log order and, as a future ID, block later inserts. A normal insert
+    // so takes two sequence values; the gap is harmless (identity values have gaps anyway).
     internal const string GuardSql = """
         CREATE FUNCTION admin.audit_entries_guard() RETURNS trigger
         LANGUAGE plpgsql SET search_path = pg_catalog AS $$
         BEGIN
           IF TG_OP = 'INSERT' THEN
+            NEW.id := nextval(pg_get_serial_sequence('admin.audit_entries', 'id'));
             NEW.occurred_at := now();
             RETURN NEW;
           ELSIF TG_OP = 'UPDATE' THEN

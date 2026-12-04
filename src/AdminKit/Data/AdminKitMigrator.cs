@@ -58,14 +58,15 @@ internal sealed partial class AdminKitMigrator(
 
     // One row when the role exists: is it the connection's own role; does it own schema admin or
     // the history table; and can it act as the owner: a superuser, or a member of the migration
-    // role or of an owner (it could disable the audit triggers). MEMBER, not USAGE: a member
-    // without INHERIT can still SET ROLE to the owner.
+    // role or of an owner, or a role with CREATEROLE (it could disable the audit triggers; on
+    // PostgreSQL 15 and earlier CREATEROLE can grant itself the owner role). MEMBER, not USAGE: a
+    // member without INHERIT can still SET ROLE to the owner.
     private const string GrantRoleSql = """
         SELECT r.rolname = current_user,
                EXISTS (SELECT 1 FROM pg_namespace n WHERE n.nspname = 'admin' AND n.nspowner = r.oid)
                OR EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
                           WHERE n.nspname = 'admin' AND c.relname = '__migrations_history' AND c.relowner = r.oid),
-               r.rolsuper
+               r.rolsuper OR r.rolcreaterole
                OR pg_has_role(r.oid, current_user, 'MEMBER')
                OR EXISTS (SELECT 1 FROM pg_namespace n WHERE n.nspname = 'admin' AND pg_has_role(r.oid, n.nspowner, 'MEMBER'))
                OR EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
@@ -79,8 +80,8 @@ internal sealed partial class AdminKitMigrator(
     /// <exception cref="ArgumentException">The role name is not allowed.</exception>
     /// <exception cref="InvalidOperationException">The role does not exist.</exception>
     /// <exception cref="GrantRoleRejectedException">
-    /// The role is the migration role or owns schema <c>admin</c>, or it is a superuser or a member of
-    /// the owner role (it could disable the audit triggers).
+    /// The role is the migration role or owns schema <c>admin</c>, or it is a superuser, has
+    /// <c>CREATEROLE</c> or is a member of the owner role (it could disable the audit triggers).
     /// </exception>
     public async Task MigrateAsync(string? grantTo, CancellationToken cancellationToken)
     {
@@ -176,7 +177,7 @@ internal sealed partial class AdminKitMigrator(
                     if (reader.GetBoolean(2))
                     {
                         throw new GrantRoleRejectedException(
-                            $"The role '{role}' is a superuser or a member of the owner role of schema admin; it can disable the audit triggers. Use a runtime role without these rights.");
+                            $"The role '{role}' is a superuser, has CREATEROLE or is a member of the owner role of schema admin; it can disable the audit triggers. Use a runtime role without these rights.");
                     }
                 }
             }

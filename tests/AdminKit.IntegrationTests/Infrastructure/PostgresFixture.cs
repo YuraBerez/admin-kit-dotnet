@@ -26,10 +26,11 @@ public sealed class PostgresFixture : IAsyncLifetime
     }
 
     /// <summary>Creates a login role. The name is quoted, so it can have spaces and capitals.</summary>
-    public async Task<string> CreateRoleAsync(string prefix = "role", bool superuser = false)
+    public async Task<string> CreateRoleAsync(string prefix = "role", bool superuser = false, bool createRole = false)
     {
         var name = $"{prefix}_{Guid.NewGuid():N}";
-        await ExecScriptAsync($"CREATE ROLE \"{name}\" LOGIN {(superuser ? "SUPERUSER " : string.Empty)}PASSWORD '{RolePassword}';");
+        var attributes = (superuser ? "SUPERUSER " : string.Empty) + (createRole ? "CREATEROLE " : string.Empty);
+        await ExecScriptAsync($"CREATE ROLE \"{name}\" LOGIN {attributes}PASSWORD '{RolePassword}';");
         return name;
     }
 

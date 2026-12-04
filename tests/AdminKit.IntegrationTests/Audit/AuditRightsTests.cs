@@ -56,6 +56,34 @@ public sealed class AuditRightsTests(PostgresFixture postgres) : IClassFixture<P
         Assert.False(await Sql.TableExistsAsync(db, "admin.__migrations_history"));
     }
 
+    // On PostgreSQL 15 and earlier a CREATEROLE role can grant itself the owner role; rejected on
+    // every version.
+    [Fact]
+    public async Task Grant_to_a_role_with_createrole_is_rejected()
+    {
+        var owner = await postgres.CreateRoleAsync("owner");
+        var creator = await postgres.CreateRoleAsync("creator", createRole: true);
+        var db = await postgres.CreateDatabaseAsync(owner);
+
+        var result = await AdminKitHosts.RunAsync(o => o.UseNpgsql(postgres.As(db, owner)), "admin-kit", "migrate", "--grant-to", creator);
+
+        Assert.Equal(2, result.ExitCode);
+        Assert.Contains("CREATEROLE", result.Error, StringComparison.Ordinal);
+        Assert.False(await Sql.TableExistsAsync(db, "admin.__migrations_history"));
+    }
+
+    [Fact]
+    public async Task Runtime_role_with_createrole_starts_with_the_warning()
+    {
+        var db = await AuditDatabase.CreateAsync(postgres);
+        var creator = await postgres.CreateRoleAsync("creator", createRole: true);
+        await Sql.ExecAsync(db.Owner, $"GRANT USAGE ON SCHEMA admin TO \"{creator}\"; GRANT SELECT, INSERT ON admin.audit_entries TO \"{creator}\"");
+
+        StartRuntimeHost(postgres.As(db.Superuser, creator), out var log);
+
+        Assert.Contains(log.Entries, e => e.Level == LogLevel.Warning && e.Message.Contains("can disable the audit triggers", StringComparison.Ordinal));
+    }
+
     [Fact]
     public async Task MigrationsGrantTo_a_member_of_the_owner_role_stops_the_start()
     {

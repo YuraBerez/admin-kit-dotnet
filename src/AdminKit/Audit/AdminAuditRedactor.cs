@@ -31,9 +31,16 @@ internal static class AdminAuditRedactor
     /// </summary>
     internal static readonly IReadOnlyList<string> SecretNames =
     [
-        "password", "passwd", "passphrase", "jwt", "secret", "token", "apikey", "privatekey", "hash", "salt",
-        "otp", "recovery", "credential", "connectionstring", "authorization", "cookie", "nonce",
+        "password", "passwd", "passphrase", "pwd", "jwt", "secret", "token", "apikey", "privatekey", "accesskey",
+        "signingkey", "encryptionkey", "hash", "salt", "otp", "recovery", "credential", "connectionstring",
+        "authorization", "cookie", "nonce", "pincode",
     ];
+
+    /// <summary>
+    /// A normalized name that ends with one of these is redacted too. Only as a suffix: inside a
+    /// word they match neutral names (<c>shipping</c>, <c>mapping</c>).
+    /// </summary>
+    internal static readonly IReadOnlyList<string> SecretSuffixes = ["pin"];
 
     private static readonly JsonSerializerOptions Options = new()
     {
@@ -87,7 +94,8 @@ internal static class AdminAuditRedactor
         }
 
         var text = normalized.ToString();
-        return SecretNames.Any(s => text.Contains(s, StringComparison.Ordinal));
+        return SecretNames.Any(s => text.Contains(s, StringComparison.Ordinal))
+            || SecretSuffixes.Any(s => text.EndsWith(s, StringComparison.Ordinal));
     }
 
     private static JsonNode? Redact(JsonNode? node, int depth)
@@ -125,7 +133,9 @@ internal static class AdminAuditRedactor
         }
     }
 
-    // A marked member is replaced by a string member with the same name, so its getter never runs.
+    // A marked member, or a member whose C# name is a secret name (also when [JsonPropertyName] gives
+    // it a neutral JSON name), is replaced by a string member with the same JSON name, so its getter
+    // never runs. The JSON names are checked again on the node tree.
     private static void RedactMarkedMembers(JsonTypeInfo info)
     {
         if (info.Kind != JsonTypeInfoKind.Object)
@@ -136,7 +146,9 @@ internal static class AdminAuditRedactor
         for (var i = 0; i < info.Properties.Count; i++)
         {
             var property = info.Properties[i];
-            if (property.AttributeProvider?.IsDefined(typeof(AdminAuditRedactAttribute), inherit: true) == true)
+            var member = property.AttributeProvider as MemberInfo;
+            if (property.AttributeProvider?.IsDefined(typeof(AdminAuditRedactAttribute), inherit: true) == true
+                || (member is not null && IsSecretName(member.Name)))
             {
                 var redacted = info.CreateJsonPropertyInfo(typeof(string), property.Name);
                 redacted.Get = _ => Redacted;

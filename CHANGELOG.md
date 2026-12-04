@@ -15,11 +15,13 @@ All notable changes are listed here. The format follows
   bytes, depth 8, 16 KB).
 - Migration `Audit`: table `audit_entries` with `actor_kind` and `attempt_id`, and guard triggers:
   no `UPDATE`, no `TRUNCATE`, no `DELETE` of an entry younger than 90 days (a constant in the
-  trigger), `occurred_at` and `id` set by the database. Sign-in, account and command-line events
+  trigger), `occurred_at` and `id` set by the insert trigger (an ID given with
+  `OVERRIDING SYSTEM VALUE` is replaced). Sign-in, account and command-line events
   now go to this table.
 - The grant (`--grant-to`, `MigrationsGrantTo`) revokes `UPDATE`, `TRUNCATE`, `REFERENCES` and
-  `TRIGGER` on `audit_entries` after the table grant, and rejects a superuser or a member of the
-  migration or owner role (they could disable the audit triggers).
+  `TRIGGER` on `audit_entries` after the table grant, and rejects a superuser, a role with
+  `CREATEROLE` and a member of the migration or owner role (they could disable the audit
+  triggers). The minimum supported version is PostgreSQL 16.
 - Start check of the runtime role on `audit_entries`: a missing table or no `INSERT` right stops
   the start; owner rights or an `UPDATE` right give a warning.
 - Permissions (#5): `IAdminAuthorization` (`HasPermissionAsync`, `EnsurePermissionAsync`),

@@ -447,15 +447,17 @@ Recommended setup: two PostgreSQL roles.
   is the user of `MigrationsConnectionString`, else a start failure). A one-role setup has
   nothing to grant, and the revoke on the history table would lock the owner out of it. The name never goes into the SQL text: it is a parameter, and
   `format('%I')` quotes it as one identifier.
-- The role must also not be a superuser or a member (`pg_has_role(..., 'MEMBER')`, so also a
-  member without `INHERIT`, which can `SET ROLE`) of the migration role, of the owner of schema
-  `admin` or of the owner of the history or audit table: such a role can disable the audit
-  triggers. Exit code 2 in the CLI; a start failure for `MigrationsGrantTo`.
+- The role must also not be a superuser, have `CREATEROLE` (on PostgreSQL 15 and earlier it can
+  grant itself the owner role; rejected on every version) or be a member
+  (`pg_has_role(..., 'MEMBER')`, so also a member without `INHERIT`, which can `SET ROLE`) of the
+  migration role, of the owner of schema `admin` or of the owner of the history or audit table:
+  such a role can disable the audit triggers. Exit code 2 in the CLI; a start failure for
+  `MigrationsGrantTo`. The minimum supported version is PostgreSQL 16.
 - Start check (every start, also without `ApplyMigrationsOnStart`): one query on the runtime
   connection. A missing `audit_entries` table or no `INSERT` right (or no `USAGE` on the schema)
   stops the start with the command to run (fail closed: sign-in writes its entry in the sign-in
-  transaction). A runtime role that is a superuser or a member of the table owner (also the
-  one-role setup) gives a warning; an `UPDATE` right without owner rights gives a warning to grant
+  transaction). A runtime role that is a superuser, has `CREATEROLE` or is a member of the table
+  owner (also the one-role setup) gives a warning; an `UPDATE` right without owner rights gives a warning to grant
   again.
 
 With one role for both, the audit triggers protect against bugs and the UI, not against code that
@@ -469,16 +471,20 @@ runs with the database role (modules have full trust, T14).
   `42501`. The triggers apply to every role, the owner too; only the owner or a superuser can
   disable them.
 - The `BEFORE INSERT` trigger sets `occurred_at` to the database `now()` (the transaction start),
-  so a writer cannot backdate an entry. The `id` is `GENERATED ALWAYS`; no code path sets it.
+  so a writer cannot backdate an entry, and sets `id` to the next value of the identity sequence.
+  `GENERATED ALWAYS` alone still accepts an ID with `OVERRIDING SYSTEM VALUE`; a forged ID would
+  break the log order and, as a future ID, block later inserts. No code path sets the ID.
 - `IAdminAuditLog.WriteAsync` throws `InvalidOperationException` outside a unit of work (an entry
   must not commit without its change), and `ArgumentException` for a bad action, a value that is
   too long, or `Outcome = Attempted` (only the "attempted + result" helper writes an attempted
   entry). A failed insert throws, so the unit rolls back the change too.
 - Redaction (T10) of `before` and `after`: a member with `[AdminAuditRedact]` is written as
   `***` without a call to its getter; a member name or dictionary key that, in lower case and
-  without `_`, `-` and spaces, contains `password`, `passwd`, `passphrase`, `jwt`, `secret`,
-  `token`, `apikey`, `privatekey`, `hash`, `salt`, `otp`, `recovery`, `credential`,
-  `connectionstring`, `authorization`, `cookie` or `nonce` is written as `***`; bytes as
+  without `_`, `-` and spaces, contains `password`, `passwd`, `passphrase`, `pwd`, `jwt`,
+  `secret`, `token`, `apikey`, `privatekey`, `accesskey`, `signingkey`, `encryptionkey`, `hash`,
+  `salt`, `otp`, `recovery`, `credential`, `connectionstring`, `authorization`, `cookie`, `nonce`
+  or `pincode`, or ends with `pin`, is written as `***` (a C# member is checked by its C# name and
+  by its JSON name, so `[JsonPropertyName]` does not hide it); bytes as
   `[bytes]`; nodes deeper than 8 as `[depth]`; cycles are ignored; enums are strings; JSON larger
   than 16 KB is replaced by `{"_truncated": true, "bytes": n}`; a serialization error stores
   `{"_error": "<exception type>"}` only. String values, `reason` and `target_id` are not scanned.
@@ -913,7 +919,7 @@ pull request (#1).
 |---|---|---|
 | Hosting model | Embedded in the host, shipped as a Razor Class Library | [0001](adr/0001-embedded-razor-class-library.md) |
 | UI | Blazor Interactive Server + MudBlazor behind wrapper components | [0002](adr/0002-blazor-server-mudblazor.md) |
-| Storage | Own `AdminKitDbContext`, migrations and schema `admin`; PostgreSQL only | [0003](adr/0003-own-dbcontext-admin-schema.md) |
+| Storage | Own `AdminKitDbContext`, migrations and schema `admin`; PostgreSQL only, version 16 or later | [0003](adr/0003-own-dbcontext-admin-schema.md) |
 | Admin auth | Separate cookie scheme on the admin path; TOTP MFA for all admins; lockout; no open registration | [0004](adr/0004-separate-admin-auth-scheme.md) |
 | Authorization | Permissions declared by modules; roles are permission sets | [0005](adr/0005-permission-based-rbac.md) |
 | Extension | `IAdminModule`; built-in modules use the same API | [0006](adr/0006-module-api.md) |

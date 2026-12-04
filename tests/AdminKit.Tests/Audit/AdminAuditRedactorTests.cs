@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 using AdminKit.Audit;
 
 namespace AdminKit.Tests.Audit;
@@ -40,6 +41,11 @@ public sealed class AdminAuditRedactorTests
         data.Add("Connection String");
         data.Add("TotpSecret");
         data.Add("PasswordHash");
+        data.Add("db_pwd");
+        data.Add("Pin");
+        data.Add("UserPin");
+        data.Add("pin_code");
+        data.Add("AWS_ACCESS_KEY");
         return data;
     }
 
@@ -69,6 +75,27 @@ public sealed class AdminAuditRedactorTests
         Assert.Equal("***", (string?)json["ApiKey"]);
         Assert.Equal("***", (string?)json["Inner"]!["refresh_token"]);
         Assert.Equal(2, (int?)json["Inner"]!["Count"]);
+    }
+
+    [Theory]
+    [InlineData("Shipping")]
+    [InlineData("Mapping")]
+    [InlineData("PinnedAt")]
+    [InlineData("Key")]
+    [InlineData("PrimaryKey")]
+    [InlineData("Email")]
+    public void Neutral_names_are_not_redacted(string name)
+    {
+        Assert.False(AdminAuditRedactor.IsSecretName(name));
+    }
+
+    [Fact]
+    public void A_secret_member_with_a_neutral_json_name_is_redacted_without_calling_the_getter()
+    {
+        var json = Parse(new Renamed { Label = "visible" });
+
+        Assert.Equal("***", (string?)json["p"]);
+        Assert.Equal("visible", (string?)json["label_text"]);
     }
 
     [Fact]
@@ -139,8 +166,10 @@ public sealed class AdminAuditRedactorTests
     public void The_name_list_is_the_planned_list()
     {
         Assert.Equal(
-            ["password", "passwd", "passphrase", "jwt", "secret", "token", "apikey", "privatekey", "hash", "salt", "otp", "recovery", "credential", "connectionstring", "authorization", "cookie", "nonce"],
+            ["password", "passwd", "passphrase", "pwd", "jwt", "secret", "token", "apikey", "privatekey", "accesskey", "signingkey", "encryptionkey",
+                "hash", "salt", "otp", "recovery", "credential", "connectionstring", "authorization", "cookie", "nonce", "pincode"],
             AdminAuditRedactor.SecretNames);
+        Assert.Equal(["pin"], AdminAuditRedactor.SecretSuffixes);
     }
 
     private static JsonObject Parse(object value) =>
@@ -157,6 +186,17 @@ public sealed class AdminAuditRedactorTests
 
         [AdminAuditRedact]
         public string? Field;
+    }
+
+    private sealed class Renamed
+    {
+        private readonly string _password = "hunter2";
+
+        [JsonPropertyName("p")]
+        public string Password => throw new InvalidOperationException($"The getter of a secret member must not run ({_password.Length}).");
+
+        [JsonPropertyName("label_text")]
+        public required string Label { get; init; }
     }
 
     private sealed class Node

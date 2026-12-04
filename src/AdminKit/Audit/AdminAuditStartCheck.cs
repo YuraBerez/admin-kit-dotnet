@@ -19,12 +19,13 @@ internal sealed partial class AdminAuditStartCheck(AdminKitDataSource dataSource
     // A catalog lookup, not to_regclass: to_regclass fails without USAGE on schema admin (a runtime
     // role that never got a grant). An insert needs USAGE on the schema and INSERT on the table.
     // MEMBER, not USAGE, for the owner: a member without INHERIT can still SET ROLE to the owner.
+    // CREATEROLE counts as owner rights (on PostgreSQL 15 and earlier it can grant itself the owner).
     private const string RightsSql = """
         SELECT c.oid IS NOT NULL,
                c.oid IS NOT NULL AND has_schema_privilege(c.relnamespace, 'USAGE') AND has_table_privilege(c.oid, 'INSERT'),
                c.oid IS NOT NULL AND has_table_privilege(c.oid, 'UPDATE'),
                c.oid IS NOT NULL AND pg_has_role(current_user, c.relowner, 'MEMBER'),
-               (SELECT rolsuper FROM pg_roles WHERE rolname = current_user)
+               (SELECT rolsuper OR rolcreaterole FROM pg_roles WHERE rolname = current_user)
         FROM (SELECT 1) one
         LEFT JOIN (pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace AND n.nspname = 'admin')
           ON c.relname = 'audit_entries' AND c.relkind IN ('r', 'p')
