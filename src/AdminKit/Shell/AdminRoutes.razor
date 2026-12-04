@@ -1,0 +1,25 @@
+@using System.ComponentModel
+@using AdminKit.Security
+@using Microsoft.AspNetCore.Components
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.AspNetCore.Components.Routing
+@namespace AdminKit.Shell
+@attribute [EditorBrowsable(EditorBrowsableState.Never)]
+@inject AdminAuthenticationState AdminAuthentication
+@* The interactive root. It cascades the admin state, so the nearest value wins over a host
+   AddCascadingAuthenticationState(). A cascading value does not cross the render-mode boundary,
+   so it is here and not in AdminApp. Not a contract. *@
+<CascadingValue TValue="Task<AuthenticationState>" Value="_authenticationState" IsFixed="true">
+    <Router AppAssembly="typeof(AdminApp).Assembly">
+        <Found Context="routeData">
+            <RouteView RouteData="routeData" />
+        </Found>
+    </Router>
+</CascadingValue>
+
+@code {
+    private Task<AuthenticationState> _authenticationState = default!;
+
+    /// <inheritdoc />
+    protected override void OnInitialized() => _authenticationState = AdminAuthentication.GetAsync();
+}

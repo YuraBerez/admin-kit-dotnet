@@ -1,0 +1,41 @@
+using System.Diagnostics;
+using System.Net;
+using System.Security.Claims;
+using Microsoft.AspNetCore.Http;
+
+namespace AdminKit.Security;
+
+/// <summary>
+/// The <see cref="IAdminContext"/> of a request or a circuit. The branch captures the request; the
+/// circuit handler captures the hub request at circuit start. It never reads the current
+/// <see cref="HttpContext"/> later.
+/// </summary>
+internal sealed class AdminContext(AdminAuthenticationState authentication) : IAdminContext
+{
+    public AdminActor Actor => ActorOf(authentication.User);
+
+    // The amr claim comes with the sign-in (#4).
+    public bool IsMfaSession => false;
+
+    public IPAddress? RemoteIp { get; private set; }
+
+    public string CorrelationId { get; internal set; } = Guid.NewGuid().ToString("N");
+
+    public void Capture(HttpContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        authentication.Set(context.User);
+        RemoteIp = context.Connection.RemoteIpAddress;
+        CorrelationId = Activity.Current is { } activity ? activity.TraceId.ToString() : context.TraceIdentifier;
+    }
+
+    private static AdminActor ActorOf(ClaimsPrincipal user)
+    {
+        if (user.Identity?.IsAuthenticated != true || user.FindFirstValue(ClaimTypes.NameIdentifier) is not { Length: > 0 } id)
+        {
+            return AdminActor.Anonymous;
+        }
+
+        return new AdminActor(id, user.FindFirstValue(ClaimTypes.Name) ?? id, AdminActorKind.Admin);
+    }
+}

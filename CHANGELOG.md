@@ -34,6 +34,24 @@ All notable changes are listed here. The format follows
   A grant to the migration role or to the owner of schema `admin` is rejected.
 - `ApplyMigrationsOnStart`: migrations before the server accepts requests, with an optional grant
   to the runtime role (`MigrationsGrantTo`).
-- The sample host calls `AddAdminKit` and `RunAdminKitCommandsAsync`.
+- `app.MapAdminKit(prefix = "/admin")`: the admin in its own pipeline branch with its own route
+  table. A host catch-all or fallback endpoint does not take admin paths. It throws when
+  `AddAdminKit` was not called, when it is called twice, when the prefix is not valid, or after the
+  host's `UseAuthorization()`; `AddAdminKit` without `MapAdminKit` stops the start. An anonymous
+  guard endpoint `{prefix}/{**path}` (not in the OpenAPI document) keeps the implicit host
+  authorization of `WebApplication` from blocking the admin. A host that calls `UsePathBase` must
+  call `UseAuthentication()` and `UseAuthorization()` itself, after `MapAdminKit`.
+- Cookie scheme and policy `AdminKit`: cookie `__Secure-AdminKit` (`HttpOnly`, `Secure`,
+  `SameSite=Strict`, path `{host PathBase}{prefix}`), every admin page and the Blazor hub require
+  the policy, and the login redirect goes to `{prefix}/login` (the login page comes with sign-in).
+  A JWT or a host cookie never opens the admin, and the admin cookie is never a host user (it is
+  valid only under the prefix). Under the prefix only `blazor.web.js` and the AdminKit static files
+  are anonymous; other host files there need the admin cookie. A host with one scheme and no default keeps that
+  scheme as its default; a host with no scheme of its own gets `AdminKit` as its implicit default.
+- `IAdminContext` for admin requests and circuits (actor, IP, correlation ID), independent of the
+  host's `AuthenticationStateProvider`.
+- A minimal admin root, router and start page in `AdminKit.Shell`. They are public only because a
+  `.razor` component cannot be internal; they are not a contract.
+- The sample host calls `AddAdminKit`, `MapAdminKit` and `RunAdminKitCommandsAsync`.
 
 [Unreleased]: https://github.com/YuraBerez/admin-kit-dotnet/commits/main

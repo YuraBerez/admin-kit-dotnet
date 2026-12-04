@@ -1,0 +1,33 @@
+@using System.ComponentModel
+@using Microsoft.AspNetCore.Components
+@using Microsoft.AspNetCore.Components.Routing
+@using Microsoft.AspNetCore.Components.Web
+@using Microsoft.AspNetCore.Http
+@namespace AdminKit.Shell
+@attribute [EditorBrowsable(EditorBrowsableState.Never)]
+@* The root of the admin. Not a contract: the shell can change in any version. *@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <base href="@BaseHref" />
+    <HeadOutlet @rendermode="PageRenderMode" />
+</head>
+<body>
+    <AdminRoutes @rendermode="PageRenderMode" />
+    <script src="_framework/blazor.web.js"></script>
+</body>
+</html>
+
+@code {
+    [CascadingParameter]
+    private HttpContext HttpContext { get; set; } = default!;
+
+    // {host PathBase}{prefix}/: links outside it are external, so admin navigation never enters the host router.
+    private string BaseHref => HttpContext.Request.PathBase + "/";
+
+    // Pages with [ExcludeFromInteractiveRouting] (sign-in, #4) stay static server-rendered.
+    private IComponentRenderMode? PageRenderMode =>
+        HttpContext.AcceptsInteractiveRouting() ? RenderMode.InteractiveServer : null;
+}
