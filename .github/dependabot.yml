@@ -1,0 +1,31 @@
+version: 2
+updates:
+  - package-ecosystem: nuget
+    directory: /
+    schedule:
+      interval: weekly
+    ignore:
+      # The packages target net10.0. Microsoft.* packages that version with .NET (ASP.NET Core,
+      # Extensions, EF Core) stay on major 10, so a host on .NET 10 is not forced to a newer
+      # framework. NuGetAudit in CI still fails on a vulnerable version.
+      - dependency-name: "Microsoft.AspNetCore.*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "Microsoft.Extensions.*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "Microsoft.EntityFrameworkCore*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "Npgsql.EntityFrameworkCore.PostgreSQL"
+        update-types: ["version-update:semver-major"]
+    groups:
+      test-tools:
+        patterns: ["bunit*", "coverlet.*", "xunit*", "Microsoft.NET.Test.Sdk", "Testcontainers*"]
+      dependencies:
+        patterns: ["*"]
+        exclude-patterns: ["bunit*", "coverlet.*", "xunit*", "Microsoft.NET.Test.Sdk", "Testcontainers*"]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]

@@ -1,0 +1,49 @@
+<Project>
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <AnalysisLevel>latest-recommended</AnalysisLevel>
+    <!-- Every security rule (CA2xxx/CA3xxx/CA5xxx) is on and, with warnings as errors, blocks the build. -->
+    <AnalysisModeSecurity>All</AnalysisModeSecurity>
+    <!-- Restore fails on a known-vulnerable package, direct or transitive. -->
+    <NuGetAudit>true</NuGetAudit>
+    <NuGetAuditMode>all</NuGetAuditMode>
+    <NuGetAuditLevel>low</NuGetAuditLevel>
+    <Deterministic>true</Deterministic>
+    <ContinuousIntegrationBuild Condition="'$(CI)' == 'true'">true</ContinuousIntegrationBuild>
+    <!-- Only the projects under src/ are NuGet packages. -->
+    <IsAdminKitPackage>false</IsAdminKitPackage>
+    <IsAdminKitPackage Condition="$([MSBuild]::MakeRelative('$(MSBuildThisFileDirectory)', '$(MSBuildProjectDirectory)').Replace('\', '/').StartsWith('src/'))">true</IsAdminKitPackage>
+    <IsPackable>$(IsAdminKitPackage)</IsPackable>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(IsAdminKitPackage)' == 'true'">
+    <!-- A release overrides it from the tag (-p:Version). -->
+    <VersionPrefix>0.1.0</VersionPrefix>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <Authors>AdminKit contributors</Authors>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageProjectUrl>https://github.com/YuraBerez/admin-kit-dotnet</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/YuraBerez/admin-kit-dotnet</RepositoryUrl>
+    <PackageTags>admin;admin-panel;blazor;aspnetcore;backoffice;postgresql</PackageTags>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <!-- Source Link (included in the .NET SDK): the package points to the exact commit on GitHub. -->
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    <EmbedUntrackedSources>true</EmbedUntrackedSources>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+    <!-- Checks the package on pack. No baseline for 0.1.0; from 0.2.0 set PackageValidationBaselineVersion to the last release. -->
+    <EnablePackageValidation>true</EnablePackageValidation>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(IsAdminKitPackage)' == 'true'">
+    <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" Version="5.6.0" PrivateAssets="all" />
+    <AdditionalFiles Include="PublicAPI.Shipped.txt" />
+    <AdditionalFiles Include="PublicAPI.Unshipped.txt" />
+    <None Include="$(MSBuildThisFileDirectory)README.md" Pack="true" PackagePath="/" />
+  </ItemGroup>
+</Project>

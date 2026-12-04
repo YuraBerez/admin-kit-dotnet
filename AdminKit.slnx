@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/AdminKit/AdminKit.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/AdminKit.IntegrationTests/AdminKit.IntegrationTests.csproj" />
+    <Project Path="tests/AdminKit.Tests/AdminKit.Tests.csproj" />
+  </Folder>
+  <Folder Name="/samples/">
+    <Project Path="samples/AdminKit.Sample/AdminKit.Sample.csproj" />
+  </Folder>
+</Solution>

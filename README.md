@@ -1,0 +1,45 @@
+# AdminKit
+
+An embeddable admin panel for ASP.NET Core backends. AdminKit is a Blazor Razor Class Library
+that you add to your own host with a NuGet package: the admin runs inside your backend, on your
+PostgreSQL database, behind its own authentication.
+
+> **Status: pre-release.** The API is not stable and no package is published yet. Do not use it
+> in production.
+
+## Planned features (v0.1)
+
+- Two calls in the host: `services.AddAdminKit(...)` and `app.MapAdminKit("/admin")`.
+- Admin shell: layout, navigation from the registered modules, dashboard.
+- Own admin database tables in a separate schema of the host's PostgreSQL database, with
+  migrations.
+- Admin authentication: login, MFA, lockout, first super admin. Admins are separate from the
+  users of your application.
+- Permission-based roles: built-in and custom roles.
+- Audit log of admin actions.
+- Module API (`IAdminModule`) to add pages, navigation and permissions.
+- Users module: manage one or more user types of your application through `IAdminUserStore`.
+- ASP.NET Core Identity adapter.
+
+## Requirements
+
+- .NET 10
+- PostgreSQL
+
+## Documentation
+
+See [docs/](docs/README.md).
+
+## Development
+
+```bash
+docker compose up -d        # local PostgreSQL for the sample host
+scripts/check.sh            # the full local gate (the same steps as CI)
+```
+
+The integration tests start their own PostgreSQL container, so Docker must run. See
+[CONTRIBUTING.md](CONTRIBUTING.md).
+
+## License
+
+[MIT](LICENSE)
