@@ -1,8 +1,9 @@
 # Implementation plan: admin authentication (#4)
 
 - Issue: #4 (Admin authentication: login, MFA, lockout, first SuperAdmin)
-- Status: round 2, after plan review (CHANGES: 1 🔴, 5 🟠). Review fixes and maintainer
-  decisions are in (revision log). Spike not done yet (section 13).
+- Status: round 3, after plan review round 2 (all round-1 findings fixed; round-2 findings
+  1 🟠, 3 🟡 fixed in this text, no further review round). Decisions recorded (section 16).
+  Spike not done yet (section 13).
 - Fixed decisions: ADR-0001 to ADR-0010, `docs/architecture.md`, the core plan
   ([core-shell.md](core-shell.md)) and the permissions plan ([permissions.md](permissions.md)).
   This plan builds on the API that core PR 2 ("pipeline and auth") gives: the `AdminKit` cookie
@@ -195,11 +196,18 @@ parallel burst cannot run more verifies than the lockout allows (T16).
      `access_failed_count = 0, lockout_end = NULL, last_sign_in_at` (and the rehash).
    - Enrollment confirm: the counter reset and the nonce clear, with the writes of section
      "Enrollment".
-   - TOTP: `UPDATE admin.admins SET totp_last_time_step = @step, access_failed_count = 0,
-     lockout_end = NULL, pending_sign_in_hash = NULL, pending_sign_in_step = NULL,
-     last_sign_in_at = @now WHERE id = @id AND (totp_last_time_step IS NULL OR
-     totp_last_time_step < @step) AND pending_sign_in_hash = @nonceHash`. One row = accepted.
-     Zero rows = a replay of the step or of the pending cookie (a parallel request took it).
+   - TOTP in a pending sign-in (`/login/mfa`): `UPDATE admin.admins SET totp_last_time_step =
+     @step, access_failed_count = 0, lockout_end = NULL, pending_sign_in_hash = NULL,
+     pending_sign_in_step = NULL, last_sign_in_at = @now WHERE id = @id AND (totp_last_time_step
+     IS NULL OR totp_last_time_step < @step) AND pending_sign_in_hash = @nonceHash`. One row =
+     accepted. Zero rows = a replay of the step or of the pending cookie (a parallel request took
+     it).
+   - TOTP with the full cookie (`/step-up`, the `/profile` code checks, the current-code check
+     before a re-enrollment): a second statement without the nonce condition, which does not
+     touch the pending columns or `last_sign_in_at`: `UPDATE admin.admins SET
+     totp_last_time_step = @step, access_failed_count = 0, lockout_end = NULL WHERE id = @id AND
+     (totp_last_time_step IS NULL OR totp_last_time_step < @step)`. The replay rule is the same.
+     A pending sign-in of the same admin in another browser stays valid.
    - Recovery code: `UPDATE admin.admin_recovery_codes SET used_at = @now WHERE admin_id = @id
      AND code_hash = @hash AND used_at IS NULL`. One row = accepted; then the counter reset and
      the nonce clear as for TOTP, in the same unit of work.
@@ -377,9 +385,14 @@ Sliding renewal of the cookie runs only on HTTP requests, and a circuit sends no
   then it calls the module, which sends a same-origin
   `fetch("_session/keepalive", { credentials: "same-origin", cache: "no-store" })`. The endpoint
   `GET {prefix}/_session/keepalive` is mapped in the branch with the `AdminKit` policy and
-  `.ExcludeFromDescription()`, and returns 204. The cookie handler runs `OnValidatePrincipal` and
-  the sliding renewal on it, so the cookie stays valid while the admin works only in interactive
-  pages. A 401 from it makes the layout navigate to login with a full load.
+  `.ExcludeFromDescription()`, and returns 204. The cookie handler runs `OnValidatePrincipal` on
+  it. **On this path `OnValidatePrincipal` always sets `ShouldRenew = true`** after steps 1 and 2
+  pass (and step 3 when it is due), so a new cookie with a full `IdleTimeout` is issued on every
+  keep-alive. It does not depend on the stamp interval or on the framework's half-lifetime rule.
+  The absolute limit still applies: the claim `adminkit:auth_time` is copied unchanged, and step 1
+  rejects the ticket after `AbsoluteTimeout`. So the cookie stays valid while the admin works only
+  in interactive pages, also with `SecurityStampValidationInterval` longer than `IdleTimeout`. A
+  401 from it makes the layout navigate to login with a full load.
 - No server-side last-activity column: the circuit holds the activity time, the cookie holds the
   idle limit.
 - The keep-alive is not activity of its own (it is sent only after real activity), so it cannot
@@ -450,11 +463,22 @@ secret. So a start check (hosted service, after options) looks at
 | State | Development | Other environments |
 |---|---|---|
 | `XmlRepository` set (file system, the admin schema option, a cloud store) | — | — |
+| Not set, on Azure App Service with app storage (`WEBSITE_INSTANCE_ID` set and `WEBSITES_ENABLE_APP_SERVICE_STORAGE` not `false`): the default repository is the shared `%HOME%` key directory | Information | Information |
 | Not set (the default repository is chosen at run time, can be in memory or in a container layer), or the `IDataProtectionProvider` is `EphemeralDataProtectionProvider` | Warning | Start fails with `OptionsValidationException`: "Data Protection keys are not persisted. TOTP secrets and admin cookies will not survive a restart. Call PersistKeysTo... or StoreDataProtectionKeysInAdminSchema(), or set AllowUnpersistedDataProtectionKeys." |
 
 - `o.AllowUnpersistedDataProtectionKeys = true` (opt-out) turns the error into the warning, for a
-  host that persists keys in a way the check cannot see (for example a mounted default key
-  directory).
+  host that persists keys in a way the check cannot see.
+- **Hosts where the check cannot see the persistence** (the guide, #10, lists them with the
+  opt-out):
+  - IIS: the default repository is the app pool user profile or the registry, with
+    `XmlRepository` null. It persists only when the app pool loads the user profile or the
+    registry hive was provisioned; else the keys are in memory. The check cannot tell these
+    apart, so IIS hosts set the opt-out after they check the profile setting, or call
+    `PersistKeysToFileSystem`.
+  - A mounted volume as the default key directory (`~/.aspnet/DataProtection-Keys` in a
+    container): opt-out, or call `PersistKeysToFileSystem` with the mount path.
+  - Azure App Service is detected (row above). A custom container on App Service without app
+    storage is not, and gets the error.
 - The check runs in both MFA policies (MFA can be used in both).
 
 **Decrypt failure is never a 500.** Every `Unprotect` of AdminKit (TOTP secret, pending cookie)
@@ -507,11 +531,20 @@ catches `CryptographicException`:
   POST without a valid token gets 400. Sign-out and every profile action are POSTs.
 - The `AdminKit` and the pending cookies are `SameSite=Strict`: a cross-site POST does not send them.
 - **Hub `Origin` check (T4), #4 PR 2.** Core PR 2 (9dfb875) has none, and a real sign-in starts
-  in #4 PR 2. An internal branch middleware before authentication checks every request under
-  `/_blazor` (negotiate, WebSocket upgrade, long polling, server-sent events): an `Origin` header
-  that is missing, `null`, or not equal to the request's own scheme, host and port gets 403.
-  `SameSite=Strict` alone does not stop a same-site page on another origin (for example
+  in #4 PR 2. An internal branch middleware before authentication checks the requests under
+  `/_blazor`. "Own origin" = the request's own scheme, host and port.
+
+  | Request | Rule |
+  |---|---|
+  | WebSocket upgrade, and every non-GET/HEAD request (negotiate POST, long-polling send POST) | `Origin` must be present and equal the own origin. Missing, `null` or another origin → 403. Browsers send `Origin` on these |
+  | GET/HEAD (long-polling poll, server-sent events) with `Origin` | It must equal the own origin, else 403 |
+  | GET/HEAD without `Origin` | Browsers do not send `Origin` on a same-origin GET, so it is allowed, unless `Sec-Fetch-Site` is present and not `same-origin` → 403 |
+
+  So the long-polling and server-sent events fallbacks (WebSockets blocked by a proxy) keep
+  working. `SameSite=Strict` alone does not stop a same-site page on another origin (for example
   `https://app.example.com` against `https://admin.example.com`), because it is not cross-site.
+  A GET without `Origin` and without `Sec-Fetch-Site` from such a page is still possible in an old
+  browser; it can only poll an existing connection whose ID it does not know.
 
 ## 10. Audit and events
 
@@ -672,6 +705,11 @@ Attack and failure cases:
 | CSRF: POST to `/login`, `/logout`, `/profile` without a token, with a token from another browser session | 400 |
 | Sign-out by GET | No sign-out |
 | Hub `Origin`: negotiate and WebSocket with a valid cookie and `Origin` missing, `null`, `https://app.example.com` (same site, other origin), another port | 403; with the own origin 200 |
+| Hub `Origin`, GET: poll without `Origin`; without `Origin` and `Sec-Fetch-Site: same-site`; with `Sec-Fetch-Site: same-origin`; with another `Origin` | 200 / 403 / 200 / 403 |
+| Long polling: a circuit with `transport = LongPolling` only (WebSockets off in the test client), real `Origin` and `Sec-Fetch-*` headers as a browser sends them | The circuit opens and an interactive click works (circuit test) |
+| Step-up and profile code checks with no pending sign-in | The code is accepted; a replay of the same step is refused; a pending sign-in of the same admin in another client still completes |
+| Keep-alive with `IdleTimeout = 5 min` and `SecurityStampValidationInterval = 30 min`: keep-alive every 100 s for 20 min, then a page load | Each keep-alive returns a new cookie; the page load is signed in; after `AbsoluteTimeout` the keep-alive gets 401 |
+| Key persistence check with `WEBSITE_INSTANCE_ID` set (and with `WEBSITES_ENABLE_APP_SERVICE_STORAGE=false`) in Production | Start works with an information line / start fails |
 | 401 without redirect: `/_blazor/negotiate`, the keep-alive and a POST without a cookie | 401, no `Location`; a GET page gives 302 to login |
 | Open redirect: `ReturnUrl=//evil.example` and the unit table cases through the real login | 302 to the dashboard |
 | Session fixation: a client sends an `AdminKit` cookie value from before sign-in, and a pending cookie of another admin | Sign-in issues a new value; the old values are refused; the pending cookie of admin A cannot complete for admin B |
@@ -811,3 +849,10 @@ No open questions at the moment.
   `IsMfaSession` (sections 1, 7, 9, 15; #24 at 9dfb875 has none of them, and its fix round has no
   open thread on them); no global rate limit; HSTS never replaces a host header; Q1–Q12 recorded
   as decisions; risks R11 (timing) and R12 (log flood); spike A8–A10.
+- Round 3 (plan review round 2: 1 🟠, 3 🟡; no further review round): hub `Origin` check
+  requires an exact `Origin` only on WebSocket upgrades and non-GET requests, a GET without
+  `Origin` is refused only on a cross-origin `Sec-Fetch-Site`, long-polling test (section 9);
+  a separate TOTP update without the nonce condition for step-up and profile checks (section 4);
+  the keep-alive always renews the cookie within the absolute limit (section 7); the key
+  persistence check detects Azure App Service, and the guide names IIS and mounted key
+  directories with the opt-out (section 8).
