@@ -4,6 +4,7 @@ using AdminKit.Authorization;
 using AdminKit.Cli;
 using AdminKit.Data;
 using AdminKit.Hosting;
+using AdminKit.Roles;
 using AdminKit.Security;
 using AdminKit.Shell;
 using Microsoft.AspNetCore.Authentication;
@@ -68,6 +69,13 @@ public static class AdminKitServiceCollectionExtensions
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IAuthorizationHandler, AdminPermissionHandler>());
         services.AddScoped<AdminAuthorization>();
         services.AddScoped<IAdminAuthorization>(sp => sp.GetRequiredService<AdminAuthorization>());
+
+        // Role management: the services check rules E1 to E11 in their unit of work; #6 replaces the audit hook.
+        services.AddSingleton<AdminPermissionsChanged>();
+        services.TryAddSingleton<IAdminRoleAuditHook, NoOpAdminRoleAuditHook>();
+        services.AddScoped<AdminRoleAccess>();
+        services.AddScoped<IAdminRoleService, AdminRoleService>();
+        services.AddScoped<IAdminRoleAssignmentService, AdminRoleAssignmentService>();
 
         services.AddAuthentication().AddCookie(AdminKitAuthentication.Scheme, AdminKitAuthentication.ConfigureCookie);
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IConfigureOptions<CookieAuthenticationOptions>, AdminKitCookieSetup>());
