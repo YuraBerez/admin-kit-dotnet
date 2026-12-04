@@ -133,6 +133,43 @@ public sealed class StartupTests(PostgresFixture postgres) : IClassFixture<Postg
         Assert.ThrowsAny<Npgsql.PostgresException>(() => factory.CreateClient());
     }
 
+    [Fact]
+    public async Task Grant_to_the_migration_user_stops_the_start_and_keeps_the_owner_rights()
+    {
+        var owner = await postgres.CreateRoleAsync("owner");
+        var db = await postgres.CreateDatabaseAsync(owner);
+        await using var factory = new TestHostFactory(new Dictionary<string, string?>
+        {
+            ["ConnectionStrings:AdminKit"] = postgres.As(db, owner),
+            ["ConnectionStrings:AdminKitMigrations"] = postgres.As(db, owner),
+            ["AdminKit:ApplyMigrationsOnStart"] = "true",
+            ["AdminKit:MigrationsGrantTo"] = owner,
+        });
+
+        var ex = Assert.Throws<OptionsValidationException>(() => factory.CreateClient());
+        Assert.Contains("user of MigrationsConnectionString", ex.Message, StringComparison.Ordinal);
+        Assert.False(await Sql.TableExistsAsync(db, "admin.settings"));
+    }
+
+    [Fact]
+    public async Task Grant_to_the_schema_owner_on_start_is_rejected()
+    {
+        var owner = await postgres.CreateRoleAsync("owner");
+        var db = await postgres.CreateDatabaseAsync(owner);
+        await AdminKitHosts.RunAsync(o => o.UseNpgsql(postgres.As(db, owner)), "admin-kit", "migrate");
+        await using var factory = new TestHostFactory(new Dictionary<string, string?>
+        {
+            ["ConnectionStrings:AdminKit"] = postgres.As(db, owner),
+            ["ConnectionStrings:AdminKitMigrations"] = db,
+            ["AdminKit:ApplyMigrationsOnStart"] = "true",
+            ["AdminKit:MigrationsGrantTo"] = owner,
+        });
+
+        var ex = Assert.ThrowsAny<Exception>(() => factory.CreateClient());
+        Assert.Contains("needs no grant", ex.Message, StringComparison.Ordinal);
+        Assert.Equal("t,t,t,t", await Sql.TablePrivilegesAsync(db, owner, "admin.__migrations_history"));
+    }
+
     [Theory]
     [MemberData(nameof(InvalidSettings))]
     public void Options_that_are_not_valid_stop_the_start(Dictionary<string, string?> settings, string message)

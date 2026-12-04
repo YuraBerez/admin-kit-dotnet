@@ -77,6 +77,11 @@ internal static class AdminKitCommandRunner
 
             return Success;
         }
+        catch (GrantRoleRejectedException ex)
+        {
+            await error.WriteLineAsync($"admin-kit migrate: --grant-to: {ex.Message}").ConfigureAwait(false);
+            return UsageError;
+        }
         catch (Exception ex) when (ex is DbException or InvalidOperationException or ArgumentException or TimeoutException)
         {
             await error.WriteLineAsync($"admin-kit: the command failed. {ex.Message}").ConfigureAwait(false);

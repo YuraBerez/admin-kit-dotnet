@@ -277,7 +277,10 @@ Recommended setup: two PostgreSQL roles.
   `MigrationsConnectionString`.
 - Role checks for both: the name is not empty, is not `public` (any case: a grant to `PUBLIC`
   gives the rights to every role) and does not start with `pg_` (exit code 2). The role must exist
-  in `pg_roles` (exit code 1). The name never goes into the SQL text: it is a parameter, and
+  in `pg_roles` (exit code 1). The role must not be the migration connection's own role or the
+  owner of schema `admin` or its history table (exit code 2; at start, an options error when it
+  is the user of `MigrationsConnectionString`, else a start failure). A one-role setup has
+  nothing to grant, and the revoke on the history table would lock the owner out of it. The name never goes into the SQL text: it is a parameter, and
   `format('%I')` quotes it as one identifier.
 
 With one role for both, the audit triggers protect against bugs and the UI, not against code that

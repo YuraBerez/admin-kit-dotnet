@@ -67,6 +67,17 @@ public sealed class AdminKitOptionsValidatorTests
         Assert.Contains(nameof(AdminKitOptions.MigrationsConnectionString), result.FailureMessage, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void MigrationsGrantTo_cannot_be_the_migration_user()
+    {
+        var options = new AdminKitOptions { MigrationsConnectionString = "Host=localhost;Username=owner", MigrationsGrantTo = "owner" }.UseNpgsql(Valid);
+
+        var result = _validator.Validate(null, options);
+
+        Assert.True(result.Failed);
+        Assert.Contains("user of MigrationsConnectionString", result.FailureMessage, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData(null)]
     [InlineData("")]

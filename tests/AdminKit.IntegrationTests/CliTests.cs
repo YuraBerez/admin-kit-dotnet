@@ -94,6 +94,37 @@ public sealed class CliTests(PostgresFixture postgres) : IClassFixture<PostgresF
     }
 
     [Fact]
+    public async Task Grant_to_the_connection_role_is_rejected_and_the_owner_keeps_its_rights()
+    {
+        var owner = await postgres.CreateRoleAsync("owner");
+        var db = await postgres.CreateDatabaseAsync(owner);
+        var asOwner = postgres.As(db, owner);
+
+        var result = await AdminKitHosts.RunAsync(o => o.UseNpgsql(asOwner), "admin-kit", "migrate", "--grant-to", owner);
+
+        Assert.Equal(2, result.ExitCode);
+        Assert.Contains("needs no grant", result.Error, StringComparison.Ordinal);
+        Assert.False(await Sql.TableExistsAsync(db, "admin.settings"));
+        Assert.Equal(0, (await AdminKitHosts.RunAsync(o => o.UseNpgsql(asOwner), "admin-kit", "migrate")).ExitCode);
+        Assert.Equal(0, (await AdminKitHosts.RunAsync(o => o.UseNpgsql(asOwner), "admin-kit", "migrate")).ExitCode);
+        Assert.Equal("t,t,t,t", await Sql.TablePrivilegesAsync(db, owner, "admin.__migrations_history"));
+    }
+
+    [Fact]
+    public async Task Grant_to_the_schema_owner_from_another_connection_is_rejected()
+    {
+        var owner = await postgres.CreateRoleAsync("owner");
+        var db = await postgres.CreateDatabaseAsync(owner);
+        await AdminKitHosts.RunAsync(o => o.UseNpgsql(postgres.As(db, owner)), "admin-kit", "migrate");
+
+        // The superuser connection runs this one, so only the ownership check can catch it.
+        var result = await AdminKitHosts.RunAsync(o => o.UseNpgsql(db), "admin-kit", "migrate", "--grant-to", owner);
+
+        Assert.Equal(2, result.ExitCode);
+        Assert.Equal("t,t,t,t", await Sql.TablePrivilegesAsync(db, owner, "admin.__migrations_history"));
+    }
+
+    [Fact]
     public async Task Role_that_does_not_exist_exits_with_1()
     {
         var db = await postgres.CreateDatabaseAsync();

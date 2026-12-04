@@ -45,11 +45,21 @@ internal sealed partial class AdminKitMigrator(
         $grant$;
         """;
 
-    private const string RoleExistsSql = "SELECT 1 FROM pg_roles WHERE rolname = @role";
+    // One row when the role exists: is it the connection's own role, and does it own schema admin
+    // or the history table?
+    private const string GrantRoleSql = """
+        SELECT r.rolname = current_user,
+               EXISTS (SELECT 1 FROM pg_namespace n WHERE n.nspname = 'admin' AND n.nspowner = r.oid)
+               OR EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+                          WHERE n.nspname = 'admin' AND c.relname = '__migrations_history' AND c.relowner = r.oid)
+        FROM pg_roles r
+        WHERE r.rolname = @role
+        """;
 
     /// <summary>Applies the pending migrations, then grants the runtime rights to <paramref name="grantTo"/> when it is set.</summary>
     /// <exception cref="ArgumentException">The role name is not allowed.</exception>
     /// <exception cref="InvalidOperationException">The role does not exist.</exception>
+    /// <exception cref="GrantRoleRejectedException">The role is the migration role or owns schema <c>admin</c>.</exception>
     public async Task MigrateAsync(string? grantTo, CancellationToken cancellationToken)
     {
         var value = options.Value;
@@ -63,7 +73,7 @@ internal sealed partial class AdminKitMigrator(
                 throw new ArgumentException($"The role '{grantTo}' is not allowed: {error}", nameof(grantTo));
             }
 
-            await EnsureRoleExistsAsync(connectionString, grantTo, cancellationToken).ConfigureAwait(false);
+            await CheckGrantRoleAsync(connectionString, grantTo, cancellationToken).ConfigureAwait(false);
         }
 
         var context = new AdminKitDbContext(AdminKitDbContextOptions.Create(
@@ -82,19 +92,30 @@ internal sealed partial class AdminKitMigrator(
         }
     }
 
-    private static async Task EnsureRoleExistsAsync(string connectionString, string role, CancellationToken cancellationToken)
+    // Runs before the migration, so a rejected role leaves the database unchanged.
+    private static async Task CheckGrantRoleAsync(string connectionString, string role, CancellationToken cancellationToken)
     {
         var connection = new NpgsqlConnection(connectionString);
         await using (connection.ConfigureAwait(false))
         {
             await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
-            var command = new NpgsqlCommand(RoleExistsSql, connection);
+            var command = new NpgsqlCommand(GrantRoleSql, connection);
             await using (command.ConfigureAwait(false))
             {
                 command.Parameters.AddWithValue("role", role);
-                if (await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is null)
+                var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+                await using (reader.ConfigureAwait(false))
                 {
-                    throw new InvalidOperationException($"The role '{role}' does not exist. Create the runtime role first, or check the name (it is case-sensitive).");
+                    if (!await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+                    {
+                        throw new InvalidOperationException($"The role '{role}' does not exist. Create the runtime role first, or check the name (it is case-sensitive).");
+                    }
+
+                    if (reader.GetBoolean(0) || reader.GetBoolean(1))
+                    {
+                        throw new GrantRoleRejectedException(
+                            $"The role '{role}' is the migration role or owns schema admin. It needs no grant. Grant to a separate runtime role, or leave out the grant when one role does both.");
+                    }
                 }
             }
         }

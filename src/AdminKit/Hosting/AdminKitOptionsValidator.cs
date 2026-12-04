@@ -37,6 +37,11 @@ internal sealed class AdminKitOptionsValidator : IValidateOptions<AdminKitOption
             {
                 failures.Add("AdminKitOptions.MigrationsGrantTo needs MigrationsConnectionString. With one database role, the runtime role owns the tables and needs no grant.");
             }
+            else if (IsConnectionString(options.MigrationsConnectionString)
+                && string.Equals(new NpgsqlConnectionStringBuilder(options.MigrationsConnectionString).Username, options.MigrationsGrantTo, StringComparison.Ordinal))
+            {
+                failures.Add("AdminKitOptions.MigrationsGrantTo is the user of MigrationsConnectionString. The migration role owns the tables and needs no grant; set MigrationsGrantTo to the runtime role.");
+            }
         }
 
         return failures.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(failures);

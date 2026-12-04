@@ -407,7 +407,10 @@ after the migration, in its own transaction, on the migration connection:
    CA2100. The transaction starts with `pg_advisory_xact_lock(<constant key>)`, because concurrent
    `GRANT` statements on one object fail with "tuple concurrently updated" (PR 1 review). After
    the grants, `REVOKE ALL ON admin.__migrations_history` keeps the runtime role off the history
-   table.
+   table. Because of that revoke, a grant to the migration role itself (`current_user`) or to the
+   owner of schema `admin` or of the history table is rejected before the migration (exit code 2;
+   options error for `MigrationsGrantTo` equal to the user of `MigrationsConnectionString`), PR 1
+   review round 2.
 
 | Path | Grants |
 |---|---|
