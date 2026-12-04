@@ -1,0 +1,654 @@
+# Implementation plan: module API (#7)
+
+- Issue: #7 (Module API: `IAdminModule` extension points)
+- Status: round 1, for plan review. No code yet.
+- Fixed decisions: ADR-0001 to ADR-0010 (ADR-0006 is the module API), `docs/architecture.md`
+  (sections "Module API", "Pages and routes", "Cross-cutting services", "Later: client endpoints
+  and segments", "Security model", "Extension and versioning policy"), the core plan
+  ([core-shell.md](core-shell.md)), the auth plan ([admin-auth.md](admin-auth.md)), the
+  permissions plan ([permissions.md](permissions.md)) and the audit plan ([audit.md](audit.md)).
+  This plan builds on the merged permission registry (`AdminPermissionRegistry`,
+  `AdminPermissionDefinition`), the page scanner (`AdminPageScanner`), the evaluator, the internal
+  menu registry (`AdminMenu`), the after-commit callback of the unit of work and the test hook
+  `AdminKitTestModule`. It uses `IAdminAuditLog` of #6 (`WriteAsync`, `WriteAroundAsync`). Where
+  this plan adds a detail that the documents do not give, it says so.
+
+## 1. Scope
+
+The rule of ADR-0006: built-in modules prove that the 0.1 API is complete, and an extension point
+without a user is not shipped. So each extension point below names its first user.
+
+| In #7 (0.1) | First user |
+|---|---|
+| `IAdminModule`, `IAdminModuleBuilder`, `o.AddModule<T>()` and `o.AddModule(instance)` | Every module |
+| Permissions (`AddPermission`), written to the merged registry | roles, admins, settings (#5), audit (#6), users (#8) |
+| Pages (`AddPages(assembly)`): the router, `MapRazorComponents` and the page scan read one list | Test module; host modules; StoreBilling (#12) |
+| Menu items and menu groups | Every built-in page with a menu entry |
+| Module strings (`UseStrings<TResources>()`) for titles and descriptions | Every module (UI text rule) |
+| Actions on app users (`AddAction<AdminUserRef>`), row and bulk, and the action runner | Users module (#8): block, unblock, reset password, change email |
+| User-detail tabs (`AddUserTab<T>`) and the tab host component that #8 places | Audit module: "History" tab; StoreBilling (#12): subscriptions tab |
+| Dashboard widgets (`AddDashboardWidget<T>`) | Audit module: "Recent admin activity" widget |
+| Built-in modules as `IAdminModule` implementations; the test hook removed | roles, admins, settings, audit; users (#8) |
+| Start validation of every module rule (section 6) | |
+| Module guide (in `docs/`): rules for authors, the trust model, the version policy | |
+
+| Not in #7 | Why, and the owner |
+|---|---|
+| Actions on host entities (`AddAction<TEntity>` for a registered entity) | No 0.1 user. The generic method is ready; #14 (0.4) adds entity targets |
+| Admin endpoints (`MapAdminEndpoints`) | No 0.1 user (Q2). The internal test hook `AdminKitTestEndpoints` stays for the tests. First user: an export or a download (#14 CSV export, or audit export) |
+| Public event bus (`IAdminEvent`, `IAdminEventBus`, `AddEventHandler`) | No 0.1 consumer (Q1). The internal after-commit callback and `AdminPermissionsChanged` stay. First consumer: #12 or #15 |
+| Client endpoints and user segments | ADR-0006 and the architecture moved them to #15, with the durable outbox |
+| A public action runner (to run an action from a module's own page) | No 0.1 user (Q5). Comes with #14 |
+| `IAdminUserStore`, the user pages, the user detail page | #8. #7 gives `AdminUserRef`, the action runner and the tab host |
+| The sample custom module in the sample host | #10 (Q6). #7 converts the test module to a real module |
+| Run-time plugins, module enable or disable at run time | Non-goal (ADR-0006) |
+
+Order: #7 starts after #5 (merged) and needs #6 for the actions: PR 3 of this plan needs #6 PR 2
+(`WriteAroundAsync`). PR 1 and PR 2 do not need #6. #8 starts after #7 PR 3. The audit module
+(#6 PR 3) and #7 PR 1 are parallel; the PR that merges second converts the audit page
+registration to a module (same rule as permissions Q7).
+
+## 2. Concepts
+
+```text
+AddAdminKit(o => { o.AddModule<SupportModule>(); ... })
+   │  built-in modules first (fixed order), then host modules (call order)
+   ▼
+module.Configure(builder)            once per module, inside AddAdminKit
+   │  builder records definitions; builder.Services = host services
+   ▼
+AdminModuleCatalog (frozen)          permissions · page assemblies · menu · tabs · widgets · actions
+   │  built with the registry when the container builds the singleton
+   ▼
+AdminModuleValidator                 every problem in one OptionsValidationException at start
+   ▼
+read by: router + MapRazorComponents (page assemblies) · AdminNavMenu (menu)
+         · dashboard (widgets) · AdminUserTabs (tabs, #8 places it) · action runner (actions)
+         · evaluator (permissions)
+```
+
+- A module is a set of definitions plus services. It has no run-time object of its own: AdminKit
+  never calls the module instance after `Configure`.
+- Every definition is data that AdminKit checks at start. No extension point gives a module a
+  hook into the request pipeline, the router or the evaluator.
+- One evaluator decides every check (permissions plan, section 4). Section 8 lists where each
+  extension point calls it.
+
+## 3. Public API
+
+Every member gets XML docs and a `PublicAPI.Unshipped.txt` line.
+
+### AdminKit.Abstractions
+
+The project already has the framework reference `Microsoft.AspNetCore.App`, so `IComponent`,
+`IServiceCollection` and `Assembly` are available. No new dependency (ADR-0008).
+
+```csharp
+namespace AdminKit;
+
+/// A module: permissions, pages, menu entries, actions and UI parts. Register it with
+/// o.AddModule<T>(). AdminKit calls Configure once, inside AddAdminKit, and never again.
+/// New extension points are added to IAdminModuleBuilder, never here (ADR-0006).
+public interface IAdminModule
+{
+    /// Lowercase, unique: ^[a-z][a-z0-9_]*$, at most 50 characters. The first segment of every
+    /// permission, action and menu group of the module, and the first route segment of its pages.
+    string Id { get; }
+
+    /// Resource key in the module strings (UseStrings), or plain text. Shown in the role editor.
+    string DisplayName { get; }
+
+    void Configure(IAdminModuleBuilder module);
+}
+
+/// Records the definitions of one module. Only AdminKit implements it; modules do not.
+/// A call after Configure returned throws InvalidOperationException.
+public interface IAdminModuleBuilder
+{
+    /// The module ID.
+    string ModuleId { get; }
+
+    /// The host's services. The module adds its own services here.
+    IServiceCollection Services { get; }
+
+    /// Titles and descriptions of this module are keys of IStringLocalizer<TResources>.
+    /// Without this call they show as they are.
+    IAdminModuleBuilder UseStrings<TResources>();
+
+    /// name: <module>[.<scope>].<action>. grantTo: the built-in roles that get it (SuperAdmin
+    /// gets every permission). sensitive: needs an MFA session.
+    IAdminModuleBuilder AddPermission(string name, string description,
+        AdminBuiltInRoles grantTo, bool sensitive = false);
+
+    /// Adds the routable components of the assembly to the admin router. The assembly holds
+    /// admin pages only: every routable component needs [AdminPermission], and every route
+    /// starts with "/<module id>".
+    IAdminModuleBuilder AddPages(Assembly assembly);
+
+    /// A menu group. id: "<module id>" or "<module id>.<name>". Items of any module can join it.
+    IAdminModuleBuilder AddMenuGroup(string id, string title, string? icon = null, int order = 0);
+
+    /// A menu entry for a page of this module. The link is the page's route without
+    /// parameters; the permission is the page's [AdminPermission].
+    IAdminModuleBuilder AddMenuItem<TPage>(string title, string? group = null,
+        string? icon = null, int order = 0) where TPage : IComponent;
+
+    /// An action on a target. 0.1 supports TTarget = AdminUserRef only; other types fail the
+    /// start (entity targets come with entity CRUD).
+    IAdminModuleBuilder AddAction<TTarget>(AdminActionDefinition<TTarget> action)
+        where TTarget : notnull;
+
+    /// A tab on the user detail page. TComponent has a parameter "User" of type AdminUserRef.
+    /// userType: null for every user type.
+    IAdminModuleBuilder AddUserTab<TComponent>(string title, string permission,
+        string? userType = null, int order = 0) where TComponent : IComponent;
+
+    /// A widget on the dashboard.
+    IAdminModuleBuilder AddDashboardWidget<TComponent>(string title, string permission,
+        int order = 0) where TComponent : IComponent;
+}
+
+/// An app user: the user type key of its store (#8) and the user ID in that store.
+public sealed record AdminUserRef(string UserType, string UserId);
+
+/// How the action runner audits an action.
+public enum AdminActionMode
+{
+    /// The action calls host code or an external system, outside the AdminKit transaction.
+    /// The runner writes "attempted", runs the action, then writes "succeeded" or "failed"
+    /// (IAdminAuditLog.WriteAroundAsync). The default.
+    HostCall = 0,
+
+    /// The action writes only through AdminKit contexts (schema admin, module contexts that
+    /// join IAdminUnitOfWork). The runner runs it in one unit of work with its audit entry.
+    AdminTransaction = 1,
+}
+
+/// Where the action shows.
+[Flags]
+public enum AdminActionScope { Row = 1, Bulk = 2, RowAndBulk = Row | Bulk }
+
+/// An action. A class with init properties (not a positional record), so a later version can
+/// add an optional property without a break.
+public sealed class AdminActionDefinition<TTarget> where TTarget : notnull
+{
+    /// "<module id>.<...>.<verb>", 2 to 4 segments, at most 100 characters. Unique. It is also
+    /// the audit action name.
+    public required string Id { get; init; }
+    public required string Title { get; init; }          // module strings key or text
+    public required string Permission { get; init; }     // registered permission
+    public required Func<AdminActionContext<TTarget>, CancellationToken, Task<AdminActionResult>>
+        RunAsync { get; init; }
+
+    public AdminActionScope Scope { get; init; } = AdminActionScope.Row;
+    public AdminActionMode Mode { get; init; } = AdminActionMode.HostCall;
+    public bool RequiresConfirmation { get; init; }
+    public bool RequiresReason { get; init; }
+    public string? UserType { get; init; }               // AdminUserRef targets: null = every type
+    public int Order { get; init; }
+
+    /// Optional: false hides the action for this target and the runner refuses it. It must be
+    /// fast and must not do I/O (it runs at render time for every row).
+    public Func<TTarget, bool>? IsAvailable { get; init; }
+}
+
+public sealed class AdminActionContext<TTarget> where TTarget : notnull
+{
+    public TTarget Target { get; }
+    public string? Reason { get; }                       // trimmed; null when not required and empty
+    public AdminActor Actor { get; }
+    public IServiceProvider Services { get; }            // the scope of the circuit or request
+}
+
+public sealed class AdminActionResult
+{
+    public bool Succeeded { get; }
+    public string? Message { get; }                      // module strings key or text, shown to the admin
+    public object? Before { get; }                       // audit snapshot; redacted by #6
+    public object? After { get; }
+
+    public static AdminActionResult Success(object? before = null, object? after = null,
+        string? message = null);
+    public static AdminActionResult Failure(string message, object? before = null);
+}
+```
+
+`AdminActionResult` and `AdminActionContext<T>` are classes with factory methods and
+get-only properties, for the same reason as the definition: a later version adds members
+without a break. The constructor of `AdminActionContext<T>` is internal (only the runner makes
+it).
+
+### AdminKit
+
+```csharp
+namespace AdminKit;
+
+public sealed class AdminKitOptions   // additions
+{
+    /// Registers a module. The type has a public parameterless constructor.
+    public AdminKitOptions AddModule<TModule>() where TModule : class, IAdminModule, new();
+
+    /// Registers a module instance, for a package that takes settings, for example
+    /// o.AddStoreBilling(b => ...) calls o.AddModule(new StoreBillingModule(settings)).
+    public AdminKitOptions AddModule(IAdminModule module);
+}
+```
+
+Not public: the builder implementation, `AdminModuleCatalog`, the validator, the action runner,
+the action bar and dialog, the tab host (`AdminUserTabs`, placed by #8 in the `AdminKit`
+assembly), the dashboard widget host, the built-in module classes, and the internal member that
+marks a permission `SuperAdminOnly`.
+
+Changes to the architecture sketch:
+
+| Sketch | Plan | Why |
+|---|---|---|
+| `AddPermission(..., grantTo = AdminBuiltInRoles.Admin, ...)` | `grantTo` has no default | A module author decides; no silent grant to Admin (Q3) |
+| `AdminActionDefinition<TTarget>` positional record | Class with `required` and `init` members | Optional members can be added without a break (section 11) |
+| `MapAdminEndpoints`, `AddEventHandler`, `IAdminEvent`, `IAdminEventBus`, `UserBlocked` | Not in 0.1 | No 0.1 user (Q1, Q2) |
+| `AddMenuItem<TPage>(title, group, icon, order)` with a free group text | Groups are registered (`AddMenuGroup`) with an ID | A group title needs one owner for its string and its order |
+| No module strings | `UseStrings<TResources>()` | UI text rule: every module string in resources |
+| `ModuleId` not on the builder | `ModuleId` on the builder | Helpers (for example `o.AddStoreBilling`) build names from it |
+
+## 4. Registration and lifetimes
+
+### `AddModule` and `Configure`
+
+- `AddModule` records the module in the options. `AddModule<T>()` creates the instance at once
+  (`new T()`). A module gets no DI in its constructor: the container does not exist yet.
+- `Configure` must add services (`builder.Services`) before the container is built, so it cannot
+  run in the lazy options pipeline. `AddAdminKit` runs the host's `configure` delegate once, at
+  the call, on a separate `AdminKitOptions` instance, and reads the module list from it. It then
+  calls `Configure` on each module, in order. The options pipeline keeps `Configure(configure)`
+  for every other option (detail that the core plan does not give).
+- So `configure` runs twice: once at the call and once when the options are built. The XML docs
+  of `AddAdminKit` say that `configure` must only set options. The validator compares the module
+  list of the two runs (type and ID, in order) and fails the start when they differ (spike M1).
+- Order: the built-in modules first, in a fixed order (`roles`, `admins`, `settings`, `audit`,
+  `users`), then the host modules in the order of the `AddModule` calls.
+- An exception from `Configure` stops `AddAdminKit` at once: `InvalidOperationException` with
+  the module ID and type, the original as the inner exception. A null argument to a builder
+  method throws `ArgumentNullException` at once. Every other rule (names, duplicates, routes) is
+  collected and reported at start (section 6), as `o.AddRole` does.
+- The builder is frozen after `Configure` returns. A captured builder that is called later throws
+  `InvalidOperationException`.
+
+### Catalog
+
+- `AdminModuleCatalog` (internal singleton) holds the modules and their definitions. It is
+  built in the same singleton factory as `AdminPermissionRegistry`, and the registry gets its
+  permissions and page assemblies from it. Both are frozen; nothing is added at run time.
+- `AdminMenu` is built from the catalog (the dashboard item stays a built-in item of the shell).
+- Validation errors of the catalog and of the registry go to one validator, so the host sees
+  every problem in one `OptionsValidationException`.
+
+### Lifetimes
+
+| Thing | Lifetime | Rule |
+|---|---|---|
+| Module instance | Kept by the catalog for the life of the process | Called once (`Configure`). Holds no state that changes |
+| Module services | What the module registers | Scoped for every service that uses `IAdminContext`, `IAdminAuthorization`, `IAdminAuditLog` or `IAdminUnitOfWork` (they are scoped). Use `TryAdd*` for a service that two modules can share |
+| Pages, tabs, widgets | Blazor components; DI with `@inject` | Scoped services resolve from the circuit scope |
+| Action delegate | Stored in the definition (singleton) | It must not capture scoped services. It resolves them from `AdminActionContext.Services` (the circuit scope). A `static` lambda is recommended in the guide |
+| Catalog, registry, menu | Singleton, frozen | |
+
+### Built-in modules
+
+The built-in features become internal `IAdminModule` classes, registered first by `AddAdminKit`.
+They use the same builder, with two internal differences only:
+
+1. Their pages are in the `AdminKit` assembly. That assembly is always scanned, so they do not
+   call `AddPages`. The scanner still allows `[AdminAnyAdmin]` and `[AllowAnonymous]` only in
+   this assembly (permissions R9, auth Q12), and the route prefix rule (section 6) does not
+   apply to it (the sign-in pages are `/login`, `/setup`).
+2. They can mark a permission `SuperAdminOnly` with an internal builder member (permissions Q1).
+
+| Module | Permissions | Menu | Other | From |
+|---|---|---|---|---|
+| `roles` | `roles.manage` | group `admin` (Administration), item Roles | | #5 |
+| `admins` | `admins.manage` | item Admins in `admin` | | #4, #5 |
+| `settings` | `settings.manage` | none yet | | #5 |
+| `audit` | `audit.read` | item Audit in `admin` | user tab "History"; widget "Recent admin activity" | #6 |
+| `users` | `users.<type>.read`, `.edit`, `.change_email`, `.reset_password`, `.block` per user type | group `users`, item per user type | actions block, unblock, reset password, change email | #8 |
+
+- `AdminKitPermissions.All` is replaced by the `AddPermission` calls of these modules. The
+  permission names do not change (they are public API).
+- The `admin` menu group is registered by the `admins` module; `roles` and `audit` join it.
+- Constraint for #8: the users module needs the user type keys when `Configure` runs, because
+  the registry is frozen at build time. So `o.AddUserStore<TStore>()` must give the key without
+  DI, for example `o.AddUserStore<TStore>("customer")` or a static member. #8 decides the shape.
+- The audit widget and tab are small (a list of the last 10 entries, a filtered list for one user
+  target). They are in #7 PR 2 if #6 PR 3 merged; else #6 PR 3 adds them with the API of #7 PR 2.
+
+### Replacing the test hook
+
+`AdminKitTestModule` (internal, `src/AdminKit/Hosting/AdminKitTestModule.cs`) is removed in
+PR 1:
+
+- `tests/AdminKit.TestModule` gets `TestModule : IAdminModule` (ID `module`, permissions
+  `module.read` granted to Admin and `module.secret` sensitive, `AddPages`, a menu group and
+  items). Its routes `/module/read` and `/module/secret` already follow the prefix rule.
+- `tests/AdminKit.TestHost/Program.cs`, `RoleHost`, `CodeRoleSyncTests` and
+  `PermissionReadPathTests` call `o.AddModule<TestModule>()` instead of the hook.
+- `RoleHost` "open" mode replaces the registry singleton with built-ins that are not
+  `SuperAdminOnly`. This stays an internal test seam (it builds the registry from the catalog
+  with an override list).
+- `AdminKitTestEndpoints` stays until admin endpoints come (Q2).
+- PR 2 and PR 3 add a test user tab, a test widget and test actions to the test module.
+
+## 5. Extension points in detail
+
+### Pages
+
+- `AddPages(assembly)` adds the assembly to the catalog. The registry scans it with the merged
+  `AdminPageScanner`; the router (`AdditionalAssemblies`) and `MapRazorComponents`
+  (`AddAdditionalAssemblies`) already read `Registry.PageAssemblies`. So there is one list, and
+  no other path adds a routable admin page.
+- Routes are relative to the admin prefix. A module route is `/<module id>` or starts with
+  `/<module id>/` (section 6). This rule stops a module from taking a built-in route
+  (`/roles`, `/login`) or another module's route, before the duplicate check.
+- A page may require a permission of another module (for example a support page that needs
+  `users.customer.read`). The permission must be registered.
+
+### Menu
+
+- `AddMenuItem<TPage>`: `TPage` is a routable page in a page assembly of the same module (or the
+  `AdminKit` assembly for a built-in module). The link is the first route template without
+  parameters; a page with only parameter routes cannot be a menu item.
+- The item shows only when the evaluator allows the page (the merged `AdminNavMenu` code). A group
+  without visible items is hidden.
+- `icon` is SVG markup or path data, as MudBlazor icon constants are (they are `string`, so no
+  MudBlazor type is in the signature, ADR-0002). It comes from code, never from data.
+- Order: top-level items first, then groups by their `order`, then their title key, then module
+  order. Inside a group: `order`, then title key, then module order. The merged `AdminMenu` sort
+  gets the module order as the last key, so the result is deterministic.
+
+### Actions and the runner
+
+The runner is internal (`AdminActionRunner`, scoped). The action bar component (internal, in the
+`AdminKit` assembly) shows the actions of a target and calls the runner. #8 places it on the user
+list (row and bulk) and on the user detail page (row).
+
+Steps of one run, for one target:
+
+1. Find the definition by ID in the catalog. Unknown ID: refuse.
+2. Check the target type and `UserType`; call `IsAvailable` again. A refused target gives a
+   failure result; nothing is written.
+3. Check the reason: when `RequiresReason`, trimmed, 1 to 1,000 characters (the audit column
+   limit); else refuse. Confirmation is a UI step only; it is not a control.
+4. `AdminTransaction` mode: in one `IAdminUnitOfWork.ExecuteAsync`:
+   `EnsurePermissionAsync(permission)` (database path, permissions plan section 4), `RunAsync`,
+   then `IAdminAuditLog.WriteAsync` with outcome `Succeeded` or `Failed`. A thrown exception
+   rolls back the change and the entry; the runner logs it and shows a general error.
+5. `HostCall` mode: first a short unit with `EnsurePermissionAsync` only, so the check reads the
+   database and not the 10-second cache. Then `IAdminAuditLog.WriteAroundAsync` (it requires that
+   no unit is active) with `RunAsync` as the call. A `Failure` result is written as `failed`.
+6. `AdminForbiddenException` from step 4 or 5: no action runs. `MissingPermission` shows the
+   access message; `MfaRequired` goes to the step-up page (permissions R8). The circuit stays.
+7. Audit entry: action = definition `Id`, target type = `AdminUserRef.UserType`, target ID =
+   `AdminUserRef.UserId`, reason, before and after from the result (redacted by #6).
+
+Bulk: the action bar sends the selected targets. The runner runs the steps above once per
+target, each in its own unit and with its own audit entries, in order, at most 100 targets per
+run (internal constant, Q4). A failed or refused target does not stop the others. The result is
+a summary (succeeded, failed, refused) with the first failure messages. Cancel (closed circuit)
+stops after the current target.
+
+### User tabs
+
+- The tab host (internal `AdminUserTabs`, in the `AdminKit` assembly) takes an `AdminUserRef`.
+  #8 places it on the user detail page. It shows the tabs whose `userType` is null or equal to
+  the user's type, and whose permission the evaluator allows, sorted by `order`, then title key,
+  then module order.
+- The host renders a tab component only when the tab is selected. Each tab is in an
+  `ErrorBoundary`: an exception is logged with the module ID and the tab shows a general error
+  text; the page and the circuit stay.
+- The user detail page itself needs `users.<type>.read` (#8). So a tab is visible only with both
+  permissions.
+
+### Dashboard widgets
+
+- The dashboard renders the widgets whose permission the evaluator allows, sorted by `order`,
+  then title key, then module order. With no visible widget it shows the merged empty text.
+- Each widget has its own `ErrorBoundary`, as tabs. A widget loads its data after its first
+  render (the guide says so), so a slow widget does not block the page.
+
+### Module strings
+
+- `UseStrings<TResources>()` sets the resource type of the module. Titles, descriptions,
+  `DisplayName` and result messages are keys of `IStringLocalizer<TResources>`. A key that is not
+  in the resources shows as it is (the merged shell rule).
+- Built-in modules use `AdminKitStrings`. The literal-text unit test applies to the `AdminKit`
+  assembly only; the guide asks module authors for the same rule.
+
+## 6. Validation on start
+
+Every check below adds a line to one `OptionsValidationException` (module ID and type name in
+each line). The checks of the merged registry (permission names, duplicates, descriptions, page
+attributes) stay as they are.
+
+| # | Check | Error names |
+|---|---|---|
+| V1 | Module ID does not match `^[a-z][a-z0-9_]*$` or is longer than 50 characters | module type, ID |
+| V2 | Two modules with the same ID (also a host module with a built-in ID, also the same type twice) | both types |
+| V3 | `DisplayName` empty | module |
+| V4 | Module list differs between the two runs of `configure` (section 4) | both lists |
+| V5 | `AddPages` with the `AdminKit` assembly, or with the host application assembly (`IWebHostEnvironment.ApplicationName`, spike M3) | module, assembly |
+| V6 | The same page assembly added twice (one or two modules) | assembly, modules |
+| V7 | A page assembly with no routable component | module, assembly |
+| V8 | A route of a module page that is not `/<module id>` or under `/<module id>/` | type, route |
+| V9 | Two pages with the same route template after normalization (case, parameter names and constraints removed), in any assemblies, the `AdminKit` assembly included | both types, route |
+| V10 | A route under a reserved path: `_blazor`, `_framework`, `_content`, the keep-alive path | type, route |
+| V11 | Menu item page not routable, not in a page assembly of the module, or without a route without parameters; the same page twice in the menu | module, page type |
+| V12 | Menu group ID not `<module id>` or `<module id>.<name>`; duplicate group ID; an item names an unknown group | module, group |
+| V13 | Action ID: bad format, first segment not the module ID, duplicate; empty title; `RunAsync` null | module, action |
+| V14 | Action target type other than `AdminUserRef` (0.1) | module, action, type |
+| V15 | Permission of an action, tab or widget not registered | module, part, permission |
+| V16 | Tab or widget component abstract, routable (`[Route]`), or registered twice for the same slot; a tab without a `[Parameter] AdminUserRef User` property | module, type |
+| V17 | `userType` (tab or action) does not match `^[a-z][a-z0-9_]*$`. #8 adds the check "is a registered user type" | module, part |
+| V18 | A page without `[AdminPermission]`, with `[AdminAnyAdmin]` or `[AllowAnonymous]` outside `AdminKit`, with `[Authorize]`, or with an unknown permission (merged scanner) | type, route |
+| V19 | Security services replaced: the resolved `IAdminAuthorization`, `IAdminAuditLog` and `IAdminContext` are not the AdminKit types, or the `AdminKit` policy is changed (section 8) | service, found type |
+
+V19 runs in the start service, because it resolves services. The other checks run when the
+catalog is built.
+
+## 7. Ordering and conflicts between modules
+
+- **No overrides.** A module cannot replace, hide or extend a definition of another module: no
+  page with the same route (V9), no permission with the same name, no action with the same ID,
+  no group with the same ID. A clash is a start error, never "last wins". This also stops a
+  module from taking a built-in page or permission.
+- **Shared things are explicit.** A module may use a permission or a menu group of another module
+  by name. The other module must be registered; else the start fails (V12, V15, V18).
+- **Order is for display only.** Module order is the last sort key of the menu, tabs, widgets and
+  actions. It never changes what is allowed.
+- **Services.** Two modules that register the same service type follow the normal DI rules
+  (last registration wins for a single resolve). The guide asks authors to use `TryAdd*` and their
+  own types. AdminKit protects only its own security services (V19).
+
+## 8. Security
+
+| Extension point | Check | Where |
+|---|---|---|
+| Page, first request | Endpoint authorization from `[AdminPermission]` (`AdminPermissionHandler` → evaluator) | Merged |
+| Page, interactive navigation | `AdminRouteView` → evaluator | Merged |
+| Menu item | Page permission → evaluator (`CheckPageAsync`) | Merged; convenience only |
+| User tab, widget | `IAdminAuthorization.HasPermissionAsync` → evaluator, before the component is created | Tab host, dashboard; convenience for the render, see R1 for data |
+| Action, render | `HasPermissionAsync` and `IsAvailable` | Action bar; convenience only |
+| Action, execution | `EnsurePermissionAsync` in a unit (database path), for every target, also in bulk | Runner. **The control** |
+
+- **No path around the scanner.** `AddPages` is the only way to add a routable admin page. The
+  router and `MapRazorComponents` read the registry list, and the registry scans every assembly
+  in that list. A module gets no access to the branch's endpoint builder in 0.1 (no admin
+  endpoints, Q2).
+- **No private hooks.** Built-in modules use the same builder. Their only internal extras (the
+  `AdminKit` assembly rules and `SuperAdminOnly`) cannot be reached from a module.
+- **Actions re-check.** The runner never trusts what the UI showed. It checks the permission,
+  the MFA rule, the target type, `UserType`, `IsAvailable` and the reason again at execution. A
+  role change between the render and the click denies the action.
+- **Trust model (T14).** A module runs with full process trust: its `Configure` can register any
+  service, and its components and actions run any code. AdminKit cannot stop a malicious module.
+  The guide says: use only modules that you trust. V19 catches the careless cases that remove the
+  check for every page: a module that registers its own `IAdminAuthorization`, `IAdminAuditLog`
+  or `IAdminContext`, or changes the `AdminKit` policy.
+- **Free handlers.** A Blazor event handler in a module component can call host code without a
+  check (permissions R1). AdminKit cannot enforce this. The guide gives the rule: a handler calls
+  a service, and the service calls `EnsurePermissionAsync`; or use an action.
+- **Output.** Module titles, messages and data render through Razor encoding. No `MarkupString`
+  in the shell for module text. Icons come from code.
+- **Errors.** A slot exception shows a general text; the details go to the log only (no stack
+  trace in the UI).
+
+## 9. Versioning and compatibility for module authors
+
+This section goes into the module guide.
+
+- All AdminKit packages have one version. A module package references `AdminKit.Abstractions`
+  (and `AdminKit` for the wrapper components) with a range inside one minor version before 1.0,
+  for example `[0.1.0, 0.2.0)`, because a minor version may break the API before 1.0. Every break
+  is in `CHANGELOG.md` with a migration note.
+- `IAdminModule` never gets a new member. A new extension point is a new member of
+  `IAdminModuleBuilder`; only AdminKit implements the builder, so a new member does not break a
+  module (the XML docs say "not for implementation").
+- Definitions (`AdminActionDefinition<T>`, `AdminActionContext<T>`, `AdminActionResult`) are
+  classes. New members are optional `init` properties or new factory overloads, never new
+  required members in a minor version after 1.0.
+- Public contract of a module: its ID, its permission names (stored in roles), its action IDs
+  (stored in the audit log) and its routes (bookmarks). The guide says to treat them as public
+  API of the module package: a rename is a break. A removed permission stays in custom roles and
+  grants nothing (permissions R5).
+- Not a contract: menu placement and order, the shell markup, the internal components.
+- A patch release never adds a start check that fails a host that started before. New
+  validation rules come in a minor version, in `CHANGELOG.md`.
+
+## 10. Tests
+
+### Unit (`tests/AdminKit.Tests`)
+
+- Builder: every method records the right definition; `ModuleId`; frozen after `Configure`;
+  null arguments throw.
+- Validation: one test per row V1 to V18, each with the expected line; several problems give one
+  exception with every line.
+- `configure` run twice: same list passes; a different list fails (V4).
+- Route normalization (V9): `/x/{id}` and `/X/{key:int}` clash; `/x/{id}` and `/x/new` do not.
+- Ordering of menu, tabs, widgets and actions with equal `order` (module order decides).
+- Built-in modules: the registry holds exactly the merged permission set
+  (`roles.manage`, `admins.manage`, `settings.manage`, plus `audit.read` after #6) with the same
+  flags. This proves the conversion changes nothing.
+- Runner (fakes for the audit log, unit of work and authorization): each mode writes the right
+  entries; reason rules; `IsAvailable` refusal writes nothing; forbidden writes nothing; bulk runs
+  per target, stops at 100, keeps going after a failure; cancel stops after the current target.
+
+### Components (bUnit)
+
+- `AdminNavMenu` with module groups and items: hidden without the page permission; group hidden
+  when empty; order.
+- Dashboard: widgets filtered by permission; a throwing widget shows the error text and the other
+  widgets render.
+- `AdminUserTabs`: filter by user type and permission; lazy render of the selected tab; a throwing
+  tab is contained.
+- Action bar: hidden without the permission; confirmation dialog; reason field required and
+  trimmed; `MfaRequired` result navigates to step-up; bulk summary.
+- Module strings: a key from the module resources resolves; an unknown key shows as text.
+
+### Integration (`tests/AdminKit.IntegrationTests`, Testcontainers PostgreSQL)
+
+- Test host with `o.AddModule<TestModule>()`: module pages open with the permission, are denied
+  without it (first request and interactive navigation), and the sensitive page is denied without
+  MFA. The deny matrix of #5 now reads every page, tab, widget and action from the catalog, so a
+  new module part is covered with no new test code.
+- Start failures through the real host: a page assembly with a page without `[AdminPermission]`;
+  `AddPages` with the host assembly (V5); a duplicate route with a built-in page (V9); a host
+  module with ID `roles` (V2); a module that registers its own `IAdminAuthorization` (V19).
+- Runner with the database: `AdminTransaction` mode commits the change and its entry together, and
+  a throw rolls back both; `HostCall` mode writes `attempted` then `succeeded`/`failed` with
+  `attempt_id`; a permission removed after the render denies the click (database path, no cache);
+  bulk writes one pair per target.
+- The test hook is gone: a search test (or the build) proves that `AdminKitTestModule` is not in
+  the `AdminKit` assembly.
+
+## 11. Public API
+
+`AdminKit.Abstractions/PublicAPI.Unshipped.txt` gets: `IAdminModule`, `IAdminModuleBuilder`
+and its members, `AdminUserRef`, `AdminActionMode`, `AdminActionScope`,
+`AdminActionDefinition<TTarget>`, `AdminActionContext<TTarget>`, `AdminActionResult`.
+`AdminKit/PublicAPI.Unshipped.txt` gets the two `AddModule` overloads on `AdminKitOptions`.
+
+No public signature exposes a MudBlazor type (icons are `string`). `CHANGELOG.md` gets a
+`[Unreleased]` entry per PR. `docs/architecture.md` "Module API" is updated to the final
+signatures of section 3 and the items moved out of 0.1 (event bus, admin endpoints); ADR-0006
+gets a short note that the event bus and admin endpoints wait for their first user (it already
+says "extension points without a user are not shipped").
+
+## 12. Spike (before PR 1, results in this file)
+
+| # | Question | Fallback |
+|---|---|---|
+| M1 | Running `configure` once at the `AddAdminKit` call and again in the options pipeline works with `ValidateOnStart`, and a host `services.Configure<AdminKitOptions>(...)` after `AddAdminKit` still applies to the other options | Read the module list from the first run only and ignore `AddModule` in the second run (no V4) |
+| M2 | The .NET 10 router: when does it throw on two components with the same route (at route table build, at the first render)? Does the V9 normalization match its ambiguity rules? | Make V9 stricter (any two templates with the same literal segments clash) |
+| M3 | `IWebHostEnvironment.ApplicationName` is the host assembly in a normal host, in `WebApplicationFactory` and in the sample | Reject `Assembly.GetEntryAssembly()` too; V7 and V18 still catch most host page assemblies |
+| M4 | An `ErrorBoundary` around a tab or widget catches an exception from `OnInitializedAsync` and from an event handler of an interactive child, and the circuit stays | A wrapper component that catches in its own lifecycle methods and renders the error text |
+
+## 13. Risks
+
+- **R1: data in tabs and widgets.** The tab host checks the permission before it creates the
+  component, but the component loads its own data. If a module also uses the same component
+  outside the slot (for example on its own page with a weaker permission), its data read has no
+  check. Mitigation: the host never renders a slot without the check; the guide asks the services
+  of a component to check the permission themselves.
+- **R2: `configure` with side effects** runs twice (section 4). Mitigation: XML docs, V4, and the
+  guide.
+- **R3: a module replaces an AdminKit service** that V19 does not cover (for example
+  `IAdminUnitOfWork`). Full process trust (T14); V19 covers the services that remove the check
+  for everything.
+- **R4: route prefix rule** forces `/<module id>/...` routes. A host that wants a short route
+  cannot have it. Accepted: it removes a class of clashes and shadowing; it is easy to drop later
+  and hard to add later.
+- **R5: #8 needs the user type keys early** (section 4). If #8 must read them from DI, the users
+  module needs a registry factory step. Raised in #8's plan.
+- **R6: bulk on a large selection** holds the circuit for up to 100 host calls. Mitigation: the
+  limit, per-target units, cancel on circuit close, progress in the action bar.
+- **R7: the generic `AddAction<TTarget>`** with one supported type can look like more than it is.
+  Mitigation: V14 with a clear message; #14 adds entity targets to the same method.
+- **R8: merge order with #6 PR 3** (audit page, widget, tab). Covered by the "second PR converts"
+  rule in section 1.
+
+## 14. Open questions (recommendations)
+
+| # | Question | Recommendation |
+|---|---|---|
+| Q1 | Ship the public event bus (`IAdminEvent`, `IAdminEventBus`, `AddEventHandler`, the event records promised by #4 and #5) in 0.1? | No. No 0.1 module consumes an event, and a host reacts to a user block in its own `IAdminUserStore.SetBlockedAsync`. Adding `AddEventHandler` later is a new builder member (no break). The internal after-commit callback stays. If the maintainer wants it in 0.1, it is PR 4 of this plan (small: one dispatcher on `OnCommitted`) |
+| Q2 | Ship `MapAdminEndpoints` in 0.1? | No. No 0.1 user. First user is an export (#14 or a later audit export). The deny matrix covers endpoints when they come. The test hook stays |
+| Q3 | `grantTo` of `AddPermission`: default `Admin` (sketch) or no default? | No default. A module author must decide; a silent grant to every Admin is the wrong default for deny-by-default |
+| Q4 | Bulk limit per run | 100 targets, internal constant. Raise it when a host needs more |
+| Q5 | Public action runner (an `AdminActionButton` component for module pages) in 0.1? | No. No 0.1 user; with #14. Module pages call their own services, which check (guide) |
+| Q6 | Where does the sample custom module of issue #7 go? | #10 (the sample host plan), in a separate project, as the architecture says. #7 closes with the test module; the checkbox moves to #10 |
+| Q7 | Route prefix rule (`/<module id>/...`) for module pages | Yes (V8). See R4 |
+| Q8 | Generic `AddAction<TTarget>` with only `AdminUserRef` in 0.1, or `AddUserAction` now and `AddEntityAction` later? | Generic. One method and one runner; #14 adds targets without a new member |
+
+## 15. PR split
+
+1. **Spike** M1 to M4 (no PR to `main`); results in this file.
+2. **PR 1: modules, permissions, pages, menu.** `IAdminModule`, `IAdminModuleBuilder` (strings,
+   permissions, pages, menu groups and items), `AddModule` overloads, the double `configure` run,
+   `AdminModuleCatalog`, validation V1 to V13 and V18 to V19, built-in modules `roles`, `admins`,
+   `settings` (and `audit` if #6 PR 3 merged), `AdminMenu` from the catalog, test hook removed,
+   test module as a real module, deny matrix reads the catalog. `docs/architecture.md` and the
+   first part of the module guide.
+3. **PR 2: UI slots.** `AdminUserRef`, `AddUserTab`, `AddDashboardWidget`, the tab host for #8,
+   the dashboard widgets, error boundaries, V15 to V17 for slots, the audit tab and widget if #6
+   PR 3 merged. Test tab and widget in the test module.
+4. **PR 3: actions.** `AdminActionDefinition<T>`, `AdminActionContext<T>`, `AdminActionResult`,
+   `AdminActionMode`, `AdminActionScope`, the runner, the action bar and dialogs, bulk, V13 to V15
+   for actions, test actions on a test page. Needs #6 PR 2 (`WriteAroundAsync`). Rest of the
+   module guide. Closes #7 (with Q6).
+5. **PR 4 (only if Q1 = yes): event bus.**
+
+Each PR: `scripts/check.sh` passes, `CHANGELOG.md` `[Unreleased]` entry,
+`PublicAPI.Unshipped.txt` lines, `docs/architecture.md` updated where this plan adds a detail
+(the double `configure` run, the route prefix rule, the validation list, the action modes, the
+items moved out of 0.1).
+
+## Revision log
+
+- Round 1: first version for plan review.
