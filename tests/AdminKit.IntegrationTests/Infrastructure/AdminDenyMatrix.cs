@@ -84,7 +84,7 @@ internal static class AdminDenyMatrix
         var dashboard = prefix + "/";
         foreach (var widget in catalog.Widgets)
         {
-            var marker = $"data-adminkit-widget=\"{widget.Widget.Component.FullName}\"";
+            var marker = $"data-adminkit-widget=\"{widget.Id}\"";
             var because = $"widget {widget.Widget.Component.Name}";
             var permission = registry.Find(widget.Widget.Permission)!;
             var other = registry.Permissions.Values.First(p => p.Name != permission.Name && !p.SuperAdminOnly).Name;

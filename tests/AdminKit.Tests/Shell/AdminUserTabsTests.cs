@@ -85,6 +85,18 @@ public sealed class AdminUserTabsTests : ShellTestContext
     }
 
     [Fact]
+    public void A_denied_tab_shows_the_access_text_and_not_the_error_text()
+    {
+        UseTabs(b => b.AddUserTab<ForbiddenTab>("Denied", EvaluatorKit.Read));
+
+        var tabs = Render(Customer);
+
+        Assert.Equal("You do not have the permission for this action.", tabs.Find(".adminkit-forbidden").TextContent.Trim());
+        Assert.Empty(tabs.FindAll(".adminkit-slot-error"));
+        Assert.DoesNotContain(_log.Entries, e => e.Level == LogLevel.Error);
+    }
+
+    [Fact]
     public void A_tab_goes_after_a_role_change_that_removes_its_permission()
     {
         UseTabs(b => b.AddUserTab<OrdersTab>("Orders", EvaluatorKit.Read));

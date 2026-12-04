@@ -51,8 +51,9 @@ All notable changes are listed here. The format follows
   its permission is not rendered at all; tabs also filter by user type. Order: order, title key,
   module order. The dashboard shows the widgets; the tab host for the user detail page creates
   only the selected tab. Each tab and widget renders in its own error boundary: an exception is
-  logged with the module ID and shows a general error text in that part only. Both filter again
-  after a committed role change.
+  logged with the module ID and shows a general error text in that part only; an
+  `AdminForbiddenException` shows the access text of its reason instead (a step-up link for an
+  MFA denial). Both filter again after a committed role change.
 - Start checks for tabs and widgets: the permission is registered; the component is not
   abstract, not routable and registered once per slot; a tab has a `[Parameter] AdminUserRef
   User`; the user type matches `^[a-z][a-z0-9_]*$`; the title is not empty.

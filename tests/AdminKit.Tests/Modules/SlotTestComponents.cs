@@ -111,3 +111,56 @@ public sealed class UserWrongTypeTab : SlotPart
     [Parameter]
     public string User { get; set; } = string.Empty;
 }
+
+/// <summary>Throws <see cref="AdminForbiddenException"/> with <see cref="AdminForbiddenReason.MissingPermission"/>, as a service check does.</summary>
+public sealed class ForbiddenWidget : SlotPart
+{
+    protected override void OnInitialized() => throw new AdminForbiddenException("test.write", AdminForbiddenReason.MissingPermission);
+}
+
+/// <summary>Throws <see cref="AdminForbiddenException"/> with <see cref="AdminForbiddenReason.MfaRequired"/>.</summary>
+public sealed class MfaForbiddenWidget : SlotPart
+{
+    protected override async Task OnInitializedAsync()
+    {
+        await Task.Yield();
+        throw new AdminForbiddenException("test.secret", AdminForbiddenReason.MfaRequired);
+    }
+}
+
+/// <summary>A tab whose service denies the data.</summary>
+public sealed class ForbiddenTab : TabPart
+{
+    protected override void OnInitialized() => throw new AdminForbiddenException("test.write", AdminForbiddenReason.MissingPermission);
+}
+
+/// <summary>A base with a <c>User</c> parameter of another type.</summary>
+public abstract class StringUserBase : SlotPart
+{
+    [Parameter]
+    public string User { get; set; } = string.Empty;
+}
+
+/// <summary>Hides the base <c>User</c> with a valid parameter (two public properties named User).</summary>
+public sealed class HidingUserTab : StringUserBase
+{
+    [Parameter]
+    public new AdminUserRef User { get; set; } = default!;
+}
+
+/// <summary>A base with a valid <c>User</c> parameter.</summary>
+public abstract class RefUserBase : SlotPart
+{
+    [Parameter]
+    public AdminUserRef User { get; set; } = default!;
+}
+
+/// <summary>Hides a valid base <c>User</c> with a property of another type: not valid.</summary>
+public sealed class HidingWrongUserTab : RefUserBase
+{
+    [Parameter]
+    public new string User { get; set; } = string.Empty;
+}
+
+/// <summary>Inherits a valid <c>User</c> parameter.</summary>
+public sealed class InheritedUserTab : RefUserBase;

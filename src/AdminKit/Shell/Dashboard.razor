@@ -29,7 +29,7 @@
       @foreach (var widget in _widgets)
       {
         <MudItem xs="12" md="6" @key="widget">
-          <MudPaper Class="adminkit-widget pa-4" data-adminkit-widget="@widget.Widget.Component.FullName">
+          <MudPaper Class="adminkit-widget pa-4" data-adminkit-widget="@widget.Id">
             <MudText Typo="Typo.h6" Class="adminkit-widget-title">@ModuleText.Text(widget.Widget.Title, widget.Module.Strings)</MudText>
             @* AdminSlot is internal, so it is placed through DynamicComponent. *@
             <DynamicComponent Type="typeof(AdminSlot)" Parameters="@Slot(widget)" />

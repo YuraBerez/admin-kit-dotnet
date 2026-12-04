@@ -857,7 +857,9 @@ public sealed class AdminKitBuilder   // returned by AddAdminKit
   title key, module order. The internal tab host (`AdminUserTabs`, placed by the #8 user detail
   page) creates only the selected tab's component. Each part renders in its own error boundary:
   an exception is logged with the module ID and the part shows a general error text; the page,
-  the other parts and the circuit stay. Both filter again after a committed role change. The
+  the other parts and the circuit stay. An `AdminForbiddenException` is a denial: the part shows
+  the access text of its reason (a step-up link for `MfaRequired`, no redirect) and only a debug
+  line is logged. A widget has the ID `<module id>.<position>` (no type name in the markup). Both filter again after a committed role change. The
   check is a convenience for the render: a part's services check the permission for their data
   (risk R1 of the plan).
 - **Reserved IDs.** A host module cannot use these as its module ID or menu group ID: the

@@ -76,9 +76,10 @@ public sealed class ModuleSlotTests(PostgresFixture postgres) : IClassFixture<Po
         return await response.Content.ReadAsStringAsync();
     }
 
+    // Widget IDs: <module id>.<registration position> (test module: ModuleWidget 0; slots: Last 0, Failing 1).
     private static List<Type> Widgets(string html) =>
-        [.. new[] { typeof(FailingWidget), typeof(ModuleWidget), typeof(LastWidget) }
-            .Select(t => (Type: t, At: html.IndexOf($"data-adminkit-widget=\"{t.FullName}\"", StringComparison.Ordinal)))
+        [.. new[] { (typeof(FailingWidget), "slots.1"), (typeof(ModuleWidget), "module.0"), (typeof(LastWidget), "slots.0") }
+            .Select(w => (Type: w.Item1, At: html.IndexOf($"data-adminkit-widget=\"{w.Item2}\"", StringComparison.Ordinal)))
             .Where(w => w.At >= 0)
             .OrderBy(w => w.At)
             .Select(w => w.Type)];

@@ -41,7 +41,9 @@ public sealed class DashboardTests : ShellTestContext
 
         var dashboard = Render<Dashboard>();
 
-        Assert.Equal([typeof(SalesWidget).FullName, typeof(StockWidget).FullName], dashboard.FindAll("[data-adminkit-widget]").Select(w => w.GetAttribute("data-adminkit-widget")));
+        // Widget IDs: module ID and registration position (Stock 0, Sales 1); no type name in the markup.
+        Assert.Equal(["test.1", "test.0"], dashboard.FindAll("[data-adminkit-widget]").Select(w => w.GetAttribute("data-adminkit-widget")));
+        Assert.DoesNotContain(typeof(SalesWidget).Namespace!, dashboard.Markup, StringComparison.Ordinal);
         Assert.Equal(["Sales", "Stock"], dashboard.FindAll(".adminkit-widget-title").Select(t => t.TextContent.Trim()));
         Assert.Equal(["SalesWidget", "StockWidget"], dashboard.FindAll("p.slot").Select(p => p.TextContent));
         Assert.DoesNotContain("Secret", dashboard.Markup, StringComparison.Ordinal);
@@ -95,6 +97,42 @@ public sealed class DashboardTests : ShellTestContext
         // Logged with the module ID; the details go to the log only.
         Assert.Equal(2, _log.Entries.Count(e => e.Level == LogLevel.Error && e.Message.Contains("'test'", StringComparison.Ordinal)));
         Assert.Contains(_log.Entries, e => e.Message.Contains(typeof(ThrowingWidget).FullName!, StringComparison.Ordinal) && e.Exception!.Message == "widget failed");
+    }
+
+    [Fact]
+    public void A_denied_widget_shows_the_access_text_of_its_reason_and_is_not_logged_as_an_error()
+    {
+        Grants.Custom(_admin, EvaluatorKit.Read);
+        UseWidgets(b => b
+            .AddDashboardWidget<ForbiddenWidget>("Denied", EvaluatorKit.Read, order: 0)
+            .AddDashboardWidget<MfaForbiddenWidget>("Needs MFA", EvaluatorKit.Read, order: 1)
+            .AddDashboardWidget<ThrowingWidget>("Broken", EvaluatorKit.Read, order: 2)
+            .AddDashboardWidget<SalesWidget>("Sales", EvaluatorKit.Read, order: 3));
+
+        var dashboard = Render<Dashboard>();
+
+        dashboard.WaitForAssertion(() => Assert.Equal(2, dashboard.FindAll(".adminkit-forbidden").Count));
+        var widgets = dashboard.FindAll("[data-adminkit-widget]");
+
+        // MissingPermission: the access text, no step-up link, no general error text.
+        Assert.Equal("You do not have the permission for this action.", widgets[0].QuerySelector(".adminkit-forbidden")!.TextContent.Trim());
+        Assert.Null(widgets[0].QuerySelector(".adminkit-forbidden-step-up"));
+        Assert.Null(widgets[0].QuerySelector(".adminkit-slot-error"));
+
+        // MfaRequired: the MFA text and a link to the step-up page that comes back here (no redirect).
+        Assert.Equal("This action needs a session with two-factor sign-in.", widgets[1].QuerySelector(".adminkit-forbidden")!.TextContent.Trim());
+        Assert.Equal("step-up?ReturnUrl=%2F", widgets[1].QuerySelector("a.adminkit-forbidden-step-up")!.GetAttribute("href"));
+        Assert.Equal("http://localhost/", Services.GetRequiredService<Microsoft.AspNetCore.Components.NavigationManager>().Uri);
+
+        // A real crash stays a crash; the other widget renders.
+        Assert.Contains("This part could not be shown.", widgets[2].QuerySelector(".adminkit-slot-error")!.TextContent, StringComparison.Ordinal);
+        Assert.Equal("SalesWidget", widgets[3].QuerySelector("p.slot")!.TextContent);
+
+        // Denials: debug lines only (the check logs the denial); the crash: one error 111.
+        var errors = _log.Entries.Where(e => e.Level == LogLevel.Error).ToList();
+        Assert.Contains(typeof(ThrowingWidget).FullName!, Assert.Single(errors).Message, StringComparison.Ordinal);
+        Assert.Equal(2, _log.Entries.Count(e => e.Level == LogLevel.Debug && e.Message.Contains("was denied the permission", StringComparison.Ordinal)));
+        Assert.Contains(_log.Entries, e => e.Level == LogLevel.Debug && e.Message.Contains("'test.secret': MfaRequired", StringComparison.Ordinal));
     }
 
     [Fact]

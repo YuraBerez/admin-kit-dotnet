@@ -13,7 +13,13 @@ internal sealed record AdminMenuEntry(AdminMenuItemDefinition Item, string Href,
 internal sealed record AdminUserTabEntry(AdminUserTabDefinition Tab, AdminModuleEntry Module);
 
 /// <summary>A valid widget of the dashboard.</summary>
-internal sealed record AdminWidgetEntry(AdminWidgetDefinition Widget, AdminModuleEntry Module);
+/// <param name="Widget">The definition.</param>
+/// <param name="Module">The module that registered it.</param>
+/// <param name="Id">
+/// <c>&lt;module id&gt;.&lt;n&gt;</c>, n the registration position in its module (from 0): stable
+/// for a module version, and it names no type. The dashboard renders it as <c>data-adminkit-widget</c>.
+/// </param>
+internal sealed record AdminWidgetEntry(AdminWidgetDefinition Widget, AdminModuleEntry Module, string Id);
 
 /// <summary>
 /// The frozen definitions of every module. It is built once, when the container builds the
@@ -334,13 +340,14 @@ internal sealed partial class AdminModuleCatalog
                 }
             }
 
-            foreach (var widget in module.Widgets)
+            for (var position = 0; position < module.Widgets.Count; position++)
             {
+                var widget = module.Widgets[position];
                 var count = errors.Count;
                 CheckSlot(module, $"the dashboard widget {widget.Component.FullName}", widget.Component, widget.Title, widget.Permission, permissions, widgetTypes, errors);
                 if (errors.Count == count)
                 {
-                    widgets.Add(new AdminWidgetEntry(widget, module));
+                    widgets.Add(new AdminWidgetEntry(widget, module, FormattableString.Invariant($"{module.Id}.{position}")));
                 }
             }
         }
@@ -378,11 +385,25 @@ internal sealed partial class AdminModuleCatalog
         }
     }
 
-    private static bool HasUserParameter(Type component) =>
-        component.GetProperty("User", BindingFlags.Public | BindingFlags.Instance) is { } property
-        && property.PropertyType == typeof(AdminUserRef)
-        && property.SetMethod is { IsPublic: true }
-        && property.IsDefined(typeof(ParameterAttribute), inherit: true);
+    /// <summary>
+    /// The most derived public instance property <c>User</c> is a parameter of type
+    /// <see cref="AdminUserRef"/>. The walk with <c>DeclaredOnly</c> avoids an
+    /// <see cref="AmbiguousMatchException"/> when a class hides the base property with <c>new</c>.
+    /// </summary>
+    private static bool HasUserParameter(Type component)
+    {
+        for (var type = component; type is not null; type = type.BaseType)
+        {
+            if (type.GetProperty("User", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly) is { } property)
+            {
+                return property.PropertyType == typeof(AdminUserRef)
+                    && property.SetMethod is { IsPublic: true }
+                    && property.IsDefined(typeof(ParameterAttribute), inherit: true);
+            }
+        }
+
+        return false;
+    }
 
     private static bool IsValidId(string id) => id.Length <= MaxIdLength && IdPattern().IsMatch(id);
 

@@ -87,7 +87,9 @@ builder.Services.AddAdminKit(o => o.UseNpgsql(connectionString))
     state until then, so a slow widget does not block the page.
 11. **Errors in tabs and widgets.** Each tab and widget renders in its own error boundary. An
     exception shows a general error text in that part only, and goes to the log with your module
-    ID. The page and the other parts stay.
+    ID. The page and the other parts stay. An `AdminForbiddenException` from
+    `EnsurePermissionAsync` is a denial, not an error: the part shows the access text (with a link
+    to the step-up page when the permission needs an MFA session).
 12. **Data in tabs and widgets.** The permission of a tab or widget only hides it. If the same
     component is also used on another page, the permission check is not there. So the service
     that reads the data calls `IAdminAuthorization.EnsurePermissionAsync` itself.

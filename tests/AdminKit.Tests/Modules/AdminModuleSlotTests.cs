@@ -87,6 +87,30 @@ public sealed class AdminModuleSlotTests
         Assert.Empty(catalog.UserTabs);
     }
 
+    [Theory]
+    [InlineData(typeof(HidingUserTab), true)]
+    [InlineData(typeof(InheritedUserTab), true)]
+    [InlineData(typeof(HidingWrongUserTab), false)]
+    public void V16_the_most_derived_User_property_decides_and_a_hidden_one_does_not_throw(Type tab, bool valid)
+    {
+        var add = typeof(IAdminModuleBuilder).GetMethod(nameof(IAdminModuleBuilder.AddUserTab))!.MakeGenericMethod(tab);
+
+        var catalog = ModuleKit.Build(ModuleKit.Shop(b => add.Invoke(b, ["Tab", "shop.read", null, 0])));
+
+        Assert.Equal(valid, catalog.Errors.Count == 0);
+        Assert.Equal(valid ? 1 : 0, catalog.UserTabs.Count);
+    }
+
+    [Fact]
+    public void A_widget_ID_is_the_module_ID_and_the_registration_position_and_names_no_type()
+    {
+        var catalog = ModuleKit.Build(ModuleKit.Shop(b => b
+            .AddDashboardWidget<SalesWidget>("Sales", "shop.read", order: 5)
+            .AddDashboardWidget<StockWidget>("Stock", "shop.read", order: 1)));
+
+        Assert.Equal(["shop.1", "shop.0"], catalog.Widgets.Select(w => w.Id));
+    }
+
     [Fact]
     public void A_widget_needs_no_User_parameter()
     {
