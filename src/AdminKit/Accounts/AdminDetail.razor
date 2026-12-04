@@ -1,0 +1,278 @@
+@page "/admins/{Id:guid}"
+@using System.ComponentModel
+@using AdminKit.Accounts
+@using AdminKit.Components
+@using AdminKit.Roles
+@using Microsoft.AspNetCore.Components
+@using Microsoft.Extensions.Localization
+@using Microsoft.JSInterop
+@using MudBlazor
+@namespace AdminKit.Shell
+@attribute [EditorBrowsable(EditorBrowsableState.Never)]
+@attribute [AdminPermission("admins.manage")]
+@inject IAdminManagementService Admins
+@inject IAdminRoleAssignmentService Assignments
+@inject NavigationManager Navigation
+@inject IJSRuntime JS
+@inject IStringLocalizer<AdminKitStrings> L
+@* One admin: roles, deactivate, reactivate, delete, unlock, password reset link, MFA reset and
+   sign out everywhere, each after a confirmation. Every action sends the version that the page
+   read (a change by another admin gives an error). The own account cannot be deactivated or
+   deleted here. The services check every rule again. Not a contract. *@
+<AdminPage Title="@(_admin?.DisplayName ?? L["AdminsTitle"])">
+  <Actions>
+    <MudButton Href="admins" Variant="Variant.Text" Class="adminkit-admin-back">@L["AdminsBack"]</MudButton>
+  </Actions>
+  <ChildContent>
+    @if (_error is not null)
+    {
+      <MudAlert Severity="Severity.Error" Class="adminkit-admin-error">@_error</MudAlert>
+    }
+    @if (_done is not null)
+    {
+      <MudAlert Severity="Severity.Success" Class="adminkit-admin-done">@_done</MudAlert>
+    }
+    @if (_link is not null)
+    {
+      <MudText Typo="Typo.body2" Class="mt-4">@L["LinkShownOnce", AdminList.Time(_linkExpires)]</MudText>
+      <MudTextField T="string" Value="@_link" ReadOnly="true" Label="@L["ResetLink"]" Class="adminkit-reset-link" />
+      <MudButton Variant="Variant.Outlined" OnClick="CopyAsync" Class="adminkit-link-copy mt-2">@(_copied ? L["LinkCopied"] : L["LinkCopy"])</MudButton>
+    }
+    @if (!_loaded)
+    {
+      <MudProgressLinear Indeterminate="true" />
+    }
+    else if (_admin is null)
+    {
+      <MudText Typo="Typo.body1" Class="adminkit-admin-not-found">@L["AccountErrorNotFound"]</MudText>
+    }
+    else
+    {
+      <MudSimpleTable Dense="true" Class="adminkit-admin-details">
+        <tbody>
+          <tr><th>@L["Email"]</th><td>@_admin.Email</td></tr>
+          <tr><th>@L["AdminStatus"]</th><td class="adminkit-admin-status">@L[AdminList.StatusKey(_admin.Status)]</td></tr>
+          <tr><th>@L["MfaStatus"]</th><td>@(_admin.MfaEnabled ? L["MfaOn"] : L["MfaOff"])</td></tr>
+          <tr><th>@L["AdminCreated"]</th><td>@AdminList.Time(_admin.CreatedAt)</td></tr>
+          <tr><th>@L["AdminLastSignIn"]</th><td>@AdminList.Time(_admin.LastSignInAt)</td></tr>
+        </tbody>
+      </MudSimpleTable>
+      @if (_admin.IsSelf)
+      {
+        <MudAlert Severity="Severity.Info" Class="adminkit-admin-self mt-4">@L["AdminSelf"]</MudAlert>
+      }
+
+      <MudText Typo="Typo.h6" HtmlTag="h2" Class="mt-6">@L["AdminRoles"]</MudText>
+      @Picker
+      <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveRolesAsync" Disabled="_busy" Class="adminkit-admin-roles-save mt-2">@L["Save"]</MudButton>
+
+      <MudText Typo="Typo.h6" HtmlTag="h2" Class="mt-6">@L["AdminActions"]</MudText>
+      @if (_confirm is { } pending)
+      {
+        <MudAlert Severity="Severity.Warning" Class="adminkit-admin-confirm">@L[ConfirmKey(pending), _admin.DisplayName]</MudAlert>
+        <div class="adminkit-page-actions mt-2">
+          <MudButton Variant="Variant.Filled" Color="Color.Error" OnClick="RunConfirmedAsync" Disabled="_busy" Class="adminkit-admin-confirm-yes">@L[ActionKey(pending)]</MudButton>
+          <MudButton Variant="Variant.Text" OnClick="@(() => _confirm = null)" Class="adminkit-admin-confirm-no">@L["Cancel"]</MudButton>
+        </div>
+      }
+      else
+      {
+        <div class="adminkit-page-actions">
+          @foreach (var action in Available(_admin))
+          {
+            <MudButton Variant="Variant.Outlined" Color="@(action is AdminAction.Delete or AdminAction.Deactivate ? Color.Error : Color.Default)" OnClick="@(() => Ask(action))" Disabled="_busy" Class="@("adminkit-admin-action adminkit-admin-" + CssName(action))">@L[ActionKey(action)]</MudButton>
+          }
+        </div>
+      }
+    }
+  </ChildContent>
+</AdminPage>
+
+@code {
+    private AdminDetails? _admin;
+    private IReadOnlySet<Guid> _roles = new HashSet<Guid>();
+    private AdminAction? _confirm;
+    private string? _error;
+    private string? _done;
+    private string? _link;
+    private DateTimeOffset? _linkExpires;
+    private bool _loaded;
+    private bool _busy;
+    private bool _copied;
+
+    /// <summary>The admin to show.</summary>
+    [Parameter]
+    public Guid Id { get; set; }
+
+    /// <summary>The actions of the detail page.</summary>
+    internal enum AdminAction
+    {
+        Deactivate,
+        Reactivate,
+        Delete,
+        Unlock,
+        ResetPassword,
+        ResetMfa,
+        SignOutEverywhere,
+    }
+
+    // AdminRolePicker is internal, so it is not a markup tag. A new key after a load makes it read the roles again.
+    private RenderFragment Picker => builder =>
+    {
+        builder.OpenComponent<AdminRolePicker>(0);
+        builder.SetKey(_admin?.Version);
+        builder.AddComponentParameter(1, nameof(AdminRolePicker.Selected), _roles);
+        builder.AddComponentParameter(2, nameof(AdminRolePicker.SelectedChanged), EventCallback.Factory.Create<IReadOnlySet<Guid>>(this, roles => _roles = roles));
+        builder.AddComponentParameter(3, nameof(AdminRolePicker.Disabled), _busy);
+        builder.CloseComponent();
+    };
+
+    /// <inheritdoc />
+    protected override async Task OnParametersSetAsync()
+    {
+        _error = null;
+        _done = null;
+        _link = null;
+        _confirm = null;
+        await LoadAsync();
+    }
+
+    /// <summary>The actions that the page offers for <paramref name="admin"/> (A2: not deactivate or delete the own account).</summary>
+    internal static IEnumerable<AdminAction> Available(AdminDetails admin)
+    {
+        if (admin.Status == AdminAccountStatus.Deactivated)
+        {
+            yield return AdminAction.Reactivate;
+        }
+        else if (!admin.IsSelf)
+        {
+            yield return AdminAction.Deactivate;
+        }
+
+        if (admin.Status == AdminAccountStatus.Locked)
+        {
+            yield return AdminAction.Unlock;
+        }
+
+        yield return AdminAction.ResetPassword;
+        if (admin.MfaEnabled)
+        {
+            yield return AdminAction.ResetMfa;
+        }
+
+        yield return AdminAction.SignOutEverywhere;
+        if (!admin.IsSelf)
+        {
+            yield return AdminAction.Delete;
+        }
+    }
+
+    private static string ActionKey(AdminAction action) => "AdminAction" + action;
+
+    private static string CssName(AdminAction action) => action switch
+    {
+        AdminAction.Deactivate => "deactivate",
+        AdminAction.Reactivate => "reactivate",
+        AdminAction.Delete => "delete",
+        AdminAction.Unlock => "unlock",
+        AdminAction.ResetPassword => "reset-password",
+        AdminAction.ResetMfa => "reset-mfa",
+        _ => "sign-out-everywhere",
+    };
+
+    private static string ConfirmKey(AdminAction action) => "AdminConfirm" + action;
+
+    private async Task LoadAsync()
+    {
+        _admin = await Admins.GetAsync(Id);
+        _roles = new HashSet<Guid>(_admin?.RoleIds ?? []);
+        _loaded = true;
+    }
+
+    private void Ask(AdminAction action)
+    {
+        _error = null;
+        _done = null;
+        _link = null;
+        _confirm = action;
+    }
+
+    private Task SaveRolesAsync() => RunAsync(async () =>
+    {
+        await Assignments.SetRolesAsync(_admin!.Id, _roles);
+        _done = L["AdminRolesSaved"];
+    });
+
+    private Task RunConfirmedAsync()
+    {
+        var action = _confirm!.Value;
+        var admin = _admin!;
+        return RunAsync(async () =>
+        {
+            switch (action)
+            {
+                case AdminAction.Deactivate:
+                    await Admins.DeactivateAsync(admin.Id, admin.Version);
+                    break;
+                case AdminAction.Reactivate:
+                    await Admins.ReactivateAsync(admin.Id, admin.Version);
+                    break;
+                case AdminAction.Delete:
+                    await Admins.DeleteAsync(admin.Id, admin.Version);
+                    Navigation.NavigateTo("admins");
+                    return;
+                case AdminAction.Unlock:
+                    await Admins.UnlockAsync(admin.Id, admin.Version);
+                    break;
+                case AdminAction.ResetMfa:
+                    await Admins.ResetMfaAsync(admin.Id, admin.Version);
+                    break;
+                case AdminAction.SignOutEverywhere:
+                    await Admins.SignOutEverywhereAsync(admin.Id, admin.Version);
+                    break;
+                case AdminAction.ResetPassword:
+                    var token = await Admins.CreatePasswordResetAsync(admin.Id, admin.Version);
+                    _link = Navigation.BaseUri + "reset-password#t=" + token.Token;
+                    _linkExpires = token.ExpiresAt;
+                    _copied = false;
+                    break;
+            }
+
+            _done = L["AdminActionDone"];
+        });
+    }
+
+    // A rule error shows its text and the page reads the admin again. AdminForbiddenException is not
+    // caught: the layout's error boundary handles it.
+    private async Task RunAsync(Func<Task> action)
+    {
+        _error = null;
+        _done = null;
+        _busy = true;
+        try
+        {
+            await action();
+        }
+        catch (AdminAccountException ex)
+        {
+            _error = AdminAccountMessages.For(L, ex);
+        }
+        catch (AdminRoleException ex)
+        {
+            _error = AdminRoleMessages.For(L, ex);
+        }
+        finally
+        {
+            _busy = false;
+            _confirm = null;
+        }
+
+        await LoadAsync();
+    }
+
+    private async Task CopyAsync()
+    {
+        await JS.InvokeVoidAsync("navigator.clipboard.writeText", _link);
+        _copied = true;
+    }
+}

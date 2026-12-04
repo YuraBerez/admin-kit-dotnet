@@ -19,7 +19,7 @@ namespace AdminKit.Security;
 internal sealed class AdminSignInRateLimiter : IDisposable
 {
     /// <summary>The form targets that check a credential, relative to the admin path base.</summary>
-    public static readonly IReadOnlyList<string> LimitedPaths = ["/login", "/login/mfa", "/login/recovery", "/login/enroll"];
+    public static readonly IReadOnlyList<string> LimitedPaths = ["/login", "/login/mfa", "/login/recovery", "/login/enroll", "/step-up", "/setup", "/invite", "/reset-password"];
 
     private static readonly TimeSpan Window = TimeSpan.FromMinutes(1);
 

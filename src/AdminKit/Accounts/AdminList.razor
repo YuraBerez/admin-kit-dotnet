@@ -1,0 +1,136 @@
+@page "/admins"
+@using System.ComponentModel
+@using System.Globalization
+@using AdminKit.Accounts
+@using AdminKit.Components
+@using Microsoft.AspNetCore.Components
+@using Microsoft.Extensions.Localization
+@using MudBlazor
+@namespace AdminKit.Shell
+@attribute [EditorBrowsable(EditorBrowsableState.Never)]
+@attribute [AdminPermission("admins.manage")]
+@inject IAdminManagementService Admins
+@inject IStringLocalizer<AdminKitStrings> L
+@* The admins and the open invitations (with "Revoke"). The service checks admins.manage again.
+   Not a contract. *@
+<AdminPage Title="@L["AdminsTitle"]">
+  <Actions>
+    <MudButton Href="admins/invite" Variant="Variant.Filled" Color="Color.Primary" Class="adminkit-admin-invite">@L["AdminInvite"]</MudButton>
+  </Actions>
+  <ChildContent>
+    @if (_error is not null)
+    {
+      <MudAlert Severity="Severity.Error" Class="adminkit-admin-error">@_error</MudAlert>
+    }
+    @if (_list is null)
+    {
+      <MudProgressLinear Indeterminate="true" />
+    }
+    else
+    {
+      <MudSimpleTable Dense="true" Hover="true" Class="adminkit-admins">
+        <thead>
+          <tr>
+            <th>@L["DisplayName"]</th>
+            <th>@L["Email"]</th>
+            <th>@L["AdminRoles"]</th>
+            <th>@L["MfaStatus"]</th>
+            <th>@L["AdminStatus"]</th>
+            <th>@L["AdminLastSignIn"]</th>
+          </tr>
+        </thead>
+        <tbody>
+          @foreach (var admin in _list.Admins)
+          {
+            <tr class="adminkit-admin-row" data-admin="@admin.Id">
+              <td><MudLink Href="@("admins/" + admin.Id)">@admin.DisplayName</MudLink></td>
+              <td>@admin.Email</td>
+              <td>@string.Join(", ", admin.Roles)</td>
+              <td>@(admin.MfaEnabled ? L["MfaOn"] : L["MfaOff"])</td>
+              <td class="adminkit-admin-status">@L[StatusKey(admin.Status)]</td>
+              <td>@Time(admin.LastSignInAt)</td>
+            </tr>
+          }
+        </tbody>
+      </MudSimpleTable>
+
+      <MudText Typo="Typo.h6" HtmlTag="h2" Class="mt-6">@L["InvitationsTitle"]</MudText>
+      if (_list.Invitations.Count == 0)
+      {
+        <MudText Typo="Typo.body2" Class="adminkit-invitations-empty">@L["InvitationsEmpty"]</MudText>
+      }
+      else
+      {
+        <MudSimpleTable Dense="true" Class="adminkit-invitations">
+          <thead>
+            <tr>
+              <th>@L["Email"]</th>
+              <th>@L["AdminRoles"]</th>
+              <th>@L["InvitationExpires"]</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            @foreach (var invitation in _list.Invitations)
+            {
+              <tr class="adminkit-invitation-row" data-invitation="@invitation.Id">
+                <td>@invitation.Email</td>
+                <td>@string.Join(", ", invitation.Roles)</td>
+                <td>@(invitation.Expired ? L["InvitationExpired"] : Time(invitation.ExpiresAt))</td>
+                <td>
+                  @if (_confirmRevoke == invitation.Id)
+                  {
+                    <MudButton Variant="Variant.Filled" Color="Color.Error" Size="Size.Small" OnClick="@(() => RevokeAsync(invitation.Id))" Disabled="_busy" Class="adminkit-invitation-revoke-yes">@L["InvitationRevoke"]</MudButton>
+                    <MudButton Variant="Variant.Text" Size="Size.Small" OnClick="@(() => _confirmRevoke = null)" Class="adminkit-invitation-revoke-no">@L["Cancel"]</MudButton>
+                  }
+                  else
+                  {
+                    <MudButton Variant="Variant.Outlined" Color="Color.Error" Size="Size.Small" OnClick="@(() => _confirmRevoke = invitation.Id)" Disabled="_busy" Class="adminkit-invitation-revoke">@L["InvitationRevoke"]</MudButton>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </MudSimpleTable>
+      }
+    }
+  </ChildContent>
+</AdminPage>
+
+@code {
+    private AdminAccountList? _list;
+    private Guid? _confirmRevoke;
+    private string? _error;
+    private bool _busy;
+
+    /// <inheritdoc />
+    protected override async Task OnInitializedAsync() => _list = await Admins.ListAsync();
+
+    /// <summary>The resource key of an account status.</summary>
+    internal static string StatusKey(AdminAccountStatus status) => "AdminStatus" + status;
+
+    /// <summary>A time in UTC as the admin pages show it.</summary>
+    internal static string Time(DateTimeOffset? value) =>
+        value is { } time ? time.UtcDateTime.ToString("yyyy-MM-dd HH:mm 'UTC'", CultureInfo.InvariantCulture) : "—";
+
+    private async Task RevokeAsync(Guid invitationId)
+    {
+        _busy = true;
+        _error = null;
+        try
+        {
+            await Admins.RevokeInvitationAsync(invitationId);
+        }
+        catch (AdminAccountException ex)
+        {
+            _error = AdminAccountMessages.For(L, ex);
+        }
+        finally
+        {
+            _busy = false;
+            _confirmRevoke = null;
+        }
+
+        _list = await Admins.ListAsync();
+    }
+}

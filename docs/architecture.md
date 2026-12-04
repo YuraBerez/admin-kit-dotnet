@@ -338,6 +338,30 @@ hub requires the `AdminKit` policy). The interactive root `AdminRoutes` cascades
 `AddCascadingAuthenticationState()`. The host provider can still run in an admin circuit; it
 changes only its own state.
 
+### Admin management, links and profile
+
+- `/admins`, `/admins/invite`, `/admins/{id}` (interactive, `admins.manage`):
+  `IAdminManagementService` lists admins and open invitations, and runs deactivate, reactivate,
+  delete, unlock, reset MFA, sign out everywhere, password reset link, invite and revoke. Each
+  action on another admin runs in one unit: caller check (E1), not the own account for deactivate
+  and delete (A2), target set a subset of the caller's (A3), `EnsureNotLastSuperAdminAsync` before
+  any write to the admin row (A1), a versioned write (A6), stamp renewal, audit entry.
+- One-time links: invitations (`admin_invitations`) and password reset tokens (`admin_tokens`,
+  `password_reset`, 24 hours, a new link ends the older one and the admin's sessions) are 32
+  random bytes, base64url, stored as SHA-256. The link carries the token in the URL fragment
+  (`/invite#t=...`, `/reset-password#t=...`); `adminkit-token.js` moves it into the token form.
+  The pages work in two steps (token, then the form with the email read-only). The write takes the
+  token row `FOR UPDATE` and uses it up in the same unit. An invitation accept checks the inviter
+  again (`EnsureInviterCanAssignAsync`). Every token that is not valid gives one message.
+- `/setup` exists only while no active admin has the SuperAdmin role (404 else). It takes the
+  SuperAdmin role row lock, checks again, and uses up the setup token in the same unit.
+- `/step-up` checks a TOTP code (attempt reservation, replay rule, pending sign-in nonce not
+  touched) and signs in again with `amr=pwd mfa` and the same `auth_time`. Without an
+  authenticator it sends the admin to `/profile/mfa`.
+- `/profile`, `/profile/mfa`: display name, password change, (re-)enrollment through a new pending
+  secret and a ticket bound to the stamp, new recovery codes, sign out the other sessions. A
+  change that renews the stamp signs the current session in again with the same `auth_time`.
+
 ## Data model (schema `admin`)
 
 Table and column names use `snake_case`. All times are `timestamptz` in UTC. IDs are `uuid`
@@ -750,8 +774,9 @@ Live changes in an open circuit:
 - A denied action (`AdminForbiddenException` in a page) reaches the layout's error boundary: it
   shows a message, keeps the circuit and asks the route view (scoped `AdminPageCheck`) to check
   the page again from the database (in a unit of work, not the cache), so a revoke on another
-  instance also closes the page. `MfaRequired` adds a hint and a sign-out link; the step-up page
-  (#4) replaces the hint when it ships.
+  instance also closes the page. `MfaRequired` sends the browser to the step-up page
+  (`/step-up?ReturnUrl=<this page>`, full load); so do the route view and the cookie handler for a
+  page that needs only an MFA session.
 
 Audit actions, through the internal hook `IAdminRoleAuditHook` in the same unit of work (written
 to `audit_entries`; target `role` with the role ID, or `admin` with the admin ID for an

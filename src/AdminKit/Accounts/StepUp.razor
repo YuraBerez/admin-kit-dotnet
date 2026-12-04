@@ -1,0 +1,72 @@
+@page "/step-up"
+@using System.ComponentModel
+@using AdminKit.Auth
+@using AdminKit.Security
+@using Microsoft.AspNetCore.Components
+@using Microsoft.AspNetCore.Components.Forms
+@using Microsoft.AspNetCore.Components.Web
+@using Microsoft.AspNetCore.Http
+@using Microsoft.Extensions.Localization
+@namespace AdminKit.Shell
+@layout SignInLayout
+@attribute [EditorBrowsable(EditorBrowsableState.Never)]
+@attribute [AdminAnyAdmin]
+@attribute [ExcludeFromInteractiveRouting]
+@inject AdminSignInService SignIn
+@inject NavigationManager Navigation
+@inject IStringLocalizer<AdminKitStrings> L
+@* The step-up: a session without two-factor sign-in confirms a current code before a sensitive
+   page or action. An admin without an authenticator enrolls one first (profile/mfa). The return
+   URL stays in the query and is checked again on the server. Not a contract. *@
+<PageTitle>@L["PageTitle", L["StepUpTitle"]]</PageTitle>
+<h1>@L["StepUpTitle"]</h1>
+<p>@L["StepUpText"]</p>
+@if (_message is not null)
+{
+  <p class="adminkit-signin-error" role="alert">@_message</p>
+}
+<form method="post" @formname="adminkit-step-up" @onsubmit="SubmitAsync">
+  <AntiforgeryToken />
+  <label for="adminkit-code">@L["Code"]</label>
+  <input id="adminkit-code" name="Code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="10" required />
+  <button type="submit">@L["Verify"]</button>
+</form>
+<p><a href="@_cancel">@L["Cancel"]</a></p>
+
+@code {
+    private string? _message;
+    private string _cancel = string.Empty;
+
+    [CascadingParameter]
+    private HttpContext HttpContext { get; set; } = default!;
+
+    [SupplyParameterFromForm(FormName = "adminkit-step-up")]
+    private string? Code { get; set; }
+
+    [SupplyParameterFromQuery(Name = "ReturnUrl")]
+    private string? ReturnUrl { get; set; }
+
+    /// <inheritdoc />
+    protected override async Task OnInitializedAsync()
+    {
+        _cancel = AdminSignInService.AdminBase(HttpContext) + "/";
+        var adminId = AdminClaims.GetAdminId(HttpContext.User)!.Value;
+        if (!await SignIn.HasMfaAsync(adminId, HttpContext.RequestAborted))
+        {
+            var target = AdminReturnUrl.Resolve(ReturnUrl, AdminSignInService.AdminBase(HttpContext));
+            Navigation.NavigateTo(AdminSignInService.AdminBase(HttpContext) + "/profile/mfa?ReturnUrl=" + Uri.EscapeDataString(target));
+        }
+    }
+
+    private async Task SubmitAsync()
+    {
+        var result = await SignIn.StepUpAsync(HttpContext, Code ?? string.Empty, ReturnUrl, HttpContext.RequestAborted);
+        if (result.Redirect is not null)
+        {
+            Navigation.NavigateTo(result.Redirect);
+            return;
+        }
+
+        _message = result.Outcome == CredentialOutcome.Replay ? L["CodeReplay"] : L["CodeFailed"];
+    }
+}

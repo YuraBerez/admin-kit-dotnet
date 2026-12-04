@@ -37,15 +37,18 @@ public sealed class AdminRouteViewTests : ShellTestContext
     }
 
     [Fact]
-    public void A_sensitive_page_without_an_mfa_session_says_so()
+    public void A_sensitive_page_without_an_mfa_session_goes_to_the_step_up_page_and_back()
     {
         Grants.Custom(_admin, EvaluatorKit.Secret);
         AdminState.Set(Principals.Admin(_admin));
+        var navigation = Services.GetRequiredService<Microsoft.AspNetCore.Components.NavigationManager>();
+        navigation.NavigateTo("module/secret?tab=2");
 
         var view = RenderRoute(typeof(SecretPage));
 
         Assert.Empty(view.FindAll(".test-page"));
-        Assert.Equal("This action needs a session with two-factor sign-in.", view.Find(".adminkit-access-denied").TextContent.Trim());
+        Assert.Empty(view.FindAll(".adminkit-access-denied"));
+        Assert.EndsWith("/step-up?ReturnUrl=" + Uri.EscapeDataString("/module/secret?tab=2"), navigation.Uri, StringComparison.Ordinal);
     }
 
     [Fact]

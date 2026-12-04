@@ -62,10 +62,12 @@ internal sealed class AdminRouteView : ComponentBase, IDisposable
             return;
         }
 
-        if (reason == AdminForbiddenReason.NotSignedIn)
+        if (reason is AdminForbiddenReason.NotSignedIn or AdminForbiddenReason.MfaRequired)
         {
+            // Sign in, or confirm a code on the step-up page; both come back to this page.
             var returnUrl = new Uri(Navigation.Uri).PathAndQuery;
-            Navigation.NavigateTo("login?ReturnUrl=" + Uri.EscapeDataString(returnUrl), forceLoad: true);
+            var page = reason == AdminForbiddenReason.NotSignedIn ? "login" : "step-up";
+            Navigation.NavigateTo(page + "?ReturnUrl=" + Uri.EscapeDataString(returnUrl), forceLoad: true);
             return;
         }
 
@@ -99,6 +101,12 @@ internal sealed class AdminRouteView : ComponentBase, IDisposable
         if (reason == AdminForbiddenReason.NotSignedIn)
         {
             Navigation.NavigateTo("login", forceLoad: true);
+            return;
+        }
+
+        if (reason == AdminForbiddenReason.MfaRequired)
+        {
+            Navigation.NavigateTo("step-up?ReturnUrl=" + Uri.EscapeDataString(new Uri(Navigation.Uri).PathAndQuery), forceLoad: true);
             return;
         }
 

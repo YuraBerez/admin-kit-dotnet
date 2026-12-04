@@ -1,0 +1,118 @@
+@page "/setup"
+@using System.ComponentModel
+@using AdminKit.Accounts
+@using AdminKit.Auth
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Components
+@using Microsoft.AspNetCore.Components.Forms
+@using Microsoft.AspNetCore.Components.Web
+@using Microsoft.AspNetCore.Http
+@using Microsoft.Extensions.Localization
+@using Microsoft.Extensions.Options
+@namespace AdminKit.Shell
+@layout SignInLayout
+@attribute [EditorBrowsable(EditorBrowsableState.Never)]
+@attribute [AllowAnonymous]
+@attribute [ExcludeFromInteractiveRouting]
+@inject AdminLinkService Links
+@inject AdminSignInService SignIn
+@inject NavigationManager Navigation
+@inject IOptions<AdminKitOptions> Options
+@inject IStringLocalizer<AdminKitStrings> L
+@* The first SuperAdmin with a setup token from the command line. The page exists only while no
+   active SuperAdmin exists (404 else). The token is always typed or pasted (no link). Not a contract. *@
+@if (_available)
+{
+  <PageTitle>@L["PageTitle", L["SetupTitle"]]</PageTitle>
+  <h1>@L["SetupTitle"]</h1>
+  <p>@L["SetupText"]</p>
+  @if (_message is not null)
+  {
+    <p class="adminkit-signin-error" role="alert">@_message</p>
+  }
+  <form method="post" @formname="adminkit-setup" @onsubmit="SubmitAsync">
+    <AntiforgeryToken />
+    <label for="adminkit-token">@L["SetupToken"]</label>
+    <input id="adminkit-token" name="Token" type="text" autocomplete="off" spellcheck="false" required />
+    <label for="adminkit-email">@L["Email"]</label>
+    <input id="adminkit-email" name="Email" type="email" autocomplete="username" required value="@Email" />
+    <label for="adminkit-name">@L["DisplayName"]</label>
+    <input id="adminkit-name" name="DisplayName" type="text" autocomplete="name" maxlength="100" required value="@DisplayName" />
+    <label for="adminkit-password">@L["NewPassword"]</label>
+    <input id="adminkit-password" name="Password" type="password" autocomplete="new-password" required />
+    <label for="adminkit-password-again">@L["NewPasswordAgain"]</label>
+    <input id="adminkit-password-again" name="PasswordAgain" type="password" autocomplete="new-password" required />
+    <button type="submit">@L["SetupButton"]</button>
+  </form>
+}
+else
+{
+  @* The form exists also without the page, so a POST finds its handler, which answers 404. *@
+  <form method="post" @formname="adminkit-setup" @onsubmit="SubmitAsync" hidden></form>
+}
+
+@code {
+    private bool _available;
+    private string? _message;
+
+    [CascadingParameter]
+    private HttpContext HttpContext { get; set; } = default!;
+
+    [SupplyParameterFromForm(FormName = "adminkit-setup")]
+    private string? Token { get; set; }
+
+    [SupplyParameterFromForm(FormName = "adminkit-setup")]
+    private string? Email { get; set; }
+
+    [SupplyParameterFromForm(FormName = "adminkit-setup")]
+    private string? DisplayName { get; set; }
+
+    [SupplyParameterFromForm(FormName = "adminkit-setup")]
+    private string? Password { get; set; }
+
+    [SupplyParameterFromForm(FormName = "adminkit-setup")]
+    private string? PasswordAgain { get; set; }
+
+    /// <inheritdoc />
+    protected override async Task OnInitializedAsync()
+    {
+        HttpContext.Response.Headers.CacheControl = "no-store";
+        _available = await Links.IsSetupAvailableAsync(HttpContext.RequestAborted);
+
+        // A POST answers 404 from its handler: the form must be found first (else 400).
+        if (!_available && !HttpMethods.IsPost(HttpContext.Request.Method))
+        {
+            Navigation.NotFound();
+        }
+    }
+
+    private async Task SubmitAsync()
+    {
+        if (!_available)
+        {
+            Navigation.NotFound();
+            return;
+        }
+
+        if (!string.Equals(Password, PasswordAgain, StringComparison.Ordinal))
+        {
+            _message = L["PasswordMismatch"];
+            return;
+        }
+
+        var result = await Links.CompleteSetupAsync(Token, Email, DisplayName, Password, HttpContext.RequestAborted);
+        switch (result.Outcome)
+        {
+            case AdminLinkOutcome.Succeeded:
+                Navigation.NavigateTo(await SignIn.StartNewAccountAsync(HttpContext, result.AdminId!.Value, HttpContext.RequestAborted));
+                return;
+            case AdminLinkOutcome.NotAvailable:
+                _available = false;
+                Navigation.NotFound();
+                return;
+            default:
+                _message = LinkMessages.For(L, result, Options.Value.Password.MinLength, "SetupInvalid");
+                return;
+        }
+    }
+}

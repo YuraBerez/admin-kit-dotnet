@@ -35,6 +35,20 @@ internal sealed class AdminSuperAdminRole(
         cache.InvalidateAfterCommit(unitOfWork);
     }
 
+    public async Task LockAsync(CancellationToken cancellationToken)
+    {
+        if (unitOfWork.Current is null)
+        {
+            throw new InvalidOperationException("The SuperAdmin role row is locked only inside IAdminUnitOfWork.ExecuteAsync, with the change that needs the lock.");
+        }
+
+        var context = await contexts.CreateAsync(cancellationToken).ConfigureAwait(false);
+        await using (context.ConfigureAwait(false))
+        {
+            await context.Roles.FromSql($"SELECT * FROM admin.roles WHERE id = {AdminBuiltInRoleIds.SuperAdmin} FOR UPDATE").AsNoTracking().ToListAsync(cancellationToken).ConfigureAwait(false);
+        }
+    }
+
     public async Task<bool> AnyActiveAsync(CancellationToken cancellationToken)
     {
         var context = await contexts.CreateAsync(cancellationToken).ConfigureAwait(false);

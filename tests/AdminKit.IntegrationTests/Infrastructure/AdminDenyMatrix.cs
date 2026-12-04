@@ -53,7 +53,7 @@ internal static class AdminDenyMatrix
 
             if (rule.Access == AdminPageAccess.AnyAdmin)
             {
-                await AssertOpensAsync(client, url, noRoles, because);
+                await AssertOpensAsync(client, url, noRoles, because, allowAdminRedirect: true);
                 continue;
             }
 
@@ -72,9 +72,19 @@ internal static class AdminDenyMatrix
         }
     }
 
-    private static async Task AssertOpensAsync(HttpClient client, string url, string cookie, string because, bool checkContent = true)
+    private static async Task AssertOpensAsync(HttpClient client, string url, string cookie, string because, bool checkContent = true, bool allowAdminRedirect = false)
     {
         using var response = await client.GetAsync(url, cookie);
+
+        // The own-account pages go on to another own-account page (for example the step-up of an
+        // admin without an authenticator goes to the enrollment), never to the access-denied page.
+        if (allowAdminRedirect && response.StatusCode == HttpStatusCode.Redirect)
+        {
+            var target = response.Headers.Location!.OriginalString;
+            Assert.True(target.Contains("/profile", StringComparison.Ordinal) || target.EndsWith("/login", StringComparison.Ordinal), $"{because}: redirected to {target}.");
+            return;
+        }
+
         Assert.True(response.StatusCode == HttpStatusCode.OK, $"{because}: expected 200, got {(int)response.StatusCode} {response.Headers.Location}.");
         if (checkContent)
         {
@@ -88,8 +98,9 @@ internal static class AdminDenyMatrix
         {
             Assert.True(response.StatusCode == HttpStatusCode.Redirect, $"{because}: expected a redirect, got {(int)response.StatusCode}.");
             var location = response.Headers.Location!;
-            Assert.Equal(prefix + "/access-denied", location.AbsolutePath);
-            var query = "?ReturnUrl=" + Uri.EscapeDataString(url) + (mfa ? "&reason=mfa" : string.Empty);
+            // A page that needs only an MFA session goes to the step-up page.
+            Assert.Equal(prefix + (mfa ? "/step-up" : "/access-denied"), location.AbsolutePath);
+            var query = "?ReturnUrl=" + Uri.EscapeDataString(url);
             Assert.Equal(query, location.Query);
         }
     }

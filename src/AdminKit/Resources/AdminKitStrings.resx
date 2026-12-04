@@ -221,10 +221,6 @@
     <value>You are signed out.</value>
     <comment>Shown on the sign-out page without a session.</comment>
   </data>
-  <data name="ForbiddenMfaHint" xml:space="preserve">
-    <value>Sign out and sign in again with your authenticator code to continue.</value>
-    <comment>Shown under a denied action that needs a two-factor session.</comment>
-  </data>
   <data name="MenuAdministration" xml:space="preserve">
     <value>Administration</value>
     <comment>Menu group of the roles, admins and audit pages.</comment>
@@ -580,5 +576,413 @@
   <data name="AuditNotFound" xml:space="preserve">
     <value>The entry does not exist. The retention can have deleted it.</value>
     <comment>Entry detail for an ID without a row.</comment>
+  </data>
+  <data name="AdminsTitle" xml:space="preserve">
+    <value>Admins</value>
+    <comment>Title of the admins list page and its menu entry.</comment>
+  </data>
+  <data name="AdminsBack" xml:space="preserve">
+    <value>Back to admins</value>
+    <comment>Link from an admin page back to the admins list.</comment>
+  </data>
+  <data name="AdminInvite" xml:space="preserve">
+    <value>Invite admin</value>
+    <comment>Button and title of the invitation page.</comment>
+  </data>
+  <data name="AdminRoles" xml:space="preserve">
+    <value>Roles</value>
+    <comment>Column and section title: the roles of an admin.</comment>
+  </data>
+  <data name="AdminStatus" xml:space="preserve">
+    <value>Status</value>
+    <comment>Column title: the account status.</comment>
+  </data>
+  <data name="AdminStatusActive" xml:space="preserve">
+    <value>Active</value>
+    <comment>Account status.</comment>
+  </data>
+  <data name="AdminStatusLocked" xml:space="preserve">
+    <value>Locked</value>
+    <comment>Account status: the sign-in is locked after too many failed attempts.</comment>
+  </data>
+  <data name="AdminStatusDeactivated" xml:space="preserve">
+    <value>Deactivated</value>
+    <comment>Account status.</comment>
+  </data>
+  <data name="AdminLastSignIn" xml:space="preserve">
+    <value>Last sign-in</value>
+    <comment>Column title: the time of the last sign-in.</comment>
+  </data>
+  <data name="AdminCreated" xml:space="preserve">
+    <value>Created</value>
+    <comment>Row title: the time the account was created.</comment>
+  </data>
+  <data name="AdminSelf" xml:space="preserve">
+    <value>This is your account. You cannot deactivate or delete it here. Use your profile to change your password or authenticator.</value>
+    <comment>Admin detail page of the own account.</comment>
+  </data>
+  <data name="AdminRolesSaved" xml:space="preserve">
+    <value>The roles are saved. The admin must sign in again.</value>
+    <comment>After a role change on the admin detail page.</comment>
+  </data>
+  <data name="AdminActions" xml:space="preserve">
+    <value>Actions</value>
+    <comment>Section title on the admin detail page.</comment>
+  </data>
+  <data name="AdminActionDone" xml:space="preserve">
+    <value>The action is done.</value>
+    <comment>After an action on the admin detail page.</comment>
+  </data>
+  <data name="AdminActionDeactivate" xml:space="preserve">
+    <value>Deactivate</value>
+    <comment>Admin action button.</comment>
+  </data>
+  <data name="AdminActionReactivate" xml:space="preserve">
+    <value>Reactivate</value>
+    <comment>Admin action button.</comment>
+  </data>
+  <data name="AdminActionDelete" xml:space="preserve">
+    <value>Delete</value>
+    <comment>Admin action button.</comment>
+  </data>
+  <data name="AdminActionUnlock" xml:space="preserve">
+    <value>Unlock</value>
+    <comment>Admin action button: clear the sign-in lockout.</comment>
+  </data>
+  <data name="AdminActionResetPassword" xml:space="preserve">
+    <value>Create password reset link</value>
+    <comment>Admin action button.</comment>
+  </data>
+  <data name="AdminActionResetMfa" xml:space="preserve">
+    <value>Reset two-factor sign-in</value>
+    <comment>Admin action button: remove the authenticator and the recovery codes.</comment>
+  </data>
+  <data name="AdminActionSignOutEverywhere" xml:space="preserve">
+    <value>Sign out everywhere</value>
+    <comment>Admin action button: end every session of the admin.</comment>
+  </data>
+  <data name="AdminConfirmDeactivate" xml:space="preserve">
+    <value>Deactivate {0}? The admin cannot sign in, and every session ends.</value>
+    <comment>Confirmation. {0} = display name.</comment>
+  </data>
+  <data name="AdminConfirmReactivate" xml:space="preserve">
+    <value>Reactivate {0}? The admin can sign in again.</value>
+    <comment>Confirmation. {0} = display name.</comment>
+  </data>
+  <data name="AdminConfirmDelete" xml:space="preserve">
+    <value>Delete {0}? This cannot be undone. The audit log keeps the entries of the admin.</value>
+    <comment>Confirmation. {0} = display name.</comment>
+  </data>
+  <data name="AdminConfirmUnlock" xml:space="preserve">
+    <value>Unlock the sign-in of {0}?</value>
+    <comment>Confirmation. {0} = display name.</comment>
+  </data>
+  <data name="AdminConfirmResetPassword" xml:space="preserve">
+    <value>Create a password reset link for {0}? Every session of the admin ends now, and earlier reset links stop working.</value>
+    <comment>Confirmation. {0} = display name.</comment>
+  </data>
+  <data name="AdminConfirmResetMfa" xml:space="preserve">
+    <value>Reset two-factor sign-in of {0}? The authenticator and the recovery codes stop working, every session ends, and the next sign-in sets up a new authenticator.</value>
+    <comment>Confirmation. {0} = display name.</comment>
+  </data>
+  <data name="AdminConfirmSignOutEverywhere" xml:space="preserve">
+    <value>End every session of {0}?</value>
+    <comment>Confirmation. {0} = display name.</comment>
+  </data>
+  <data name="AccountErrorNotFound" xml:space="preserve">
+    <value>The admin does not exist. It was maybe deleted.</value>
+    <comment>Account error NotFound.</comment>
+  </data>
+  <data name="AccountErrorConcurrency" xml:space="preserve">
+    <value>The admin was changed by another admin. Reload the page.</value>
+    <comment>Account error Concurrency.</comment>
+  </data>
+  <data name="AccountErrorSelf" xml:space="preserve">
+    <value>You cannot deactivate or delete your own account.</value>
+    <comment>Account error Self.</comment>
+  </data>
+  <data name="AccountErrorLastSuperAdmin" xml:space="preserve">
+    <value>At least one active admin must keep the SuperAdmin role.</value>
+    <comment>Account error LastSuperAdmin.</comment>
+  </data>
+  <data name="AccountErrorEmailInvalid" xml:space="preserve">
+    <value>Enter a valid email address.</value>
+    <comment>Account error EmailInvalid.</comment>
+  </data>
+  <data name="AccountErrorEmailTaken" xml:space="preserve">
+    <value>An admin with this email already exists.</value>
+    <comment>Account error EmailTaken.</comment>
+  </data>
+  <data name="AccountErrorInvitationNotFound" xml:space="preserve">
+    <value>The invitation is no longer open.</value>
+    <comment>Account error InvitationNotFound.</comment>
+  </data>
+  <data name="InvitationsTitle" xml:space="preserve">
+    <value>Open invitations</value>
+    <comment>Section title on the admins list.</comment>
+  </data>
+  <data name="InvitationsEmpty" xml:space="preserve">
+    <value>There are no open invitations.</value>
+    <comment>Admins list without open invitations.</comment>
+  </data>
+  <data name="InvitationExpires" xml:space="preserve">
+    <value>Expires</value>
+    <comment>Column title: the expiry of an invitation.</comment>
+  </data>
+  <data name="InvitationExpired" xml:space="preserve">
+    <value>Expired</value>
+    <comment>An invitation after its expiry.</comment>
+  </data>
+  <data name="InvitationRevoke" xml:space="preserve">
+    <value>Revoke</value>
+    <comment>Button: revoke an invitation.</comment>
+  </data>
+  <data name="InviteCreate" xml:space="preserve">
+    <value>Create invitation link</value>
+    <comment>Button on the invitation page.</comment>
+  </data>
+  <data name="InviteCreated" xml:space="preserve">
+    <value>The invitation for {0} is ready.</value>
+    <comment>After an invitation is created. {0} = email.</comment>
+  </data>
+  <data name="InviteLink" xml:space="preserve">
+    <value>Invitation link</value>
+    <comment>Label of the invitation link field.</comment>
+  </data>
+  <data name="InviteAnother" xml:space="preserve">
+    <value>Invite another admin</value>
+    <comment>Button after an invitation is created.</comment>
+  </data>
+  <data name="LinkShownOnce" xml:space="preserve">
+    <value>Copy the link now and send it to the person in a safe way. It is shown only once and works one time, until {0}.</value>
+    <comment>Shown with a one-time link. {0} = expiry time in UTC.</comment>
+  </data>
+  <data name="LinkCopy" xml:space="preserve">
+    <value>Copy link</value>
+    <comment>Button: copy a one-time link.</comment>
+  </data>
+  <data name="LinkCopied" xml:space="preserve">
+    <value>Copied</value>
+    <comment>Button text after the link was copied.</comment>
+  </data>
+  <data name="ResetLink" xml:space="preserve">
+    <value>Password reset link</value>
+    <comment>Label of the password reset link field.</comment>
+  </data>
+  <data name="InviteTitle" xml:space="preserve">
+    <value>Accept the invitation</value>
+    <comment>Title of the invitation accept page.</comment>
+  </data>
+  <data name="InviteTokenText" xml:space="preserve">
+    <value>Open the invitation link that you got. If the page does not continue, paste the part of the link after #t= here.</value>
+    <comment>Step 1 of the invitation accept page.</comment>
+  </data>
+  <data name="InviteText" xml:space="preserve">
+    <value>Set your name and a password for your admin account.</value>
+    <comment>Step 2 of the invitation accept page.</comment>
+  </data>
+  <data name="InviteButton" xml:space="preserve">
+    <value>Create my account</value>
+    <comment>Button of the invitation accept page.</comment>
+  </data>
+  <data name="InviteInvalid" xml:space="preserve">
+    <value>This invitation is no longer valid.</value>
+    <comment>The uniform message for an invitation token that is not valid.</comment>
+  </data>
+  <data name="LinkToken" xml:space="preserve">
+    <value>Token</value>
+    <comment>Label of the token field of a one-time link page.</comment>
+  </data>
+  <data name="ResetTitle" xml:space="preserve">
+    <value>Set a new password</value>
+    <comment>Title of the password reset page.</comment>
+  </data>
+  <data name="ResetTokenText" xml:space="preserve">
+    <value>Open the password reset link that you got. If the page does not continue, paste the part of the link after #t= here.</value>
+    <comment>Step 1 of the password reset page.</comment>
+  </data>
+  <data name="ResetButton" xml:space="preserve">
+    <value>Set password</value>
+    <comment>Button of the password reset page.</comment>
+  </data>
+  <data name="ResetInvalid" xml:space="preserve">
+    <value>This link is no longer valid.</value>
+    <comment>The uniform message for a reset token that is not valid.</comment>
+  </data>
+  <data name="SetupTitle" xml:space="preserve">
+    <value>Create the first SuperAdmin</value>
+    <comment>Title of the setup page.</comment>
+  </data>
+  <data name="SetupText" xml:space="preserve">
+    <value>Enter the setup token from the admin-kit setup-token command and the data of the first SuperAdmin.</value>
+    <comment>Text of the setup page.</comment>
+  </data>
+  <data name="SetupToken" xml:space="preserve">
+    <value>Setup token</value>
+    <comment>Label of the setup token field.</comment>
+  </data>
+  <data name="SetupButton" xml:space="preserve">
+    <value>Create SuperAdmin</value>
+    <comment>Button of the setup page.</comment>
+  </data>
+  <data name="SetupInvalid" xml:space="preserve">
+    <value>This setup token is not valid.</value>
+    <comment>The uniform message for a setup token that is not valid.</comment>
+  </data>
+  <data name="SignInCreated" xml:space="preserve">
+    <value>Your account is ready. Sign in.</value>
+    <comment>Login page notice after an account was created.</comment>
+  </data>
+  <data name="SignInPasswordReset" xml:space="preserve">
+    <value>Your password is set. Sign in with the new password.</value>
+    <comment>Login page notice after a password reset.</comment>
+  </data>
+  <data name="DisplayName" xml:space="preserve">
+    <value>Display name</value>
+    <comment>Label and column title.</comment>
+  </data>
+  <data name="DisplayNameInvalid" xml:space="preserve">
+    <value>Enter a display name with at most 100 characters.</value>
+    <comment>Validation of the display name.</comment>
+  </data>
+  <data name="DisplayNameSaved" xml:space="preserve">
+    <value>The display name is saved.</value>
+    <comment>Profile notice.</comment>
+  </data>
+  <data name="NewPassword" xml:space="preserve">
+    <value>New password</value>
+    <comment>Label of a new password field.</comment>
+  </data>
+  <data name="NewPasswordAgain" xml:space="preserve">
+    <value>New password again</value>
+    <comment>Label of the repeated new password field.</comment>
+  </data>
+  <data name="CurrentPassword" xml:space="preserve">
+    <value>Current password</value>
+    <comment>Label of the current password field.</comment>
+  </data>
+  <data name="CurrentPasswordWrong" xml:space="preserve">
+    <value>The current password is not correct.</value>
+    <comment>Profile: the current password check failed.</comment>
+  </data>
+  <data name="CurrentCode" xml:space="preserve">
+    <value>Current code from your authenticator app</value>
+    <comment>Label of the current TOTP code field.</comment>
+  </data>
+  <data name="PasswordMismatch" xml:space="preserve">
+    <value>The two passwords are not the same.</value>
+    <comment>Validation: the repeated password differs.</comment>
+  </data>
+  <data name="PasswordChanged" xml:space="preserve">
+    <value>The password is changed. Your other sessions end.</value>
+    <comment>Profile notice.</comment>
+  </data>
+  <data name="PasswordProblemEmpty" xml:space="preserve">
+    <value>Enter a password.</value>
+    <comment>Password rule Empty.</comment>
+  </data>
+  <data name="PasswordProblemTooShort" xml:space="preserve">
+    <value>The password must have at least {0} characters.</value>
+    <comment>Password rule TooShort. {0} = minimum length.</comment>
+  </data>
+  <data name="PasswordProblemTooLong" xml:space="preserve">
+    <value>The password must have at most {0} characters.</value>
+    <comment>Password rule TooLong. {0} = maximum length.</comment>
+  </data>
+  <data name="PasswordProblemSameAsAccount" xml:space="preserve">
+    <value>The password must not be the email or the display name.</value>
+    <comment>Password rule SameAsAccount.</comment>
+  </data>
+  <data name="PasswordProblemCommon" xml:space="preserve">
+    <value>This password is too common. Use a longer phrase that is not easy to guess.</value>
+    <comment>Password rule Common.</comment>
+  </data>
+  <data name="ProfileTitle" xml:space="preserve">
+    <value>My profile</value>
+    <comment>Title of the own profile page; tooltip of the user name in the app bar.</comment>
+  </data>
+  <data name="ChangePasswordTitle" xml:space="preserve">
+    <value>Password</value>
+    <comment>Profile section title.</comment>
+  </data>
+  <data name="ChangePasswordButton" xml:space="preserve">
+    <value>Change password</value>
+    <comment>Profile button.</comment>
+  </data>
+  <data name="MfaStatus" xml:space="preserve">
+    <value>Two-factor sign-in</value>
+    <comment>Label and column title: whether MFA is on.</comment>
+  </data>
+  <data name="MfaOn" xml:space="preserve">
+    <value>On</value>
+    <comment>Two-factor sign-in is on.</comment>
+  </data>
+  <data name="MfaOff" xml:space="preserve">
+    <value>Off</value>
+    <comment>Two-factor sign-in is off.</comment>
+  </data>
+  <data name="MfaTitleProfile" xml:space="preserve">
+    <value>Authenticator</value>
+    <comment>Profile section title.</comment>
+  </data>
+  <data name="MfaEnroll" xml:space="preserve">
+    <value>Set up an authenticator</value>
+    <comment>Profile link for an admin without MFA.</comment>
+  </data>
+  <data name="MfaReenroll" xml:space="preserve">
+    <value>Change the authenticator</value>
+    <comment>Profile link for an admin with MFA.</comment>
+  </data>
+  <data name="RecoveryCodesTitle" xml:space="preserve">
+    <value>New recovery codes</value>
+    <comment>Title above new recovery codes on the profile page.</comment>
+  </data>
+  <data name="RecoveryCodesRegenerate" xml:space="preserve">
+    <value>Make new recovery codes</value>
+    <comment>Profile button. The old codes stop working.</comment>
+  </data>
+  <data name="SessionsTitle" xml:space="preserve">
+    <value>Sessions</value>
+    <comment>Profile section title.</comment>
+  </data>
+  <data name="SignOutOthersText" xml:space="preserve">
+    <value>End every other session of your account, on this and other devices. This session stays signed in.</value>
+    <comment>Profile text.</comment>
+  </data>
+  <data name="SignOutOthersButton" xml:space="preserve">
+    <value>Sign out other sessions</value>
+    <comment>Profile button.</comment>
+  </data>
+  <data name="SignOutOthersDone" xml:space="preserve">
+    <value>Your other sessions end.</value>
+    <comment>Profile notice.</comment>
+  </data>
+  <data name="EnrollVerifyText" xml:space="preserve">
+    <value>Enter your current password to set up an authenticator.</value>
+    <comment>Step 1 of the enrollment from the profile, MFA off.</comment>
+  </data>
+  <data name="ReenrollVerifyText" xml:space="preserve">
+    <value>Enter your current password and a current code to change the authenticator. The current authenticator works until you confirm the new one.</value>
+    <comment>Step 1 of the re-enrollment from the profile.</comment>
+  </data>
+  <data name="ReenrollExpired" xml:space="preserve">
+    <value>This step is no longer valid. Start again.</value>
+    <comment>Re-enrollment ticket expired or the account changed.</comment>
+  </data>
+  <data name="StepUpTitle" xml:space="preserve">
+    <value>Confirm with your authenticator</value>
+    <comment>Title of the step-up page; button on the access-denied page.</comment>
+  </data>
+  <data name="StepUpText" xml:space="preserve">
+    <value>This page or action needs two-factor sign-in. Enter the current code from your authenticator app.</value>
+    <comment>Text of the step-up page.</comment>
+  </data>
+  <data name="BackToAdmin" xml:space="preserve">
+    <value>Back to the admin</value>
+    <comment>Link from the profile page to the dashboard.</comment>
+  </data>
+  <data name="Save" xml:space="preserve">
+    <value>Save</value>
+    <comment>Save button.</comment>
   </data>
 </root>

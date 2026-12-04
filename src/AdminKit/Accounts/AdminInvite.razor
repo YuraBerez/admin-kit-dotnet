@@ -1,0 +1,107 @@
+@page "/admins/invite"
+@using System.ComponentModel
+@using AdminKit.Accounts
+@using AdminKit.Components
+@using AdminKit.Roles
+@using Microsoft.AspNetCore.Components
+@using Microsoft.Extensions.Localization
+@using Microsoft.JSInterop
+@using MudBlazor
+@namespace AdminKit.Shell
+@attribute [EditorBrowsable(EditorBrowsableState.Never)]
+@attribute [AdminPermission("admins.manage")]
+@inject IAdminManagementService Admins
+@inject NavigationManager Navigation
+@inject IJSRuntime JS
+@inject IStringLocalizer<AdminKitStrings> L
+@* Invite an admin: email and roles (the picker lists only the roles that the admin may give). No
+   email is sent: the link is shown once, with the token in the URL fragment (never sent to a
+   server), and AdminKit keeps only its hash. Not a contract. *@
+<AdminPage Title="@L["AdminInvite"]">
+  <Actions>
+    <MudButton Href="admins" Variant="Variant.Text" Class="adminkit-admin-back">@L["AdminsBack"]</MudButton>
+  </Actions>
+  <ChildContent>
+    @if (_error is not null)
+    {
+      <MudAlert Severity="Severity.Error" Class="adminkit-admin-error">@_error</MudAlert>
+    }
+    @if (_link is not null)
+    {
+      <MudAlert Severity="Severity.Success" Class="adminkit-invite-created">@L["InviteCreated", _email ?? string.Empty]</MudAlert>
+      <MudText Typo="Typo.body2" Class="mt-4">@L["LinkShownOnce", AdminList.Time(_expires)]</MudText>
+      <MudTextField T="string" Value="@_link" ReadOnly="true" Label="@L["InviteLink"]" Class="adminkit-invite-link" />
+      <div class="adminkit-page-actions mt-4">
+        <MudButton Variant="Variant.Outlined" OnClick="CopyAsync" Class="adminkit-link-copy">@(_copied ? L["LinkCopied"] : L["LinkCopy"])</MudButton>
+        <MudButton Variant="Variant.Text" OnClick="Reset" Class="adminkit-invite-another">@L["InviteAnother"]</MudButton>
+      </div>
+    }
+    else
+    {
+      <MudTextField T="string" @bind-Value="_email" Label="@L["Email"]" InputType="InputType.Email" Required="true" Class="adminkit-invite-email" />
+      <MudText Typo="Typo.h6" HtmlTag="h2" Class="mt-6">@L["AdminRoles"]</MudText>
+      @Picker
+      <div class="adminkit-page-actions mt-6">
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="InviteAsync" Disabled="_busy" Class="adminkit-invite-create">@L["InviteCreate"]</MudButton>
+      </div>
+    }
+  </ChildContent>
+</AdminPage>
+
+@code {
+    private string? _email;
+    private IReadOnlySet<Guid> _roles = new HashSet<Guid>();
+    private string? _link;
+    private DateTimeOffset? _expires;
+    private string? _error;
+    private bool _busy;
+    private bool _copied;
+
+    // AdminRolePicker is internal, so it is not a markup tag.
+    private RenderFragment Picker => builder =>
+    {
+        builder.OpenComponent<AdminRolePicker>(0);
+        builder.AddComponentParameter(1, nameof(AdminRolePicker.Selected), _roles);
+        builder.AddComponentParameter(2, nameof(AdminRolePicker.SelectedChanged), EventCallback.Factory.Create<IReadOnlySet<Guid>>(this, roles => _roles = roles));
+        builder.AddComponentParameter(3, nameof(AdminRolePicker.Disabled), _busy);
+        builder.CloseComponent();
+    };
+
+    private async Task InviteAsync()
+    {
+        _busy = true;
+        _error = null;
+        try
+        {
+            var token = await Admins.InviteAsync(_email ?? string.Empty, _roles);
+            _link = Navigation.BaseUri + "invite#t=" + token.Token;
+            _expires = token.ExpiresAt;
+        }
+        catch (AdminAccountException ex)
+        {
+            _error = AdminAccountMessages.For(L, ex);
+        }
+        catch (AdminRoleException ex)
+        {
+            _error = AdminRoleMessages.For(L, ex);
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task CopyAsync()
+    {
+        await JS.InvokeVoidAsync("navigator.clipboard.writeText", _link);
+        _copied = true;
+    }
+
+    private void Reset()
+    {
+        _link = null;
+        _email = null;
+        _roles = new HashSet<Guid>();
+        _copied = false;
+    }
+}

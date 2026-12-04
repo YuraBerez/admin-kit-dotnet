@@ -30,6 +30,18 @@ internal sealed class AdminEnrollmentService(
     /// <summary>The audit action of an enrollment confirm, <c>succeeded</c> or <c>failed</c>.</summary>
     public const string EnrollAction = "admins.mfa.enroll";
 
+    /// <summary>
+    /// Drops the pending secret and makes a new one: a re-enrollment always shows a new secret, so a
+    /// secret that an earlier viewer saw never becomes live.
+    /// </summary>
+    public async Task<byte[]> RestartPendingSecretAsync(Guid adminId, CancellationToken cancellationToken)
+    {
+        await QueryAsync(
+            c => c.Database.ExecuteSqlAsync($"UPDATE admin.admins SET totp_pending_secret = NULL, version = version + 1 WHERE id = {adminId}", cancellationToken),
+            cancellationToken).ConfigureAwait(false);
+        return await GetOrCreatePendingSecretAsync(adminId, cancellationToken).ConfigureAwait(false);
+    }
+
     /// <summary>Returns the pending secret of the admin; makes one when there is none (or it cannot be decrypted).</summary>
     public async Task<byte[]> GetOrCreatePendingSecretAsync(Guid adminId, CancellationToken cancellationToken)
     {
@@ -62,12 +74,18 @@ internal sealed class AdminEnrollmentService(
     /// <summary>
     /// Checks <paramref name="code"/> against the pending secret and completes the enrollment.
     /// <paramref name="pendingNonceHash"/> is the nonce of the pending sign-in; the confirm writes
-    /// only while it is stored, and clears it.
+    /// only while it is stored, and clears it. Null for a re-enrollment from the own profile (full
+    /// cookie): the pending sign-in columns and the sign-in time stay, and the write needs
+    /// <paramref name="expectedStamp"/> (the stamp of the session) and an active admin, so a
+    /// session that was revoked in between cannot complete it.
     /// </summary>
-    public async Task<EnrollmentResult> ConfirmAsync(Guid adminId, string code, byte[] pendingNonceHash, CancellationToken cancellationToken)
+    public async Task<EnrollmentResult> ConfirmAsync(Guid adminId, string code, byte[]? pendingNonceHash, CancellationToken cancellationToken, string? expectedStamp = null)
     {
         ArgumentNullException.ThrowIfNull(code);
-        ArgumentNullException.ThrowIfNull(pendingNonceHash);
+        if (pendingNonceHash is null && expectedStamp is null)
+        {
+            throw new ArgumentException("A re-enrollment without a pending sign-in needs the stamp of the session.", nameof(expectedStamp));
+        }
 
         var reserved = await credentials.ReserveAsync(adminId, cancellationToken).ConfigureAwait(false);
         if (reserved is null)
@@ -107,37 +125,39 @@ internal sealed class AdminEnrollmentService(
         var now = time.GetUtcNow();
         var step = match.Step;
         var stamp = AdminSecrets.CreateSecurityStamp();
-        var codes = Enumerable.Range(0, AdminSecrets.RecoveryCodeCount).Select(_ => AdminSecrets.CreateRecoveryCode()).ToList();
+        var codes = NewRecoveryCodes();
         var accepted = await unitOfWork.ExecuteAsync(
             async ct =>
             {
                 var context = await contexts.CreateAsync(ct).ConfigureAwait(false);
                 await using (context.ConfigureAwait(false))
                 {
-                    var rows = await context.Database.ExecuteSqlAsync(
-                        $"""
-                        UPDATE admin.admins
-                        SET totp_secret = totp_pending_secret, totp_pending_secret = NULL, totp_last_time_step = {step},
-                            mfa_enabled = true, access_failed_count = 0, lockout_end = NULL,
-                            pending_sign_in_hash = NULL, pending_sign_in_step = NULL, last_sign_in_at = {now},
-                            security_stamp = {stamp}, version = version + 1
-                        WHERE id = {adminId} AND pending_sign_in_hash = {pendingNonceHash} AND totp_pending_secret = {stored}
-                        """,
-                        ct).ConfigureAwait(false);
+                    var rows = pendingNonceHash is null
+                        ? await context.Database.ExecuteSqlAsync(
+                            $"""
+                            UPDATE admin.admins
+                            SET totp_secret = totp_pending_secret, totp_pending_secret = NULL, totp_last_time_step = {step},
+                                mfa_enabled = true, access_failed_count = 0, lockout_end = NULL,
+                                security_stamp = {stamp}, version = version + 1
+                            WHERE id = {adminId} AND totp_pending_secret = {stored} AND security_stamp = {expectedStamp} AND is_active
+                            """,
+                            ct).ConfigureAwait(false)
+                        : await context.Database.ExecuteSqlAsync(
+                            $"""
+                            UPDATE admin.admins
+                            SET totp_secret = totp_pending_secret, totp_pending_secret = NULL, totp_last_time_step = {step},
+                                mfa_enabled = true, access_failed_count = 0, lockout_end = NULL,
+                                pending_sign_in_hash = NULL, pending_sign_in_step = NULL, last_sign_in_at = {now},
+                                security_stamp = {stamp}, version = version + 1
+                            WHERE id = {adminId} AND pending_sign_in_hash = {pendingNonceHash} AND totp_pending_secret = {stored}
+                            """,
+                            ct).ConfigureAwait(false);
                     if (rows != 1)
                     {
                         return false;
                     }
 
-                    await context.RecoveryCodes.Where(r => r.AdminId == adminId).ExecuteDeleteAsync(ct).ConfigureAwait(false);
-                    context.RecoveryCodes.AddRange(codes.Select(c => new AdminRecoveryCode
-                    {
-                        Id = Guid.CreateVersion7(now),
-                        AdminId = adminId,
-                        CodeHash = AdminSecrets.HashRecoveryCode(AdminSecrets.NormalizeRecoveryCode(c)!),
-                        CreatedAt = now,
-                    }));
-                    await context.SaveChangesAsync(ct).ConfigureAwait(false);
+                    await ReplaceRecoveryCodesAsync(context, adminId, codes, now, ct).ConfigureAwait(false);
                     var actor = await AdminAuditActors.AdminAsync(context, adminId, ct).ConfigureAwait(false);
                     await audit.WriteAsync(new AdminAuthAuditEntry(EnrollAction, AdminAuthAuditEntry.Succeeded, actor, "admin", adminId.ToString()), ct).ConfigureAwait(false);
                     return true;
@@ -152,6 +172,33 @@ internal sealed class AdminEnrollmentService(
         }
 
         return new EnrollmentResult(CredentialOutcome.Succeeded, codes, stamp);
+    }
+
+    /// <summary>A new recovery code set: <see cref="AdminSecrets.RecoveryCodeCount"/> codes, as the admin sees them.</summary>
+    public static List<string> NewRecoveryCodes() => [.. Enumerable.Range(0, AdminSecrets.RecoveryCodeCount).Select(_ => AdminSecrets.CreateRecoveryCode())];
+
+    /// <summary>Deletes the recovery codes of the admin and stores the hashes of <paramref name="codes"/>, in the context's unit.</summary>
+    public static async Task ReplaceRecoveryCodesAsync(AdminKitDbContext context, Guid adminId, IEnumerable<string> codes, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(codes);
+        await context.RecoveryCodes.Where(r => r.AdminId == adminId).ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false);
+        context.RecoveryCodes.AddRange(codes.Select(c => new AdminRecoveryCode
+        {
+            Id = Guid.CreateVersion7(now),
+            AdminId = adminId,
+            CodeHash = AdminSecrets.HashRecoveryCode(AdminSecrets.NormalizeRecoveryCode(c)!),
+            CreatedAt = now,
+        }));
+        await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>What the enrollment page shows for <paramref name="secret"/>: the key, the URI and the QR code.</summary>
+    public static EnrollmentStart Start(string issuer, string email, ReadOnlySpan<byte> secret)
+    {
+        var base32 = Base32.Encode(secret);
+        var uri = OtpAuthUri(issuer, email, base32);
+        return new EnrollmentStart(base32, uri, QrSvg(uri));
     }
 
     /// <summary>

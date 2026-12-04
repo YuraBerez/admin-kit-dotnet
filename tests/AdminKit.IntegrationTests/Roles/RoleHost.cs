@@ -140,6 +140,10 @@ internal sealed class AdminScope(IServiceScope scope) : IDisposable
 
     public IAdminUnitOfWork UnitOfWork => scope.ServiceProvider.GetRequiredService<IAdminUnitOfWork>();
 
+    public AdminKit.Accounts.IAdminManagementService Admins => scope.ServiceProvider.GetRequiredService<AdminKit.Accounts.IAdminManagementService>();
+
+    public AdminKit.Accounts.AdminLinkService Links => scope.ServiceProvider.GetRequiredService<AdminKit.Accounts.AdminLinkService>();
+
     public void Dispose() => scope.Dispose();
 }
 

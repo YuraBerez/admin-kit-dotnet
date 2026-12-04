@@ -4,6 +4,20 @@ using System.Text;
 
 namespace AdminKit.Auth;
 
+/// <summary>A password rule that a new password breaks.</summary>
+internal enum AdminPasswordProblem
+{
+    Empty = 0,
+    TooShort = 1,
+    TooLong = 2,
+
+    /// <summary>The password is the email or the display name.</summary>
+    SameAsAccount = 3,
+
+    /// <summary>The password is in the built-in list of common passwords.</summary>
+    Common = 4,
+}
+
 /// <summary>
 /// The password rules (NIST SP 800-63B style): a minimum length, at most 128 characters, no
 /// composition rules, not the email or the display name, not a common password.
@@ -14,12 +28,24 @@ internal static class AdminPasswordPolicy
 
     private static readonly Lazy<HashSet<string>> CommonPasswords = new(LoadCommonPasswords, LazyThreadSafetyMode.ExecutionAndPublication);
 
-    /// <summary>Returns an error message for the user, or null when the password is allowed.</summary>
-    public static string? Validate(string? password, int minLength, string? email, string? displayName)
+    /// <summary>Returns an error message for the command line, or null when the password is allowed.</summary>
+    public static string? Validate(string? password, int minLength, string? email, string? displayName) =>
+        Check(password, minLength, email, displayName) switch
+        {
+            null => null,
+            AdminPasswordProblem.Empty => "The password is empty.",
+            AdminPasswordProblem.TooShort => $"The password must have at least {minLength} characters.",
+            AdminPasswordProblem.TooLong => $"The password must have at most {MaxLength} characters.",
+            AdminPasswordProblem.SameAsAccount => "The password must not be the email or the display name.",
+            _ => "This password is too common. Use a longer phrase that is not easy to guess.",
+        };
+
+    /// <summary>Returns the rule that the password breaks, or null when it is allowed. The pages show the text of the rule.</summary>
+    public static AdminPasswordProblem? Check(string? password, int minLength, string? email, string? displayName)
     {
         if (string.IsNullOrEmpty(password))
         {
-            return "The password is empty.";
+            return AdminPasswordProblem.Empty;
         }
 
         // The length is in text elements (what a user sees as one character), after NFC.
@@ -27,25 +53,20 @@ internal static class AdminPasswordPolicy
         var length = new StringInfo(normalized).LengthInTextElements;
         if (length < minLength)
         {
-            return $"The password must have at least {minLength} characters.";
+            return AdminPasswordProblem.TooShort;
         }
 
         if (length > MaxLength)
         {
-            return $"The password must have at most {MaxLength} characters.";
+            return AdminPasswordProblem.TooLong;
         }
 
         if (Same(normalized, email) || Same(normalized, displayName))
         {
-            return "The password must not be the email or the display name.";
+            return AdminPasswordProblem.SameAsAccount;
         }
 
-        if (CommonPasswords.Value.Contains(normalized))
-        {
-            return "This password is too common. Use a longer phrase that is not easy to guess.";
-        }
-
-        return null;
+        return CommonPasswords.Value.Contains(normalized) ? AdminPasswordProblem.Common : null;
     }
 
     private static bool Same(string password, string? value) =>
