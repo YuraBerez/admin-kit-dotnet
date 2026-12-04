@@ -104,6 +104,7 @@ public sealed class BranchTests
         Assert.Contains("_content/MudBlazor/MudBlazor.min", html, StringComparison.Ordinal);
         Assert.Contains("_content/AdminKit/adminkit", html, StringComparison.Ordinal);
         Assert.Contains("mud-nav-link", html, StringComparison.Ordinal);
+        Assert.Contains("<aside", html, StringComparison.Ordinal);
         Assert.Contains(">Dashboard<", html, StringComparison.Ordinal);
     }
 
@@ -137,6 +138,40 @@ public sealed class BranchTests
         Assert.Contains("Page not found", body, StringComparison.Ordinal);
         Assert.DoesNotContain(PipelineHost.AdminName, body, StringComparison.Ordinal);
         Assert.DoesNotContain("<!--Blazor:", body, StringComparison.Ordinal);
+        Assert.DoesNotContain("mud-nav-link", body, StringComparison.Ordinal);
+        Assert.DoesNotContain("<aside", body, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("/admin/nope")]
+    [InlineData("/admin/not-found")]
+    [InlineData("/admin/login")]
+    [InlineData("/admin/")]
+    [InlineData("/admin/index.html")]
+    public async Task No_anonymous_admin_response_names_a_host_file(string url)
+    {
+        await using var host = PipelineHost.Create("fallback");
+        using var client = host.Client();
+
+        // The test host's manifest has _framework/dotnet.host-test.js (a host WebAssembly file).
+        using var response = await client.GetAsync(url);
+
+        var body = await response.Content.ReadAsStringAsync();
+        Assert.DoesNotContain("dotnet.host-test", body, StringComparison.Ordinal);
+        Assert.DoesNotContain("importmap", body, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_shell_has_no_import_map_of_the_host_files()
+    {
+        await using var host = PipelineHost.Create("fallback");
+        using var client = host.Client();
+
+        using var response = await client.GetAsync("/admin/", host.AdminCookie());
+
+        var body = await response.Content.ReadAsStringAsync();
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.DoesNotContain("dotnet.host-test", body, StringComparison.Ordinal);
     }
 
     [Fact]

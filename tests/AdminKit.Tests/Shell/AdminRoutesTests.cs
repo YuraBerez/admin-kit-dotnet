@@ -26,6 +26,8 @@ public sealed class AdminRoutesTests : ShellTestContext
     [Fact]
     public void The_start_page_is_the_dashboard_in_the_admin_layout()
     {
+        AdminState.Set(AdminContextTests.Admin("a-1", "Ada Admin"));
+
         var routes = Render<AdminRoutes>();
 
         Assert.Equal("AdminKit", routes.Find(".adminkit-product").TextContent.Trim());
@@ -42,6 +44,19 @@ public sealed class AdminRoutesTests : ShellTestContext
 
         Assert.Equal("Page not found", routes.Find("main h1").TextContent.Trim());
         Assert.Equal("AdminKit", routes.Find(".adminkit-product").TextContent.Trim());
+    }
+
+    [Fact]
+    public void An_anonymous_user_gets_no_menu()
+    {
+        Services.GetRequiredService<NavigationManager>().NavigateTo("nope");
+
+        var routes = Render<AdminRoutes>();
+
+        Assert.Empty(routes.FindAll(".mud-drawer"));
+        Assert.Empty(routes.FindAll("a.mud-nav-link"));
+        Assert.Empty(routes.FindAll("button[aria-label]"));
+        Assert.Equal("Page not found", routes.Find("main h1").TextContent.Trim());
     }
 
     private sealed class HostProvider : AuthenticationStateProvider

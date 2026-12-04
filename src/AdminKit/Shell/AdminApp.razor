@@ -9,7 +9,8 @@
 @inject IStringLocalizer<AdminKitStrings> L
 @* The root of the admin. Not a contract: the shell can change in any version. The reconnect UI
    is here and not in the interactive layout: Blazor finds #components-reconnect-modal once at
-   start, and the interactive render replaces the prerendered layout. *@
+   start, and the interactive render replaces the prerendered layout. No <ImportMap />: the shell
+   needs none, and it lists the JS files of the host's manifest, also on the anonymous 404 page. *@
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -18,7 +19,6 @@
   <base href="@BaseHref" />
   <link rel="stylesheet" href="@Assets["_content/MudBlazor/MudBlazor.min.css"]" />
   <link rel="stylesheet" href="@Assets["_content/AdminKit/adminkit.css"]" />
-  <ImportMap />
   <HeadOutlet @rendermode="PageRenderMode" />
 </head>
 <body>

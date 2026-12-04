@@ -8,19 +8,26 @@
 @inherits LayoutComponentBase
 @attribute [EditorBrowsable(EditorBrowsableState.Never)]
 @inject IStringLocalizer<AdminKitStrings> L
-@* The admin layout: app bar, menu drawer and the page in an error boundary. Not a contract. *@
+@* The admin layout: app bar, menu drawer and the page in an error boundary. An anonymous user
+   (the 404 page) gets no menu. Not a contract. *@
 <MudThemeProvider />
 <MudPopoverProvider />
 <MudLayout>
   <MudAppBar Elevation="1">
-    <MudIconButton Icon="@Icons.Material.Filled.Menu" Color="Color.Inherit" Edge="Edge.Start" OnClick="ToggleDrawer" aria-label="@L["MenuToggle"]" />
+    @if (_signedIn)
+    {
+      <MudIconButton Icon="@Icons.Material.Filled.Menu" Color="Color.Inherit" Edge="Edge.Start" OnClick="ToggleDrawer" aria-label="@L["MenuToggle"]" />
+    }
     <MudText Typo="Typo.h6" HtmlTag="span" Class="adminkit-product">@L["ProductName"]</MudText>
     <MudSpacer />
     <MudText Typo="Typo.body2" HtmlTag="span" Class="adminkit-user">@_userName</MudText>
   </MudAppBar>
-  <MudDrawer @bind-Open="_drawerOpen" ClipMode="DrawerClipMode.Always" Elevation="1">
-    <AdminNavMenu />
-  </MudDrawer>
+  @if (_signedIn)
+  {
+    <MudDrawer @bind-Open="_drawerOpen" ClipMode="DrawerClipMode.Always" Elevation="1">
+      <AdminNavMenu />
+    </MudDrawer>
+  }
   <MudMainContent>
     <main>
       <MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="adminkit-content">
@@ -38,6 +45,7 @@
 @code {
     private bool _drawerOpen = true;
     private string? _userName;
+    private bool _signedIn;
     private ErrorBoundary? _errorBoundary;
 
     [CascadingParameter]
@@ -50,7 +58,9 @@
         _errorBoundary?.Recover();
         if (AuthenticationState is not null)
         {
-            _userName = (await AuthenticationState).User.Identity?.Name;
+            var identity = (await AuthenticationState).User.Identity;
+            _signedIn = identity?.IsAuthenticated == true;
+            _userName = identity?.Name;
         }
     }
 

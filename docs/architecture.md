@@ -131,7 +131,8 @@ A/B tests, see #15; admin SSO) use the same module API.
 - 404 inside the shell: the branch re-executes an admin path that matches no endpoint to the
   shell's not-found page (`{prefix}/not-found`, `UseStatusCodePagesWithReExecute` in a new scope).
   The page is anonymous and static (`[ExcludeFromInteractiveRouting]`), so an unknown path gives
-  404 and not a redirect to the login page. A status from an endpoint (the hub's 401, an
+  404 and not a redirect to the login page. For an anonymous user the layout shows no menu, and
+  the shell has no import map (it would list the host's JS files). A status from an endpoint (the hub's 401, an
   antiforgery 400) keeps its own response.
 - The branch endpoint data sources are added to the shared `RouteOptions.EndpointDataSources`, so
   the host's OpenAPI document can see admin minimal-API endpoints. Every minimal-API endpoint
