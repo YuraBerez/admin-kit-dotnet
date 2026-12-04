@@ -56,7 +56,10 @@ Architecture and decisions: [docs/](docs/README.md).
 
 ```text
 src/AdminKit/                    the package (Razor Class Library)
+src/AdminKit.Abstractions/       contracts for host libraries (shared framework only)
+tools/AdminKit.DesignHost/       startup project for `dotnet ef`; not packed
 tests/AdminKit.Tests/            unit and component tests (xUnit, bUnit)
+tests/AdminKit.TestHost/         host for the integration tests (setting `Scenario`); not packed
 tests/AdminKit.IntegrationTests/ host tests (WebApplicationFactory + Testcontainers PostgreSQL)
 samples/AdminKit.Sample/         minimal host; not packed
 docs/                            architecture, ADRs (docs/adr/)
@@ -64,6 +67,8 @@ scripts/check.sh                 the full local gate
 scripts/check-content.sh         forbidden-content check used by CI
 docker-compose.yml               local PostgreSQL for the sample host
 ```
+
+Migrations: see `CONTRIBUTING.md` (generated migration classes are made `internal`).
 
 Only the projects under `src/` are packed. `Directory.Build.props` gives them the package
 metadata, XML docs and the public API analyzers.

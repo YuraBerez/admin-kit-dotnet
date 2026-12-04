@@ -1,9 +1,14 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/AdminKit/AdminKit.csproj" />
+    <Project Path="src/AdminKit.Abstractions/AdminKit.Abstractions.csproj" />
+  </Folder>
+  <Folder Name="/tools/">
+    <Project Path="tools/AdminKit.DesignHost/AdminKit.DesignHost.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/AdminKit.IntegrationTests/AdminKit.IntegrationTests.csproj" />
+    <Project Path="tests/AdminKit.TestHost/AdminKit.TestHost.csproj" />
     <Project Path="tests/AdminKit.Tests/AdminKit.Tests.csproj" />
   </Folder>
   <Folder Name="/samples/">

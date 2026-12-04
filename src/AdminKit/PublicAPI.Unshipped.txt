@@ -1,4 +1,17 @@
 #nullable enable
+AdminKit.AdminKitOptions
+AdminKit.AdminKitOptions.AdminKitOptions() -> void
+AdminKit.AdminKitOptions.ApplyMigrationsOnStart.get -> bool
+AdminKit.AdminKitOptions.ApplyMigrationsOnStart.set -> void
+AdminKit.AdminKitOptions.MigrationsConnectionString.get -> string?
+AdminKit.AdminKitOptions.MigrationsConnectionString.set -> void
+AdminKit.AdminKitOptions.MigrationsGrantTo.get -> string?
+AdminKit.AdminKitOptions.MigrationsGrantTo.set -> void
+AdminKit.AdminKitOptions.UseNpgsql(string! connectionString) -> AdminKit.AdminKitOptions!
 AdminKit.AdminKitVersion
 AdminKit.AdminKitVersion.AdminKitVersion() -> void
+Microsoft.Extensions.DependencyInjection.AdminKitServiceCollectionExtensions
+Microsoft.Extensions.Hosting.AdminKitHostExtensions
 static AdminKit.AdminKitVersion.Version.get -> string!
+static Microsoft.Extensions.DependencyInjection.AdminKitServiceCollectionExtensions.AddAdminKit(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, System.Action<AdminKit.AdminKitOptions!>! configure) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Microsoft.Extensions.Hosting.AdminKitHostExtensions.RunAdminKitCommandsAsync(this Microsoft.Extensions.Hosting.IHost! host, string![]! args) -> System.Threading.Tasks.Task<bool>!

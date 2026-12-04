@@ -15,6 +15,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\samples\AdminKit.Sample\AdminKit.Sample.csproj" />
+    <ProjectReference Include="..\AdminKit.TestHost\AdminKit.TestHost.csproj" />
   </ItemGroup>
 
 </Project>

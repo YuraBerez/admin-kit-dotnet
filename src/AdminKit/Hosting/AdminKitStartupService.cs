@@ -1,0 +1,48 @@
+using AdminKit.Data;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+
+namespace AdminKit.Hosting;
+
+/// <summary>
+/// Start tasks of AdminKit. It runs in <see cref="StartingAsync"/>, so the migration completes
+/// before the server accepts requests.
+/// </summary>
+internal sealed partial class AdminKitStartupService(
+    IOptions<AdminKitOptions> options,
+    AdminKitMigrator migrator,
+    ILogger<AdminKitStartupService> logger) : IHostedLifecycleService
+{
+    public async Task StartingAsync(CancellationToken cancellationToken)
+    {
+        var value = options.Value;
+        if (!value.ApplyMigrationsOnStart)
+        {
+            return;
+        }
+
+        if (value.MigrationsConnectionString is not null && value.MigrationsGrantTo is null)
+        {
+            LogNoGrant(logger);
+        }
+
+        await migrator.MigrateAsync(value.MigrationsGrantTo, cancellationToken).ConfigureAwait(false);
+    }
+
+    public Task StartAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+    public Task StartedAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+    public Task StoppingAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+    public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+    public Task StoppedAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+    [LoggerMessage(
+        EventId = 1,
+        Level = LogLevel.Warning,
+        Message = "AdminKit applies migrations with MigrationsConnectionString, but MigrationsGrantTo is not set. The runtime role can lack rights on new tables after an upgrade. Set o.MigrationsGrantTo to the runtime role.")]
+    private static partial void LogNoGrant(ILogger logger);
+}

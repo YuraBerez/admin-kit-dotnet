@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <Description>Host for the AdminKit integration tests. The setting Scenario selects its pipeline. Not packed.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\AdminKit\AdminKit.csproj" />
+  </ItemGroup>
+
+</Project>

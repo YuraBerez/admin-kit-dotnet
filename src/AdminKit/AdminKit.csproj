@@ -8,4 +8,18 @@
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>
 
+  <ItemGroup>
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.4" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\AdminKit.Abstractions\AdminKit.Abstractions.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="AdminKit.Tests" />
+    <InternalsVisibleTo Include="AdminKit.IntegrationTests" />
+    <InternalsVisibleTo Include="AdminKit.DesignHost" />
+  </ItemGroup>
+
 </Project>

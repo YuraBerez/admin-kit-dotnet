@@ -1,0 +1,30 @@
+#nullable enable
+AdminKit.AdminActor
+AdminKit.AdminActor.<Clone>$() -> AdminKit.AdminActor!
+AdminKit.AdminActor.AdminActor(string! Id, string! DisplayName, AdminKit.AdminActorKind Kind) -> void
+AdminKit.AdminActor.Deconstruct(out string! Id, out string! DisplayName, out AdminKit.AdminActorKind Kind) -> void
+AdminKit.AdminActor.DisplayName.get -> string!
+AdminKit.AdminActor.DisplayName.init -> void
+AdminKit.AdminActor.Equals(AdminKit.AdminActor? other) -> bool
+AdminKit.AdminActor.Id.get -> string!
+AdminKit.AdminActor.Id.init -> void
+AdminKit.AdminActor.Kind.get -> AdminKit.AdminActorKind
+AdminKit.AdminActor.Kind.init -> void
+AdminKit.AdminActorKind
+AdminKit.AdminActorKind.Admin = 1 -> AdminKit.AdminActorKind
+AdminKit.AdminActorKind.Anonymous = 0 -> AdminKit.AdminActorKind
+AdminKit.AdminActorKind.System = 2 -> AdminKit.AdminActorKind
+AdminKit.IAdminContext
+AdminKit.IAdminContext.Actor.get -> AdminKit.AdminActor!
+AdminKit.IAdminContext.CorrelationId.get -> string!
+AdminKit.IAdminContext.IsMfaSession.get -> bool
+AdminKit.IAdminContext.RemoteIp.get -> System.Net.IPAddress?
+AdminKit.IAdminUnitOfWork
+AdminKit.IAdminUnitOfWork.ExecuteAsync<T>(System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<T>!>! work, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<T>!
+override AdminKit.AdminActor.Equals(object? obj) -> bool
+override AdminKit.AdminActor.GetHashCode() -> int
+override AdminKit.AdminActor.ToString() -> string!
+static AdminKit.AdminActor.Anonymous.get -> AdminKit.AdminActor!
+static AdminKit.AdminActor.System(string! job) -> AdminKit.AdminActor!
+static AdminKit.AdminActor.operator !=(AdminKit.AdminActor? left, AdminKit.AdminActor? right) -> bool
+static AdminKit.AdminActor.operator ==(AdminKit.AdminActor? left, AdminKit.AdminActor? right) -> bool

@@ -108,6 +108,9 @@ A/B tests, see #15; admin SSO) use the same module API.
   `context.SetEndpoint(null)` and `Request.RouteValues.Clear()`. Then the branch runs its own
   `UseRouting`. A host `UseAuthorization` placed before `MapAdminKit` still sees the host
   endpoint; the getting-started guide says to call `MapAdminKit` before it.
+- A host that calls `UsePathBase` must call `UseAuthentication()` and `UseAuthorization()` itself,
+  after `MapAdminKit`. The implicit middleware that `WebApplication` adds runs before
+  `UsePathBase`, so with a host fallback policy the admin paths get 401.
 - The admin never sets the default authentication scheme. Every admin endpoint, page and the
   Blazor hub (`/admin/_blazor`) require the `AdminKit` policy, which names the `AdminKit` scheme.
   So the circuit's `HttpContext.User` comes from the admin cookie, never from the host's default
@@ -182,6 +185,11 @@ public interface IAdminContext
 | Interactive components (circuit) | `AuthenticationStateProvider` + a `CircuitHandler`; IP captured at circuit start; a new correlation ID per action |
 | Event handlers | The context of the action that published the event (copied into the dispatch) |
 | Background jobs (retention, data protection key rotation) | System actor `system:<job>`; no IP |
+| Command-line commands | System actor `system:cli`; no IP |
+
+`AdminActor` has an `Id`, a `DisplayName` and an `AdminActorKind`: `Admin` (a signed-in admin),
+`System` (`AdminActor.System("cli")` gives the ID `system:cli`) or `Anonymous`
+(`AdminActor.Anonymous`, for example a failed sign-in before the admin is known).
 
 `IAdminContext` is scoped. In Blazor Server the DI scope is the circuit, so the context lives as
 long as the circuit and is captured at circuit start.
@@ -201,7 +209,7 @@ Table and column names use `snake_case`. All times are `timestamptz` in UTC. IDs
 | `role_permissions` | Permissions of a custom or code role | `role_id`, `permission` |
 | `admin_roles` | Role assignment | `admin_id`, `role_id` |
 | `audit_entries` | Append-only audit | `id` (`bigint` identity), `occurred_at`, `actor_id`, `actor_name` (copy at write time), `ip`, `action`, `module`, `target_type`, `target_id`, `outcome` (`succeeded`, `failed`, `attempted`), `before` (`jsonb`), `after` (`jsonb`), `reason`, `correlation_id` |
-| `settings` | Admin and module settings | `key`, `value` (`jsonb`), `updated_at`, `updated_by` |
+| `settings` | Admin and module settings | `key` (`text`), `value` (`jsonb`), `updated_at`, `updated_by` (`text`: an admin ID or a system actor such as `system:cli`) |
 | `data_protection_keys` | Opt-in Data Protection key ring (see below) | `id`, `friendly_name`, `xml` |
 
 Rules:
@@ -234,6 +242,15 @@ dotnet MyApi.dll admin-kit setup-token --expires 30m
 dotnet MyApi.dll admin-kit unlock --email owner@example.com
 ```
 
+- Exit codes: 0 success; 1 failure (database error, role does not exist, options not valid);
+  2 unknown command or bad arguments (usage on standard error). Arguments that do not start with
+  `admin-kit` return false, and the host runs as usual. The options are checked before a command
+  runs.
+- `ApplyMigrationsOnStart` migrates in `IHostedLifecycleService.StartingAsync`, before the server
+  accepts requests. A failed migration stops the start. Hosts that start at the same time are
+  safe: the migration locks `admin.__migrations_history` in its transaction.
+- Migrations and grants use `MigrationsConnectionString` when it is set, else the runtime
+  connection string.
 - `create-superadmin` reads the password from standard input (no echo) or from the environment
   variable `ADMINKIT_SUPERADMIN_PASSWORD`. It never accepts a password as an argument, because
   arguments are visible in the process list and in shell history. The new SuperAdmin must enroll
@@ -247,9 +264,24 @@ Recommended setup: two PostgreSQL roles.
 
 - **Migration role**: owns schema `admin`; used only by `admin-kit migrate`
   (`o.MigrationsConnectionString`).
-- **Runtime role**: used by the running host. `--grant-to` gives it `SELECT`, `INSERT`, `UPDATE`
-  and `DELETE` on the tables, and only `SELECT`, `INSERT` and `DELETE` on `audit_entries`. It does
-  not own the tables, so it cannot drop or disable a trigger.
+- **Runtime role**: used by the running host. `--grant-to` gives it `USAGE` on schema `admin`,
+  `SELECT`, `INSERT`, `UPDATE` and `DELETE` on the tables, `USAGE` and `SELECT` on the sequences,
+  and only `SELECT`, `INSERT` and `DELETE` on `audit_entries`. It gets no rights on
+  `admin.__migrations_history`: a changed row there would make a later migration run again or be
+  skipped. It does not own the tables, so it cannot drop or disable a trigger.
+- The grant takes a transaction-level advisory lock with a fixed key first, so hosts that start
+  together do not grant at the same time (concurrent `GRANT` on one object fails in PostgreSQL).
+- With `ApplyMigrationsOnStart` and a migration role, `o.MigrationsGrantTo = "<runtime-role>"`
+  makes the same grant after every startup migration, so the new tables of an upgrade get the
+  rights. Without it, AdminKit logs a warning at start. `MigrationsGrantTo` needs
+  `MigrationsConnectionString`.
+- Role checks for both: the name is not empty, is not `public` (any case: a grant to `PUBLIC`
+  gives the rights to every role) and does not start with `pg_` (exit code 2). The role must exist
+  in `pg_roles` (exit code 1). The role must not be the migration connection's own role or the
+  owner of schema `admin` or its history table (exit code 2; at start, an options error when it
+  is the user of `MigrationsConnectionString`, else a start failure). A one-role setup has
+  nothing to grant, and the revoke on the history table would lock the owner out of it. The name never goes into the SQL text: it is a parameter, and
+  `format('%I')` quotes it as one identifier.
 
 With one role for both, the audit triggers protect against bugs and the UI, not against code that
 runs with the database role (modules have full trust, T14).
