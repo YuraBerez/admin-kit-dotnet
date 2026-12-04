@@ -39,7 +39,8 @@ dotnet run --project samples/AdminKit.Sample
   to `PublicAPI.Shipped.txt`.
 - Public components can be `.razor` files. The Razor project suppresses only RS0041 (generated
   code is nullable-oblivious); RS0016 and RS0017 stay on, and the `PublicAPI` files keep the
-  generated `~override ...BuildRenderTree` lines. Do not add `_Imports.razor`. See
+  generated `~override ...BuildRenderTree` lines. Do not add `_Imports.razor`; start every
+  `.razor` file with its own `@using` lines (C# global usings do not resolve component tags). See
   [ADR-0010](docs/adr/0010-razor-components-public-api.md).
 - Never suppress a security analyzer rule to make the build pass. Fix the code.
 - Add a `CHANGELOG.md` entry under `[Unreleased]`.

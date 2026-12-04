@@ -26,8 +26,10 @@ subscriptions) use only this API.
 - **Pages.** Blazor builds routes only from `[Route]` (`@page`) attributes in known assemblies.
   So a module adds its assembly (`AddPages(assembly)`), and the permission of a page has one
   place: `[AdminPermission]` on the component. The start fails when a routable component in a
-  page assembly has no `[AdminPermission]` (or the explicit `[AdminAnyAdmin]`). Menu items point
-  to a page type and take its permission.
+  page assembly has no `[AdminPermission]` (or the explicit `[AdminAnyAdmin]`), and lists the
+  type names it rejects. The router cannot filter inside an assembly, so a page assembly holds
+  admin pages only: module pages live in their own Razor Class Library, never in the host's
+  assembly. Menu items point to a page type and take its permission.
 - **Action runner.** It handles the shared steps of an action: permission and MFA check,
   confirmation, required reason, audit entries, events after the commit.
 - **Event bus.** In-process, after the commit, at most once in 0.x.

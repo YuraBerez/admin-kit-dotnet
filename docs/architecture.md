@@ -363,10 +363,22 @@ There is one route table: the Blazor router. `AddPages(assembly)` adds the assem
 router (`AdditionalAssemblies`) and to `MapRazorComponents`. Routes are relative to the admin
 prefix (`@page "/billing/grants"` is `/admin/billing/grants`).
 
+A page assembly must hold admin pages only. The Blazor router adds every routable component of an
+assembly and cannot filter by type or namespace, so `AddPages` on an assembly with other Blazor
+pages would make those pages routable under the admin prefix too. So:
+
+- Module pages live in their own Razor Class Library (for example `MyApp.Admin`). A host module
+  without pages (actions, user tabs, dashboard widgets: components that are not routable) can stay
+  in the host assembly, because those components are rendered by type and are not scanned.
+- `AddPages` rejects the entry assembly of the host and any assembly that holds the host's root
+  component.
+- The sample host (#10) keeps its custom module with pages in a separate project.
+
 The permission of a page has one place: `[AdminPermission("...")]` on the component. On start,
 AdminKit scans every page assembly. It fails the start when a routable component has no
 `[AdminPermission]` and no `[AdminAnyAdmin]` (allowed only for the admin's own profile and the
-dashboard shell). So a module page cannot be reachable without a check. The router's
+dashboard shell). The error lists the full type name and the route of every rejected component.
+So a module page cannot be reachable without a check. The router's
 authorization check covers interactive navigation; the endpoint check covers the first request.
 
 ### Cross-cutting services
