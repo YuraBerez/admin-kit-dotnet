@@ -1,7 +1,7 @@
 # Writing a module
 
 A module adds permissions, admin pages and menu entries to AdminKit. The built-in features
-(roles, admins, settings) use the same API. This guide gives the rules for module authors.
+(roles, admins, settings, audit) use the same API. This guide gives the rules for module authors.
 Architecture: [architecture.md](architecture.md#module-api). Decision:
 [ADR-0006](adr/0006-module-api.md). User tabs, dashboard widgets and actions come in a later
 part of this guide, with their extension points.

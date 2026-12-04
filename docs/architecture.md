@@ -551,7 +551,8 @@ runs with the database role (modules have full trust, T14).
 ### Audit page
 
 - Route `/audit`, permission `audit.read` (module `audit`, sensitive: an MFA session; granted to
-  the built-in role Admin, not to Manager), menu entry "Audit log" in group "Administration".
+  the built-in role Admin, not to Manager), menu entry "Audit log" in group `admin` (Administration). The built-in module `audit`
+  registers the permission and the menu entry with `IAdminModule`, like the other built-in modules.
   Read-only: no edit, delete or export control (export is not in 0.1). Reading the page is not
   audited.
 - `IAdminAuditReader` (internal, scoped) checks `audit.read` on every call and reads with
@@ -758,8 +759,8 @@ assignment): `roles.create`, `roles.update`, `roles.delete`,
 
 ## Module API
 
-Every module, built-in or not, uses this API. The roles, admins and settings features are
-built-in modules today; audit and users join with #6 and #8. Plan:
+Every module, built-in or not, uses this API. The roles, admins, settings and audit features
+are built-in modules today; users joins with #8. Plan:
 [plans/modules.md](plans/modules.md). PR 1 of #7 ships modules, permissions, pages and menu;
 user tabs, dashboard widgets (PR 2) and actions (PR 3) follow on the same builder.
 
@@ -798,7 +799,7 @@ public sealed class AdminKitBuilder   // returned by AddAdminKit
 ```
 
 - **Registration.** `AddAdminKit` registers the core and the built-in modules (`roles`,
-  `admins`, `settings`, in this order) and returns `AdminKitBuilder`. `AddModule` creates the
+  `admins`, `settings`, `audit`, in this order) and returns `AdminKitBuilder`. `AddModule` creates the
   module and calls `Configure` at once, exactly one time, so the module adds its services before
   the container is built. Host modules follow in call order. A package extends the builder
   (`builder.AddStoreBilling(...)`), as authentication handlers extend `AuthenticationBuilder`.

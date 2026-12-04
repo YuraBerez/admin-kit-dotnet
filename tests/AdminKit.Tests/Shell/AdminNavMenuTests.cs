@@ -75,6 +75,18 @@ public sealed class AdminNavMenuTests : ShellTestContext
     }
 
     [Fact]
+    public void The_audit_entry_shows_for_the_built_in_role_Admin_with_mfa_only()
+    {
+        Grants.BuiltIn(_admin, AdminKit.Authorization.AdminBuiltInRoleIds.Admin);
+        AdminState.Set(Principals.Admin(_admin, mfa: true));
+
+        Assert.Equal(["", "audit"], Render<AdminNavMenu>().FindAll("a.mud-nav-link").Select(a => a.GetAttribute("href")));
+
+        AdminState.Set(Principals.Admin(_admin, mfa: false));
+        Assert.Equal([""], Render<AdminNavMenu>().FindAll("a.mud-nav-link").Select(a => a.GetAttribute("href")));
+    }
+
+    [Fact]
     public void Module_items_show_with_the_page_permission_and_an_empty_module_group_is_hidden()
     {
         Grants.Custom(_admin, EvaluatorKit.Read);
@@ -141,17 +153,5 @@ public sealed class AdminMenuTests
         Assert.Equal([null, "Shop", "MenuAdministration"], menu.Groups.Select(g => g.Title));
         Assert.Equal(typeof(AdminKitStrings), menu.Groups[2].Strings);
         Assert.Equal(["shop/orders", "roles", "audit"], menu.Groups[2].Items.Select(i => i.Href));
-    }
-
-    [Fact]
-    public void The_audit_entry_shows_for_the_built_in_role_Admin_with_mfa_only()
-    {
-        Grants.BuiltIn(_admin, AdminKit.Authorization.AdminBuiltInRoleIds.Admin);
-        AdminState.Set(Principals.Admin(_admin, mfa: true));
-
-        Assert.Equal(["", "audit"], Render<AdminNavMenu>().FindAll("a.mud-nav-link").Select(a => a.GetAttribute("href")));
-
-        AdminState.Set(Principals.Admin(_admin, mfa: false));
-        Assert.Equal([""], Render<AdminNavMenu>().FindAll("a.mud-nav-link").Select(a => a.GetAttribute("href")));
     }
 }
