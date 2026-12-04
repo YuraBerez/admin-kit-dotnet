@@ -251,10 +251,10 @@ Table and column names use `snake_case`. All times are `timestamptz` in UTC. IDs
 
 | Table | Purpose | Key columns |
 |---|---|---|
-| `admins` | Admin accounts | `id`, `email`, `normalized_email` (unique), `display_name`, `password_hash`, `security_stamp`, `totp_secret` (encrypted with Data Protection), `totp_last_time_step`, `mfa_enabled`, `access_failed_count`, `lockout_end`, `is_active`, `created_at`, `last_sign_in_at` |
-| `admin_recovery_codes` | MFA recovery codes | `admin_id`, `code_hash`, `used_at` |
-| `admin_invitations` | Invite links | `id`, `email`, `role_ids`, `token_hash`, `expires_at`, `created_by`, `accepted_at` |
-| `setup_tokens` | One-time token for the first SuperAdmin | `token_hash`, `expires_at`, `used_at` |
+| `admins` | Admin accounts | `id`, `email`, `normalized_email` (unique; trimmed, upper case), `display_name`, `password_hash`, `password_changed_at`, `security_stamp`, `totp_secret` and `totp_pending_secret` (encrypted with Data Protection), `totp_last_time_step`, `mfa_enabled`, `pending_sign_in_hash`, `pending_sign_in_step`, `access_failed_count`, `lockout_end`, `is_active`, `deactivated_at`, `created_at`, `created_by` (`text`: an admin ID or a system actor), `last_sign_in_at`, `version` (concurrency token) |
+| `admin_recovery_codes` | MFA recovery codes | `id`, `admin_id` (cascade delete), `code_hash` (unique per admin), `created_at`, `used_at` |
+| `admin_invitations` | Invite links | `id`, `email`, `normalized_email` (one open invite per email: partial unique index), `role_ids` (`uuid[]`), `token_hash` (unique), `created_at`, `expires_at`, `created_by` (set null when the inviter is deleted), `accepted_at`, `accepted_admin_id`, `revoked_at`, `revoked_by` |
+| `admin_tokens` | Single-use setup and password reset tokens | `id`, `purpose` (`setup`, `password_reset`), `admin_id` (null for `setup`; cascade delete), `token_hash` (unique), `created_at`, `created_by`, `expires_at`, `used_at` |
 | `roles` | Built-in and custom roles | `id`, `name` (unique), `description`, `kind` (`built_in`, `code`, `custom`), `updated_at`, `version` |
 | `role_permissions` | Permissions of a custom or code role | `role_id`, `permission` |
 | `admin_roles` | Role assignment | `admin_id`, `role_id` |
@@ -268,7 +268,29 @@ Rules:
   start, so a new module permission reaches them without a migration.
 - Secrets (password hashes, TOTP secrets, token hashes) never go to `audit_entries` or to logs.
 - A TOTP code is accepted only for a time step greater than `totp_last_time_step`, so a code
-  cannot be used twice.
+  cannot be used twice. The success write has the step condition in its `WHERE`, so two parallel
+  posts of one code give one success.
+
+Secrets at rest:
+
+| Secret | Stored as |
+|---|---|
+| Password | `PasswordHasher` V3 (PBKDF2-HMAC-SHA512, 210,000 iterations; own options, not the host's `PasswordHasherOptions`). The text is NFC-normalized first. An older hash is replaced at the next sign-in |
+| TOTP secret (live and pending) | 20 random bytes, protected with `IDataProtector` (purpose `AdminKit.TotpSecret.v1`). A secret that cannot be decrypted (key lost) is a sign-in result, not an error: the admin uses a recovery code |
+| Recovery code | 16 Base32 characters (80 bits), shown as `XXXX-XXXX-XXXX-XXXX`; SHA-256 of the code in upper case without `-` and spaces |
+| Setup, reset and invitation token; pending sign-in nonce | 32 random bytes, base64url; SHA-256 of the text |
+| Security stamp | 32 random bytes, base64url (not a secret; a new value ends the other sessions) |
+
+Attempt reservation and lockout: every password, TOTP and recovery code attempt for a known admin
+first runs one `UPDATE ... RETURNING` that adds the attempt to `access_failed_count` and checks
+`lockout_end` in the same statement, before any verify. No row means locked. So a parallel burst
+cannot run more verifies than `o.SignIn.MaxFailedAttempts` (default 5) per lockout
+(`o.SignIn.LockoutDuration`, default 15 minutes). An expired lockout starts a new count at 1.
+Password, TOTP and recovery codes share the counter; only the step that completes a sign-in
+resets it, so a known password does not buy new TOTP guesses. The password hasher runs once for
+every outcome (a dummy hash for an unknown email or a locked account). The checks commit their own
+transactions and throw inside an open `IAdminUnitOfWork` unit: a rollback of the caller must not
+give a counted attempt back or keep a consumed recovery code.
 - A package that stores data owns its own `DbContext` and migrations in schema `admin`, with a
   table prefix (ADR-0003).
 
@@ -290,6 +312,8 @@ dotnet MyApi.dll admin-kit migrate [--grant-to <runtime-role>]
 dotnet MyApi.dll admin-kit create-superadmin --email owner@example.com
 dotnet MyApi.dll admin-kit setup-token --expires 30m
 dotnet MyApi.dll admin-kit unlock --email owner@example.com
+dotnet MyApi.dll admin-kit reset-mfa --email owner@example.com
+dotnet MyApi.dll admin-kit reset-password --email owner@example.com
 ```
 
 - Exit codes: 0 success; 1 failure (database error, role does not exist, options not valid);
@@ -298,15 +322,38 @@ dotnet MyApi.dll admin-kit unlock --email owner@example.com
   runs.
 - `ApplyMigrationsOnStart` migrates in `IHostedLifecycleService.StartingAsync`, before the server
   accepts requests. A failed migration stops the start. Hosts that start at the same time are
-  safe: the migration locks `admin.__migrations_history` in its transaction.
+  safe: the migration holds a session-level advisory lock with a fixed key on its own
+  connection for the whole run. A waiting host has no command timeout on the lock, so it waits
+  for a long migration of another host; cancellation still ends the wait. (EF Core locks the history table only per migration
+  transaction, which does not stop a second host between two pending migrations.)
 - Migrations and grants use `MigrationsConnectionString` when it is set, else the runtime
   connection string.
-- `create-superadmin` reads the password from standard input (no echo) or from the environment
-  variable `ADMINKIT_SUPERADMIN_PASSWORD`. It never accepts a password as an argument, because
-  arguments are visible in the process list and in shell history. The new SuperAdmin must enroll
-  TOTP at the first sign-in.
-- `unlock` clears the lockout of one admin. It is the way back in when the only SuperAdmin is
-  locked out. It writes an audit entry with the system actor `system:cli`.
+- `create-superadmin --email <e> [--display-name <n>]` reads the password from the environment
+  variable `ADMINKIT_SUPERADMIN_PASSWORD` when it is set; else from standard input: twice without
+  echo from a terminal, or one line from redirected input. It never accepts a password as an
+  argument, because arguments are visible in the process list and in shell history: any
+  `--password...` argument gives exit code 2 before any database work. An existing email
+  (any case) or a password that fails the policy gives exit code 1. It is allowed when a
+  SuperAdmin exists. The new SuperAdmin enrolls TOTP at the first sign-in.
+- `setup-token [--expires 30m]` (5 minutes to 24 hours) works only when no active SuperAdmin
+  exists (else exit code 1). It marks earlier unused setup tokens as used and prints the new
+  token on standard output only; it is never logged.
+- `unlock --email <e>` clears the lockout of one admin. It is the way back in when the only
+  SuperAdmin is locked out. It does not change the security stamp.
+- `reset-mfa --email <e>` removes the TOTP secrets and the recovery codes and renews the stamp;
+  the next sign-in enrolls again. It is the way back in for an admin without the authenticator
+  and the recovery codes.
+- `reset-password --email <e>` sets a new password from `ADMINKIT_RESET_PASSWORD` or standard
+  input (as `create-superadmin`), clears the lockout and renews the stamp.
+- Every account command writes its audit entry (`admins.create` with `source=cli`,
+  `setup.token.create`, `admins.unlock`, `admins.mfa.reset`, `admins.password.reset`) with the
+  system actor `system:cli`, in the same transaction as the change.
+- Password rules: at least `o.Password.MinLength` characters (default 12, 8 to 64; counted in text
+  elements), at most 128, no composition rules, not the email or the display name, not in the
+  built-in list of 1,000 common passwords.
+- Until the permissions feature adds the roles tables, every active admin counts as a
+  SuperAdmin: there are no roles and no permission checks yet. The permissions feature replaces
+  this rule and assigns the SuperAdmin role in `create-superadmin`.
 
 ### Database roles
 
@@ -351,6 +398,25 @@ runs with the database role (modules have full trust, T14).
   runner first commits an `attempted` entry, then calls the store, then appends a `succeeded` or
   `failed` entry with the same correlation ID. No row is updated. An `attempted` entry without a
   result shows as "unknown outcome" on the audit page.
+
+### Data Protection keys: persistence check
+
+TOTP secrets and admin cookies need a key ring that survives a restart. A start check reads
+`IOptions<KeyManagementOptions>.Value.XmlRepository`:
+
+- Set (`PersistKeysTo...`, an own repository): nothing to report.
+- Not set on Azure App Service with app storage (`WEBSITE_INSTANCE_ID` set, and
+  `WEBSITES_ENABLE_APP_SERVICE_STORAGE` not `false` on Windows or exactly `true` on Linux): an
+  information line; the default repository is the shared `%HOME%` key directory. On Linux an
+  unset value counts as off, because a custom container has app storage off by default and the
+  check cannot tell it from a built-in image.
+- Not set elsewhere, or the `IDataProtectionProvider` is `EphemeralDataProtectionProvider`: a
+  warning in Development; in other environments the start fails with an
+  `OptionsValidationException`. `o.AllowUnpersistedDataProtectionKeys = true` turns the error
+  into the warning, for a host that persists keys in a way the check cannot see (an IIS app pool
+  with a loaded user profile, a mounted default key directory).
+
+The check runs only when the host starts, not for an `admin-kit` command.
 
 ### Data Protection keys (opt-in)
 

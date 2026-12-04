@@ -21,8 +21,11 @@ power than app users.
 Option 3. Admin accounts live in schema `admin`. AdminKit registers the cookie scheme `AdminKit`
 and never changes the default scheme. The cookie has `Path` set to the admin prefix, `HttpOnly`,
 `Secure`, `SameSite=Strict`, a short sliding lifetime and an absolute limit. AdminKit uses the
-ASP.NET Core Identity core services (password hasher, lockout, TOTP) for its own `AdminAccount`
-type, with stores on `AdminKitDbContext`. It does not use the Identity UI or `IdentityDbContext`.
+Identity password hasher (`PasswordHasher<AdminAccount>` with its own options) for its own
+`AdminAccount` type on `AdminKitDbContext`. Lockout and TOTP follow the Identity semantics with an
+own replay-safe implementation: the Identity TOTP service gives no time step, so the replay check
+below is not possible with it, and `UserManager` saves outside the AdminKit unit of work. It does
+not use `UserManager`, `SignInManager`, the Identity UI or `IdentityDbContext`.
 
 - **Static SSR sign-in pages.** A cookie sign-in needs an HTTP response, so it cannot run in a
   Blazor circuit. Login, TOTP, MFA enrollment, recovery code, setup token, invitation accept and

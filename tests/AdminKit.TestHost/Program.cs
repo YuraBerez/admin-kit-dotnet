@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Components.Authorization;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.IdentityModel.Tokens;
 using Npgsql;
@@ -17,7 +18,8 @@ namespace AdminKit.TestHost;
 /// <summary>
 /// The host of the integration tests. Settings: <c>ConnectionStrings:AdminKit</c> (runtime),
 /// <c>ConnectionStrings:AdminKitMigrations</c>, <c>AdminKit:ApplyMigrationsOnStart</c>,
-/// <c>AdminKit:MigrationsGrantTo</c>, <c>AdminKit:Prefix</c>, <c>Jwt:Key</c> (base64) and
+/// <c>AdminKit:MigrationsGrantTo</c>, <c>AdminKit:Prefix</c>, <c>Jwt:Key</c> (base64),
+/// <c>AdminKit:AllowUnpersistedDataProtectionKeys</c>, <c>PersistKeys</c> (default true) and
 /// <c>Scenario</c>, which selects the host pipeline (see <see cref="Scenarios"/>).
 /// </summary>
 public sealed class Program
@@ -75,6 +77,8 @@ public sealed class Program
             o.MigrationsConnectionString = configuration.GetConnectionString("AdminKitMigrations");
             o.ApplyMigrationsOnStart = configuration.GetValue<bool>("AdminKit:ApplyMigrationsOnStart");
             o.MigrationsGrantTo = configuration["AdminKit:MigrationsGrantTo"];
+            o.TotpIssuer = "AdminKit Test";
+            o.AllowUnpersistedDataProtectionKeys = configuration.GetValue<bool>("AdminKit:AllowUnpersistedDataProtectionKeys");
         });
         services.AddSingleton(new AdminKitTestEndpoints(MapProbes));
 
@@ -99,6 +103,14 @@ public sealed class Program
             case "localized":
                 services.AddLocalization(o => o.ResourcesPath = "Translations");
                 break;
+        }
+
+        // A persisted key ring, as AdminKit requires outside Development. Tests of the key check
+        // turn it off with PersistKeys = false.
+        if (configuration.GetValue("PersistKeys", true))
+        {
+            services.AddDataProtection().PersistKeysToFileSystem(
+                new DirectoryInfo(Path.Combine(Path.GetTempPath(), "adminkit-testhost-keys")));
         }
 
         var app = builder.Build();

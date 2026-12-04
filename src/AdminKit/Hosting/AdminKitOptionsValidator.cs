@@ -44,7 +44,46 @@ internal sealed class AdminKitOptionsValidator : IValidateOptions<AdminKitOption
             }
         }
 
+        ValidateAuth(options, failures);
+
         return failures.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(failures);
+    }
+
+    private static void ValidateAuth(AdminKitOptions options, List<string> failures)
+    {
+        if (!Enum.IsDefined(options.Mfa))
+        {
+            failures.Add("AdminKitOptions.Mfa is not a defined AdminMfaPolicy value.");
+        }
+
+        if (string.IsNullOrWhiteSpace(options.TotpIssuer))
+        {
+            failures.Add("AdminKitOptions.TotpIssuer is required: the name that authenticator apps show for the admin accounts, for example o.TotpIssuer = \"Example Admin\".");
+        }
+
+        var session = options.Session;
+        Range(failures, "Session.IdleTimeout", session.IdleTimeout, TimeSpan.FromMinutes(5), TimeSpan.FromHours(12));
+        Range(failures, "Session.AbsoluteTimeout", session.AbsoluteTimeout, session.IdleTimeout, TimeSpan.FromDays(7), "Session.IdleTimeout");
+        Range(failures, "Session.SecurityStampValidationInterval", session.SecurityStampValidationInterval, TimeSpan.Zero, TimeSpan.FromMinutes(30));
+
+        var signIn = options.SignIn;
+        Range(failures, "SignIn.MaxFailedAttempts", signIn.MaxFailedAttempts, 3, 20);
+        Range(failures, "SignIn.LockoutDuration", signIn.LockoutDuration, TimeSpan.FromMinutes(1), TimeSpan.FromHours(24));
+        Range(failures, "SignIn.RateLimitPerMinute", signIn.RateLimitPerMinute, 3, 100);
+
+        Range(failures, "Password.MinLength", options.Password.MinLength, 8, 64);
+
+        Range(failures, "Invitations.Lifetime", options.Invitations.Lifetime, TimeSpan.FromHours(1), TimeSpan.FromDays(14));
+        Range(failures, "Invitations.PasswordResetLifetime", options.Invitations.PasswordResetLifetime, TimeSpan.FromMinutes(15), TimeSpan.FromDays(7));
+    }
+
+    private static void Range<T>(List<string> failures, string name, T value, T min, T max, string? minName = null)
+        where T : IComparable<T>
+    {
+        if (value.CompareTo(min) < 0 || value.CompareTo(max) > 0)
+        {
+            failures.Add($"AdminKitOptions.{name} is {value}. It must be from {minName ?? min.ToString()} to {max}.");
+        }
     }
 
     private static bool IsConnectionString(string value)

@@ -13,7 +13,8 @@ public sealed class SampleHostFactory : WebApplicationFactory<Program>, IAsyncLi
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
-        builder.UseEnvironment("Testing");
+        // Development: the sample keeps the default key ring, which AdminKit allows only there.
+        builder.UseEnvironment("Development");
         builder.UseSetting("ConnectionStrings:AdminKit", _postgres.GetConnectionString());
     }
 

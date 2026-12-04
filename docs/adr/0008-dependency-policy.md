@@ -29,7 +29,11 @@ Option 3:
 - **QR code encoder** (for TOTP enrollment). Criteria: permissive license (MIT or Apache-2.0); no
   package dependencies; no image or graphics library (no `System.Drawing`, SkiaSharp or
   ImageSharp); output as SVG or a module matrix that AdminKit renders as SVG; maintained, with a
-  release in the last 12 months. Issue #4 picks the package and records the name here.
+  release in the last 12 months. The package is `Net.Codecrete.QrCodeGenerator` **3.2.1** (MIT,
+  no package dependencies, SVG output and a module matrix, release 2026-09-07). The version is
+  pinned; an update is a reviewed change. `QRCoder` fails the criteria (it depends on
+  `System.Drawing.Common` for `net6.0`). The admin authentication feature adds the reference
+  with the MFA enrollment page.
 - `AdminKit.Identity`: `AdminKit.Abstractions` only. Identity is in the shared framework.
 - `AdminKit.StoreBilling`: `AdminKit`, the `StoreBilling` core package and
   `StoreBilling.Entitlements`. The host adds the store packages it uses (App Store, Google Play,

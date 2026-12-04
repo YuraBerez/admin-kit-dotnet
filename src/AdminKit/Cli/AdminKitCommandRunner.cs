@@ -22,7 +22,8 @@ internal static class AdminKitCommandRunner
         string[] args,
         TextWriter output,
         TextWriter error,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        CliInput? input = null)
     {
         if (!AdminKitCommandLine.IsAdminKitCommand(args))
         {
@@ -62,8 +63,20 @@ internal static class AdminKitCommandRunner
 
         try
         {
+            var accounts = services.GetRequiredService<AdminAccountCommands>();
+            input ??= CliInput.FromConsole();
             switch (command)
             {
+                case CreateSuperAdminCommand create:
+                    return await accounts.CreateSuperAdminAsync(create, input, output, error, cancellationToken).ConfigureAwait(false);
+                case SetupTokenCommand setup:
+                    return await accounts.CreateSetupTokenAsync(setup, output, error, cancellationToken).ConfigureAwait(false);
+                case UnlockCommand unlock:
+                    return await accounts.UnlockAsync(unlock, output, error, cancellationToken).ConfigureAwait(false);
+                case ResetMfaCommand resetMfa:
+                    return await accounts.ResetMfaAsync(resetMfa, output, error, cancellationToken).ConfigureAwait(false);
+                case ResetPasswordCommand resetPassword:
+                    return await accounts.ResetPasswordAsync(resetPassword, input, output, error, cancellationToken).ConfigureAwait(false);
                 case MigrateCommand migrate:
                     await services.GetRequiredService<AdminKitMigrator>().MigrateAsync(migrate.GrantTo, cancellationToken).ConfigureAwait(false);
                     await output.WriteLineAsync("admin-kit migrate: the AdminKit migrations are applied.").ConfigureAwait(false);

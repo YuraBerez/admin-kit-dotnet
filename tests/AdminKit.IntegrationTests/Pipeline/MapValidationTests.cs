@@ -24,7 +24,12 @@ public sealed class MapValidationTests
         // service can be disposed by its entry point before the factory sees the exception.
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();
-        builder.Services.AddAdminKit(o => o.UseNpgsql("Host=localhost;Database=unused"));
+        builder.Services.AddAdminKit(o =>
+        {
+            o.UseNpgsql("Host=localhost;Database=unused");
+            o.TotpIssuer = "AdminKit Test";
+            o.AllowUnpersistedDataProtectionKeys = true;
+        });
         await using var app = builder.Build();
 
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => app.StartAsync());
