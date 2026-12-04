@@ -1,4 +1,5 @@
 using AdminKit;
+using AdminKit.Accounts;
 using AdminKit.Audit;
 using AdminKit.Auth;
 using AdminKit.Authorization;
@@ -123,6 +124,11 @@ public static class AdminKitServiceCollectionExtensions
         services.AddSingleton<AdminEnrollmentService>();
         services.AddSingleton<AdminSignInService>();
         services.AddSingleton<AdminAccountCommands>();
+
+        // Admin management, the one-time links and the own profile (#4 PR 4).
+        services.AddScoped<IAdminManagementService, AdminManagementService>();
+        services.AddScoped<AdminLinkService>();
+        services.AddScoped<AdminProfileService>();
 
         // Audit: the writer, the public log, the hook of the sign-in and account code, and the
         // retention job (it does nothing without AdminAuditOptions.RetentionDays).

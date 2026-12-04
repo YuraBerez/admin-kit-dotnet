@@ -875,6 +875,50 @@ and PR 4.
   re-enrollment). Section 15 does not list them for PR 3; they stay together (section 13, PR 2).
   The browser test covers `/invite` and `/admins` when PR 4 adds them.
 
+### Details found in PR 4
+
+- **Pages and services.** Interactive pages `/admins`, `/admins/invite` and `/admins/{id}`
+  (`[AdminPermission("admins.manage")]`) call `IAdminManagementService`; the menu entry is in the
+  built-in `admins` module (#7). Static SSR pages: `/invite`, `/reset-password` and `/setup`
+  (anonymous, `AdminLinkService`), `/step-up`, `/profile` and `/profile/mfa` (`[AdminAnyAdmin]`,
+  `AdminProfileService`). They use the plain sign-in layout; the user name in the app bar links
+  to `/profile`.
+- **Lock order** (A1): an action on another admin checks the caller (E1) and A3 (E7, the target's
+  set is a subset of the caller's), then calls `EnsureNotLastSuperAdminAsync` (the SuperAdmin role
+  row lock), then writes the admin row with `WHERE version = @version` (A6), the stamp and the audit
+  entry. Two SuperAdmins that deactivate each other in parallel leave exactly one active.
+- **Step-up redirect.** A page that is denied only for MFA goes to `/step-up?ReturnUrl=...`: the
+  cookie handler (first request), the route view (interactive navigation) and the layout's error
+  boundary (a denied action) all send the browser there with a full load. This replaces the hint
+  and the sign-out link of #5. The access-denied page with `reason=mfa` shows a link to it.
+- **Re-enrollment ticket.** `/profile/mfa` step 1 (password, and a current code when MFA is on)
+  makes a new pending secret and a Data Protection ticket (purpose `AdminKit.Reenroll.v1`, admin
+  ID, stamp, 10 minutes) in a hidden field. The confirm needs the ticket with the current stamp
+  and writes without the pending sign-in nonce (`ConfirmAsync(..., null)`), so a pending sign-in
+  elsewhere is not touched. The stamp renewal of the confirm ends the ticket.
+- **Own changes keep this session.** Password change, re-enrollment, new recovery codes and "sign
+  out other sessions" renew the stamp and sign the current session in again with the same
+  `auth_time` (the absolute limit does not restart). "Sign out everywhere" on the profile ends the
+  other sessions only; `/logout` already ends all of them.
+- **Token form.** The token script fills the token field of the form with `data-adminkit-token`,
+  removes the fragment with `history.replaceState` and sends the form once. The shell loads it on
+  every page (with the CSP nonce, as the other shell scripts); it does nothing without such a form.
+- **`/setup` POST with an active SuperAdmin.** Blazor answers 400 when a POST names a form that the
+  page does not render. So the page always renders the form, and the handler answers 404.
+- **After `/setup` or `/invite`** with `Mfa = SensitivePermissionsOnly` the browser goes to
+  `/login?signin=created`; with `Required` to the enrollment, as planned.
+- **Password rules** have codes (`AdminPasswordProblem`), so the pages show the localized text; the
+  command line keeps the English text.
+- **Display name** has at most 100 characters (the column has no limit).
+- **Audit.** Management and profile actions write through `IAdminAuditLog.WriteAsync` (actor from
+  the context) in the unit of the change. Anonymous link flows use the auth hook with an explicit
+  actor (the new admin, `system:setup`, or anonymous for a failed accept with the reason
+  `accepted`, `revoked`, `expired`, `inviter`, `email_taken` or `conflict`). New action:
+  `admins.display_name.change`.
+- **Not in PR 4:** the events `AdminCreated`, `AdminDeactivated`, `AdminDeleted` and
+  `AdminLockedOut` (section 10). There is no event publisher yet; the module API PR that adds
+  events publishes them. The FK `admin_roles.admin_id → admins.id` already came with #5.
+
 ## 14. Risks
 
 - **R1: lockout as denial of service.** Anybody who knows an admin email can keep it locked

@@ -58,15 +58,15 @@ public sealed class AdminNavMenuTests : ShellTestContext
     }
 
     [Fact]
-    public void The_roles_and_audit_entries_show_for_a_SuperAdmin_and_go_after_a_role_change()
+    public void The_admins_roles_and_audit_entries_show_for_a_SuperAdmin_and_go_after_a_role_change()
     {
         Grants.BuiltIn(_admin, AdminKit.Authorization.AdminBuiltInRoleIds.SuperAdmin);
         AdminState.Set(Principals.Admin(_admin, mfa: true));
         var menu = Render<AdminNavMenu>();
 
-        Assert.Equal(["", "roles", "audit"], menu.FindAll("a.mud-nav-link").Select(a => a.GetAttribute("href")));
+        Assert.Equal(["", "admins", "roles", "audit"], menu.FindAll("a.mud-nav-link").Select(a => a.GetAttribute("href")));
         Assert.Equal("Administration", menu.Find(".mud-nav-group > button").TextContent.Trim());
-        Assert.Equal(["Roles", "Audit log"], menu.FindAll("a.mud-nav-link").Skip(1).Select(a => a.TextContent.Trim()));
+        Assert.Equal(["Admins", "Roles", "Audit log"], menu.FindAll("a.mud-nav-link").Skip(1).Select(a => a.TextContent.Trim()));
 
         Grants.Clear(_admin);
         PublishRoleChange();
@@ -152,6 +152,6 @@ public sealed class AdminMenuTests
 
         Assert.Equal([null, "Shop", "MenuAdministration"], menu.Groups.Select(g => g.Title));
         Assert.Equal(typeof(AdminKitStrings), menu.Groups[2].Strings);
-        Assert.Equal(["shop/orders", "roles", "audit"], menu.Groups[2].Items.Select(i => i.Href));
+        Assert.Equal(["shop/orders", "admins", "roles", "audit"], menu.Groups[2].Items.Select(i => i.Href));
     }
 }

@@ -22,9 +22,9 @@
 {
   <p class="adminkit-signin-error" role="alert">@_message</p>
 }
-else if (Notice == "again")
+else if (NoticeKey is { } notice)
 {
-  <p class="adminkit-signin-notice" role="status">@L["SignInAgain"]</p>
+  <p class="adminkit-signin-notice" role="status">@L[notice]</p>
 }
 <form method="post" @formname="adminkit-login" @onsubmit="SubmitAsync">
   <AntiforgeryToken />
@@ -52,6 +52,15 @@ else if (Notice == "again")
 
     [SupplyParameterFromQuery(Name = "signin")]
     private string? Notice { get; set; }
+
+    // The notice after a redirect to the login page; only known values show a text.
+    private string? NoticeKey => Notice switch
+    {
+        "again" => "SignInAgain",
+        "created" => "SignInCreated",
+        "reset" => "SignInPasswordReset",
+        _ => null,
+    };
 
     private async Task SubmitAsync()
     {

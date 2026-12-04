@@ -1,0 +1,173 @@
+@page "/profile/mfa"
+@using System.ComponentModel
+@using AdminKit.Accounts
+@using AdminKit.Auth
+@using AdminKit.Security
+@using Microsoft.AspNetCore.Components
+@using Microsoft.AspNetCore.Components.Forms
+@using Microsoft.AspNetCore.Components.Web
+@using Microsoft.AspNetCore.Http
+@using Microsoft.Extensions.Localization
+@using Microsoft.Extensions.Options
+@namespace AdminKit.Shell
+@layout SignInLayout
+@attribute [EditorBrowsable(EditorBrowsableState.Never)]
+@attribute [AdminAnyAdmin]
+@attribute [ExcludeFromInteractiveRouting]
+@inject AdminProfileService Profiles
+@inject NavigationManager Navigation
+@inject IOptions<AdminKitOptions> Options
+@inject IStringLocalizer<AdminKitStrings> L
+@* MFA enrollment or re-enrollment of the own account: 1. the current password (and a current code
+   when MFA is on); 2. a new secret (QR, inline SVG) and its first code; then the new recovery
+   codes, shown once. The live secret stays until the confirm. Not a contract. *@
+<PageTitle>@L["PageTitle", L["EnrollTitle"]]</PageTitle>
+@if (_codes is not null)
+{
+  <h1>@L["EnrollDoneTitle"]</h1>
+  <p>@L["EnrollDoneText"]</p>
+  <ul class="adminkit-recovery-codes">
+    @foreach (var recoveryCode in _codes)
+    {
+      <li><code>@recoveryCode</code></li>
+    }
+  </ul>
+  <p><a href="@_continue">@L["Continue"]</a></p>
+}
+else
+{
+  <h1>@L["EnrollTitle"]</h1>
+  @if (_message is not null)
+  {
+    <p class="adminkit-signin-error" role="alert">@_message</p>
+  }
+  @if (_ticket is null)
+  {
+    <p>@(_mfaEnabled ? L["ReenrollVerifyText"] : L["EnrollVerifyText"])</p>
+    <form method="post" @formname="adminkit-mfa-verify" @onsubmit="VerifyAsync">
+      <AntiforgeryToken />
+      <label for="adminkit-password">@L["CurrentPassword"]</label>
+      <input id="adminkit-password" name="Password" type="password" autocomplete="current-password" required />
+      @if (_mfaEnabled)
+      {
+        <label for="adminkit-current-code">@L["CurrentCode"]</label>
+        <input id="adminkit-current-code" name="CurrentCode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="10" required />
+      }
+      <button type="submit">@L["Continue"]</button>
+    </form>
+  }
+  else
+  {
+    <p>@L["EnrollText"]</p>
+    @if (_start is not null)
+    {
+      <div class="adminkit-qr">@_qr</div>
+      <dl class="adminkit-enroll-details">
+        <dt>@L["EnrollKey"]</dt>
+        <dd><code class="adminkit-totp-key">@GroupsOfFour(_start.SecretBase32)</code></dd>
+        <dt>@L["EnrollIssuer"]</dt>
+        <dd>@Options.Value.TotpIssuer</dd>
+      </dl>
+    }
+    <form method="post" @formname="adminkit-mfa-confirm" @onsubmit="ConfirmAsync">
+      <AntiforgeryToken />
+      <input type="hidden" name="Ticket" value="@_ticket" />
+      <label for="adminkit-code">@L["Code"]</label>
+      <input id="adminkit-code" name="Code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="10" required />
+      <button type="submit">@L["Verify"]</button>
+    </form>
+  }
+  <p><a href="profile">@L["Cancel"]</a></p>
+}
+
+@code {
+    private bool _mfaEnabled;
+    private string? _ticket;
+    private EnrollmentStart? _start;
+    private MarkupString _qr;
+    private IReadOnlyList<string>? _codes;
+    private string? _continue;
+    private string? _message;
+
+    [CascadingParameter]
+    private HttpContext HttpContext { get; set; } = default!;
+
+    [SupplyParameterFromForm(FormName = "adminkit-mfa-verify")]
+    private string? Password { get; set; }
+
+    [SupplyParameterFromForm(FormName = "adminkit-mfa-verify")]
+    private string? CurrentCode { get; set; }
+
+    [SupplyParameterFromForm(FormName = "adminkit-mfa-confirm")]
+    private string? Ticket { get; set; }
+
+    [SupplyParameterFromForm(FormName = "adminkit-mfa-confirm")]
+    private string? Code { get; set; }
+
+    [SupplyParameterFromQuery(Name = "ReturnUrl")]
+    private string? ReturnUrl { get; set; }
+
+    /// <inheritdoc />
+    protected override async Task OnInitializedAsync()
+    {
+        // The page shows a secret, and after the confirm the recovery codes.
+        HttpContext.Response.Headers.CacheControl = "no-store";
+        var profile = await Profiles.FindAsync(HttpContext, HttpContext.RequestAborted);
+        if (profile is null)
+        {
+            Navigation.NavigateTo(AdminSignInService.AdminBase(HttpContext) + "/login");
+            return;
+        }
+
+        _mfaEnabled = profile.MfaEnabled;
+
+        // The POST of step 2 renders the step 2 form, so its handler runs.
+        if (Ticket is not null)
+        {
+            _ticket = Ticket;
+            await ShowSecretAsync();
+        }
+    }
+
+    private async Task VerifyAsync()
+    {
+        var result = await Profiles.StartReenrollAsync(HttpContext, Password, CurrentCode, HttpContext.RequestAborted);
+        if (result.Ticket is null)
+        {
+            _message = ProfileMessages.For(L, result, Options.Value.Password.MinLength);
+            return;
+        }
+
+        _ticket = result.Ticket;
+        await ShowSecretAsync();
+    }
+
+    private async Task ConfirmAsync()
+    {
+        var result = await Profiles.ConfirmReenrollAsync(HttpContext, _ticket, Code, HttpContext.RequestAborted);
+        if (result.RecoveryCodes is not null)
+        {
+            _codes = result.RecoveryCodes;
+            _continue = AdminReturnUrl.Resolve(ReturnUrl ?? AdminSignInService.AdminBase(HttpContext) + "/profile", AdminSignInService.AdminBase(HttpContext));
+            return;
+        }
+
+        if (result.Outcome == AdminProfileOutcome.StepExpired)
+        {
+            _ticket = null;
+            _start = null;
+        }
+
+        _message = ProfileMessages.For(L, result, Options.Value.Password.MinLength);
+    }
+
+    private async Task ShowSecretAsync()
+    {
+        _start = await Profiles.ReadReenrollAsync(HttpContext, _ticket, HttpContext.RequestAborted);
+
+        // AdminKit makes this SVG (only svg, rect and path elements); no user text is in it.
+        _qr = _start is null ? default : new MarkupString(_start.QrSvg);
+    }
+
+    private static string GroupsOfFour(string value) => string.Join(' ', value.Chunk(4).Select(c => new string(c)));
+}

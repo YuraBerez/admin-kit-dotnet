@@ -12,4 +12,12 @@ internal interface IAdminSuperAdminRole
 
     /// <summary>True when at least one active admin has the SuperAdmin role.</summary>
     Task<bool> AnyActiveAsync(CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Locks the SuperAdmin role row until the unit ends (the lock of the last-SuperAdmin check), so
+    /// a later <see cref="AnyActiveAsync"/> in the unit sees every parallel change. Call it before
+    /// any write to an admin row in the unit.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">No unit of work is active.</exception>
+    Task LockAsync(CancellationToken cancellationToken);
 }

@@ -32,14 +32,16 @@ public sealed class AdminLayoutTests : ShellTestContext
     }
 
     [Fact]
-    public void A_missing_two_factor_step_shows_how_to_get_one()
+    public void A_missing_two_factor_step_sends_the_browser_to_the_step_up_page_with_this_page_as_the_return_url()
     {
+        var navigation = Services.GetRequiredService<Microsoft.AspNetCore.Components.NavigationManager>();
+        navigation.NavigateTo("admins/123");
         var layout = RenderThrowing(AdminForbiddenReason.MfaRequired);
 
         layout.Find("button.throw").Click();
 
-        Assert.Equal("Sign out and sign in again with your authenticator code to continue.", layout.Find(".adminkit-forbidden-mfa").TextContent.Trim());
-        Assert.Equal("logout", layout.Find("a.adminkit-forbidden-signout").GetAttribute("href"));
+        Assert.EndsWith("/step-up?ReturnUrl=" + Uri.EscapeDataString("/admins/123"), navigation.Uri, StringComparison.Ordinal);
+        Assert.Empty(layout.FindAll(".adminkit-forbidden-signout"));
     }
 
     [Fact]

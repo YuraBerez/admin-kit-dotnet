@@ -85,8 +85,16 @@ AdminKit.Shell.AccessDenied.MfaRequired.get -> bool
 AdminKit.Shell.AccessDenied.MfaRequired.set -> void
 AdminKit.Shell.AdminApp
 AdminKit.Shell.AdminApp.AdminApp() -> void
+AdminKit.Shell.AdminDetail
+AdminKit.Shell.AdminDetail.AdminDetail() -> void
+AdminKit.Shell.AdminDetail.Id.get -> System.Guid
+AdminKit.Shell.AdminDetail.Id.set -> void
+AdminKit.Shell.AdminInvite
+AdminKit.Shell.AdminInvite.AdminInvite() -> void
 AdminKit.Shell.AdminLayout
 AdminKit.Shell.AdminLayout.AdminLayout() -> void
+AdminKit.Shell.AdminList
+AdminKit.Shell.AdminList.AdminList() -> void
 AdminKit.Shell.AdminNavMenu
 AdminKit.Shell.AdminNavMenu.AdminNavMenu() -> void
 AdminKit.Shell.AdminNavMenu.Dispose() -> void
@@ -94,6 +102,8 @@ AdminKit.Shell.AdminRoutes
 AdminKit.Shell.AdminRoutes.AdminRoutes() -> void
 AdminKit.Shell.Dashboard
 AdminKit.Shell.Dashboard.Dashboard() -> void
+AdminKit.Shell.InviteAccept
+AdminKit.Shell.InviteAccept.InviteAccept() -> void
 AdminKit.Shell.Login
 AdminKit.Shell.Login.Login() -> void
 AdminKit.Shell.LoginEnroll
@@ -106,6 +116,12 @@ AdminKit.Shell.Logout
 AdminKit.Shell.Logout.Logout() -> void
 AdminKit.Shell.NotFound
 AdminKit.Shell.NotFound.NotFound() -> void
+AdminKit.Shell.Profile
+AdminKit.Shell.Profile.Profile() -> void
+AdminKit.Shell.ProfileMfa
+AdminKit.Shell.ProfileMfa.ProfileMfa() -> void
+AdminKit.Shell.ResetPassword
+AdminKit.Shell.ResetPassword.ResetPassword() -> void
 AdminKit.Shell.RoleEditor
 AdminKit.Shell.RoleEditor.Id.get -> System.Guid?
 AdminKit.Shell.RoleEditor.Id.set -> void
@@ -114,8 +130,12 @@ AdminKit.Shell.AuditLog
 AdminKit.Shell.AuditLog.AuditLog() -> void
 AdminKit.Shell.RoleList
 AdminKit.Shell.RoleList.RoleList() -> void
+AdminKit.Shell.Setup
+AdminKit.Shell.Setup.Setup() -> void
 AdminKit.Shell.SignInLayout
 AdminKit.Shell.SignInLayout.SignInLayout() -> void
+AdminKit.Shell.StepUp
+AdminKit.Shell.StepUp.StepUp() -> void
 Microsoft.AspNetCore.Builder.AdminKitApplicationBuilderExtensions
 Microsoft.Extensions.DependencyInjection.AdminKitServiceCollectionExtensions
 Microsoft.Extensions.Hosting.AdminKitHostExtensions
@@ -131,6 +151,14 @@ override AdminKit.Shell.NotFound.OnInitialized() -> void
 override AdminKit.Shell.RoleEditor.OnParametersSetAsync() -> System.Threading.Tasks.Task!
 override AdminKit.Shell.AuditLog.OnParametersSetAsync() -> System.Threading.Tasks.Task!
 override AdminKit.Shell.RoleList.OnInitializedAsync() -> System.Threading.Tasks.Task!
+override AdminKit.Shell.AdminDetail.OnParametersSetAsync() -> System.Threading.Tasks.Task!
+override AdminKit.Shell.AdminList.OnInitializedAsync() -> System.Threading.Tasks.Task!
+override AdminKit.Shell.InviteAccept.OnInitializedAsync() -> System.Threading.Tasks.Task!
+override AdminKit.Shell.Profile.OnInitializedAsync() -> System.Threading.Tasks.Task!
+override AdminKit.Shell.ProfileMfa.OnInitializedAsync() -> System.Threading.Tasks.Task!
+override AdminKit.Shell.ResetPassword.OnInitializedAsync() -> System.Threading.Tasks.Task!
+override AdminKit.Shell.Setup.OnInitializedAsync() -> System.Threading.Tasks.Task!
+override AdminKit.Shell.StepUp.OnInitializedAsync() -> System.Threading.Tasks.Task!
 static Microsoft.AspNetCore.Builder.AdminKitApplicationBuilderExtensions.MapAdminKit(this Microsoft.AspNetCore.Builder.IApplicationBuilder! app, string! prefix = "/admin") -> Microsoft.AspNetCore.Builder.IApplicationBuilder!
 static Microsoft.Extensions.DependencyInjection.AdminKitServiceCollectionExtensions.AddAdminKit(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, System.Action<AdminKit.AdminKitOptions!>! configure) -> AdminKit.AdminKitBuilder!
 static Microsoft.Extensions.Hosting.AdminKitHostExtensions.RunAdminKitCommandsAsync(this Microsoft.Extensions.Hosting.IHost! host, string![]! args) -> System.Threading.Tasks.Task<bool>!
@@ -138,18 +166,27 @@ static Microsoft.Extensions.Hosting.AdminKitHostExtensions.RunAdminKitCommandsAs
 ~override AdminKit.Components.AdminPage.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
 ~override AdminKit.Shell.AccessDenied.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
 ~override AdminKit.Shell.AdminApp.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+~override AdminKit.Shell.AdminDetail.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+~override AdminKit.Shell.AdminInvite.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
 ~override AdminKit.Shell.AdminLayout.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+~override AdminKit.Shell.AdminList.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
 ~override AdminKit.Shell.AdminNavMenu.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
 ~override AdminKit.Shell.AdminRoutes.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
 ~override AdminKit.Shell.Dashboard.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+~override AdminKit.Shell.InviteAccept.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
 ~override AdminKit.Shell.Login.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
 ~override AdminKit.Shell.LoginEnroll.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
 ~override AdminKit.Shell.LoginMfa.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
 ~override AdminKit.Shell.LoginRecovery.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
 ~override AdminKit.Shell.Logout.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
 ~override AdminKit.Shell.NotFound.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+~override AdminKit.Shell.Profile.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+~override AdminKit.Shell.ProfileMfa.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+~override AdminKit.Shell.ResetPassword.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
 ~override AdminKit.Shell.RoleEditor.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
 ~override AdminKit.Shell.AuditLog.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
 ~override AdminKit.Shell.RoleList.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+~override AdminKit.Shell.Setup.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
 ~override AdminKit.Shell.SignInLayout.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+~override AdminKit.Shell.StepUp.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
 const AdminKit.AdminAuditOptions.MinimumRetentionDays = 90 -> int

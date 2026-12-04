@@ -16,6 +16,9 @@ internal static class AdminKitAuthentication
     /// <summary>The access-denied page, relative to the branch path base like the login path.</summary>
     public const string AccessDeniedPath = "/access-denied";
 
+    /// <summary>The step-up page: a page that needs a session with MFA sends the browser there.</summary>
+    public const string StepUpPath = "/step-up";
+
     public static void ConfigureCookie(CookieAuthenticationOptions options)
     {
         options.Cookie.Name = "__Secure-AdminKit";
@@ -28,7 +31,7 @@ internal static class AdminKitAuthentication
         options.LoginPath = "/login";
         options.AccessDeniedPath = AccessDeniedPath;
 
-        // A page that failed for MFA says so on the access-denied page (#4 sends it to the step-up page).
+        // A page that failed only for MFA goes to the step-up page, with the same return URL.
         // A request that is not a page load (not GET or HEAD, or AJAX) gets 403 and no redirect, as
         // with the default handler.
         options.Events.OnRedirectToAccessDenied = static context =>
@@ -36,7 +39,7 @@ internal static class AdminKitAuthentication
             var uri = context.RedirectUri;
             if (context.HttpContext.Items.ContainsKey(AdminPermissionHandler.MfaRequiredKey))
             {
-                uri += (uri.Contains('?', StringComparison.Ordinal) ? "&" : "?") + "reason=mfa";
+                uri = StepUpUri(uri);
             }
 
             var request = context.Request;
@@ -66,6 +69,17 @@ internal static class AdminKitAuthentication
         options.Events.OnValidatePrincipal = static context =>
             IsAdminRequest(context.HttpContext) ? AdminCookieEvents.ValidatePrincipalAsync(context) : Reject(context);
         options.Events.OnRedirectToLogin = AdminCookieEvents.RedirectToLoginAsync;
+    }
+
+    /// <summary>The access-denied redirect URI with the step-up page in place of the access-denied page (query kept).</summary>
+    internal static string StepUpUri(string accessDeniedUri)
+    {
+        ArgumentNullException.ThrowIfNull(accessDeniedUri);
+        var query = accessDeniedUri.IndexOf('?', StringComparison.Ordinal);
+        var path = query < 0 ? accessDeniedUri : accessDeniedUri[..query];
+        return path.EndsWith(AccessDeniedPath, StringComparison.Ordinal)
+            ? path[..^AccessDeniedPath.Length] + StepUpPath + (query < 0 ? string.Empty : accessDeniedUri[query..])
+            : accessDeniedUri;
     }
 
     private static Task Reject(CookieValidatePrincipalContext context)

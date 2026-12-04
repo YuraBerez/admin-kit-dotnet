@@ -46,7 +46,7 @@ internal static class AdminBuiltInModules
         }
     }
 
-    /// <summary>Admins: admin accounts and their roles.</summary>
+    /// <summary>Admins: admin accounts, their roles and invitations.</summary>
     private sealed class AdminsModule : IAdminModule
     {
         public string Id => "admins";
@@ -57,6 +57,7 @@ internal static class AdminBuiltInModules
         {
             module.UseStrings<AdminKitStrings>();
             Internal(module).AddSuperAdminPermission(AdminKitPermissions.AdminsManage, "PermissionAdminsManage");
+            module.AddMenuItem<AdminList>("AdminsTitle", AdminReservedIds.AdminGroup, Icons.Material.Outlined.People, 90);
         }
     }
 

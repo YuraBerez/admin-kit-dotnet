@@ -14,6 +14,20 @@ All notable changes are listed here. The format follows
 
 ### Added
 
+- Admin management (#4): `/admins` (admins with roles, MFA, status and last sign-in; open
+  invitations with revoke), `/admins/invite` (email and roles; the one-time link is shown once)
+  and `/admins/{id}` (roles, deactivate, reactivate, delete, unlock, password reset link, MFA reset,
+  sign out everywhere, each after a confirmation). The last active SuperAdmin cannot be
+  deactivated or deleted, also with parallel requests; an admin cannot deactivate or delete the
+  own account; a change by another admin in between is refused.
+- One-time links: invitation accept (`/invite`) and password reset (`/reset-password`) with the
+  token in the URL fragment and a two-step form; the invitation checks the inviter again at
+  accept. `/setup` creates the first SuperAdmin with a token from `admin-kit setup-token`. No email
+  is sent.
+- `/step-up`: a session without MFA confirms a code before a sensitive page or action. Pages and
+  actions that need MFA now send the browser there instead of showing a sign-out hint.
+- Own profile (`/profile`, `/profile/mfa`): display name, password change, authenticator
+  (re-)enrollment, new recovery codes, sign out the other sessions.
 - Module API, part 1 (#7): `IAdminModule` and `IAdminModuleBuilder` in `AdminKit.Abstractions`
   (`UseStrings<TResources>()`, `AddPermission`, `AddPages`, `AddMenuGroup`, `AddMenuItem<TPage>`),
   and `AdminKitBuilder` with `AddModule<T>()` and `AddModule(instance)`. `Configure` runs once, in

@@ -1,0 +1,166 @@
+@page "/profile"
+@using System.ComponentModel
+@using AdminKit.Accounts
+@using AdminKit.Auth
+@using Microsoft.AspNetCore.Components
+@using Microsoft.AspNetCore.Components.Forms
+@using Microsoft.AspNetCore.Components.Web
+@using Microsoft.AspNetCore.Http
+@using Microsoft.Extensions.Localization
+@using Microsoft.Extensions.Options
+@namespace AdminKit.Shell
+@layout SignInLayout
+@attribute [EditorBrowsable(EditorBrowsableState.Never)]
+@attribute [AdminAnyAdmin]
+@attribute [ExcludeFromInteractiveRouting]
+@inject AdminProfileService Profiles
+@inject NavigationManager Navigation
+@inject IOptions<AdminKitOptions> Options
+@inject IStringLocalizer<AdminKitStrings> L
+@* The own account: static SSR forms, because the changes set a new cookie (display name, password,
+   new recovery codes, sign out the other sessions). Each check of the current password or code
+   counts toward the lockout. Not a contract. *@
+<PageTitle>@L["PageTitle", L["ProfileTitle"]]</PageTitle>
+<h1>@L["ProfileTitle"]</h1>
+@if (_message is not null)
+{
+  <p class="adminkit-signin-error" role="alert">@_message</p>
+}
+@if (_notice is not null)
+{
+  <p class="adminkit-signin-notice" role="status">@_notice</p>
+}
+@if (_codes is not null)
+{
+  <h2>@L["RecoveryCodesTitle"]</h2>
+  <p>@L["EnrollDoneText"]</p>
+  <ul class="adminkit-recovery-codes">
+    @foreach (var recoveryCode in _codes)
+    {
+      <li><code>@recoveryCode</code></li>
+    }
+  </ul>
+}
+@if (_profile is not null)
+{
+  <dl class="adminkit-profile">
+    <dt>@L["Email"]</dt>
+    <dd class="adminkit-profile-email">@_profile.Email</dd>
+    <dt>@L["MfaStatus"]</dt>
+    <dd class="adminkit-profile-mfa">@(_profile.MfaEnabled ? L["MfaOn"] : L["MfaOff"])</dd>
+  </dl>
+
+  <h2>@L["DisplayName"]</h2>
+  <form method="post" @formname="adminkit-profile-name" @onsubmit="ChangeNameAsync">
+    <AntiforgeryToken />
+    <label for="adminkit-name">@L["DisplayName"]</label>
+    <input id="adminkit-name" name="DisplayName" type="text" autocomplete="name" maxlength="100" required value="@_profile.DisplayName" />
+    <button type="submit">@L["Save"]</button>
+  </form>
+
+  <h2>@L["ChangePasswordTitle"]</h2>
+  <form method="post" @formname="adminkit-profile-password" @onsubmit="ChangePasswordAsync">
+    <AntiforgeryToken />
+    <label for="adminkit-current-password">@L["CurrentPassword"]</label>
+    <input id="adminkit-current-password" name="CurrentPassword" type="password" autocomplete="current-password" required />
+    <label for="adminkit-new-password">@L["NewPassword"]</label>
+    <input id="adminkit-new-password" name="NewPassword" type="password" autocomplete="new-password" required />
+    <label for="adminkit-new-password-again">@L["NewPasswordAgain"]</label>
+    <input id="adminkit-new-password-again" name="NewPasswordAgain" type="password" autocomplete="new-password" required />
+    <button type="submit">@L["ChangePasswordButton"]</button>
+  </form>
+
+  <h2>@L["MfaTitleProfile"]</h2>
+  <p><a href="profile/mfa" class="adminkit-profile-enroll">@(_profile.MfaEnabled ? L["MfaReenroll"] : L["MfaEnroll"])</a></p>
+  @if (_profile.MfaEnabled)
+  {
+    <p class="adminkit-profile-codes-left">@L["RecoveryCodesLeft", _profile.RecoveryCodesLeft]</p>
+    <form method="post" @formname="adminkit-profile-codes" @onsubmit="RegenerateAsync">
+      <AntiforgeryToken />
+      <label for="adminkit-code">@L["Code"]</label>
+      <input id="adminkit-code" name="Code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="10" required />
+      <button type="submit">@L["RecoveryCodesRegenerate"]</button>
+    </form>
+  }
+
+  <h2>@L["SessionsTitle"]</h2>
+  <p>@L["SignOutOthersText"]</p>
+  <form method="post" @formname="adminkit-profile-sessions" @onsubmit="SignOutOthersAsync">
+    <AntiforgeryToken />
+    <button type="submit">@L["SignOutOthersButton"]</button>
+  </form>
+}
+<p><a href="">@L["BackToAdmin"]</a></p>
+<p><a href="logout">@L["SignOutButton"]</a></p>
+
+@code {
+    private AdminProfile? _profile;
+    private string? _message;
+    private string? _notice;
+    private IReadOnlyList<string>? _codes;
+
+    [CascadingParameter]
+    private HttpContext HttpContext { get; set; } = default!;
+
+    [SupplyParameterFromForm(FormName = "adminkit-profile-name")]
+    private string? DisplayName { get; set; }
+
+    [SupplyParameterFromForm(FormName = "adminkit-profile-password")]
+    private string? CurrentPassword { get; set; }
+
+    [SupplyParameterFromForm(FormName = "adminkit-profile-password")]
+    private string? NewPassword { get; set; }
+
+    [SupplyParameterFromForm(FormName = "adminkit-profile-password")]
+    private string? NewPasswordAgain { get; set; }
+
+    [SupplyParameterFromForm(FormName = "adminkit-profile-codes")]
+    private string? Code { get; set; }
+
+    /// <inheritdoc />
+    protected override async Task OnInitializedAsync()
+    {
+        HttpContext.Response.Headers.CacheControl = "no-store";
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _profile = await Profiles.FindAsync(HttpContext, HttpContext.RequestAborted);
+        if (_profile is null)
+        {
+            Navigation.NavigateTo(AdminSignInService.AdminBase(HttpContext) + "/login");
+        }
+    }
+
+    private Task ChangeNameAsync() => RunAsync(() => Profiles.ChangeDisplayNameAsync(HttpContext, DisplayName, HttpContext.RequestAborted), "DisplayNameSaved");
+
+    private Task ChangePasswordAsync() =>
+        string.Equals(NewPassword, NewPasswordAgain, StringComparison.Ordinal)
+            ? RunAsync(() => Profiles.ChangePasswordAsync(HttpContext, CurrentPassword, NewPassword, HttpContext.RequestAborted), "PasswordChanged")
+            : Show(L["PasswordMismatch"]);
+
+    private Task RegenerateAsync() => RunAsync(() => Profiles.RegenerateRecoveryCodesAsync(HttpContext, Code, HttpContext.RequestAborted), null);
+
+    private Task SignOutOthersAsync() => RunAsync(() => Profiles.SignOutOtherSessionsAsync(HttpContext, HttpContext.RequestAborted), "SignOutOthersDone");
+
+    private Task Show(string message)
+    {
+        _message = message;
+        return Task.CompletedTask;
+    }
+
+    private async Task RunAsync(Func<Task<AdminProfileResult>> action, string? noticeKey)
+    {
+        var result = await action();
+        if (result.Outcome == AdminProfileOutcome.Succeeded)
+        {
+            _codes = result.RecoveryCodes;
+            _notice = noticeKey is null ? null : L[noticeKey].Value;
+            await LoadAsync();
+            return;
+        }
+
+        _message = ProfileMessages.For(L, result, Options.Value.Password.MinLength);
+    }
+}

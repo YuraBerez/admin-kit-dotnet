@@ -1,0 +1,131 @@
+@page "/invite"
+@using System.ComponentModel
+@using AdminKit.Accounts
+@using AdminKit.Auth
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Components
+@using Microsoft.AspNetCore.Components.Forms
+@using Microsoft.AspNetCore.Components.Web
+@using Microsoft.AspNetCore.Http
+@using Microsoft.Extensions.Localization
+@using Microsoft.Extensions.Options
+@namespace AdminKit.Shell
+@layout SignInLayout
+@attribute [EditorBrowsable(EditorBrowsableState.Never)]
+@attribute [AllowAnonymous]
+@attribute [ExcludeFromInteractiveRouting]
+@inject AdminLinkService Links
+@inject AdminSignInService SignIn
+@inject NavigationManager Navigation
+@inject IOptions<AdminKitOptions> Options
+@inject IStringLocalizer<AdminKitStrings> L
+@* The invitation accept, in two steps (the token is in the URL fragment, which the server never
+   sees): 1. the token form, filled and sent once by adminkit-token.js, or pasted without
+   JavaScript; 2. the email (read-only), display name and password, with the token in a hidden
+   field. Every token that is not valid gives one message. Not a contract. *@
+<PageTitle>@L["PageTitle", L["InviteTitle"]]</PageTitle>
+<h1>@L["InviteTitle"]</h1>
+@if (_message is not null)
+{
+  <p class="adminkit-signin-error" role="alert">@_message</p>
+}
+@if (_token is null)
+{
+  <p>@L["InviteTokenText"]</p>
+  <form method="post" @formname="adminkit-invite-token" @onsubmit="CheckTokenAsync" data-adminkit-token="">
+    <AntiforgeryToken />
+    <label for="adminkit-token">@L["LinkToken"]</label>
+    <input id="adminkit-token" name="Token" type="text" autocomplete="off" spellcheck="false" required />
+    <button type="submit">@L["Continue"]</button>
+  </form>
+}
+else
+{
+  <p>@L["InviteText"]</p>
+  <form method="post" @formname="adminkit-invite" @onsubmit="AcceptAsync">
+    <AntiforgeryToken />
+    <input type="hidden" name="Token" value="@_token" />
+    <label for="adminkit-email">@L["Email"]</label>
+    <input id="adminkit-email" type="email" autocomplete="username" readonly value="@_email" />
+    <label for="adminkit-name">@L["DisplayName"]</label>
+    <input id="adminkit-name" name="DisplayName" type="text" autocomplete="name" maxlength="100" required value="@DisplayName" />
+    <label for="adminkit-password">@L["NewPassword"]</label>
+    <input id="adminkit-password" name="Password" type="password" autocomplete="new-password" required />
+    <label for="adminkit-password-again">@L["NewPasswordAgain"]</label>
+    <input id="adminkit-password-again" name="PasswordAgain" type="password" autocomplete="new-password" required />
+    <button type="submit">@L["InviteButton"]</button>
+  </form>
+}
+
+@code {
+    private string? _token;
+    private string? _email;
+    private string? _message;
+
+    [CascadingParameter]
+    private HttpContext HttpContext { get; set; } = default!;
+
+    [SupplyParameterFromForm(FormName = "adminkit-invite-token", Name = "Token")]
+    private string? LookupToken { get; set; }
+
+    [SupplyParameterFromForm(FormName = "adminkit-invite", Name = "Token")]
+    private string? AcceptToken { get; set; }
+
+    [SupplyParameterFromForm(FormName = "adminkit-invite")]
+    private string? DisplayName { get; set; }
+
+    [SupplyParameterFromForm(FormName = "adminkit-invite")]
+    private string? Password { get; set; }
+
+    [SupplyParameterFromForm(FormName = "adminkit-invite")]
+    private string? PasswordAgain { get; set; }
+
+    /// <inheritdoc />
+    protected override async Task OnInitializedAsync()
+    {
+        HttpContext.Response.Headers.CacheControl = "no-store";
+
+        // The POST of step 2 renders the step 2 form, so its handler runs.
+        if (AcceptToken is not null)
+        {
+            _token = AcceptToken;
+            _email = await Links.FindInvitationAsync(AcceptToken, HttpContext.RequestAborted);
+        }
+    }
+
+    private async Task CheckTokenAsync()
+    {
+        _email = await Links.FindInvitationAsync(LookupToken, HttpContext.RequestAborted);
+        if (_email is null)
+        {
+            _message = L["InviteInvalid"];
+            return;
+        }
+
+        _token = LookupToken!.Trim();
+    }
+
+    private async Task AcceptAsync()
+    {
+        if (!string.Equals(Password, PasswordAgain, StringComparison.Ordinal))
+        {
+            _message = L["PasswordMismatch"];
+            return;
+        }
+
+        var result = await Links.AcceptInvitationAsync(_token, DisplayName, Password, HttpContext.RequestAborted);
+        switch (result.Outcome)
+        {
+            case AdminLinkOutcome.Succeeded:
+                Navigation.NavigateTo(await SignIn.StartNewAccountAsync(HttpContext, result.AdminId!.Value, HttpContext.RequestAborted));
+                return;
+            case AdminLinkOutcome.Invalid:
+                _token = null;
+                _message = L["InviteInvalid"];
+                return;
+            default:
+                _message = LinkMessages.For(L, result, Options.Value.Password.MinLength, "InviteInvalid");
+                return;
+        }
+    }
+}

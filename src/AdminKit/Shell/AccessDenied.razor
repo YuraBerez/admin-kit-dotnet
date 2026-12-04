@@ -12,6 +12,10 @@
    route view shows it for a denied interactive navigation. Not a contract. *@
 <AdminPage Title="@L["AccessDeniedTitle"]">
   <MudAlert Severity="Severity.Warning" Class="adminkit-access-denied">@(IsMfa ? L["AccessDeniedMfa"] : L["AccessDeniedText"])</MudAlert>
+  @if (IsMfa)
+  {
+    <MudButton Href="step-up" Variant="Variant.Outlined" Class="adminkit-access-denied-step-up mt-4">@L["StepUpTitle"]</MudButton>
+  }
 </AdminPage>
 
 @code {
