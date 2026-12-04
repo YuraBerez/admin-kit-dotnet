@@ -1,8 +1,8 @@
 # Implementation plan: ASP.NET Core Identity adapter (#9)
 
 - Issue: #9 (ASP.NET Core Identity adapter, package `AdminKit.Identity`)
-- Status: round 2, after plan review (CHANGES: 1 🔴, 3 🟠, 1 🟡). All findings are fixed in this
-  text. Q1 to Q11 (section 15) are decisions. No code yet.
+- Status: round 3, after plan review round 2 (CHANGES: 1 🟠). All findings of rounds 1 and 2 are
+  fixed in this text; no further review round. Q1 to Q11 (section 15) are decisions. No code yet.
 - Fixed decisions: ADR-0007 (one `IAdminUserStore` per user type; `AdminKit.Identity` implements
   it over `UserManager<TUser>`), ADR-0008 (dependency policy), ADR-0009 (public API tracking) and
   the users plan ([users.md](users.md)): the store contract (section 3), `AddUserStore<TStore>`
@@ -19,12 +19,12 @@
 |---|---|
 | New package `AdminKit.Identity` | Admin accounts (they use AdminKit's own Identity core, ADR-0004) |
 | `AdminIdentityUserStore<TUser, TKey>`: the read interface and the four capability interfaces of #8 over `UserManager<TUser>` | User models that do not derive from `IdentityUser<TKey>` (Q3); host user stores without `IQueryableUserStore` (Q5: the start fails) |
-| A required per-type filter on every query, every lookup by ID and before every save | A role or claim filter (Q4) |
+| A required per-type filter on every query, every lookup by ID and on custom search results; a start check that no write can move a user out of its type | A role or claim filter option (Q4: a navigation in the expression does it) |
 | `AdminKitBuilder.AddIdentityUsers<TUser>(key, filter, configure)` and the `TKey` overload | The confirmation endpoints of the host (the link in the email calls `ChangeEmailAsync` and `ResetPasswordAsync` in the host's own app) |
 | Built-in profile fields from `IdentityUser<TKey>` and custom properties through field mappings | Edit of `EmailConfirmed`, `PhoneNumber`, `TwoFactorEnabled`, roles or claims (Q7) |
 | Change email and password reset through Identity tokens and host sender callbacks | Sending email. The host sends every message |
 | Block and unblock through lockout and the security stamp | Revocation of host refresh or bearer tokens (host callback `OnBlockChanged`, section 7) |
-| One optional #8 interface for the block dialog text (Q11) | Changes to host Identity options (AdminKit only reads them) |
+| The session check interval in the block result message (Q11) | Changes to host Identity options (AdminKit only reads them) |
 | Tests against a real Identity store (EF Core + PostgreSQL, Testcontainers) | Pages, permissions, audit (all in #8) |
 | Sample host: one Identity user type | The `release.yml` package-count fix (own PR, before #9) |
 
@@ -75,7 +75,6 @@ builder.AddUserStore<AdminIdentityUserStore<AppUser, string>>("customer", t => .
    ▼  per store call, in the #8 child scope:
 AdminIdentityUserStore<AppUser, string>([ServiceKey] key, UserManager<AppUser>, settings[key], options)
    │ base query = userManager.Users.Where(filter)          (every read and every write starts here)
-   │ compiled filter on the entity again before every save
    ▼
 UserManager<AppUser>  →  host IUserStore (EF Core, or other queryable store)
 ```
@@ -95,8 +94,9 @@ All types are in namespace `AdminKit`. Every public member gets XML docs and a
 public static class AdminKitBuilderIdentityExtensions
 {
     /// Registers an app user type over ASP.NET Core Identity. The filter is required: it selects
-    /// the users of this type, and the store applies it to every query, every lookup by ID and
-    /// before every save. Pass u => true only when all users of TUser are of this one type.
+    /// the users of this type, and the store applies it to every query and every lookup by ID.
+    /// It must not read a member that the store writes (start check I12). Pass u => true only
+    /// when all users of TUser are of this one type.
     public static AdminKitBuilder AddIdentityUsers<TUser>(this AdminKitBuilder builder, string key,
         Expression<Func<TUser, bool>> filter, Action<AdminIdentityUserOptions<TUser>> configure)
         where TUser : IdentityUser;
@@ -188,8 +188,8 @@ public sealed class AdminIdentityCallbackException : Exception
   allowed. A host cannot call `AddUserStore<...>` with it, so no host can register the store
   without a filter.
 - The store implements `IAdminUserStore`, `IAdminUserProfileStore`, `IAdminUserEmailStore`,
-  `IAdminUserPasswordStore`, `IAdminUserBlockStore` and the new optional
-  `IAdminUserBlockNoticeStore` (Q11). The registration masks the capabilities (section 10).
+  `IAdminUserPasswordStore` and `IAdminUserBlockStore`. The registration masks the capabilities
+  (section 10). No change to the #8 public types.
 
 ## 5. Reads: filter, lookup by ID, search, paging
 
@@ -287,11 +287,11 @@ Built-in Identity fields that the registration adds to `Type.Fields` before `con
 ## 7. Writes
 
 Every write runs in this order: lookup by ID through the filter (section 5) → checks → change →
-**compiled filter on the changed entity** → one save → callbacks. When the filter fails before
-the save, the store returns `Rejected` (message key `identity.type.changed`) and does not save.
-I12 stops this on start for editable fields; the check before the save also covers the members
-that a write sets itself (`LockoutEnd`, `LockoutEnabled`, `AccessFailedCount`,
-`PhoneNumberConfirmed`) when a filter reads them (for example `u => u.LockoutEnd == null`).
+one save → callbacks. There is no filter check before the save: a write cannot move a user out
+of its type, because I12 fails the start when the filter reads any member that the store writes
+(section 10). A check on the entity before the save would also be wrong for a filter over a
+navigation (for example roles, Q4): the navigation is not loaded on the tracked entity, so the
+compiled filter would refuse every write.
 
 `UserManager` methods take no `CancellationToken` (they use `UserManager.CancellationToken`), so
 the store calls `ThrowIfCancellationRequested` before each step and before the save, never after
@@ -357,9 +357,10 @@ nothing. Without `SupportsUserSecurityStamp`, `UpdateSecurityStampAsync` throws
 
 **How sessions end.** The stamp change ends a cookie session at the next stamp check of the host:
 `SecurityStampValidatorOptions.ValidationInterval` (Identity default 30 minutes). AdminKit does
-not change host options. The store reads `IOptions<SecurityStampValidatorOptions>` and gives the
-block dialog the real interval through `IAdminUserBlockNoticeStore` (Q11), for example "Sign-in
-is blocked at once. Open sessions end within 30 minutes (the app's session check interval)." The
+not change host options. The store reads `IOptions<SecurityStampValidatorOptions>` and puts the
+real interval into the success `Message` of the block (Q11), for example "Sign-in is blocked.
+Open sessions end within 30 minutes (the app's session check interval)." #8 shows the message
+to the admin after the block and does not audit it. The
 guide recommends an interval of 5 minutes or less. It also says that Identity bearer tokens
 (`AddIdentityApiEndpoints`, `BearerTokenOptions.BearerTokenExpiration`) live 1 hour by default
 and are not checked against the stamp, so a host with bearer or JWT tokens ends them in
@@ -370,8 +371,8 @@ and are not checked against the stamp, so a host with bearer or JWT tokens ends 
 | Case | Result |
 |---|---|
 | ID not in the filter, ID not canonical or does not convert, user deleted | `NotFound()` |
-| Filter fails on the changed entity before the save | `Rejected("identity.type.changed")`, nothing saved |
 | No confirmed address for a reset | `Rejected("identity.reset.no_address")` |
+| Block saved | `Success()` with the message key `identity.block.sessions` and the interval in minutes (Q11) |
 | `IdentityResult` error `ConcurrencyFailure` | `Conflict()` |
 | `DuplicateUserName`, `DuplicateEmail` | `Invalid({ user_name: key })` or `Conflict("email in use")` |
 | `InvalidUserName`, other validator errors | `Invalid` with the field key when the error maps to one, else `Rejected(description)` |
@@ -462,7 +463,7 @@ in one `OptionsValidationException`.
 | I9 | `IdentityOptions.Tokens.ChangeEmailTokenProvider` (with ChangeEmail) or `PasswordResetTokenProvider` (with ResetPassword) is not in `IdentityOptions.Tokens.ProviderMap` (no `AddDefaultTokenProviders`) |
 | I10 | `ChangeEmail` on, without `NotifyOldEmail` and without `SkipOldEmailNotice = true` |
 | I11 | `Block` on, and `SupportsUserLockout` or `SupportsUserSecurityStamp` is false |
-| I12 | An editable field (built-in or mapped) has a member that the filter reads. An expression visitor collects the members of `TUser` in the filter |
+| I12 | The filter reads a member of `TUser` that the store writes: the member of an editable field (built-in or mapped), or one of `UserName`, `NormalizedUserName`, `NormalizedEmail`, `PhoneNumber`, `PhoneNumberConfirmed`, `LockoutEnabled`, `LockoutEnd`, `AccessFailedCount`, `SecurityStamp`, `ConcurrencyStamp`. An expression visitor collects every member access on the filter's parameter (also inside a lambda of a navigation, for example `u.Roles.Any(...)`: `Roles` is read, not written). A navigation is never written by the store, so a role filter passes |
 
 The filter itself cannot be checked (two keys with overlapping filters show one user in both
 types). The guide says: the filters of one `TUser` must not overlap, and `u => true` is only for a
@@ -487,10 +488,14 @@ Store tests (resolve the keyed store in a new scope, as #8 does):
   before and after) and calls no callback.
 - **Filter on custom `Search`** (finding 2): a `Search` that returns `userManager.Users` (all
   types) still gives only customers.
-- **Filter before the save** (finding 2): a filter on a member that the write sets itself
-  (`u => u.Kind == "customer" && u.LockoutEnd == null`, then a block) gives
-  `Rejected("identity.type.changed")` and no saved change. I12: a mapping of `Kind` as editable,
-  with the filter `u => u.Kind == "customer"`, fails the start.
+- **No write leaves the type** (finding 2, round 2): I12 fails the start for each written member
+  in the filter (`u => u.Kind == "customer"` with `Kind` editable; `u => u.LockoutEnd == null`;
+  `u => u.UserName != null`); a filter on `Kind` with `Kind` read-only starts.
+- **Navigation filter** (round 2): a `partner` type with a role filter over a navigation
+  (`TestAppUser.UserRoles`, `u => u.UserRoles.Any(r => r.RoleId == partnerRoleId)`) starts; list
+  and `FindAsync` return only partners; a profile edit, a change email request, a password reset,
+  a block and an unblock of a partner all succeed (the navigation is not loaded on the tracked
+  entity); a customer ID through the partner type is not found.
 - **Canonical IDs** (finding 5): for an `int` key, `0x1A`, `#1A`, `+26`, `026`, ` 26` give not
   found and `26` finds the user; for a `Guid` key, braces and upper case give not found; IDs over
   200 characters give not found.
@@ -523,7 +528,7 @@ Store tests (resolve the keyed store in a new scope, as #8 does):
   cookies, `ValidationInterval = TimeSpan.Zero` and one protected endpoint. Sign in the user, get
   200; block through the store; the same cookie now gets 401. Unblock: the old cookie stays
   refused (new stamp), a new sign-in works.
-- **Block notice**: the notice text has the host's `ValidationInterval` (30 minutes default, and a
+- **Block message**: the success message has the host's `ValidationInterval` (30 minutes default, and a
   configured 5 minutes).
 - **Tokens never surface** (finding 1): each callback (`SendEmailChangeConfirmation`,
   `SendPasswordReset`, `NotifyOldEmail`, `OnBlockChanged`) throws an exception whose message,
@@ -540,7 +545,7 @@ Store tests (resolve the keyed store in a new scope, as #8 does):
 Host level, in `tests/AdminKit.IntegrationTests` after #8 PR 2 and PR 3 merge (PR 2 of this plan):
 a `Scenario` `identity-users` in the test host; the #8 cross-type row runs with the Identity store
 (`/users/customer/<partner id>` gives not found, a block of that ID changes nothing); a callback
-that throws with a token gives a log and an audit row without the token; the block dialog shows
+that throws with a token gives a log and an audit row without the token; the block result shows
 the interval.
 
 ## 12. Public API
@@ -550,7 +555,7 @@ the interval.
 `AdminIdentityEmailChangeNoticeContext<TUser>`, `AdminIdentityPasswordResetContext<TUser>`,
 `AdminIdentityBlockContext<TUser>`, `AdminIdentityCallbackException`.
 
-`AdminKit.Abstractions` (a #8 addition, Q11): `IAdminUserBlockNoticeStore`.
+No change to the #8 public types (`AdminKit.Abstractions`, `AdminKit`).
 
 Internal: `AdminIdentityUserStore<TUser, TKey>`, `AdminIdentityTypeSettings<TUser>`, the field map,
 the filter member visitor, `AdminIdentityStrings`.
@@ -570,15 +575,15 @@ the filter member visitor, `AdminIdentityStrings`.
 
 | # | Risk | Mitigation |
 |---|---|---|
-| R1 | A filter that is too wide (or `u => true` on a shared table) shows users of another type | Filter is required with no default; guide rule; cross-type tests; the filter is applied to every query, to the result of a custom `Search` and before every save; I12 |
+| R1 | A filter that is too wide (or `u => true` on a shared table) shows users of another type | Filter is required with no default; guide rule; cross-type tests; the filter is applied to every query and to the result of a custom `Search`; I12 makes the filter independent of every member the store writes |
 | R2 | `LockoutEnd = MaxValue` round-trip (Npgsql `infinity`, other providers round) | `BlockedFrom` threshold, not equality; read-back test on PostgreSQL |
-| R3 | Sessions stay open after a block until the host's stamp check; bearer tokens are not checked against the stamp | Stamp update in the same save; the dialog shows the real interval; guide recommends 5 minutes or less and names the 1-hour bearer default; `OnBlockChanged` hook |
+| R3 | Sessions stay open after a block until the host's stamp check; bearer tokens are not checked against the stamp | Stamp update in the same save; the block result message shows the real interval; guide recommends 5 minutes or less and names the 1-hour bearer default; `OnBlockChanged` hook |
 | R4 | `UserManager` ignores the token; a slow host store runs past the timeout | Cancellation checks before each step and the save; #8 `WaitAsync` and late scope disposal |
 | R5 | A token leaks through a host callback | The store wraps callback exceptions without their text; the package never logs or returns a token; a host callback that logs the token itself is outside AdminKit's control (context docs, guide) |
 | R6 | An admin takes over an account through an address | No admin edit of email, phone or confirmation flags by default (Q7); reset only to confirmed addresses; old-address notice required unless the host opts out |
 | R7 | The email uniqueness check tells the admin that an address exists on another type | Only "email in use", no user or type; Identity enforces the same uniqueness on save |
 | R8 | `TypeConverter` for `TKey` and expression compilation are not trim-safe | The package is not marked trimmable (like `AdminKit`); noted in the guide |
-| R9 | The #8 contract changes in review (PR 1 not pushed yet), or #8 does not take `IAdminUserBlockNoticeStore` | Code starts only after #8 PR 1 merges; the revision log records changes; without the interface, the notice goes into the success `Message` of the block |
+| R9 | The #8 contract changes in review (PR 1 not pushed yet) | Code starts only after #8 PR 1 merges; the revision log records changes |
 | R10 | The list loads full user rows (no projection) | Small rows, page size at most 100; a projection later if a host needs it |
 
 ## 15. Decisions (plan review round 1)
@@ -595,7 +600,7 @@ the filter member visitor, `AdminIdentityStrings`.
 | Q8 | `PendingEmail` for Identity users | Null in 0.1 (Identity has no pending email) |
 | Q9 | Unblock leaves `LockoutEnabled = true` also for a user that had `false` before | Yes (safer default; Identity's `AllowedForNewUsers` is `true`) |
 | Q10 | `CountTotal` default | `true`; a host with a large user table sets `false` |
-| Q11 | How the block dialog shows the real session check interval (review: show it) | A new optional #8 interface in `AdminKit.Abstractions`, `IAdminUserBlockNoticeStore { string? GetBlockNotice(); }` (strings key or text); the #8 block dialog shows it when the store implements it. Additive (the #8 capability interface rule). It is added in #8 PR 3 (the block action) or, if PR 3 is merged first, in #9 PR 2. The Identity store builds the text from `IOptions<SecurityStampValidatorOptions>` |
+| Q11 | How the admin sees the real session check interval of a block | In the success `Message` of the block (the reviewer's fallback): the store builds it from `IOptions<SecurityStampValidatorOptions>`. No new `AdminKit.Abstractions` interface |
 
 ## 16. PR split
 
@@ -604,12 +609,13 @@ package-count fix is a separate PR before this work.
 
 1. **PR 1: package and reads.** `src/AdminKit.Identity` project, ADR-0008 and ADR-0007
    amendments; `AddIdentityUsers` overloads, options, start checks I1 to I12; field mapping and
-   the filter member visitor; canonical ID conversion; `FindAsync` and `SearchAsync` (filter,
+   the filter member visitor (I12, with the navigation filter start test); canonical ID conversion; `FindAsync` and `SearchAsync` (filter,
    lookup by ID, search with the filter on custom results, paging, sort, blocked predicate); test
    project with the PostgreSQL fixture; cross-type read tests; `PublicAPI.Unshipped.txt`;
    `CHANGELOG.md`.
 2. **PR 2: writes.** Profile edit, change email, password reset, block and unblock; the filter
-   check before the save; callbacks and `AdminIdentityCallbackException`; the block notice (Q11);
+   navigation filter write tests; callbacks and `AdminIdentityCallbackException`; the block
+   message with the interval (Q11);
    result mapping and strings; the session test host; cross-type write tests; token and callback
    exception tests; the host-level scenario (after #8 PR 2 and PR 3 merge; if they are not merged
    yet, the host-level scenario moves to a PR 3); guide, architecture, README, sample. Closes #9.
@@ -630,3 +636,9 @@ lines.
   (section 5). The block dialog shows the real stamp check interval (Q11), and the guide
   recommends 5 minutes or less and names the 1-hour bearer token default. Limited mode removed
   (Q5). Q1 to Q10 recorded as decisions; Q11 added. The `release.yml` fix moved out of this plan.
+- Round 3 (plan review round 2 CHANGES, 1 🟠): the filter check before the save is removed (it
+  refused every write with a filter over a navigation, such as roles); I12 now fails the start
+  when the filter reads any member that the store writes, so no save can move a user out of its
+  type (sections 7, 10); the filter on custom `Search` results stays; test with a role filter
+  over a navigation where every write succeeds (section 11). Q11: the interval goes into the
+  success message of the block, no new `AdminKit.Abstractions` interface.
