@@ -28,6 +28,11 @@ Architecture and decisions: [docs/](docs/README.md).
   build error. Fix the code; do not add a `#pragma`, `[SuppressMessage]` or `.editorconfig`
   severity change for a security rule. Do not suppress other analyzer rules to make the build
   pass either.
+- **Public components are C# classes for now.** The Razor generator emits a nullable-oblivious
+  `BuildRenderTree` and a public `_Imports` type, which fail the public API rules (RS0016,
+  RS0041). Until ADR-0010 decides how public `.razor` components fit these rules (before the
+  core issue #3), write public components as C# classes that derive from `ComponentBase` and
+  override `BuildRenderTree`, and do not add `_Imports.razor` (use global usings).
 
 ## Workflow
 
@@ -75,5 +80,5 @@ maintainer tags. All actions are pinned to a commit SHA.
   fails restore on a known-vulnerable package (direct or transitive).
 - CI `security` job: gitleaks scans the history and the pull request for secrets; the
   vulnerable-package check runs `dotnet list package --vulnerable --include-transitive`.
-- GitHub: secret scanning with push protection, CodeQL code scanning, Dependabot alerts and
-  security updates.
+- GitHub: secret scanning with push protection, CodeQL code scanning (default setup, repository
+  settings), Dependabot alerts and security updates.
