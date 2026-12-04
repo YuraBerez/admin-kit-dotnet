@@ -5,3 +5,13 @@ One file per decision: `NNNN-short-title.md`, numbered in order. Copy
 
 | # | Title | Status |
 |---|---|---|
+| [0001](0001-embedded-razor-class-library.md) | The admin is embedded in the host as a Razor Class Library | ACCEPTED |
+| [0002](0002-blazor-server-mudblazor.md) | Blazor Interactive Server with MudBlazor behind wrapper components | ACCEPTED |
+| [0003](0003-own-dbcontext-admin-schema.md) | Own DbContext, migrations and schema `admin` in PostgreSQL | ACCEPTED |
+| [0004](0004-separate-admin-auth-scheme.md) | Separate admin authentication scheme with MFA | ACCEPTED |
+| [0005](0005-permission-based-rbac.md) | Permission-based authorization; roles are permission sets | ACCEPTED |
+| [0006](0006-module-api.md) | One module API for built-in and third-party modules | ACCEPTED |
+| [0007](0007-user-stores-per-type.md) | One `IAdminUserStore` per app user type | ACCEPTED |
+| [0008](0008-dependency-policy.md) | Dependency policy | ACCEPTED |
+| [0009](0009-public-api-tracking.md) | Public API tracking and versioning | ACCEPTED |
+| [0010](0010-razor-components-public-api.md) | Public `.razor` components and the public API analyzers | ACCEPTED |

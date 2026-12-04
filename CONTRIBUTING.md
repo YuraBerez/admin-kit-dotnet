@@ -37,9 +37,10 @@ dotnet run --project samples/AdminKit.Sample
   members to the `PublicAPI.Unshipped.txt` file of that project. Use the code fix "Add to the
   public API" in your IDE, or copy the symbol from the error message. A release moves the lines
   to `PublicAPI.Shipped.txt`.
-- Public components are C# classes that derive from `ComponentBase` for now: a public `.razor`
-  component and `_Imports.razor` fail the public API rules (RS0016, RS0041). ADR-0010 decides how
-  public `.razor` components fit these rules.
+- Public components can be `.razor` files. The Razor project suppresses only RS0041 (generated
+  code is nullable-oblivious); RS0016 and RS0017 stay on, and the `PublicAPI` files keep the
+  generated `~override ...BuildRenderTree` lines. Do not add `_Imports.razor`. See
+  [ADR-0010](docs/adr/0010-razor-components-public-api.md).
 - Never suppress a security analyzer rule to make the build pass. Fix the code.
 - Add a `CHANGELOG.md` entry under `[Unreleased]`.
 

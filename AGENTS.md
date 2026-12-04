@@ -27,12 +27,12 @@ Architecture and decisions: [docs/](docs/README.md).
 - **Security rules are never suppressed.** `AnalysisModeSecurity=All` makes every security rule a
   build error. Fix the code; do not add a `#pragma`, `[SuppressMessage]` or `.editorconfig`
   severity change for a security rule. Do not suppress other analyzer rules to make the build
-  pass either.
-- **Public components are C# classes for now.** The Razor generator emits a nullable-oblivious
-  `BuildRenderTree` and a public `_Imports` type, which fail the public API rules (RS0016,
-  RS0041). Until ADR-0010 decides how public `.razor` components fit these rules (before the
-  core issue #3), write public components as C# classes that derive from `ComponentBase` and
-  override `BuildRenderTree`, and do not add `_Imports.razor` (use global usings).
+  pass either; the one exception is RS0041 in the Razor project (ADR-0010).
+- **Public `.razor` components are allowed** ([ADR-0010](docs/adr/0010-razor-components-public-api.md)).
+  The Razor project sets `<NoWarn>$(NoWarn);RS0041</NoWarn>` in its own project file, because the
+  generated `BuildRenderTree` is nullable-oblivious. No other project and no other rule is
+  suppressed: RS0016 and RS0017 stay on, and the `PublicAPI` files keep the generated
+  `~override ...BuildRenderTree` lines. Do not add `_Imports.razor`; use global usings.
 
 ## Workflow
 

@@ -1,0 +1,47 @@
+# 0008. Dependency policy
+
+- Status: ACCEPTED
+- Date: 2026-12-04
+
+## Context
+
+Every dependency of AdminKit becomes a dependency of the host and can cause version conflicts
+with the host's own packages.
+
+## Options
+
+1. **Free choice per feature.** Fast to write, but the host inherits every package and its
+   transitive tree.
+2. **No dependencies at all.** Every grid, dialog, EF Core mapping and QR encoder written here.
+3. **A short allowlist per package**, with an ADR for each new entry.
+
+## Decision
+
+Option 3:
+
+- `AdminKit.Abstractions`: framework reference `Microsoft.AspNetCore.App` only. No package
+  dependencies.
+- `AdminKit`: `AdminKit.Abstractions`, `MudBlazor` (ADR-0002),
+  `Npgsql.EntityFrameworkCore.PostgreSQL` (brings EF Core, ADR-0003) and one QR code encoder (see
+  below). TOTP, password hashing and lockout come from the shared framework (Identity core). The
+  opt-in Data Protection key store is an own `IXmlRepository`, not the
+  `Microsoft.AspNetCore.DataProtection.EntityFrameworkCore` package. No other direct dependency.
+- **QR code encoder** (for TOTP enrollment). Criteria: permissive license (MIT or Apache-2.0); no
+  package dependencies; no image or graphics library (no `System.Drawing`, SkiaSharp or
+  ImageSharp); output as SVG or a module matrix that AdminKit renders as SVG; maintained, with a
+  release in the last 12 months. Issue #4 picks the package and records the name here.
+- `AdminKit.Identity`: `AdminKit.Abstractions` only. Identity is in the shared framework.
+- `AdminKit.StoreBilling`: `AdminKit`, the `StoreBilling` core package and
+  `StoreBilling.Entitlements`. The host adds the store packages it uses (App Store, Google Play,
+  Stripe). AdminKit does not reference a store SDK or Stripe.net.
+- Not used: mediator libraries, object mappers, validation libraries, `Newtonsoft.Json`. JSON uses
+  `System.Text.Json`.
+- A new dependency needs an ADR. NuGetAudit and the CI vulnerable-package check cover transitive
+  packages.
+
+## Consequences
+
+- Host libraries and `AdminKit.Identity` can reference the abstractions without MudBlazor or
+  EF Core.
+- AdminKit pins the major versions of EF Core, Npgsql and MudBlazor for the host.
+- The QR code adds one small package with no transitive dependencies and no native code.
