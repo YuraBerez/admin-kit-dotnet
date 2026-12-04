@@ -20,13 +20,18 @@ they must not edit AdminKit code to add one.
 
 Option 3.
 
-- Each module declares its permissions: `<module>.<resource>.<verb>`, for example
-  `users.customer.block`. A permission can be marked sensitive (MFA required).
+- Each module declares its permissions. Names are lowercase segments with dots:
+  `<module>[.<scope>].<action>`. The first segment is the module ID, the last is the action; a
+  middle segment is used only when the module has more than one scope of the same action (for
+  example one per user type). Examples: `audit.read`, `billing.grant`, `billing.catalog`,
+  `users.customer.read`, `users.customer.reset_password`.
+- A permission can be marked sensitive. A sensitive permission needs an MFA session.
 - Built-in roles: SuperAdmin (every permission, including admins, roles and settings), Admin
   (permissions that their module grants to Admin), Manager (permissions granted to Manager,
   mostly read and limited actions). Their sets come from code at start and are read-only in the
   UI.
-- Custom roles: created in the UI, or seeded from code (`o.AddRole("Support", "users.customer.read")`).
+- Custom roles: created in the UI, or seeded from code
+  (`o.AddRole("Support", "users.customer.read")`).
 - One service, `IAdminAuthorization`, checks a permission for pages, components, actions and
   admin endpoints. It reads the current permission set (short cache, cleared on change), so a
   role change takes effect without a restart.
@@ -38,3 +43,5 @@ Option 3.
 - Hidden menu items are a convenience, not a control. Every action checks again on the server.
 - A deny-matrix test runs every registered page, action and endpoint without the permission.
 - Permission names are public API. A rename is a breaking change.
+- Issue #5's `users.read` becomes `users.<type>.read`, because permissions are per user type
+  (#8).

@@ -37,3 +37,7 @@ action button with a permission). No public AdminKit signature exposes a MudBlaz
   wrapper components. A module that uses MudBlazor directly takes that risk itself.
 - The MudBlazor version is pinned by AdminKit. A host that also uses MudBlazor must use a
   compatible version.
+- Blazor and MudBlazor set inline styles, so the CSP needs `style-src 'unsafe-inline'`. Scripts
+  stay nonce-only. XSS protection for styles rests on Razor encoding.
+- Sign-in pages are static SSR forms with plain inputs, because a cookie sign-in cannot run in a
+  circuit (ADR-0004).

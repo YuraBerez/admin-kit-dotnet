@@ -22,14 +22,16 @@ through contracts that the host implements (`IAdminUserStore`, modules, register
 | Goals (0.x) | Non-goals |
 |---|---|
 | Add an admin to an existing backend with two calls and one migration step | A separate admin service or a hosted (SaaS) admin |
-| Admin accounts separate from app users, with MFA and lockout | Single sign-on for admins (OIDC, SAML) in 0.x (see "Open questions") |
+| Admin accounts separate from app users, with MFA and lockout | Single sign-on for admins (OIDC) in 0.x; it comes later as a separate package |
 | Permission-based roles: built-in and custom | Row-level or tenant-level data security; multi-tenant admins |
 | Append-only audit of every admin write action | A general-purpose reporting or BI tool |
 | Manage app users of several types through host-implemented stores | Read or set app user passwords, tokens or secrets |
 | One module API for built-in and third-party modules | A plugin system that loads assemblies at run time |
 | Subscriptions and access on top of StoreBilling (App Store, Google Play, Stripe) | Create or edit products in App Store Connect, Google Play Console or Stripe |
 | Entity CRUD from code registration (v0.4) | A visual schema designer or code generation |
+| English UI with every string in resources | Translations in 0.x |
 | PostgreSQL | Other databases |
+| Browser access to the admin | API tokens for admin endpoints in 0.x |
 
 ## Packages
 
@@ -39,25 +41,25 @@ through contracts that the host implements (`IAdminUserStore`, modules, register
 ┌──────────────────────────────────┴───────────────────────────────────┐
 │ AdminKit.Abstractions — framework reference Microsoft.AspNetCore.App │
 │  IAdminModule · IAdminModuleBuilder · IAdminUserStore · permissions  │
-│  IAdminAuthorization · IAdminAuditLog · IAdminEventBus · events      │
+│  IAdminContext · IAdminAuthorization · IAdminAuditLog · events       │
 └──────────────────────────────────┬───────────────────────────────────┘
 ┌──────────────────────────────────┴───────────────────────────────────┐
 │ AdminKit — Razor Class Library                                       │
 │  AddAdminKit · MapAdminKit · shell (layout, menu, dashboard)         │
 │  admin auth (cookie, TOTP, lockout, setup) · roles · audit           │
 │  users module · wrapper components · AdminKitDbContext (schema admin)│
-│  deps: MudBlazor, Npgsql.EntityFrameworkCore.PostgreSQL (ADR-0008)   │
+│  deps: MudBlazor, Npgsql EF Core provider, QR encoder (ADR-0008)     │
 └───────────────┬──────────────────────────────────────┬───────────────┘
 ┌───────────────┴───────────────────┐ ┌────────────────┴──────────────────┐
 │ AdminKit.Identity                 │ │ AdminKit.StoreBilling (v0.2)      │
-│ IAdminUserStore over              │ │ products → entitlements → features│
-│ UserManager<TUser>                │ │ grants, purchases tab, inbox view │
-│ deps: Abstractions only           │ │ deps: AdminKit, StoreBilling      │
+│ IAdminUserStore over              │ │ UI over StoreBilling.Entitlements:│
+│ UserManager<TUser>                │ │ catalog mapping, grants, purchases│
+│ deps: Abstractions only           │ │ deps: AdminKit, StoreBilling.*    │
 └───────────────────────────────────┘ └───────────────────────────────────┘
 ```
 
 All packages ship with the same version number. Later packages (feature flags, remote config,
-A/B tests, see #15) use the same module API.
+A/B tests, see #15; admin SSO) use the same module API.
 
 | Version | Scope | Issues |
 |---|---|---|
@@ -65,7 +67,7 @@ A/B tests, see #15) use the same module API.
 | 0.2 | `AdminKit.StoreBilling`: App Store and Google Play | #12 |
 | 0.3 | Stripe subscriptions and one-time purchases in the same module | #13 |
 | 0.4 | Entity CRUD from code registration | #14 |
-| later | Feature flags, remote config, A/B tests | #15 |
+| later | Feature flags, remote config, A/B tests (with client endpoints, segments, outbox); admin SSO | #15 |
 
 ## Runtime picture
 
@@ -75,22 +77,23 @@ A/B tests, see #15) use the same module API.
 ┌──────────────────────────┴────────────────────────────────────────────┐
 │ host process                                                          │
 │  host middleware (forwarded headers, exceptions, HTTPS, CORS, ...)    │
+│  global UseRouting (may already select a host endpoint)               │
 │        │                                                              │
 │        ├── /admin/** ──► AdminKit branch (app.Map("/admin"))          │
+│        │     clear the selected endpoint and route values             │
 │        │     security headers (CSP, frame-ancestors, HSTS)            │
 │        │     optional host and IP allowlist                           │
-│        │     authentication: scheme "AdminKit" (cookie, path /admin)  │
-│        │     antiforgery · rate limit on sign-in                      │
+│        │     UseRouting · authentication: scheme "AdminKit"           │
+│        │     (cookie, path /admin) · authorization · antiforgery      │
+│        │     rate limit on sign-in                                    │
 │        │     static assets · Razor components · Blazor hub            │
 │        │     admin endpoints of modules (cookie + permission)         │
 │        │                                                              │
-│        ├── /api/** ──► host endpoints (host scheme, for example JWT)  │
-│        └── client endpoints of modules (mapped by the host,           │
-│            under the host's own auth policies)                        │
+│        └── /api/** ──► host endpoints (host scheme, for example JWT)  │
 │                                                                       │
 │  DI: AdminKitDbContext · module DbContexts · IAdminUserStore per type │
 └──────────────────────────┬────────────────────────────────────────────┘
-                           │ one connection string, two schemas
+                           │ one database, two schemas
                 ┌──────────┴──────────┐
                 │ PostgreSQL          │
                 │  host schema(s)     │
@@ -100,36 +103,88 @@ A/B tests, see #15) use the same module API.
 
 - `MapAdminKit(prefix)` creates a pipeline branch. The admin middleware (headers, scheme,
   antiforgery) applies only inside the branch. The host's own endpoints do not change.
-- The admin never sets the default authentication scheme. Every admin endpoint and component
-  names the `AdminKit` scheme explicitly. So a host that uses JWT bearer as its default scheme
-  keeps working (#3).
+- `WebApplication` runs routing before the branch. A host fallback (`MapFallbackToFile`) or a
+  catch-all route can already be selected for `/admin/users`. So the first step of the branch is
+  `context.SetEndpoint(null)` and `Request.RouteValues.Clear()`. Then the branch runs its own
+  `UseRouting`. A host `UseAuthorization` placed before `MapAdminKit` still sees the host
+  endpoint; the getting-started guide says to call `MapAdminKit` before it.
+- The admin never sets the default authentication scheme. Every admin endpoint, page and the
+  Blazor hub (`/admin/_blazor`) require the `AdminKit` policy, which names the `AdminKit` scheme.
+  So the circuit's `HttpContext.User` comes from the admin cookie, never from the host's default
+  scheme, and a host with JWT bearer as default keeps working (#3).
 - Blazor Interactive Server keeps a SignalR circuit per browser tab. With more than one instance,
   the host needs sticky sessions (or a SignalR service) for the admin path, and shared Data
   Protection keys for the cookie.
 
+### Client IP and forwarded headers
+
+The IP allowlist, the sign-in rate limit and the audit use `HttpContext.Connection.RemoteIpAddress`.
+AdminKit never reads `X-Forwarded-For` itself. Behind a proxy, the host runs
+`UseForwardedHeaders` before `MapAdminKit` and sets `KnownProxies` or `KnownNetworks` to its real
+proxies only. If the host trusts every source, a client can fake its IP and pass the allowlist.
+AdminKit logs a warning on start when the allowlist is on and forwarded headers trust every
+source. In a circuit, the IP is the one captured when the circuit started.
+
 ## Request and auth flow
 
-1. The browser requests `/admin/users`. The branch adds security headers and checks the optional
-   host and IP allowlist.
+1. The browser requests `/admin/users`. The branch clears a host endpoint, adds security
+   headers and checks the optional host and IP allowlist.
 2. The `AdminKit` cookie handler authenticates the request. The cookie has `Path=/admin`,
-   `HttpOnly`, `Secure`, `SameSite=Strict`, a short sliding lifetime and a security stamp.
-3. No valid cookie: a redirect to `/admin/login`. The login page checks the password, the lockout
-   state and then TOTP. An admin who must use MFA and has no TOTP yet goes to enrollment first.
-4. Valid cookie: the principal holds the admin ID and the security stamp, not the permissions.
-   `IAdminAuthorization` reads the current permission set of the admin from the database (short
-   in-memory cache, cleared on a role change). So a role change takes effect without a restart
-   and without a new sign-in.
-5. The page has `[AdminPermission("users.customer.read")]`. The router checks it before render.
-   The menu shows only items that the admin can open. A hidden menu item is never the only check.
-6. The page opens the Blazor circuit (`/admin/_blazor`). The circuit revalidates the security
-   stamp every few minutes. A deactivated admin or a "sign out everywhere" ends the circuit.
+   `HttpOnly`, `Secure`, `SameSite=Strict`, a short sliding lifetime, an absolute limit, the
+   security stamp and an `amr` claim (`pwd`, or `pwd mfa` after a TOTP or recovery code step).
+3. No valid cookie: a redirect to `/admin/login`. All pages before and around sign-in are static
+   server-rendered (SSR) form posts with `[ExcludeFromInteractiveRouting]` and
+   `<AntiforgeryToken/>`: login, TOTP, MFA enrollment, recovery code, setup token, invitation
+   accept and sign-out. A cookie sign-in needs an HTTP response, so it cannot run in a circuit,
+   and the hub requires sign-in. These pages use plain `EditForm` and `InputText`, because
+   MudBlazor inputs do not bind in static SSR forms. The login page checks the password, the
+   lockout state and then TOTP. An admin without TOTP goes to enrollment first (MFA is required
+   for every admin by default).
+4. Valid cookie: the principal holds the admin ID, the security stamp and `amr`, not the
+   permissions. `IAdminAuthorization` reads the current permission set of the admin from the
+   database (short in-memory cache, cleared on a role change). So a role change takes effect
+   without a restart and without a new sign-in.
+5. The page has `[AdminPermission("users.customer.read")]`. The router checks it before render;
+   the endpoint check covers the first SSR request. The menu shows only items that the admin can
+   open. A hidden menu item is never the only check.
+6. The page starts interactive mode and opens the circuit on `/admin/_blazor` (requires the
+   `AdminKit` policy). A `CircuitHandler` fills the `IAdminContext` of the circuit. The circuit
+   revalidates the security stamp every few minutes. A deactivated admin or a "sign out
+   everywhere" ends the circuit.
 7. Every action (button, row action, admin endpoint) calls `IAdminAuthorization` again at the
-   moment of the action. It does not trust the state at render time.
-8. A write action writes an audit entry in the same database transaction as its own change, when
-   both are in the admin schema. For a change in the host (through a store), the audit entry is
-   written after the store call returns, with the result.
+   moment of the action. It does not trust the state at render time. A sensitive permission also
+   needs `mfa` in the session's `amr`.
+8. Audit (see "Audit and transactions"): a change in schema `admin` and its audit entry commit in
+   one transaction. A call to a host store writes an "attempted" entry before the call and a
+   result entry after it.
 9. After the commit, the action publishes events (`UserBlocked`, `AccessGranted`) on the
    in-process event bus.
+
+## Admin context
+
+`IAdminContext` is the actor for authorization and audit. Nothing in AdminKit reads
+`IHttpContextAccessor` in interactive components, because `HttpContext` is null or stale during
+circuit events.
+
+```csharp
+public interface IAdminContext
+{
+    AdminActor Actor { get; }           // admin ID and display name, or a system actor
+    bool IsMfaSession { get; }          // amr contains "mfa"
+    IPAddress? RemoteIp { get; }
+    string CorrelationId { get; }       // new for each action
+}
+```
+
+| Where | Source |
+|---|---|
+| Admin endpoints and static SSR pages | `HttpContext` of the request |
+| Interactive components (circuit) | `AuthenticationStateProvider` + a `CircuitHandler`; IP captured at circuit start; a new correlation ID per action |
+| Event handlers | The context of the action that published the event (copied into the dispatch) |
+| Background jobs (retention, data protection key rotation) | System actor `system:<job>`; no IP |
+
+`IAdminContext` is scoped. In Blazor Server the DI scope is the circuit, so the context lives as
+long as the circuit and is captured at circuit start.
 
 ## Data model (schema `admin`)
 
@@ -138,47 +193,116 @@ Table and column names use `snake_case`. All times are `timestamptz` in UTC. IDs
 
 | Table | Purpose | Key columns |
 |---|---|---|
-| `admins` | Admin accounts | `id`, `email`, `normalized_email` (unique), `display_name`, `password_hash`, `security_stamp`, `totp_secret` (encrypted with Data Protection), `mfa_enabled`, `access_failed_count`, `lockout_end`, `is_active`, `created_at`, `last_sign_in_at` |
+| `admins` | Admin accounts | `id`, `email`, `normalized_email` (unique), `display_name`, `password_hash`, `security_stamp`, `totp_secret` (encrypted with Data Protection), `totp_last_time_step`, `mfa_enabled`, `access_failed_count`, `lockout_end`, `is_active`, `created_at`, `last_sign_in_at` |
 | `admin_recovery_codes` | MFA recovery codes | `admin_id`, `code_hash`, `used_at` |
 | `admin_invitations` | Invite links | `id`, `email`, `role_ids`, `token_hash`, `expires_at`, `created_by`, `accepted_at` |
 | `setup_tokens` | One-time token for the first SuperAdmin | `token_hash`, `expires_at`, `used_at` |
 | `roles` | Built-in and custom roles | `id`, `name` (unique), `description`, `kind` (`built_in`, `code`, `custom`), `updated_at`, `version` |
 | `role_permissions` | Permissions of a custom or code role | `role_id`, `permission` |
 | `admin_roles` | Role assignment | `admin_id`, `role_id` |
-| `audit_entries` | Append-only audit | `id` (`bigint` identity), `occurred_at`, `actor_id`, `actor_name` (copy at write time), `ip`, `action`, `module`, `target_type`, `target_id`, `before` (`jsonb`), `after` (`jsonb`), `reason`, `correlation_id` |
+| `audit_entries` | Append-only audit | `id` (`bigint` identity), `occurred_at`, `actor_id`, `actor_name` (copy at write time), `ip`, `action`, `module`, `target_type`, `target_id`, `outcome` (`succeeded`, `failed`, `attempted`), `before` (`jsonb`), `after` (`jsonb`), `reason`, `correlation_id` |
 | `settings` | Admin and module settings | `key`, `value` (`jsonb`), `updated_at`, `updated_by` |
-| `segments` | Saved user segments | `id`, `name`, `user_type`, `rule` (`jsonb`) |
+| `data_protection_keys` | Opt-in Data Protection key ring (see below) | `id`, `friendly_name`, `xml` |
 
 Rules:
 
 - Built-in roles have no rows in `role_permissions`. Their permission sets come from code at
   start, so a new module permission reaches them without a migration.
-- `audit_entries` is append-only. A trigger rejects `UPDATE`, and rejects `DELETE` of rows newer
-  than the configured retention. The retention job writes its own audit entry.
 - Secrets (password hashes, TOTP secrets, token hashes) never go to `audit_entries` or to logs.
-- A package that stores data owns its own `DbContext`, migrations and migrations history table
-  in schema `admin`, with a table prefix (for example `billing_` for `AdminKit.StoreBilling`).
-  See ADR-0003.
+- A TOTP code is accepted only for a time step greater than `totp_last_time_step`, so a code
+  cannot be used twice.
+- A package that stores data owns its own `DbContext` and migrations in schema `admin`, with a
+  table prefix (ADR-0003).
 
-`AdminKit.StoreBilling` (v0.2) adds: `billing_products` (store, product ID, display name),
-`billing_entitlements`, `billing_product_entitlements`, `billing_entitlement_features`,
-`billing_grants` (user type, user ID, entitlement, starts, ends, reason, granted by, revoked at,
-revoked by). The exact shape follows the StoreBilling entitlements model
-([store-billing-dotnet#37](https://github.com/YuraBerez/store-billing-dotnet/issues/37)).
+### Migrations
 
-Migrations are forward-only. A shipped migration never changes. The host applies them with a
-startup option or with a command of the host's own executable:
+- Migrations are forward-only. A shipped migration never changes.
+- History tables are in schema `admin`: `admin.__migrations_history` for `AdminKitDbContext`, and
+  `admin.__migrations_history_<module>` for each package with its own context (for example
+  `admin.__migrations_history_billing`). They never share the host's history table.
+- The host applies migrations with a startup option or with a command of its own executable:
 
 ```csharp
 // Program.cs
-if (await app.RunAdminKitCommandsAsync(args)) return; // "admin-kit migrate", "admin-kit create-superadmin"
+if (await app.RunAdminKitCommandsAsync(args)) return;
 ```
 
 ```text
-dotnet MyApi.dll admin-kit migrate
+dotnet MyApi.dll admin-kit migrate [--grant-to <runtime-role>]
 dotnet MyApi.dll admin-kit create-superadmin --email owner@example.com
 dotnet MyApi.dll admin-kit setup-token --expires 30m
+dotnet MyApi.dll admin-kit unlock --email owner@example.com
 ```
+
+- `create-superadmin` reads the password from standard input (no echo) or from the environment
+  variable `ADMINKIT_SUPERADMIN_PASSWORD`. It never accepts a password as an argument, because
+  arguments are visible in the process list and in shell history. The new SuperAdmin must enroll
+  TOTP at the first sign-in.
+- `unlock` clears the lockout of one admin. It is the way back in when the only SuperAdmin is
+  locked out. It writes an audit entry with the system actor `system:cli`.
+
+### Database roles
+
+Recommended setup: two PostgreSQL roles.
+
+- **Migration role**: owns schema `admin`; used only by `admin-kit migrate`
+  (`o.MigrationsConnectionString`).
+- **Runtime role**: used by the running host. `--grant-to` gives it `SELECT`, `INSERT`, `UPDATE`
+  and `DELETE` on the tables, and only `SELECT`, `INSERT` and `DELETE` on `audit_entries`. It does
+  not own the tables, so it cannot drop or disable a trigger.
+
+With one role for both, the audit triggers protect against bugs and the UI, not against code that
+runs with the database role (modules have full trust, T14).
+
+### Audit and transactions
+
+- `audit_entries` is append-only. Row-level triggers reject every `UPDATE`, and reject a `DELETE`
+  of a row newer than the minimum retention (90 days, fixed in the trigger function). A
+  statement-level `BEFORE TRUNCATE` trigger rejects `TRUNCATE`.
+- The retention setting can only be longer than the minimum. The retention job deletes older rows
+  and writes its own audit entry with the system actor.
+- Every AdminKit `DbContext` in a scope (core and module contexts) shares one `NpgsqlConnection`
+  and one transaction through `IAdminUnitOfWork`. `IAdminAuditLog.WriteAsync` adds the entry to
+  that unit of work. So a change in schema `admin` and its audit entry commit together, or not
+  at all.
+- A host store call (`IAdminUserStore`, StoreBilling) is outside this transaction. The action
+  runner first commits an `attempted` entry, then calls the store, then appends a `succeeded` or
+  `failed` entry with the same correlation ID. No row is updated. An `attempted` entry without a
+  result shows as "unknown outcome" on the audit page.
+
+### Data Protection keys (opt-in)
+
+By default, the host configures Data Protection key storage. With
+`o.StoreDataProtectionKeysInAdminSchema()`, AdminKit keeps the key ring in
+`admin.data_protection_keys` through its own `IXmlRepository` (no extra package).
+
+Warning: these keys encrypt the admin cookie and the TOTP secrets in the same database. A copy of
+the database then gives both the encrypted secrets and the keys. With this option, the host must
+also protect the keys at rest with a key that is not in the database (for example
+`ProtectKeysWithCertificate` or a key management service). AdminKit logs a warning on start when
+the option is on and no key protection is configured.
+
+### Subscriptions data (v0.2)
+
+`AdminKit.StoreBilling` is the admin UI for `StoreBilling.Entitlements`
+([store-billing-dotnet#37](https://github.com/YuraBerez/store-billing-dotnet/issues/37)). The
+catalog mapping (product → entitlement → feature) and the manual grants (user type, user ID,
+entitlement, start, end, reason, granted by, revoked at, revoked by) follow that model.
+`StoreBilling.Entitlements` combines manual grants with store purchases when the app checks
+access. If it stores this data itself, `AdminKit.StoreBilling` adds no tables of its own; if it
+needs storage from the host, the tables use the prefix `billing_`.
+
+## Permissions
+
+One naming scheme for every module: lowercase segments with dots, `<module>[.<scope>].<action>`.
+
+- The first segment is the module ID. The last segment is the action (`read`, `grant`,
+  `reset_password`). A middle segment is used only when the module has more than one scope of the
+  same action, for example one per user type.
+- Examples: `audit.read`, `admins.manage`, `roles.manage`, `settings.manage`, `billing.read`,
+  `billing.grant`, `billing.catalog`, `users.customer.read`, `users.customer.reset_password`.
+- `users.read` in issue #5 becomes `users.<type>.read`, because #8 sets permissions per user type.
+- Permission names are public API (ADR-0005).
 
 ## Module API
 
@@ -188,7 +312,7 @@ modules too. Signatures are a sketch; issue #7 sets the final shape.
 ```csharp
 public interface IAdminModule
 {
-    string Id { get; }            // "users", "billing"; lowercase, unique
+    string Id { get; }            // "users", "billing"; lowercase, unique; first permission segment
     string DisplayName { get; }
     void Configure(IAdminModuleBuilder module);
 }
@@ -197,59 +321,73 @@ public interface IAdminModuleBuilder
 {
     IServiceCollection Services { get; }
 
-    // Permissions: "<module>.<resource>.<verb>", for example "billing.grants.create".
     IAdminModuleBuilder AddPermission(string name, string description,
         AdminBuiltInRoles grantTo = AdminBuiltInRoles.Admin, bool sensitive = false);
 
-    // Pages and menu. A page has [AdminPermission("...")] or a permission here.
-    IAdminModuleBuilder AddPage<TComponent>(string route, string permission) where TComponent : IComponent;
-    IAdminModuleBuilder AddMenuItem(AdminMenuItem item);
+    // Pages: routable components in this assembly, found by [Route] (@page).
+    IAdminModuleBuilder AddPages(Assembly assembly);
+    IAdminModuleBuilder AddMenuItem<TPage>(string title, string? group = null, string? icon = null,
+        int order = 0) where TPage : IComponent; // permission comes from the page's [AdminPermission]
 
     // Actions on a target: an app user (AdminUserRef) or a registered entity (v0.4).
     IAdminModuleBuilder AddAction<TTarget>(AdminActionDefinition<TTarget> action);
 
-    // UI slots.
+    // UI slots (not routable, so the permission is set here).
     IAdminModuleBuilder AddUserTab<TComponent>(string title, string permission, string? userType = null)
         where TComponent : IComponent;
     IAdminModuleBuilder AddDashboardWidget<TComponent>(string title, string permission, int order = 0)
         where TComponent : IComponent;
 
-    // Endpoints.
-    IAdminModuleBuilder MapAdminEndpoints(Action<IEndpointRouteBuilder> map);  // in the admin branch, cookie + permission
-    IAdminModuleBuilder MapClientEndpoints(Action<IEndpointRouteBuilder> map); // for app clients, under host auth
+    // Endpoints in the admin branch: admin cookie + permission.
+    IAdminModuleBuilder MapAdminEndpoints(Action<IEndpointRouteBuilder> map);
 
-    // Events and segments.
+    // In-process events.
     IAdminModuleBuilder AddEventHandler<TEvent, THandler>()
         where TEvent : IAdminEvent where THandler : class, IAdminEventHandler<TEvent>;
-    IAdminModuleBuilder AddSegmentAttributes(string userType, params AdminAttribute[] attributes);
 }
 
 [Flags]
 public enum AdminBuiltInRoles { None = 0, Admin = 1, Manager = 2 } // SuperAdmin has every permission
 
-public sealed record AdminMenuItem(string Title, string Route, string Permission,
-    string? Group = null, string? Icon = null, int Order = 0);
-
 public sealed record AdminActionDefinition<TTarget>(
     string Id, string Title, string Permission,
     Func<AdminActionContext<TTarget>, CancellationToken, Task<AdminActionResult>> RunAsync,
     bool Bulk = false, bool RequiresConfirmation = false, bool RequiresReason = false);
-// The action runner checks the permission, asks for confirmation and reason, writes the audit
-// entry and publishes events. Module code does not repeat these steps.
+// The action runner checks the permission (and MFA for a sensitive one), asks for confirmation
+// and reason, writes the audit entries and publishes events after the commit.
 ```
 
-Cross-cutting services that modules use:
+### Pages and routes
+
+There is one route table: the Blazor router. `AddPages(assembly)` adds the assembly to the
+router (`AdditionalAssemblies`) and to `MapRazorComponents`. Routes are relative to the admin
+prefix (`@page "/billing/grants"` is `/admin/billing/grants`).
+
+The permission of a page has one place: `[AdminPermission("...")]` on the component. On start,
+AdminKit scans every page assembly. It fails the start when a routable component has no
+`[AdminPermission]` and no `[AdminAnyAdmin]` (allowed only for the admin's own profile and the
+dashboard shell). So a module page cannot be reachable without a check. The router's
+authorization check covers interactive navigation; the endpoint check covers the first request.
+
+### Cross-cutting services
 
 ```csharp
 public interface IAdminAuthorization
 {
+    // For IAdminContext.Actor. A sensitive permission also needs IAdminContext.IsMfaSession.
     Task<bool> HasPermissionAsync(string permission, CancellationToken ct = default);
     Task EnsurePermissionAsync(string permission, CancellationToken ct = default); // throws AdminForbiddenException
 }
 
+public interface IAdminUnitOfWork
+{
+    // One connection and one transaction for every AdminKit DbContext in the scope.
+    Task<T> ExecuteAsync<T>(Func<CancellationToken, Task<T>> work, CancellationToken ct = default);
+}
+
 public interface IAdminAuditLog
 {
-    // Actor, time, IP and correlation ID come from the current admin context.
+    // Actor, time, IP and correlation ID come from IAdminContext. Joins the current unit of work.
     Task WriteAsync(AdminAuditEntry entry, CancellationToken ct = default);
 }
 
@@ -263,6 +401,7 @@ public interface IAdminEventHandler<in TEvent> where TEvent : IAdminEvent
 }
 public interface IAdminEventBus
 {
+    // In-process, after the commit, at most once. A failed handler is logged; the action stays done.
     Task PublishAsync<TEvent>(TEvent e, CancellationToken ct = default) where TEvent : IAdminEvent;
 }
 
@@ -270,12 +409,19 @@ public sealed record UserBlocked(string UserType, string UserId, string Reason) 
 ```
 
 The host registers modules on the options: `o.AddModule<SupportModule>()`. Packages add an
-extension method: `o.AddStoreBilling(b => ...)`. Endpoints for app clients are mapped by the
-host, so the host chooses the path and the auth:
+extension method: `o.AddStoreBilling(b => ...)`.
 
-```csharp
-app.MapAdminKitClientEndpoints("/api/admin-kit").RequireAuthorization(); // host policy
-```
+### Later: client endpoints and segments
+
+No 0.1 module uses client endpoints (endpoints for app clients, outside the admin) or user
+segments. Their first user is #15. They are not in the 0.1 API. When they come, with the durable
+outbox:
+
+- `MapAdminKitClientEndpoints(prefix)` requires authorization by default (the host's default
+  policy, or a policy name in the options). The host opts out explicitly with
+  `AllowAnonymous()`. A client endpoint returns only data for the current app user, never admin
+  data.
+- Segments are saved rules over user attributes that a store declares per user type.
 
 ### App users
 
@@ -298,55 +444,84 @@ public interface IAdminUserStore
 ```
 
 `Capabilities` says which actions the store supports. The UI hides the others, and the action
-runner rejects them. The users module declares permissions per type:
-`users.<type>.read`, `.edit`, `.change_email`, `.reset_password`, `.block`.
-`AdminKit.Identity` gives a ready store over `UserManager<TUser>` for any `TUser`.
+runner rejects them. The users module declares permissions per type: `users.<type>.read`,
+`.edit`, `.change_email`, `.reset_password`, `.block`. `AdminKit.Identity` gives a ready store
+over `UserManager<TUser>` for any `TUser`.
+
+## UI text
+
+The UI is in English in 0.x. Every string is in `.resx` resources and is read through
+`IStringLocalizer`, so translations can be added later without code changes. Modules follow the
+same rule.
 
 ## Security model
 
 ### Principles
 
 - Admin identities are separate from app identities: other table, other scheme, other cookie.
-- Deny by default. Every page, action and admin endpoint needs a permission. There is no
-  "authenticated is enough" level, except the admin's own profile and sign-out.
+- Deny by default. Every page, action and admin endpoint needs a permission. A routable page
+  without `[AdminPermission]` fails the start. Only the admin's own profile, the dashboard shell
+  and the sign-in pages are open to any admin or to anonymous users.
 - One check (`IAdminAuthorization`) for pages, components, actions and endpoints. It reads
   current data, not claims frozen at sign-in.
-- Every write is audited. Secrets never leave the store that owns them.
-- MFA (TOTP) is required for every admin whose roles hold a sensitive permission. SuperAdmin and
-  Admin hold sensitive permissions, so MFA is required for them.
+- MFA (TOTP) is required for every admin by default (`o.Mfa = AdminMfaPolicy.Required`). A host
+  can relax it to `SensitivePermissionsOnly`. MFA is a property of the session: the `amr` claim.
+  `IAdminAuthorization` denies a sensitive permission in a session without `mfa` and sends the
+  admin to enrollment or to a TOTP step-up. So the rule holds at action time, also after a role
+  change in the same session.
+- Every write is audited (see "Audit and transactions"). Secrets never leave the store that owns
+  them.
 - An admin can give only permissions that the admin holds. Only SuperAdmin manages admins and
   roles. The last active SuperAdmin cannot be removed or deactivated.
+
+### Content Security Policy
+
+The admin branch sends this policy:
+
+```text
+default-src 'self'; script-src 'self' 'nonce-{nonce}'; style-src 'self' 'unsafe-inline';
+img-src 'self' data:; connect-src 'self'; font-src 'self'; frame-ancestors 'none';
+base-uri 'self'; form-action 'self'
+```
+
+- `style-src 'unsafe-inline'` is required: Blazor and MudBlazor set `style` attributes, and
+  `MudThemeProvider` renders an inline `<style>`. Nonces do not cover style attributes. So the
+  XSS protection for styles rests on Razor encoding, not on the CSP.
+- `script-src` has no `'unsafe-inline'`. The inline `<ImportMap/>` script gets the nonce.
+- `connect-src 'self'` covers the Blazor hub WebSocket on the same origin.
+- A test renders the shell and the main pages in a browser and fails on a CSP violation.
 
 ### Threats (admin embedded next to a public API)
 
 | # | Threat | Control |
 |---|---|---|
-| T1 | The admin path is reachable from the internet, so attackers find it and try passwords | Lockout, rate limit on sign-in, MFA, uniform errors (no account enumeration). Optional `RequireHost` (separate host name) and IP allowlist |
-| T2 | Scheme confusion: an app JWT opens an admin page, or the admin cookie calls the host API | The admin never sets the default scheme; admin policies name `AdminKit`; the cookie has `Path=/admin`. Integration tests check both directions |
-| T3 | The host's global middleware or fallback policy changes admin behavior (for example a fallback policy that needs JWT) | `MapAdminKit` validates the pipeline on start where it can; the getting-started guide lists the required order |
-| T4 | Cross-site request forgery, including cross-site WebSocket hijacking of the Blazor hub | `SameSite=Strict`, antiforgery on forms and admin endpoints, `Origin` check on the hub |
-| T5 | Stored XSS: app users control their names and profile text, and the admin renders them | Razor encoding only; no `MarkupString` on data; strict CSP with nonces; `frame-ancestors 'none'` |
+| T1 | The admin path is reachable from the internet, so attackers find it and try passwords | Lockout, rate limit on sign-in, MFA for all admins, uniform errors (no account enumeration). Optional `RequireHost` (separate host name) and IP allowlist (trusted forwarded headers only) |
+| T2 | Scheme confusion: an app JWT opens an admin page or the hub, or the admin cookie calls the host API | The admin never sets the default scheme; admin endpoints and the hub require the `AdminKit` policy; the cookie has `Path=/admin`. Integration tests check both directions |
+| T3 | The host's pipeline changes admin behavior: a fallback or catch-all endpoint is selected for an admin path, or a global fallback policy needs JWT | The branch clears the selected endpoint and route values before its own routing; `MapAdminKit` goes before the host's `UseAuthorization`. Integration tests use a host with a fallback endpoint and a catch-all route |
+| T4 | Cross-site request forgery, including cross-site WebSocket hijacking of the Blazor hub | `SameSite=Strict`, antiforgery on SSR forms and admin endpoints, `Origin` check on the hub |
+| T5 | Stored XSS: app users control their names and profile text, and the admin renders them | Razor encoding only; no `MarkupString` on data; CSP with script nonces (styles need `'unsafe-inline'`, see above); `frame-ancestors 'none'` |
 | T6 | Privilege escalation through roles (an Admin grants SuperAdmin permissions) | Grant only held permissions; admin and role management only for SuperAdmin; built-in roles read-only; audit of every role change |
-| T7 | Stale access in a long Blazor circuit after a role change or deactivation | Check at action time; security stamp revalidation of the circuit; "sign out everywhere" changes the stamp |
+| T7 | Stale access in a long Blazor circuit after a role change or deactivation | Check at action time (with the MFA rule); security stamp revalidation of the circuit; "sign out everywhere" changes the stamp |
 | T8 | Session theft | `HttpOnly`, `Secure`, short sliding expiry, absolute expiry, `__Secure-` cookie name, HSTS |
-| T9 | Bootstrap abuse: a leaked setup token creates a SuperAdmin | Single-use, hashed, short expiry, disabled when an active SuperAdmin exists, never written to logs |
+| T9 | Bootstrap abuse: a leaked setup token or password creates a SuperAdmin | Single-use, hashed, short-lived token, disabled when an active SuperAdmin exists, never logged; the CLI never takes a password as an argument |
 | T10 | Secrets in audit or logs (passwords, reset tokens, store keys) | Redaction by attribute and by name; stores return no secrets; tests on the redaction |
-| T11 | Audit tampering by an admin or a module | Append-only table with a trigger; no update API; `audit.read` is read-only |
-| T12 | Insecure direct object reference through client endpoints of modules | Client endpoints run under the host's auth and return only data for the current app user; never admin data |
+| T11 | Audit tampering | Append-only table with `UPDATE`, `DELETE` and `TRUNCATE` triggers and a minimum retention; no update API; `audit.read` is read-only. Against code with the database role, only a separate runtime role helps (see "Database roles") |
+| T12 | A forged client IP passes the IP allowlist | AdminKit uses only `RemoteIpAddress`; the host trusts forwarded headers from its own proxies only; warning on start |
 | T13 | Mass assignment in entity CRUD (v0.4) | Only fields registered in code can be edited; server-side validation |
 | T14 | A third-party module is malicious or careless | Modules run with full process trust. This is documented. Use only modules that you trust |
-| T15 | Denial of service through many Blazor circuits | Circuit limits and timeouts; sign-in required before a circuit opens |
-| T16 | Brute force of MFA codes and recovery codes | Codes count toward lockout; a TOTP code is accepted once; recovery codes are hashed and single-use |
+| T15 | Denial of service through many Blazor circuits | The hub requires sign-in; circuit limits and timeouts |
+| T16 | Brute force or replay of MFA codes and recovery codes | Codes count toward lockout; a TOTP time step is accepted once (`totp_last_time_step`); recovery codes are hashed and single-use |
+| T17 | Data Protection keys stored next to the data they protect | Opt-in only; the keys must be protected with a key outside the database; warning on start |
 
 ## Extension and versioning policy
 
 - SemVer. All packages have the same version. Before 1.0, a minor version may break the API;
   every break is in `CHANGELOG.md`.
 - `Microsoft.CodeAnalysis.PublicApiAnalyzers` tracks the public API of every package
-  (ADR-0009).
+  (ADR-0009). Public `.razor` components follow ADR-0010.
 - Public API: the abstractions, the options, `AddAdminKit`, `MapAdminKit`, the wrapper
-  components and their parameters. Not public API: markup, CSS, page layout, MudBlazor types.
-  No public signature exposes a MudBlazor type (ADR-0002).
+  components and their parameters, the permission names. Not public API: markup, CSS, page
+  layout, MudBlazor types. No public signature exposes a MudBlazor type (ADR-0002).
 - The database schema belongs to AdminKit. Hosts must not write to schema `admin`. A schema
   change is a migration in a minor or major version, never in a patch.
 - A new extension point is added to `IAdminModuleBuilder`, never as a new member on
@@ -357,11 +532,12 @@ runner rejects them. The users module declares permissions per type:
 
 | Level | Tools | What |
 |---|---|---|
-| Unit | xUnit | Permission resolution, built-in role sets, redaction, TOTP against the RFC 6238 test vectors, options validation |
+| Unit | xUnit | Permission resolution, built-in role sets, the MFA rule, redaction, TOTP against the RFC 6238 test vectors and time-step replay, options validation |
 | Components | bUnit | Wrapper components; a component without the permission does not render its action |
-| Integration | `WebApplicationFactory` + Testcontainers PostgreSQL | A test host with JWT bearer for its API and Identity for app users. Sign-in, lockout, MFA, setup token, invitations, migrations from an empty database |
-| Deny matrix | Integration | For every registered page, action and admin endpoint: a caller without the permission is denied (#5) |
-| Security | Integration | Scheme isolation both ways (T2), cookie flags, CSP and other headers, antiforgery, audit append-only trigger |
+| Integration | `WebApplicationFactory` + Testcontainers PostgreSQL | A test host with JWT bearer for its API, Identity for app users, a fallback endpoint and a catch-all route. Sign-in, lockout, MFA, setup token, invitations, CLI commands, migrations from an empty database |
+| Deny matrix | Integration | For every registered page, action and admin endpoint: a caller without the permission is denied, and a sensitive permission without MFA is denied (#5) |
+| Start checks | Integration | A routable page without `[AdminPermission]` fails the start |
+| Security | Integration + browser | Scheme isolation both ways (T2), host endpoint selection (T3), cookie flags, headers, antiforgery, audit triggers (`UPDATE`, `DELETE`, `TRUNCATE`), no CSP violation on the main pages |
 | Migrations | Integration | No pending model changes; migrations apply on an empty database and again with no changes |
 
 Tests use `TimeProvider` fakes for lockout, expiry and TOTP time steps. CI runs them on every
@@ -374,31 +550,29 @@ pull request (#1).
 | Hosting model | Embedded in the host, shipped as a Razor Class Library | [0001](adr/0001-embedded-razor-class-library.md) |
 | UI | Blazor Interactive Server + MudBlazor behind wrapper components | [0002](adr/0002-blazor-server-mudblazor.md) |
 | Storage | Own `AdminKitDbContext`, migrations and schema `admin`; PostgreSQL only | [0003](adr/0003-own-dbcontext-admin-schema.md) |
-| Admin auth | Separate cookie scheme on the admin path; TOTP MFA; lockout; no open registration | [0004](adr/0004-separate-admin-auth-scheme.md) |
+| Admin auth | Separate cookie scheme on the admin path; TOTP MFA for all admins; lockout; no open registration | [0004](adr/0004-separate-admin-auth-scheme.md) |
 | Authorization | Permissions declared by modules; roles are permission sets | [0005](adr/0005-permission-based-rbac.md) |
 | Extension | `IAdminModule`; built-in modules use the same API | [0006](adr/0006-module-api.md) |
 | App users | One `IAdminUserStore` per user type, implemented by the host | [0007](adr/0007-user-stores-per-type.md) |
 | Dependencies | What each package may reference | [0008](adr/0008-dependency-policy.md) |
 | Versioning | Public API tracking and SemVer | [0009](adr/0009-public-api-tracking.md) |
+| Razor components | Public `.razor` components and the public API analyzers | [0010](adr/0010-razor-components-public-api.md) |
+
+## Maintainer decisions (2026-12-04)
+
+| Question | Decision |
+|---|---|
+| MFA for all admins | Required by default; a host can relax it to sensitive permissions only |
+| QR code for TOTP enrollment | Yes, with a small dependency-free QR package that writes SVG (ADR-0008) |
+| Data Protection keys in schema `admin` | Opt-in, with a warning; keys protected by a key outside the database |
+| Event bus | In-process, at most once in 0.x; a durable outbox comes with #15 |
+| Audit tamper evidence | Append-only triggers only; no hash chain |
+| API tokens for admin endpoints | Not in 0.x |
+| Admin SSO (OIDC) | Later, as a separate package |
+| UI language | English in 0.x; all strings in resources |
+| Manual grants with store purchases | Combined in `StoreBilling.Entitlements` (store-billing-dotnet#37) |
+| `AdminKit.Abstractions` | Confirmed |
 
 ## Open questions
 
-1. **MFA for all admins.** The issue requires MFA for roles with sensitive permissions. Do we
-   require it for every admin by default, with an option to relax it? Recommendation: yes.
-2. **QR code for TOTP enrollment.** A QR code needs an encoder. Options: a small MIT package (a
-   new dependency, ADR-0008) or show the key and the `otpauth://` link only in 0.1.
-3. **Data Protection keys.** The host configures key storage today. Do we offer an option to keep
-   the keys in schema `admin` (adds `Microsoft.AspNetCore.DataProtection.EntityFrameworkCore`)?
-4. **Event bus delivery.** In-process, after the commit, at most once. Is an outbox in schema
-   `admin` needed before the feature flags and A/B test modules (#15)?
-5. **Audit tamper evidence.** Is the append-only trigger enough, or do we add a hash chain?
-6. **Admin API tokens.** Do admin endpoints need non-browser access (personal access tokens) in
-   0.x, or only the cookie?
-7. **Single sign-on for admins.** OIDC sign-in (for example a company identity provider) after
-   0.x, or never?
-8. **Admin UI language.** English only in 0.x, or localizable from 0.1?
-9. **Entitlements source of truth (v0.2).** Who reads manual grants together with store
-   purchases when the app checks access: `AdminKit.StoreBilling` or a StoreBilling storage
-   package? Depends on [store-billing-dotnet#37](https://github.com/YuraBerez/store-billing-dotnet/issues/37).
-10. **`AdminKit.Abstractions` split.** This document assumes a separate abstractions package, so
-    that `AdminKit.Identity` and host libraries do not reference MudBlazor or EF Core. Confirm.
+None at the moment.

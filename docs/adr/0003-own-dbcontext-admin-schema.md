@@ -19,16 +19,25 @@ Database support: PostgreSQL only, or every EF Core provider.
 
 ## Decision
 
-Option 3, PostgreSQL only. `AdminKitDbContext` maps to schema `admin` and has its own migrations
-history table there. A package that stores data (for example `AdminKit.StoreBilling`) has its own
-DbContext, migrations and history table in the same schema, with a table prefix. The host applies
-migrations with a startup option or with the `admin-kit migrate` command of its own executable.
+Option 3, PostgreSQL only.
+
+- `AdminKitDbContext` maps to schema `admin`. Its migrations history table is
+  `admin.__migrations_history`.
+- A package that stores data has its own DbContext and migrations in the same schema, with a
+  table prefix and its own history table `admin.__migrations_history_<module>`.
+- All AdminKit contexts in a scope share one connection and one transaction
+  (`IAdminUnitOfWork`), so a change and its audit entry commit together.
+- The host applies migrations with a startup option or with `admin-kit migrate` from its own
+  executable. A separate migration role (owner of the schema) and runtime role (data rights
+  only) are recommended; `migrate --grant-to <role>` grants the runtime rights.
 
 ## Consequences
 
 - AdminKit ships tested migrations. Host and admin migrations do not conflict.
-- One connection string, one backup. The host must not write to schema `admin`.
+- One database, one backup. The host must not write to schema `admin`.
 - PostgreSQL only: we use `jsonb`, `timestamptz`, triggers (append-only audit) and test against
   one real database. Other databases are a non-goal.
 - AdminKit pins the major version of EF Core and Npgsql. A host must use the same major version.
 - Migrations are forward-only. A shipped migration never changes.
+- With one database role for migrations and runtime, the audit triggers protect against bugs and
+  the UI only, not against code that can drop a trigger.

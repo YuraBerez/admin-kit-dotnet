@@ -18,19 +18,27 @@ the same. If built-in features use private hooks, third-party modules cannot do 
 
 ## Decision
 
-Option 3. `IAdminModule.Configure(IAdminModuleBuilder)` registers: permissions, pages and routes,
-menu items, actions on app users and entities, user-detail tabs, dashboard widgets, admin
-endpoints (admin cookie), client endpoints (mapped by the host under the host's own auth), user
-segment attributes, and handlers on the in-process event bus. Built-in modules (users, admins,
-roles, audit, subscriptions) use only this API.
+Option 3. `IAdminModule.Configure(IAdminModuleBuilder)` registers: permissions, pages, menu items,
+actions on app users and entities, user-detail tabs, dashboard widgets, admin endpoints (admin
+cookie) and handlers on the in-process event bus. Built-in modules (users, admins, roles, audit,
+subscriptions) use only this API.
 
-An action runner handles the shared steps of an action: permission check, confirmation, required
-reason, audit entry, events after the commit.
+- **Pages.** Blazor builds routes only from `[Route]` (`@page`) attributes in known assemblies.
+  So a module adds its assembly (`AddPages(assembly)`), and the permission of a page has one
+  place: `[AdminPermission]` on the component. The start fails when a routable component in a
+  page assembly has no `[AdminPermission]` (or the explicit `[AdminAnyAdmin]`). Menu items point
+  to a page type and take its permission.
+- **Action runner.** It handles the shared steps of an action: permission and MFA check,
+  confirmation, required reason, audit entries, events after the commit.
+- **Event bus.** In-process, after the commit, at most once in 0.x.
+- **Later, with their first user (#15):** client endpoints for app clients and user segments.
+  Client endpoints will require the host's authorization by default; the host opts out
+  explicitly. A durable outbox for events comes at the same time.
 
 ## Consequences
 
-- Built-in modules prove that the API is complete.
+- Built-in modules prove that the 0.1 API is complete. Extension points without a user are not
+  shipped.
 - Modules run with full process trust. The documentation says to use only trusted modules.
 - New extension points are added to `IAdminModuleBuilder`, not to `IAdminModule`, so older
   modules still compile.
-- The event bus is in-process and at most once. A durable outbox may come later.
