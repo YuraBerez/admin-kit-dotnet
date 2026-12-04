@@ -22,6 +22,16 @@ All notable changes are listed here. The format follows
   admin has no permissions. The migration gives the SuperAdmin role to every admin that has no
   role yet (before it, every admin counted as SuperAdmin). `create-superadmin` now writes the SuperAdmin role assignment, and
   only an active admin with that role counts as an existing SuperAdmin.
+- Code roles (#5): `AdminKitOptions.AddRole(name, params permissions)`. The names and permissions
+  are checked on start. The roles are synced after `admin-kit migrate`, after
+  `ApplyMigrationsOnStart`, or else at the first permission check of the process, under an
+  advisory lock. Until a sync works, code roles give no permissions. A role removed from code
+  keeps its assignments but gives no permissions; a code role with the name of a custom role is
+  not applied (error in the log, warning from `admin-kit migrate`). Migration `CodeRoleSync`
+  (table `code_role_sync`): a sync from a process that started before the last writing sync does
+  not write, so an old instance in a rolling deploy cannot restore its old roles. After a failed
+  lazy sync, checks do not try again for 10 seconds; a check waits at most 2 seconds for a
+  running sync.
 - One permission check for endpoints, the router, the menu, `AdminAuthorizeView` and services. A
   check inside a unit of work reads the database in its transaction; views use a cache of 10
   seconds that a role change clears after its commit.

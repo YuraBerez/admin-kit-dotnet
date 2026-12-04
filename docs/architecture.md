@@ -322,6 +322,7 @@ Table and column names use `snake_case`. All times are `timestamptz` in UTC. IDs
 | `role_permissions` | Permissions of a custom or code role | `role_id` (cascade delete), `permission` |
 | `admin_roles` | Role assignment | `admin_id` (cascade delete with the admin), `role_id` (restrict delete), `assigned_at`, `assigned_by` |
 | `audit_entries` | Append-only audit | `id` (`bigint` identity), `occurred_at`, `actor_id`, `actor_name` (copy at write time), `ip`, `action`, `module`, `target_type`, `target_id`, `outcome` (`succeeded`, `failed`, `attempted`), `before` (`jsonb`), `after` (`jsonb`), `reason`, `correlation_id` |
+| `code_role_sync` | One row: the last sync that wrote the code roles | `id` (always 1, check constraint), `process_started_at`, `roles_hash` (SHA-256 of the declared set), `synced_at` |
 | `settings` | Admin and module settings | `key` (`text`), `value` (`jsonb`), `updated_at`, `updated_by` (`text`: an admin ID or a system actor such as `system:cli`) |
 | `data_protection_keys` | Opt-in Data Protection key ring (see below) | `id`, `friendly_name`, `xml` |
 
@@ -392,7 +393,8 @@ dotnet MyApi.dll admin-kit reset-password --email owner@example.com
   for a long migration of another host; cancellation still ends the wait. (EF Core locks the history table only per migration
   transaction, which does not stop a second host between two pending migrations.)
 - Migrations and grants use `MigrationsConnectionString` when it is set, else the runtime
-  connection string.
+  connection string. After the migration (and the grant), `admin-kit migrate` and
+  `ApplyMigrationsOnStart` sync the code roles on the runtime connection.
 - `create-superadmin --email <e> [--display-name <n>]` reads the password from the environment
   variable `ADMINKIT_SUPERADMIN_PASSWORD` when it is set; else from standard input: twice without
   echo from a terminal, or one line from redirected input. It never accepts a password as an
@@ -523,6 +525,37 @@ One naming scheme for every module: lowercase segments with dots, `<module>[.<sc
   module grants them to that role. A SuperAdmin-only permission (`roles.manage`,
   `admins.manage`, `settings.manage`, internal flag) is never in a custom or code role.
 - A sensitive permission also needs a session with `mfa` in `amr`.
+
+### Code roles
+
+`o.AddRole("Support", "users.customer.read", ...)` declares a role in code. The start fails when
+its name is empty, has leading or trailing white space, is longer than 64 characters, is a
+built-in role name (any case) or is declared twice (any case), or when a permission is not
+registered or is SuperAdmin only.
+
+The sync makes the `code` rows of `roles` equal to the code. It runs after `admin-kit migrate`,
+after `ApplyMigrationsOnStart` (a failure stops the start), or else once per process at the first
+permission check (a failure is logged; a running sync is shared, a check waits for it at most
+2 seconds, and after a failure no check tries again for 10 seconds). One sync is one
+transaction under `pg_advisory_xact_lock` with a fixed key, actor `system:role-sync`. It always
+opens its own unit of work, also when a check inside another unit starts it. Until a sync of the
+process works, code roles give no permissions (fail closed); built-in and custom roles do.
+
+| Case | Result |
+|---|---|
+| No role with the name | Insert (`kind = code`) with its permissions |
+| `code` row, other permissions or another name case | Set them; `version + 1` |
+| `code` row, same permissions | Nothing |
+| `code` row with `code_removed_at`, in code again | Clear `code_removed_at`; set the permissions |
+| `custom` row with the same name | Not applied; error in the log on every sync; the custom role does not change |
+| `code` row no longer in code | Delete its permissions, set `code_removed_at`; assignments stay |
+
+Rolling deploys: a sync that writes records the start time of its process in `code_role_sync`. A
+sync from a process that started before that time writes nothing; it uses the stored roles and
+logs a warning when its own set is different. So an old instance that is still running cannot set
+its old roles again after `admin-kit migrate` of the new version, also at its first check. An old
+instance that is started or restarted after the new ones still can: do not restart old instances
+during a deploy. The start times come from the clock of each host.
 
 ## Module API
 

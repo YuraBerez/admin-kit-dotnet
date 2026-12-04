@@ -27,6 +27,7 @@ public abstract class ShellTestContext : BunitContext, IAsyncLifetime
         Services.AddSingleton<AdminPermissionCache>();
         Services.AddSingleton<IAdminRoleGrantStore>(Grants);
         Services.AddSingleton(new AdminUnitOfWork(new AdminKitDataSource(() => new FakeDataSource()), NullLogger<AdminUnitOfWork>.Instance));
+        Services.AddSingleton<IAdminCodeRoleSync>(new FakeCodeRoleSync());
         Services.AddSingleton<AdminPermissionEvaluator>();
         Services.AddScoped<AdminContext>();
         Services.AddScoped<IAdminContext>(sp => sp.GetRequiredService<AdminContext>());

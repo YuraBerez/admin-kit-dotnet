@@ -1,8 +1,12 @@
+using AdminKit.Authorization;
+
 namespace AdminKit;
 
 /// <summary>Options of AdminKit. Set them in <c>services.AddAdminKit(o =&gt; ...)</c>.</summary>
 public sealed class AdminKitOptions
 {
+    private readonly List<AdminCodeRole> _codeRoles = [];
+
     /// <summary>The runtime connection string, set by <see cref="UseNpgsql"/>.</summary>
     internal string? ConnectionString { get; private set; }
 
@@ -67,6 +71,28 @@ public sealed class AdminKitOptions
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(connectionString);
         ConnectionString = connectionString;
+        return this;
+    }
+
+    /// <summary>The roles declared with <see cref="AddRole"/>, in the order of the calls.</summary>
+    internal IReadOnlyList<AdminCodeRole> CodeRoles => _codeRoles;
+
+    /// <summary>
+    /// Declares a role from code. AdminKit creates or updates it in the database on sync (after
+    /// <c>admin-kit migrate</c>, after <see cref="ApplyMigrationsOnStart"/>, or else at the first
+    /// permission check of the process). It is read-only in the UI and can be assigned to admins.
+    /// When a role is no longer declared, it keeps its assignments but gives no permissions. A
+    /// custom role with the same name wins: the code role is not applied and an error is logged.
+    /// </summary>
+    /// <param name="name">The role name: 1 to 64 characters, unique without case, not a built-in role name.</param>
+    /// <param name="permissions">Registered permission names. Permissions for SuperAdmin only are not allowed.</param>
+    /// <returns>These options.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="permissions"/> is null.</exception>
+    /// <remarks>The name and the permissions are checked when the host starts; a problem stops the start.</remarks>
+    public AdminKitOptions AddRole(string name, params string[] permissions)
+    {
+        ArgumentNullException.ThrowIfNull(permissions);
+        _codeRoles.Add(new AdminCodeRole(name, [.. permissions]));
         return this;
     }
 }

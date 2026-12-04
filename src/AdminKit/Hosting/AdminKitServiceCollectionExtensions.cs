@@ -61,6 +61,8 @@ public static class AdminKitServiceCollectionExtensions
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<AdminKitOptions>, AdminPermissionValidator>());
         services.AddSingleton<AdminPermissionCache>();
         services.AddSingleton<IAdminRoleGrantStore, AdminRoleGrantStore>();
+        services.AddSingleton<AdminCodeRoleSync>();
+        services.AddSingleton<IAdminCodeRoleSync>(sp => sp.GetRequiredService<AdminCodeRoleSync>());
         services.AddSingleton<AdminPermissionEvaluator>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IAuthorizationHandler, AdminPermissionHandler>());
         services.AddScoped<AdminAuthorization>();

@@ -60,6 +60,20 @@ internal sealed class FakeGrantStore : IAdminRoleGrantStore
     }
 }
 
+/// <summary>A code role sync that is ready or not, with a count of calls.</summary>
+internal sealed class FakeCodeRoleSync : IAdminCodeRoleSync
+{
+    public bool Ready { get; set; } = true;
+
+    public int Calls { get; private set; }
+
+    public Task<bool> EnsureSyncedAsync(CancellationToken cancellationToken)
+    {
+        Calls++;
+        return Task.FromResult(Ready);
+    }
+}
+
 /// <summary>The evaluator with a fake store, a manual clock and a unit of work on a fake database.</summary>
 internal sealed class EvaluatorKit
 {
@@ -73,12 +87,14 @@ internal sealed class EvaluatorKit
         Registry = registry ?? TestRegistry();
         Cache = new AdminPermissionCache(Time);
         UnitOfWork = new AdminUnitOfWork(new AdminKitDataSource(() => DataSource), NullLogger<AdminUnitOfWork>.Instance);
-        Evaluator = new AdminPermissionEvaluator(Registry, Store, Cache, UnitOfWork, NullLogger<AdminPermissionEvaluator>.Instance);
+        Evaluator = new AdminPermissionEvaluator(Registry, Store, Cache, UnitOfWork, CodeRoles, NullLogger<AdminPermissionEvaluator>.Instance);
     }
 
     public ManualTime Time { get; } = new();
 
     public FakeGrantStore Store { get; } = new();
+
+    public FakeCodeRoleSync CodeRoles { get; } = new();
 
     public FakeDataSource DataSource { get; } = new();
 

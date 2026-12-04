@@ -16,6 +16,8 @@ internal sealed class AdminKitDbContext(DbContextOptions<AdminKitDbContext> opti
     public DbSet<AdminRolePermission> RolePermissions => Set<AdminRolePermission>();
 
     public DbSet<AdminRoleAssignment> RoleAssignments => Set<AdminRoleAssignment>();
+
+    public DbSet<AdminCodeRoleSyncState> CodeRoleSync => Set<AdminCodeRoleSyncState>();
     public DbSet<AdminAccount> Admins => Set<AdminAccount>();
 
     public DbSet<AdminRecoveryCode> RecoveryCodes => Set<AdminRecoveryCode>();
@@ -69,6 +71,13 @@ internal sealed class AdminKitDbContext(DbContextOptions<AdminKitDbContext> opti
             assignment.HasIndex(a => a.RoleId);
             assignment.HasOne(a => a.Role).WithMany().HasForeignKey(a => a.RoleId).OnDelete(DeleteBehavior.Restrict);
             assignment.HasOne<AdminAccount>().WithMany().HasForeignKey(a => a.AdminId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<AdminCodeRoleSyncState>(state =>
+        {
+            state.ToTable("code_role_sync", t => t.HasCheckConstraint("ck_code_role_sync_single_row", "id = 1"));
+            state.HasKey(s => s.Id);
+            state.Property(s => s.Id).ValueGeneratedNever();
         });
 
         modelBuilder.Entity<AdminAccount>(admin =>

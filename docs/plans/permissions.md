@@ -684,6 +684,41 @@ No open questions at the moment.
   `admin_roles`. The `Roles` migration gives the SuperAdmin role to every admin without a role
   row, so admins created before it keep their access.
 
+## Deviations in PR 2
+
+- No audit entry `roles.sync` yet: the audit hook `IAdminRoleAuditHook` comes with the other seams
+  in PR 3. The sync logs its result (inserted, updated, removed, not applied).
+- A change of only the name case of a code role (`Support` to `support`) updates the stored name
+  (`version + 1`).
+- The lazy sync runs before the grant read of every uncached check until it succeeds once, so a
+  check also syncs for an admin without code roles. A sync started inside another unit of work
+  runs in its own unit (execution flow suppressed), so a rollback of the caller does not undo it.
+- `ApplyMigrationsOnStart`: a failed sync stops the start, as a failed migration does.
+  `admin-kit migrate` prints a warning on standard error for each name clash and still exits 0.
+- The sync uses the runtime connection, also after a migration with
+  `MigrationsConnectionString`.
+- E11 (code role names reserved for UI roles) is in PR 3 with the other rules; the name check on
+  start covers the code side.
+- Review fix (R10): new table `code_role_sync` (migration `CodeRoleSync`) with the start time of
+  the process of the last writing sync and a hash of its set. A sync from a process that started
+  before it only reads (warning when the sets differ). This also covers a running old instance
+  whose first check comes after the new deploy. A late (re)start of an old instance stays a risk.
+- Review fix (R4): one lazy sync try at a time, shared by every check and detached from the
+  caller (own unit, no caller token). A check waits for it at most 2 seconds, then goes on without
+  the code roles; after a failure no check tries again for 10 seconds. A set read without the code
+  roles is not cached and not kept in the unit memo, so the next check tries again.
+- Inside a unit of work the wait has the same limit. The caller holds its transaction while it
+  waits; if the sync waits on a lock of that transaction, the caller goes on after 2 seconds, ends
+  its unit, and the sync completes. So there is no deadlock, only a delay and one denial of the
+  code roles for that check.
+- **Note for PR 3.** A lazy sync started by a check inside a caller's unit runs on a second
+  connection. If that unit has an open (uncommitted) insert of a custom role with the name of a
+  declared code role, the sync waits on the unique index of `normalized_name` while the caller
+  waits for the sync until the 2-second wait limit (no deadlock, but a delay and a false denial of
+  the code roles). The role service must check
+  E11 (reserved code role names) and call `EnsurePermissionAsync` (which runs the sync) before it
+  writes the role, and it must not write a role with a reserved name.
+
 ## Revision log
 
 - Round 2 (plan review CHANGES, no blocking item): two read paths, database in a unit and cache
