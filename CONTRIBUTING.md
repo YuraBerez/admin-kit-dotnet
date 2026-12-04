@@ -28,6 +28,28 @@ development only.
 dotnet run --project samples/AdminKit.Sample
 ```
 
+## Migrations
+
+AdminKit owns its migrations in `src/AdminKit/Data/Migrations`. `tools/AdminKit.DesignHost` is the
+startup project of the EF Core tools; it holds the design-time context factory.
+
+```bash
+dotnet tool restore
+dotnet ef migrations add <Name> --project src/AdminKit \
+  --startup-project tools/AdminKit.DesignHost --output-dir Data/Migrations
+```
+
+Then:
+
+1. In `<timestamp>_<Name>.cs`, change `public partial class <Name>` to `internal partial class`.
+   Migrations are not public API.
+2. Run `dotnet format AdminKit.slnx` (file-scoped namespace, no byte order mark).
+3. A shipped migration never changes. Before the first release (0.1.0), the unreleased migrations
+   are combined into one `InitialCreate`.
+
+The unit tests fail when the model has changes without a migration, or when a migration is
+public.
+
 ## Rules
 
 - Never commit secrets, real user data or production connection strings. Test data must be

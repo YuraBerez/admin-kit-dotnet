@@ -21,6 +21,13 @@ PostgreSQL database, behind its own authentication.
 - Users module: manage one or more user types of your application through `IAdminUserStore`.
 - ASP.NET Core Identity adapter.
 
+## Packages
+
+| Package | For |
+|---|---|
+| `AdminKit` | The host: `AddAdminKit`, `MapAdminKit`, the admin UI and database |
+| `AdminKit.Abstractions` | Host libraries and modules: contracts only, no package dependencies |
+
 ## Requirements
 
 - .NET 10

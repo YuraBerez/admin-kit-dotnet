@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Startup project for the EF Core tools only (dotnet ef migrations add). Not packed. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <Description>Design-time host for the AdminKit migrations. Not packed.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.15" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\AdminKit\AdminKit.csproj" />
+  </ItemGroup>
+
+</Project>
