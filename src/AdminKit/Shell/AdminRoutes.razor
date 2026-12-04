@@ -10,11 +10,11 @@
    AddCascadingAuthenticationState(). A cascading value does not cross the render-mode boundary,
    so it is here and not in AdminApp. Not a contract. *@
 <CascadingValue TValue="Task<AuthenticationState>" Value="_authenticationState" IsFixed="true">
-    <Router AppAssembly="typeof(AdminApp).Assembly">
-        <Found Context="routeData">
-            <RouteView RouteData="routeData" />
-        </Found>
-    </Router>
+  <Router AppAssembly="typeof(AdminApp).Assembly" NotFoundPage="typeof(NotFound)">
+    <Found Context="routeData">
+      <RouteView RouteData="routeData" DefaultLayout="typeof(AdminLayout)" />
+    </Found>
+  </Router>
 </CascadingValue>
 
 @code {

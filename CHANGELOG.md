@@ -17,7 +17,6 @@ All notable changes are listed here. The format follows
 - Release workflow: a `v*` tag on `main` runs the checks and tests, then publishes to nuget.org
   with trusted publishing after the approval of the `nuget` environment.
 - Local gate `scripts/check.sh` and `docker-compose.yml` with PostgreSQL.
-- `AdminKitVersion`: a placeholder component that shows the package version.
 - Architecture document (`docs/architecture.md`) and ADRs 0001–0010.
 - `AdminKit.Abstractions` package: `IAdminContext`, `AdminActor`, `AdminActorKind` and
   `IAdminUnitOfWork`. It references only the ASP.NET Core shared framework.
@@ -50,8 +49,16 @@ All notable changes are listed here. The format follows
   scheme as its default; a host with no scheme of its own gets `AdminKit` as its implicit default.
 - `IAdminContext` for admin requests and circuits (actor, IP, correlation ID), independent of the
   host's `AuthenticationStateProvider`.
-- A minimal admin root, router and start page in `AdminKit.Shell`. They are public only because a
-  `.razor` component cannot be internal; they are not a contract.
-- The sample host calls `AddAdminKit`, `MapAdminKit` and `RunAdminKitCommandsAsync`.
+- The admin shell in `AdminKit.Shell` (MudBlazor): root, router, layout with app bar and menu
+  drawer, an error boundary, a reconnect message, the dashboard (empty state and the package
+  version) and a 404 page inside the shell. The menu comes from an internal registry; it has one
+  entry, Dashboard. The shell components are public only because a `.razor` component cannot be
+  internal; they are not a contract. The MudBlazor static files under the prefix are anonymous.
+- `AdminPage`: the first wrapper component (`AdminKit.Components`), with `Title`, `Actions` and
+  `ChildContent`. No parameter has a MudBlazor type.
+- Every shell string is in `Resources/AdminKitStrings.resx` (English). A host `ResourcesPath` or
+  request culture does not change the lookup.
+- The sample host calls `AddAdminKit`, `MapAdminKit` and `RunAdminKitCommandsAsync`; its root
+  redirects to the admin.
 
 [Unreleased]: https://github.com/YuraBerez/admin-kit-dotnet/commits/main

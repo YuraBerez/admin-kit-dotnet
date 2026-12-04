@@ -8,23 +8,39 @@ AdminKit.AdminKitOptions.MigrationsConnectionString.set -> void
 AdminKit.AdminKitOptions.MigrationsGrantTo.get -> string?
 AdminKit.AdminKitOptions.MigrationsGrantTo.set -> void
 AdminKit.AdminKitOptions.UseNpgsql(string! connectionString) -> AdminKit.AdminKitOptions!
-AdminKit.AdminKitVersion
-AdminKit.AdminKitVersion.AdminKitVersion() -> void
+AdminKit.Components.AdminPage
+AdminKit.Components.AdminPage.Actions.get -> Microsoft.AspNetCore.Components.RenderFragment?
+AdminKit.Components.AdminPage.Actions.set -> void
+AdminKit.Components.AdminPage.AdminPage() -> void
+AdminKit.Components.AdminPage.ChildContent.get -> Microsoft.AspNetCore.Components.RenderFragment?
+AdminKit.Components.AdminPage.ChildContent.set -> void
+AdminKit.Components.AdminPage.Title.get -> string!
+AdminKit.Components.AdminPage.Title.set -> void
 AdminKit.Shell.AdminApp
 AdminKit.Shell.AdminApp.AdminApp() -> void
+AdminKit.Shell.AdminLayout
+AdminKit.Shell.AdminLayout.AdminLayout() -> void
+AdminKit.Shell.AdminNavMenu
+AdminKit.Shell.AdminNavMenu.AdminNavMenu() -> void
 AdminKit.Shell.AdminRoutes
 AdminKit.Shell.AdminRoutes.AdminRoutes() -> void
 AdminKit.Shell.Dashboard
 AdminKit.Shell.Dashboard.Dashboard() -> void
+AdminKit.Shell.NotFound
+AdminKit.Shell.NotFound.NotFound() -> void
 Microsoft.AspNetCore.Builder.AdminKitApplicationBuilderExtensions
 Microsoft.Extensions.DependencyInjection.AdminKitServiceCollectionExtensions
 Microsoft.Extensions.Hosting.AdminKitHostExtensions
+override AdminKit.Shell.AdminLayout.OnParametersSetAsync() -> System.Threading.Tasks.Task!
 override AdminKit.Shell.AdminRoutes.OnInitialized() -> void
-override AdminKit.Shell.Dashboard.OnInitializedAsync() -> System.Threading.Tasks.Task!
-static AdminKit.AdminKitVersion.Version.get -> string!
+override AdminKit.Shell.NotFound.OnInitialized() -> void
 static Microsoft.AspNetCore.Builder.AdminKitApplicationBuilderExtensions.MapAdminKit(this Microsoft.AspNetCore.Builder.IApplicationBuilder! app, string! prefix = "/admin") -> Microsoft.AspNetCore.Builder.IApplicationBuilder!
 static Microsoft.Extensions.DependencyInjection.AdminKitServiceCollectionExtensions.AddAdminKit(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, System.Action<AdminKit.AdminKitOptions!>! configure) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
 static Microsoft.Extensions.Hosting.AdminKitHostExtensions.RunAdminKitCommandsAsync(this Microsoft.Extensions.Hosting.IHost! host, string![]! args) -> System.Threading.Tasks.Task<bool>!
+~override AdminKit.Components.AdminPage.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
 ~override AdminKit.Shell.AdminApp.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+~override AdminKit.Shell.AdminLayout.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+~override AdminKit.Shell.AdminNavMenu.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
 ~override AdminKit.Shell.AdminRoutes.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
 ~override AdminKit.Shell.Dashboard.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+~override AdminKit.Shell.NotFound.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void

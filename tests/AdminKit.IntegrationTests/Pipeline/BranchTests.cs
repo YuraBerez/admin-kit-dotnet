@@ -101,6 +101,11 @@ public sealed class BranchTests
         Assert.Contains("<base href=\"/admin/\" />", html, StringComparison.Ordinal);
         Assert.Contains(PipelineHost.AdminName, html, StringComparison.Ordinal);
         Assert.Contains("_framework/blazor.web.js", html, StringComparison.Ordinal);
+        Assert.Contains("_content/MudBlazor/MudBlazor.min", html, StringComparison.Ordinal);
+        Assert.Contains("_content/AdminKit/adminkit", html, StringComparison.Ordinal);
+        Assert.Contains("mud-nav-link", html, StringComparison.Ordinal);
+        Assert.Contains("<aside", html, StringComparison.Ordinal);
+        Assert.Contains(">Dashboard<", html, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -113,16 +118,86 @@ public sealed class BranchTests
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
         var body = await response.Content.ReadAsStringAsync();
-        Assert.DoesNotContain("host", body, StringComparison.Ordinal);
+        Assert.DoesNotContain("host index", body, StringComparison.Ordinal);
+        Assert.DoesNotContain("host catch-all", body, StringComparison.Ordinal);
+        Assert.Contains("Page not found", body, StringComparison.Ordinal);
+        Assert.Contains("<base href=\"/admin/\" />", body, StringComparison.Ordinal);
     }
 
     [Fact]
-    public async Task Admin_static_assets_need_no_cookie()
+    public async Task Without_a_cookie_an_unknown_admin_path_is_the_static_404_page()
+    {
+        await using var host = PipelineHost.Create("plain");
+        using var client = host.Client();
+
+        // Not a redirect: the login page does not exist yet, and a redirect to it would loop.
+        using var response = await client.GetAsync("/admin/nope");
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        var body = await response.Content.ReadAsStringAsync();
+        Assert.Contains("Page not found", body, StringComparison.Ordinal);
+        Assert.DoesNotContain(PipelineHost.AdminName, body, StringComparison.Ordinal);
+        Assert.DoesNotContain("<!--Blazor:", body, StringComparison.Ordinal);
+        Assert.DoesNotContain("mud-nav-link", body, StringComparison.Ordinal);
+        Assert.DoesNotContain("<aside", body, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("/admin/nope")]
+    [InlineData("/admin/not-found")]
+    [InlineData("/admin/login")]
+    [InlineData("/admin/")]
+    [InlineData("/admin/index.html")]
+    public async Task No_anonymous_admin_response_names_a_host_file(string url)
     {
         await using var host = PipelineHost.Create("fallback");
         using var client = host.Client();
 
-        using var response = await client.GetAsync("/admin/_framework/blazor.web.js");
+        // The test host's manifest has _framework/dotnet.host-test.js (a host WebAssembly file).
+        using var response = await client.GetAsync(url);
+
+        var body = await response.Content.ReadAsStringAsync();
+        Assert.DoesNotContain("dotnet.host-test", body, StringComparison.Ordinal);
+        Assert.DoesNotContain("importmap", body, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_shell_has_no_import_map_of_the_host_files()
+    {
+        await using var host = PipelineHost.Create("fallback");
+        using var client = host.Client();
+
+        using var response = await client.GetAsync("/admin/", host.AdminCookie());
+
+        var body = await response.Content.ReadAsStringAsync();
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.DoesNotContain("dotnet.host-test", body, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task An_endpoint_status_keeps_its_own_response()
+    {
+        await using var host = PipelineHost.Create("plain");
+        using var client = host.Client();
+
+        // The hub denies the anonymous negotiate; only paths without an endpoint get the not-found page.
+        using var response = await client.NegotiateAsync("/admin/_blazor");
+
+        PipelineHost.AssertDenied(response);
+        Assert.DoesNotContain("Page not found", await response.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("/admin/_framework/blazor.web.js")]
+    [InlineData("/admin/_content/MudBlazor/MudBlazor.min.css")]
+    [InlineData("/admin/_content/MudBlazor/MudBlazor.min.js")]
+    [InlineData("/admin/_content/AdminKit/adminkit.css")]
+    public async Task Admin_static_assets_need_no_cookie(string url)
+    {
+        await using var host = PipelineHost.Create("fallback");
+        using var client = host.Client();
+
+        using var response = await client.GetAsync(url);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }

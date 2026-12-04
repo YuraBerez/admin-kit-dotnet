@@ -1,5 +1,4 @@
 using AdminKit;
-using Microsoft.AspNetCore.Http.HttpResults;
 using Npgsql;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -7,7 +6,6 @@ var builder = WebApplication.CreateBuilder(args);
 string ConnectionString() => builder.Configuration.GetConnectionString("AdminKit")
     ?? throw new InvalidOperationException("The connection string 'AdminKit' is not set.");
 
-builder.Services.AddRazorComponents();
 builder.Services.AddSingleton(_ => NpgsqlDataSource.Create(ConnectionString()));
 builder.Services.AddAdminKit(o => o.UseNpgsql(ConnectionString()));
 
@@ -21,7 +19,8 @@ if (await app.RunAdminKitCommandsAsync(args))
 
 app.MapAdminKit();
 
-app.MapGet("/", () => new RazorComponentResult<AdminKitVersion>());
+// The admin shell is under /admin. Until sign-in exists (#4) it redirects to its login page.
+app.MapGet("/", () => Results.Redirect("/admin/"));
 
 // Returns 200 when the PostgreSQL database answers.
 app.MapGet("/health", async (NpgsqlDataSource dataSource, CancellationToken cancellationToken) =>

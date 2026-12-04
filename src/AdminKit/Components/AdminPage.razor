@@ -1,0 +1,33 @@
+@using Microsoft.AspNetCore.Components
+@using Microsoft.AspNetCore.Components.Web
+@using Microsoft.Extensions.Localization
+@using MudBlazor
+@namespace AdminKit.Components
+@inject IStringLocalizer<AdminKitStrings> L
+@* A page of the admin: the title, optional actions and the content. MudBlazor is an internal
+   detail; no parameter has a MudBlazor type (ADR-0002, ADR-0010). *@
+<PageTitle>@L["PageTitle", Title]</PageTitle>
+<div class="adminkit-page">
+  <div class="adminkit-page-header">
+    <MudText Typo="Typo.h4" HtmlTag="h1">@Title</MudText>
+    @if (Actions is not null)
+    {
+      <div class="adminkit-page-actions">@Actions</div>
+    }
+  </div>
+  @ChildContent
+</div>
+
+@code {
+    /// <summary>The page title. It is also the title of the browser tab.</summary>
+    [Parameter, EditorRequired]
+    public string Title { get; set; } = string.Empty;
+
+    /// <summary>Buttons or links next to the title, for example "Add".</summary>
+    [Parameter]
+    public RenderFragment? Actions { get; set; }
+
+    /// <summary>The content of the page.</summary>
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+}
