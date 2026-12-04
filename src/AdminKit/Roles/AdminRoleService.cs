@@ -238,6 +238,14 @@ internal sealed class AdminRoleService(
                         $"Only a code role that is no longer declared in code can be converted; '{role.Name}' is not one.", role.Name);
                 }
 
+                // E11: the name is declared in code again, but this process did not sync yet (wait limit,
+                // back-off, or a newer process synced). A custom role would block the code role (Q3).
+                if (CodeRoleNames().Contains(role.Name, StringComparer.OrdinalIgnoreCase))
+                {
+                    throw new AdminRoleException(AdminRoleError.NameReserved,
+                        $"The role '{role.Name}' is declared in code again; it is not converted.", role.Name);
+                }
+
                 EnsureVersion(role, version);
                 access.EnsureSubset(access.SetOf(role), caller.Set, "E5");                          // E5
 

@@ -586,6 +586,12 @@ set below is read from the database in that transaction, never from the cache.
   (`SELECT ... FOR UPDATE`), then counts the active SuperAdmins. `SetRolesAsync` always takes this
   lock first, so assignment changes run one at a time and read every earlier commit.
   `EnsureNotLastSuperAdminAsync` throws `InvalidOperationException` outside a unit of work.
+- Lock order: the SuperAdmin row of `roles` first, then the `admins` row. `SetRolesAsync` locks
+  the SuperAdmin row and then writes the target's stamp. So a deactivate or delete (#4) calls
+  `EnsureNotLastSuperAdminAsync` before it writes the admin row in its unit; the other order can
+  deadlock with a parallel assignment change.
+- Convert to custom is refused (`NameReserved`) when the process declares the role name in code
+  again but has not synced it yet.
 - Delete locks the role row before it counts the assignments (E10).
 - An assignment change renews the admin's security stamp in the same transaction (ADR-0004):
   the admin signs in again. A role permission edit does not: the sets are read live.

@@ -200,6 +200,44 @@ public sealed class RoleAssignmentTests(PostgresFixture postgres) : IClassFixtur
     }
 
     [Fact]
+    public async Task The_documented_lock_order_does_not_deadlock_with_a_parallel_SetRoles()
+    {
+        for (var round = 0; round < 5; round++)
+        {
+            using var host = await RoleHost.CreateAsync(postgres);
+            var target = await RoleRows.SuperAdminAsync(host.Db);
+            var caller = await RoleRows.SuperAdminAsync(host.Db);
+            await RoleRows.SuperAdminAsync(host.Db);
+            using var scope = host.As(caller);
+            using var deactivateScope = host.Anonymous();
+            var factory = host.Host.Services.GetRequiredService<AdminDbContextFactory>();
+            var stamp = host.Host.Services.GetRequiredService<Auth.IAdminSecurityStamp>();
+            using var start = new Barrier(2);
+
+            // #4 deactivate: the last-SuperAdmin check (the lock) first, then the admin row.
+            var deactivate = Task.Run(() => deactivateScope.UnitOfWork.ExecuteAsync(async ct =>
+            {
+                start.SignalAndWait(ct);
+                await deactivateScope.Assignments.EnsureNotLastSuperAdminAsync(target, ct);
+                await using var context = await factory.CreateAsync(ct);
+                await context.Admins.Where(x => x.Id == target).ExecuteUpdateAsync(s => s.SetProperty(x => x.IsActive, false), ct);
+                await stamp.RenewAsync(target, ct);
+                return true;
+            }));
+            var assign = Task.Run(() =>
+            {
+                start.SignalAndWait();
+                return scope.Assignments.SetRolesAsync(target, Ids(AdminBuiltInRoleIds.Admin), default);
+            });
+
+            await Task.WhenAll(deactivate, assign).WaitAsync(TimeSpan.FromSeconds(30));
+
+            Assert.Equal(0, await host.CountAsync($"SELECT count(*) FROM admin.admins WHERE id = '{target}' AND is_active"));
+            Assert.Equal([AdminBuiltInRoleIds.Admin], await host.RolesOfAsync(target));
+        }
+    }
+
+    [Fact]
     public async Task EnsureNotLastSuperAdmin_throws_without_an_active_unit()
     {
         using var host = await RoleHost.CreateAsync(postgres);

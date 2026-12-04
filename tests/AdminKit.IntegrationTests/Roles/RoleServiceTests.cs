@@ -3,6 +3,7 @@ using AdminKit.Data;
 using AdminKit.IntegrationTests.Infrastructure;
 using AdminKit.Roles;
 using AdminKit.TestModule;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
 
 namespace AdminKit.IntegrationTests.Roles;
@@ -117,6 +118,39 @@ public sealed class RoleServiceTests(PostgresFixture postgres) : IClassFixture<P
         Assert.Null(await scope.Roles.GetAsync(older, default));
         Assert.Contains(host.Audit.Changes, c => c.Action == "roles.sync" && c.RoleId == old && c.Actor.Id == "system:role-sync" && c.Before!.Permissions.Count == 1 && c.After!.Permissions.Count == 0);
         Assert.Contains(host.Audit.Changes, c => c.Action == "roles.convert" && c.RoleId == old && c.After!.Kind == AdminRoleKinds.Custom);
+    }
+
+    [Fact]
+    public async Task E11_a_role_removed_from_code_is_not_converted_when_this_process_declares_it_again_before_its_sync()
+    {
+        using var first = await RoleHost.CreateAsync(postgres, configure: o => o.AddRole("Support", Read));
+        var superAdmin = await RoleRows.SuperAdminAsync(first.Db);
+        using (var scope = first.As(superAdmin))
+        {
+            Assert.True(await scope.Authorization.HasPermissionAsync(AdminKitPermissions.RolesManage)); // inserts Support
+        }
+
+        // An older process that declares Support again starts first...
+        using var older = RoleHost.On(first.Db, configure: o => o.AddRole("Support", Read));
+        older.Host.Services.GetRequiredService<AdminCodeRoleSync>();
+        await Task.Delay(20);
+
+        // ...then a newer process without it marks Support removed. The older one only reads from now on.
+        using (var newer = RoleHost.On(first.Db))
+        using (var scope = newer.As(superAdmin))
+        {
+            Assert.True(await scope.Authorization.HasPermissionAsync(AdminKitPermissions.RolesManage));
+        }
+
+        var roleId = await first.ScalarAsync<Guid>("SELECT id FROM admin.roles WHERE name = 'Support'");
+        using var olderScope = older.As(superAdmin);
+        var details = await olderScope.Roles.GetAsync(roleId, default);
+        Assert.True(details!.RemovedFromCode);
+
+        var ex = await Assert.ThrowsAsync<AdminRoleException>(() => olderScope.Roles.ConvertToCustomAsync(roleId, details.Version, default));
+
+        Assert.Equal(AdminRoleError.NameReserved, ex.Error);
+        Assert.Equal(AdminRoleKinds.Code, await first.ScalarAsync<string>($"SELECT kind FROM admin.roles WHERE id = '{roleId}'"));
     }
 
     [Fact]

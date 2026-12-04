@@ -742,6 +742,10 @@ No open questions at the moment.
   assignment cannot slip in between the count and the delete.
 - `AdminRoleSummary` and `AdminRoleDetails` also give `CodeRoleConflict` (a custom role with the
   name of a declared code role) for the warning of the roles page.
+- Review fixes: convert applies E11 against the code role names declared in the process (a role
+  declared in code again but not synced yet is not converted). The lock order for #4 (SuperAdmin
+  row before the admin row) is in the XML docs of `IAdminRoleAssignmentService` and in
+  `docs/architecture.md`.
 - `AdminPermissionsChanged` is a singleton with an `EventHandler<AdminRoleEvent>`; it clears the
   cache before it notifies. The layout and `AdminAuthorizeView` subscribe in PR 4.
 

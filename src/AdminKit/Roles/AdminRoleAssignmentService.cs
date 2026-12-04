@@ -18,6 +18,8 @@ internal interface IAdminRoleAssignmentService
     /// <summary>
     /// Makes the roles of <paramref name="adminId"/> equal to <paramref name="roleIds"/> (rules E1, E6 to E9).
     /// A change renews the admin's security stamp, so the admin signs in again (decision Q4).
+    /// It locks the SuperAdmin role row first and then writes the admin row (the stamp). In a unit
+    /// that also writes the admin row, call it before that write.
     /// </summary>
     Task SetRolesAsync(Guid adminId, IReadOnlySet<Guid> roleIds, CancellationToken cancellationToken = default);
 
@@ -35,6 +37,12 @@ internal interface IAdminRoleAssignmentService
     /// <see cref="AdminRoleError.LastSuperAdmin"/> when <paramref name="adminId"/> is the last active
     /// admin with the SuperAdmin role. It locks the SuperAdmin role row until the unit ends, so two
     /// parallel calls cannot both pass.
+    /// <para>
+    /// Lock order: call it before any write to the admin row in the unit (for example
+    /// <c>is_active</c> or the security stamp). <see cref="SetRolesAsync"/> takes the SuperAdmin row
+    /// lock first and then writes the admin row; a unit that takes the two locks the other way round
+    /// can deadlock with it (PostgreSQL error 40P01).
+    /// </para>
     /// </summary>
     /// <exception cref="InvalidOperationException">No unit of work is active: the check and the write must be in one transaction.</exception>
     Task EnsureNotLastSuperAdminAsync(Guid adminId, CancellationToken cancellationToken = default);
