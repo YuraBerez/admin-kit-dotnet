@@ -9,6 +9,10 @@ AdminKit.AdminInvitationOptions.Lifetime.get -> System.TimeSpan
 AdminKit.AdminInvitationOptions.Lifetime.set -> void
 AdminKit.AdminInvitationOptions.PasswordResetLifetime.get -> System.TimeSpan
 AdminKit.AdminInvitationOptions.PasswordResetLifetime.set -> void
+AdminKit.AdminKitBuilder
+AdminKit.AdminKitBuilder.AddModule(AdminKit.IAdminModule! module) -> AdminKit.AdminKitBuilder!
+AdminKit.AdminKitBuilder.AddModule<TModule>() -> AdminKit.AdminKitBuilder!
+AdminKit.AdminKitBuilder.Services.get -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
 AdminKit.AdminKitOptions
 AdminKit.AdminKitOptions.AdminKitOptions() -> void
 AdminKit.AdminKitOptions.AddRole(string! name, params string![]! permissions) -> AdminKit.AdminKitOptions!
@@ -125,7 +129,7 @@ override AdminKit.Shell.NotFound.OnInitialized() -> void
 override AdminKit.Shell.RoleEditor.OnParametersSetAsync() -> System.Threading.Tasks.Task!
 override AdminKit.Shell.RoleList.OnInitializedAsync() -> System.Threading.Tasks.Task!
 static Microsoft.AspNetCore.Builder.AdminKitApplicationBuilderExtensions.MapAdminKit(this Microsoft.AspNetCore.Builder.IApplicationBuilder! app, string! prefix = "/admin") -> Microsoft.AspNetCore.Builder.IApplicationBuilder!
-static Microsoft.Extensions.DependencyInjection.AdminKitServiceCollectionExtensions.AddAdminKit(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, System.Action<AdminKit.AdminKitOptions!>! configure) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Microsoft.Extensions.DependencyInjection.AdminKitServiceCollectionExtensions.AddAdminKit(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, System.Action<AdminKit.AdminKitOptions!>! configure) -> AdminKit.AdminKitBuilder!
 static Microsoft.Extensions.Hosting.AdminKitHostExtensions.RunAdminKitCommandsAsync(this Microsoft.Extensions.Hosting.IHost! host, string![]! args) -> System.Threading.Tasks.Task<bool>!
 ~override AdminKit.Components.AdminAuthorizeView.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
 ~override AdminKit.Components.AdminPage.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void

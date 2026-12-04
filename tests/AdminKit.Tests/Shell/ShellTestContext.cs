@@ -1,10 +1,12 @@
 using AdminKit.Authorization;
 using AdminKit.Data;
+using AdminKit.Modules;
 using AdminKit.Roles;
 using AdminKit.Security;
 using AdminKit.Shell;
 using AdminKit.Tests.Authorization;
 using AdminKit.Tests.Data;
+using AdminKit.Tests.Modules;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -21,7 +23,10 @@ public abstract class ShellTestContext : BunitContext, IAsyncLifetime
         Services.AddMudServices();
         Services.AddLocalization();
         Services.AddSingleton(typeof(ILogger<>), typeof(NullLogger<>));
-        Services.AddSingleton(AdminMenu.CreateDefault());
+        var catalog = ModuleKit.Build();
+        Services.AddSingleton(catalog);
+        Services.AddSingleton(AdminMenu.Create(catalog));
+        Services.AddSingleton<AdminModuleStrings>();
         Services.AddSingleton(AdminState);
         Services.AddSingleton(EvaluatorKit.TestRegistry());
         Services.AddSingleton<TimeProvider>(Time);

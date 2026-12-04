@@ -400,13 +400,8 @@ public sealed class CodeRoleSyncTests(PostgresFixture postgres) : IClassFixture<
             {
                 services.AddLogging(b => b.AddProvider(log));
             }
-
-            services.AddSingleton(new Hosting.AdminKitTestModule(typeof(ModuleReadPage).Assembly,
-            [
-                new AdminPermissionDefinition(Read, "module", "Read module data"),
-                new AdminPermissionDefinition(Secret, "module", "Secret module data"),
-            ]));
-        });
+        },
+        modules => modules.AddModule(new TestAdminModule(AdminBuiltInRoles.None, secretSensitive: false)));
 
     private static Task<AdminCodeRoleSyncResult> SyncAsync(IHost host) =>
         host.Services.GetRequiredService<AdminCodeRoleSync>().SyncAsync(CancellationToken.None);

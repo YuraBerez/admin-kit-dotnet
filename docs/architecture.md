@@ -3,12 +3,9 @@
 AdminKit is an embeddable admin panel for ASP.NET Core backends. The host adds it with two calls:
 
 ```csharp
-builder.Services.AddAdminKit(o =>
-{
-    o.UseNpgsql(builder.Configuration.GetConnectionString("Main")!);
-    o.AddUserStore<CustomerStore>();
-    o.AddModule<SupportModule>();
-});
+builder.Services.AddAdminKit(o => o.UseNpgsql(builder.Configuration.GetConnectionString("Main")!))
+    .AddUserStore<CustomerStore>("customer")   // #8; the other parameters are set by #8
+    .AddModule<SupportModule>();
 
 app.MapAdminKit("/admin");
 ```
@@ -735,80 +732,126 @@ assignment): `roles.create`, `roles.update`, `roles.delete`,
 
 ## Module API
 
-Every module, built-in or not, uses this API. The users, audit, roles and admins pages are
-modules too. Signatures are a sketch; issue #7 sets the final shape.
+Every module, built-in or not, uses this API. The roles, admins and settings features are
+built-in modules today; audit and users join with #6 and #8. Plan:
+[plans/modules.md](plans/modules.md). PR 1 of #7 ships modules, permissions, pages and menu;
+user tabs, dashboard widgets (PR 2) and actions (PR 3) follow on the same builder.
 
 ```csharp
 public interface IAdminModule
 {
-    string Id { get; }            // "users", "billing"; lowercase, unique; first permission segment
-    string DisplayName { get; }
-    void Configure(IAdminModuleBuilder module);
+    string Id { get; }            // ^[a-z][a-z0-9_]*$, at most 50 characters, unique
+    string DisplayName { get; }   // key of the module strings, or plain text
+    void Configure(IAdminModuleBuilder builder);   // called once, in AddModule
 }
 
-public interface IAdminModuleBuilder
+public interface IAdminModuleBuilder   // implemented by AdminKit only; new members are no break
 {
+    string ModuleId { get; }
     IServiceCollection Services { get; }
 
+    IAdminModuleBuilder UseStrings<TResources>();   // titles and descriptions are resource keys
     IAdminModuleBuilder AddPermission(string name, string description,
-        AdminBuiltInRoles grantTo = AdminBuiltInRoles.Admin, bool sensitive = false);
-
-    // Pages: routable components in this assembly, found by [Route] (@page).
+        AdminBuiltInRoles grantTo, bool sensitive = false);   // no default for grantTo
     IAdminModuleBuilder AddPages(Assembly assembly);
+    IAdminModuleBuilder AddMenuGroup(string id, string title, string? icon = null, int order = 0);
     IAdminModuleBuilder AddMenuItem<TPage>(string title, string? group = null, string? icon = null,
-        int order = 0) where TPage : IComponent; // permission comes from the page's [AdminPermission]
+        int order = 0) where TPage : IComponent;   // link and permission come from the page
 
-    // Actions on a target: an app user (AdminUserRef) or a registered entity (v0.4).
-    IAdminModuleBuilder AddAction<TTarget>(AdminActionDefinition<TTarget> action);
-
-    // UI slots (not routable, so the permission is set here).
-    IAdminModuleBuilder AddUserTab<TComponent>(string title, string permission, string? userType = null)
-        where TComponent : IComponent;
-    IAdminModuleBuilder AddDashboardWidget<TComponent>(string title, string permission, int order = 0)
-        where TComponent : IComponent;
-
-    // Endpoints in the admin branch: admin cookie + permission.
-    IAdminModuleBuilder MapAdminEndpoints(Action<IEndpointRouteBuilder> map);
-
-    // In-process events.
-    IAdminModuleBuilder AddEventHandler<TEvent, THandler>()
-        where TEvent : IAdminEvent where THandler : class, IAdminEventHandler<TEvent>;
+    // #7 PR 2: AddUserTab<TComponent>(title, permission, userType, order),
+    //          AddDashboardWidget<TComponent>(title, permission, order).
+    // #7 PR 3: AddAction<TTarget>(AdminActionDefinition<TTarget>) with TTarget = AdminUserRef in 0.1.
 }
 
-[Flags]
-public enum AdminBuiltInRoles { None = 0, Admin = 1, Manager = 2 } // SuperAdmin has every permission
-
-public sealed record AdminActionDefinition<TTarget>(
-    string Id, string Title, string Permission,
-    Func<AdminActionContext<TTarget>, CancellationToken, Task<AdminActionResult>> RunAsync,
-    bool Bulk = false, bool RequiresConfirmation = false, bool RequiresReason = false);
-// The action runner checks the permission (and MFA for a sensitive one), asks for confirmation
-// and reason, writes the audit entries and publishes events after the commit.
+public sealed class AdminKitBuilder   // returned by AddAdminKit
+{
+    public IServiceCollection Services { get; }
+    public AdminKitBuilder AddModule<TModule>() where TModule : class, IAdminModule, new();
+    public AdminKitBuilder AddModule(IAdminModule module);
+}
 ```
+
+- **Registration.** `AddAdminKit` registers the core and the built-in modules (`roles`,
+  `admins`, `settings`, in this order) and returns `AdminKitBuilder`. `AddModule` creates the
+  module and calls `Configure` at once, exactly one time, so the module adds its services before
+  the container is built. Host modules follow in call order. A package extends the builder
+  (`builder.AddStoreBilling(...)`), as authentication handlers extend `AuthenticationBuilder`.
+  The options have no module member.
+- **Errors.** An exception from `Configure` stops `AddModule` (`InvalidOperationException` with
+  the module ID and type; the original is the inner exception). A builder used after `Configure`
+  returned throws. `AddModule` after the container is built throws. Every other rule is checked
+  on start (below).
+- **Catalog.** The definitions go to an internal frozen catalog. The permission registry, the
+  router, `MapRazorComponents` and the menu read it. Nothing is added at run time.
+- **Built-in modules** use the same builder. Their only internal extras: their pages are in the
+  always-scanned `AdminKit` assembly, and they can mark a permission SuperAdmin only.
+- **Menu.** The dashboard is a built-in top-level entry. AdminKit registers the core group
+  `admin` (Administration); the built-in roles, admins and audit pages join it. An item shows
+  only when the evaluator allows its page; a group without visible items is hidden. Order:
+  top-level items first, then groups by order, title key and module order; inside a group by
+  order, title key and module order. Icons are SVG strings from code (no MudBlazor type in a
+  signature).
+- **Reserved IDs.** A host module cannot use these as its module ID or menu group ID: the
+  built-in module IDs (`roles`, `admins`, `settings`, `audit`, `users`), the core group `admin`,
+  the audit prefixes `auth` and `setup`, and the first route segment of every `AdminKit` page that
+  the ID rule can match (`login`, `logout`, `invite`, `profile`, `dashboard`). A unit test
+  compares the list with the `AdminKit` routes.
+- **No overrides.** A module cannot replace a definition of another module: the same route,
+  permission or group ID is a start error, never "last wins". A module may use a permission or a
+  menu group of another registered module by name.
+- **Not in 0.1** (no user yet, ADR-0006): admin endpoints (`MapAdminEndpoints`; first user is an
+  export), the public event bus (`IAdminEvent`, `IAdminEventBus`, `AddEventHandler`; follow-up
+  #38), actions on host entities (#14) and a public action runner (#14).
 
 ### Pages and routes
 
 There is one route table: the Blazor router. `AddPages(assembly)` adds the assembly to the
-router (`AdditionalAssemblies`) and to `MapRazorComponents`. Routes are relative to the admin
-prefix (`@page "/billing/grants"` is `/admin/billing/grants`).
+router (`AdditionalAssemblies`) and to `MapRazorComponents`; no other path adds a routable admin
+page. Routes are relative to the admin prefix (`@page "/billing/grants"` is
+`/admin/billing/grants`). Every route of a module page is `/<module id>` or starts with
+`/<module id>/`, so a module cannot take a built-in route or the route of another module.
 
 A page assembly must hold admin pages only. The Blazor router adds every routable component of an
 assembly and cannot filter by type or namespace, so `AddPages` on an assembly with other Blazor
 pages would make those pages routable under the admin prefix too. So:
 
 - Module pages live in their own Razor Class Library (for example `MyApp.Admin`). A host module
-  without pages (actions, user tabs, dashboard widgets: components that are not routable) can stay
-  in the host assembly, because those components are rendered by type and are not scanned.
-- `AddPages` rejects the entry assembly of the host and any assembly that holds the host's root
-  component.
+  without pages can stay in the host assembly, because components that are not routable are
+  rendered by type and are not scanned.
+- `AddPages` rejects the `AdminKit` assembly and the host application assembly
+  (`IHostEnvironment.ApplicationName`).
 - The sample host (#10) keeps its custom module with pages in a separate project.
 
 The permission of a page has one place: `[AdminPermission("...")]` on the component. On start,
 AdminKit scans every page assembly. It fails the start when a routable component has no
-`[AdminPermission]` and no `[AdminAnyAdmin]` (allowed only for the admin's own profile and the
-dashboard shell). The error lists the full type name and the route of every rejected component.
+`[AdminPermission]`; `[AdminAnyAdmin]` and `[AllowAnonymous]` are allowed on `AdminKit` pages
+only. The error lists the full type name and the route of every rejected component.
 So a module page cannot be reachable without a check. The router's
 authorization check covers interactive navigation; the endpoint check covers the first request.
+
+### Start checks
+
+Every module problem goes into one `OptionsValidationException`, with the module ID and type in
+each line, together with the permission and page errors:
+
+| # | Check |
+|---|---|
+| V1 | Module ID matches `^[a-z][a-z0-9_]*$`, at most 50 characters |
+| V2 | Module IDs are unique (also the same type twice) |
+| V3 | `DisplayName` is not empty |
+| V4 | A host module ID or menu group ID is not a reserved ID |
+| V5 | `AddPages` is not called with the `AdminKit` assembly or the host application assembly |
+| V6 | A page assembly is added once |
+| V7 | A page assembly has a routable component |
+| V8 | Every module route is `/<module id>` or under `/<module id>/` |
+| V9 | No two admin pages (the `AdminKit` pages included) have the same route after normalization (case, parameter names and constraints) |
+| V10 | No route under `_blazor`, `_framework`, `_content` or the keep-alive path |
+| V11 | A menu item page is a routable page of the module with a route without parameters, once in the menu |
+| V12 | A menu group ID is `<module id>` or `<module id>.<name>` and unique; an item names a registered group |
+| V18 | Page attributes and permissions (permission registry and page scanner) |
+| V19 | `IAdminAuthorization`, `IAdminAuditLog` and `IAdminContext` are the AdminKit types and the `AdminKit` policy is unchanged (checked by the start service, because it resolves services) |
+
+V13 to V17 (actions, tabs, widgets) come with #7 PR 2 and PR 3.
 
 ### Cross-cutting services
 
@@ -861,23 +904,12 @@ public enum AdminAuditOutcome { Succeeded = 0, Failed = 1, Attempted = 2 }
 
 [AttributeUsage(AttributeTargets.Property | AttributeTargets.Field)]
 public sealed class AdminAuditRedactAttribute : Attribute;
-
-public interface IAdminEvent;
-public interface IAdminEventHandler<in TEvent> where TEvent : IAdminEvent
-{
-    Task HandleAsync(TEvent e, CancellationToken ct);
-}
-public interface IAdminEventBus
-{
-    // In-process, after the commit, at most once. A failed handler is logged; the action stays done.
-    Task PublishAsync<TEvent>(TEvent e, CancellationToken ct = default) where TEvent : IAdminEvent;
-}
-
-public sealed record UserBlocked(string UserType, string UserId, string Reason) : IAdminEvent;
 ```
 
-The host registers modules on the options: `o.AddModule<SupportModule>()`. Packages add an
-extension method: `o.AddStoreBilling(b => ...)`.
+The host registers modules on the builder that `AddAdminKit` returns:
+`AddAdminKit(...).AddModule<SupportModule>()`. Packages add an extension method to the builder:
+`builder.AddStoreBilling(b => ...)`. The public event bus is not in 0.1 (follow-up #38); the
+internal after-commit callback stays.
 
 ### Later: client endpoints and segments
 
@@ -910,6 +942,14 @@ public interface IAdminUserStore
     Task<AdminResult> SetBlockedAsync(string userId, bool blocked, string reason, CancellationToken ct);
 }
 ```
+
+The host registers a store on the builder: `AddAdminKit(...).AddUserStore<CustomerStore>("customer",
+...)` (#8 sets the other parameters, such as the display name and the capabilities). The built-in
+`users` module is configured inside `AddAdminKit`, and the `configure` delegate of the options runs
+only later, in the lazy options pipeline, so the store cannot be an option. The call records that
+user type in the `users` module at once (permissions `users.<key>.*`, the menu item of the type,
+the actions that the capabilities allow) and registers the store type in `Services`. The key and
+the capabilities come from the call, not from the store instance, so no DI is needed.
 
 `Capabilities` says which actions the store supports. The UI hides the others, and the action
 runner rejects them. The users module declares permissions per type: `users.<type>.read`,

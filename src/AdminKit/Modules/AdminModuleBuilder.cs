@@ -1,0 +1,126 @@
+using System.Reflection;
+using AdminKit.Authorization;
+using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace AdminKit.Modules;
+
+/// <summary>A menu group of a module, or the core group <c>admin</c> (<see cref="ModuleId"/> null).</summary>
+internal sealed record AdminMenuGroupDefinition(string Id, string Title, string? Icon, int Order, string? ModuleId);
+
+/// <summary>A menu entry of a module page.</summary>
+internal sealed record AdminMenuItemDefinition(Type Page, string Title, string? Group, string? Icon, int Order, string ModuleId);
+
+/// <summary>What one module recorded in its <see cref="IAdminModule.Configure"/>.</summary>
+internal sealed class AdminModuleEntry(IAdminModule module, string id, string displayName, int order, bool isBuiltIn)
+{
+    public IAdminModule Module { get; } = module;
+
+    public Type Type => Module.GetType();
+
+    public string Id { get; } = id;
+
+    public string DisplayName { get; } = displayName;
+
+    /// <summary>The registration position: built-in modules first, then the host modules in call order.</summary>
+    public int Order { get; } = order;
+
+    public bool IsBuiltIn { get; } = isBuiltIn;
+
+    /// <summary>The resource type of the titles and descriptions; null shows them as they are.</summary>
+    public Type? Strings { get; set; }
+
+    public List<AdminPermissionDefinition> Permissions { get; } = [];
+
+    public List<Assembly> PageAssemblies { get; } = [];
+
+    public List<AdminMenuGroupDefinition> MenuGroups { get; } = [];
+
+    public List<AdminMenuItemDefinition> MenuItems { get; } = [];
+
+    /// <summary>"Module 'id' (Type)", the start of every error line of this module.</summary>
+    public string Name => $"Module '{Id}' ({Type.FullName})";
+}
+
+/// <summary>
+/// The builder that one module gets in <see cref="IAdminModule.Configure"/>. It only records; the
+/// catalog checks the records on start. It is frozen when <c>Configure</c> returns.
+/// </summary>
+internal sealed class AdminModuleBuilder(AdminModuleEntry entry, IServiceCollection services) : IAdminModuleBuilder
+{
+    private bool _frozen;
+
+    public string ModuleId => entry.Id;
+
+    public IServiceCollection Services
+    {
+        get
+        {
+            ThrowIfFrozen();
+            return services;
+        }
+    }
+
+    public IAdminModuleBuilder UseStrings<TResources>()
+    {
+        ThrowIfFrozen();
+        entry.Strings = typeof(TResources);
+        return this;
+    }
+
+    public IAdminModuleBuilder AddPermission(string name, string description, AdminBuiltInRoles grantTo, bool sensitive = false)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        ArgumentNullException.ThrowIfNull(description);
+        ThrowIfFrozen();
+        entry.Permissions.Add(new AdminPermissionDefinition(name, entry.Id, description, grantTo, sensitive));
+        return this;
+    }
+
+    /// <summary>A sensitive permission that only SuperAdmin holds. Built-in modules only (no public path).</summary>
+    public AdminModuleBuilder AddSuperAdminPermission(string name, string description)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        ArgumentNullException.ThrowIfNull(description);
+        ThrowIfFrozen();
+        entry.Permissions.Add(new AdminPermissionDefinition(name, entry.Id, description, Sensitive: true, SuperAdminOnly: true));
+        return this;
+    }
+
+    public IAdminModuleBuilder AddPages(Assembly assembly)
+    {
+        ArgumentNullException.ThrowIfNull(assembly);
+        ThrowIfFrozen();
+        entry.PageAssemblies.Add(assembly);
+        return this;
+    }
+
+    public IAdminModuleBuilder AddMenuGroup(string id, string title, string? icon = null, int order = 0)
+    {
+        ArgumentNullException.ThrowIfNull(id);
+        ArgumentNullException.ThrowIfNull(title);
+        ThrowIfFrozen();
+        entry.MenuGroups.Add(new AdminMenuGroupDefinition(id, title, icon, order, entry.Id));
+        return this;
+    }
+
+    public IAdminModuleBuilder AddMenuItem<TPage>(string title, string? group = null, string? icon = null, int order = 0)
+        where TPage : IComponent
+    {
+        ArgumentNullException.ThrowIfNull(title);
+        ThrowIfFrozen();
+        entry.MenuItems.Add(new AdminMenuItemDefinition(typeof(TPage), title, group, icon, order, entry.Id));
+        return this;
+    }
+
+    public void Freeze() => _frozen = true;
+
+    private void ThrowIfFrozen()
+    {
+        if (_frozen)
+        {
+            throw new InvalidOperationException(
+                $"The builder of module '{entry.Id}' was used after Configure returned. Record every definition inside Configure.");
+        }
+    }
+}

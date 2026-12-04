@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using AdminKit.Authorization;
 using AdminKit.Data;
+using AdminKit.Modules;
 using AdminKit.Security;
 using AdminKit.Tests.Data;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -114,7 +115,7 @@ internal sealed class EvaluatorKit
         new(ManagerRead, "test", "Manager data", AdminBuiltInRoles.Manager | AdminBuiltInRoles.Admin),
     ];
 
-    public static AdminPermissionRegistry TestRegistry() => AdminPermissionRegistry.Build([.. AdminKitPermissions.All, .. TestPermissions], []);
+    public static AdminPermissionRegistry TestRegistry() => AdminPermissionRegistry.Build([.. AdminBuiltInModules.Permissions, .. TestPermissions], []);
 
     public Task<AdminForbiddenReason?> CheckAsync(ClaimsPrincipal user, string permission, bool mfa = false) =>
         Evaluator.CheckAsync(user, mfa, permission, CancellationToken.None);

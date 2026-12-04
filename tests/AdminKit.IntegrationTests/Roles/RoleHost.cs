@@ -2,6 +2,7 @@ using System.Security.Claims;
 using AdminKit.Authorization;
 using AdminKit.Data;
 using AdminKit.IntegrationTests.Infrastructure;
+using AdminKit.Modules;
 using AdminKit.Roles;
 using AdminKit.Security;
 using AdminKit.TestModule;
@@ -63,17 +64,13 @@ internal sealed class RoleHost : IDisposable
                     services.AddSingleton(time);
                 }
 
-                IReadOnlyList<AdminPermissionDefinition> module =
-                [
-                    new(TestModulePermissions.Read, "module", "Read module data"),
-                    new(TestModulePermissions.Secret, "module", "Secret module data", Sensitive: true),
-                ];
-                services.AddSingleton(new Hosting.AdminKitTestModule(typeof(ModuleReadPage).Assembly, module));
                 if (open)
                 {
-                    services.AddSingleton(AdminPermissionRegistry.Build(
-                        [.. AdminKitPermissions.All.Select(p => p with { SuperAdminOnly = false }), .. module],
-                        [typeof(ModuleReadPage).Assembly]));
+                    services.AddSingleton(sp =>
+                    {
+                        var catalog = sp.GetRequiredService<AdminModuleCatalog>();
+                        return AdminPermissionRegistry.Build(catalog.Permissions.Select(p => p with { SuperAdminOnly = false }), catalog.PageAssemblies);
+                    });
                 }
 
                 if (recordAudit)
@@ -83,7 +80,8 @@ internal sealed class RoleHost : IDisposable
                 }
                 services.AddSingleton(sp => new CountingStamp(ActivatorUtilities.CreateInstance<Auth.AdminSecurityStamp>(sp)));
                 services.AddSingleton<Auth.IAdminSecurityStamp>(sp => sp.GetRequiredService<CountingStamp>());
-            }));
+            },
+            modules => modules.AddModule(new TestAdminModule(AdminBuiltInRoles.None, secretSensitive: true))));
 
     /// <summary>A DI scope with the admin signed in, as a request or a circuit.</summary>
     public AdminScope As(Guid adminId, bool mfa = true)

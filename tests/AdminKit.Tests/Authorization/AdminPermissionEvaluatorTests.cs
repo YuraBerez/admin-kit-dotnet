@@ -1,4 +1,5 @@
 using AdminKit.Authorization;
+using AdminKit.Modules;
 using AdminKit.Shell;
 
 namespace AdminKit.Tests.Authorization;
@@ -97,7 +98,7 @@ public sealed class AdminPermissionEvaluatorTests
             Assert.Null(await _kit.CheckAsync(Principals.Admin(_admin, mfa: true), permission, mfa: true));
         }
 
-        Assert.All(AdminKitPermissions.All, p => Assert.DoesNotContain(p.Name, _kit.Evaluator.BuiltInPermissions(AdminBuiltInRoleIds.Admin)));
+        Assert.All(AdminBuiltInModules.Permissions, p => Assert.DoesNotContain(p.Name, _kit.Evaluator.BuiltInPermissions(AdminBuiltInRoleIds.Admin)));
         Assert.Equal(AdminForbiddenReason.MissingPermission, await _kit.CheckAsync(Principals.Admin(other, mfa: true), "roles.manage"));
     }
 

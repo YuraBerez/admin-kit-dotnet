@@ -1,9 +1,9 @@
 @using System.ComponentModel
 @using AdminKit.Authorization
+@using AdminKit.Modules
 @using AdminKit.Roles
 @using Microsoft.AspNetCore.Components
 @using Microsoft.AspNetCore.Components.Routing
-@using Microsoft.Extensions.Localization
 @using MudBlazor
 @namespace AdminKit.Shell
 @attribute [EditorBrowsable(EditorBrowsableState.Never)]
@@ -11,7 +11,7 @@
 @inject AdminMenu Menu
 @inject AdminPermissionsChanged Changes
 @inject AdminAuthorization Access
-@inject IStringLocalizer<AdminKitStrings> L
+@inject AdminModuleStrings ModuleText
 @* The menu from the internal registry, without the entries whose page the admin may not open
    (convenience only: the page checks again). It filters again after a committed role change.
    Not a contract. *@
@@ -24,7 +24,7 @@
     }
     else
     {
-      <MudNavGroup Title="@L[group.Title]" Expanded="true">@Links(group.Items)</MudNavGroup>
+      <MudNavGroup Title="@Text(group.Title, group.Strings)" Icon="@group.Icon" Expanded="true">@Links(group.Items)</MudNavGroup>
     }
   }
 </MudNavMenu>
@@ -71,11 +71,14 @@
         _groups = visible;
     }
 
+    // A title is a key of the module strings; without strings, or without the key, it shows as it is.
+    private string Text(string title, Type? strings) => ModuleText.Text(title, strings);
+
     private RenderFragment Links(IReadOnlyList<AdminMenuItem> items) => __builder =>
     {
         foreach (var item in items)
         {
-            <MudNavLink Href="@item.Href" Icon="@item.Icon" Match="@(item.Href.Length == 0 ? NavLinkMatch.All : NavLinkMatch.Prefix)">@L[item.Title]</MudNavLink>
+            <MudNavLink Href="@item.Href" Icon="@item.Icon" Match="@(item.Href.Length == 0 ? NavLinkMatch.All : NavLinkMatch.Prefix)">@Text(item.Title, item.Strings)</MudNavLink>
         }
     };
 }

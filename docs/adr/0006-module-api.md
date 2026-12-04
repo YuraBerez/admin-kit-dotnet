@@ -44,3 +44,11 @@ subscriptions) use only this API.
 - Modules run with full process trust. The documentation says to use only trusted modules.
 - New extension points are added to `IAdminModuleBuilder`, not to `IAdminModule`, so older
   modules still compile.
+
+## Notes
+
+- 2026-12-04 (#7): the 0.1 API ships without admin endpoints and without the public event bus,
+  because no 0.1 module uses them (the rule above: an extension point without a user is not
+  shipped). They come as new `IAdminModuleBuilder` members with their first user (an export;
+  follow-up #38 for events). `AddAdminKit` returns `AdminKitBuilder`, and modules are registered
+  on it (`AddModule<T>()`), not on the options. Plan: [plans/modules.md](../plans/modules.md).

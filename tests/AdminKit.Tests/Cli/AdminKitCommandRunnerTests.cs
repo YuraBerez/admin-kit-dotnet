@@ -53,7 +53,7 @@ public sealed class AdminKitCommandRunnerTests : IDisposable
     [Fact]
     public async Task Options_that_are_not_valid_exit_with_1()
     {
-        var code = await RunAsync(new ServiceCollection().AddAdminKit(_ => { }).BuildServiceProvider(), "admin-kit", "migrate");
+        var code = await RunAsync(new ServiceCollection().AddAdminKit(_ => { }).Services.BuildServiceProvider(), "admin-kit", "migrate");
 
         Assert.Equal(1, code);
         Assert.Contains("UseNpgsql", _error.ToString(), StringComparison.Ordinal);
@@ -71,7 +71,7 @@ public sealed class AdminKitCommandRunnerTests : IDisposable
     }
 
     private static ServiceProvider Services() =>
-        new ServiceCollection().AddAdminKit(o => o.UseNpgsql("Host=localhost")).BuildServiceProvider();
+        new ServiceCollection().AddAdminKit(o => o.UseNpgsql("Host=localhost")).Services.BuildServiceProvider();
 
     private Task<int?> RunAsync(IServiceProvider services, params string[] args) =>
         AdminKitCommandRunner.RunAsync(services, args, _output, _error, CancellationToken.None);

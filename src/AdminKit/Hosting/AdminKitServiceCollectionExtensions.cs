@@ -5,6 +5,7 @@ using AdminKit.Authorization;
 using AdminKit.Cli;
 using AdminKit.Data;
 using AdminKit.Hosting;
+using AdminKit.Modules;
 using AdminKit.Roles;
 using AdminKit.Security;
 using AdminKit.Shell;
@@ -14,6 +15,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Components.Server.Circuits;
 using Microsoft.AspNetCore.DataProtection.KeyManagement;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using MudBlazor.Services;
 
@@ -27,13 +29,14 @@ public static class AdminKitServiceCollectionExtensions
     /// <c>AdminKit</c> cookie scheme and policy, the permission registry and
     /// <see cref="IAdminAuthorization"/>, the Razor components and the start tasks. Call it
     /// once. It never sets the host's default scheme or policies; a host with exactly one scheme and
-    /// no default keeps that scheme as its default.
+    /// no default keeps that scheme as its default. The built-in modules are registered here; add
+    /// host modules on the returned builder (<see cref="AdminKitBuilder.AddModule{TModule}"/>).
     /// </summary>
     /// <param name="services">The host's services.</param>
     /// <param name="configure">Sets the options. It must call <see cref="AdminKitOptions.UseNpgsql"/>.</param>
-    /// <returns>The same services.</returns>
+    /// <returns>The builder that registers modules.</returns>
     /// <exception cref="InvalidOperationException">AddAdminKit was already called.</exception>
-    public static IServiceCollection AddAdminKit(this IServiceCollection services, Action<AdminKitOptions> configure)
+    public static AdminKitBuilder AddAdminKit(this IServiceCollection services, Action<AdminKitOptions> configure)
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configure);
@@ -56,11 +59,17 @@ public static class AdminKitServiceCollectionExtensions
         services.AddSingleton<AdminKitPath>();
         services.AddHostedService<AdminKitStartupService>();
 
-        // Permissions: the registry is frozen when the host is built; its errors stop the start.
+        // Modules: the catalog freezes the modules when the host is built; the permission registry
+        // reads its permissions and page assemblies. Their errors stop the start together.
+        var modules = new AdminModuleSet(services);
+        services.AddSingleton(modules);
+        services.AddSingleton(sp => AdminModuleCatalog.Build(modules.Freeze(), sp.GetService<IHostEnvironment>()?.ApplicationName));
         services.TryAddSingleton(TimeProvider.System);
-        services.AddSingleton(sp => AdminPermissionRegistry.Build(
-            [.. AdminKitPermissions.All, .. sp.GetService<AdminKitTestModule>()?.Permissions ?? []],
-            sp.GetService<AdminKitTestModule>() is { } module ? [module.PageAssembly] : []));
+        services.AddSingleton(sp =>
+        {
+            var catalog = sp.GetRequiredService<AdminModuleCatalog>();
+            return AdminPermissionRegistry.Build(catalog.Permissions, catalog.PageAssemblies);
+        });
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<AdminKitOptions>, AdminPermissionValidator>());
         services.AddSingleton<AdminPermissionCache>();
         services.AddSingleton<IAdminRoleGrantStore, AdminRoleGrantStore>();
@@ -88,7 +97,8 @@ public static class AdminKitServiceCollectionExtensions
         services.AddRazorComponents().AddInteractiveServerComponents();
         services.AddMudServices();
         services.AddLocalization();
-        services.AddSingleton(AdminMenu.CreateDefault());
+        services.AddSingleton(sp => AdminMenu.Create(sp.GetRequiredService<AdminModuleCatalog>()));
+        services.AddSingleton<AdminModuleStrings>();
         services.AddScoped<AdminPageCheck>();
         services.AddHttpContextAccessor();
         services.AddScoped<AdminAuthenticationState>();
@@ -127,6 +137,12 @@ public static class AdminKitServiceCollectionExtensions
         services.TryAddSingleton<IAdminSecurityStamp, AdminSecurityStamp>();
         services.TryAddSingleton<IAdminSuperAdminRole, AdminSuperAdminRole>();
 
-        return services;
+        // Built-in modules first, in a fixed order; host modules follow on the builder.
+        foreach (var module in AdminBuiltInModules.Create())
+        {
+            modules.Add(module, isBuiltIn: true);
+        }
+
+        return new AdminKitBuilder(services, modules);
     }
 }
