@@ -1,7 +1,8 @@
 # Implementation plan: users module (#8)
 
 - Issue: #8 (Users module: several app user types via `IAdminUserStore`)
-- Status: DRAFT for plan review. No code yet.
+- Status: plan review round 2 (round 1: CHANGES, 2 🔴, 1 🟠, 1 🟡; all fixed in this text). Q1 to
+  Q12 are decisions (section 16). No code yet.
 - Fixed decisions: ADR-0006 (module API), ADR-0007 (one `IAdminUserStore` per user type),
   ADR-0009 and ADR-0010 (public API), `docs/architecture.md` (sections "App users", "Module API",
   "Security model"), the modules plan ([modules.md](modules.md): `AdminKitBuilder.AddUserStore(key,
@@ -43,7 +44,7 @@
 | Export of the user list | With admin endpoints (modules Q2) |
 
 Order: PR 1 needs only merged code. PR 2 needs #7 PR 2 (#45). PR 3 needs #7 PR 3. The modules
-plan says "#8 starts after #7 PR 3"; this plan starts PR 1 earlier (Q8).
+plan says "#8 starts after #7 PR 3"; this plan starts PR 1 earlier (decision Q8).
 
 ## 2. Concepts
 
@@ -99,12 +100,19 @@ namespace AdminKit;
 /// Reads the app users of one user type. Required. The host implements it and registers it with
 /// AdminKitBuilder.AddUserStore. A store returns no passwords, password hashes, tokens or other
 /// secrets.
+/// Type scope (every member of this interface and of the capability interfaces): the store
+/// sees and changes only users of its own user type. An ID of a user of another type, or of no
+/// user, is "not found": FindAsync returns null, a write returns AdminUserResult.NotFound() and
+/// changes nothing, SearchAsync never returns it. A store class that serves several keys reads
+/// its key with [ServiceKey] and filters by it.
+/// Cancellation: every member honors its CancellationToken (section 9).
 public interface IAdminUserStore
 {
-    /// One page of users that match the query. The store applies search, filters and sort.
+    /// One page of users of this type that match the query. The store applies search, filters
+    /// and sort.
     Task<AdminUserList> SearchAsync(AdminUserQuery query, CancellationToken cancellationToken);
 
-    /// The user, or null when no user has this ID.
+    /// The user, or null when no user of this type has this ID.
     Task<AdminUserDetails?> FindAsync(string userId, CancellationToken cancellationToken);
 }
 
@@ -116,7 +124,9 @@ public interface IAdminUserProfileStore : IAdminUserStore
 }
 
 /// Capability ChangeEmail: starts an email change. The store sends a confirmation to the new
-/// address; the change applies only after the user confirms it.
+/// address; the change applies only after the user confirms it. The store should also tell the
+/// old address that a change was requested (AdminUserTypeOptions.NotifiesOldEmail says if it
+/// does).
 public interface IAdminUserEmailStore : IAdminUserStore
 {
     Task<AdminUserResult> RequestEmailChangeAsync(AdminUserEmailChange change,
@@ -278,7 +288,9 @@ public sealed record AdminUserChoice(string Value, string Label);
 ```
 
 Value types by kind: `string` (Text, MultilineText, Phone, Url, Choice), `bool`, `long`,
-`decimal`, `DateOnly`, `DateTimeOffset`. A store value of another type shows as text, and a
+`decimal`, `DateOnly`, `DateTimeOffset`. A `Url` value renders as a link only when it is an
+absolute URI with scheme `http`, `https` or `mailto`; any other value (for example `javascript:`
+or `data:`) renders as plain text. The edit form refuses such a value for a `Url` field. A store value of another type shows as text, and a
 warning is logged once per field and type (not the value).
 
 ### Write requests and the result
@@ -319,7 +331,7 @@ public sealed class AdminUserBlockChange
 public enum AdminUserError
 {
     None = 0,
-    NotFound = 1,        // no user with this ID
+    NotFound = 1,        // no user of this type with this ID
     Invalid = 2,         // the store refused a value; FieldErrors can name fields
     Conflict = 3,        // for example the email is in use, a stale Version, already blocked
     Rejected = 4,        // a business rule refused the change; Message says why
@@ -346,7 +358,23 @@ public sealed class AdminUserResult
 }
 ```
 
-The contract has no member that can carry a password, a hash or a token back to AdminKit. A
+The contract has no member that can carry a password, a hash or a token back to AdminKit.
+
+**Type scope is a contract rule, and AdminKit checks it too.** AdminKit cannot see the type of a
+user ID, so the store must keep the rule above (otherwise `/users/customer/<partner id>` with
+`users.customer.*` reads or blocks a partner). AdminKit adds what it can:
+
+- The detail page renders the header, the profile, the action bar and the tabs only after
+  `FindAsync` of that type's store returned the user. On null it shows "not found", and no tab
+  (for example the #12 subscriptions tab) gets the `AdminUserRef`.
+- Every write first calls `FindAsync` of the same store in the same child scope; on null the
+  write returns `NotFound` (audited as `failed` / `not_found`) and the write method is not
+  called. This is a second guard, not a replacement for the store rule (a race between the two
+  calls is the store's rule to stop).
+- The module guide states the rule in "User stores". #9 (`AdminKit.Identity`) takes a required
+  per-type predicate (for example `Expression<Func<TUser, bool>>`) when one `UserManager<TUser>`
+  serves several keys, and applies it in every method; #9 inherits this rule as an acceptance
+  criterion. A
 store that needs the acting admin injects `IAdminContext` (section 4, child scope).
 
 ## 4. Registration (`AdminKit`)
@@ -385,8 +413,13 @@ public sealed class AdminUserTypeOptions
     public string? Icon { get; set; }
     public int Order { get; set; }
 
-    /// Timeout of one store call: 1 second to 5 minutes. Default 30 seconds.
+    /// Timeout of one store call: 1 second to 5 minutes. Default 30 seconds. The store must
+    /// honor the CancellationToken (section 9).
     public TimeSpan StoreTimeout { get; set; } = TimeSpan.FromSeconds(30);
+
+    /// True when the store tells the old address about a requested email change (ChangeEmail).
+    /// Default false. The store does the sending; AdminKit only shows and audits this value.
+    public bool NotifiesOldEmail { get; set; }
 }
 ```
 
@@ -414,8 +447,8 @@ How it works:
   returned (only `AddUserStore` uses it). With no user type, the module has no permission, no
   menu group and no page in the menu; its pages answer "not found" for every type.
 - The store is registered with `Services.AddKeyedScoped<IAdminUserStore, TStore>(key)`. One store
-  class can serve two keys; it reads its key with `[ServiceKey]`. AdminKit never resolves
-  `TStore` unkeyed.
+  class can serve two keys; it reads its key with `[ServiceKey]` and must filter by it (type
+  scope, section 3). AdminKit never resolves `TStore` unkeyed.
 - Capabilities = the interfaces of `TStore`, masked by `Capabilities` when it is set.
 
 Start checks (one `OptionsValidationException` with the other module checks; numbers continue the
@@ -462,17 +495,30 @@ All pages are in the `AdminKit` assembly (built-in module, always scanned).
 
 A page has exactly one static `[AdminPermission("...")]`. The users pages serve every type from one
 route, so the permission depends on the route value `type`. This plan adds an internal attribute
-`AdminUserTypePermissionAttribute(string verb)` (internal type, so only AdminKit pages can use it):
+`AdminUserTypePermissionAttribute(string verb)` (internal type, so only AdminKit pages can use it)
+and a new access rule. The rule fails closed:
 
-- At the endpoint (prerender and the HTTP request) it acts as `[AdminAnyAdmin]`: the admin scheme
-  and a signed-in admin. The scanner counts it as the one access attribute.
-- `AdminRouteView` gets the route values: for this attribute it reads `type`, and checks
-  `users.<type>.<verb>` with the evaluator before the page renders (prerender too). An unknown
-  type gives the not-found page. A known type without the permission gives "access denied"
-  (the type keys are not secret: they are in the menu of admins who can read them).
-- `AdminPageRecheck` (role change in the circuit) uses the same rule.
+- The scanner records it as a new `AdminPageAccess.UserType` (with the verb), not as `AnyAdmin`.
+- At the endpoint (prerender and the HTTP request) it requires the admin scheme and a signed-in
+  admin, as `[AdminAnyAdmin]` does. The type check happens in the route view (below), before any
+  page content renders, also in prerender.
+- `AdminPermissionEvaluator.CheckPageAsync(Type)` without route values **denies** a `UserType`
+  page (`MissingPermission`). A new overload `CheckPageAsync(Type, IReadOnlyDictionary<string,
+  object?> routeValues)` does the check:
+  1. Read `type` from the route values. Missing, not a string, or no exact ordinal match of a
+     catalog key: not found. The overload returns an internal page-check result (allowed,
+     forbidden with an `AdminForbiddenReason`, or not found); the route view shows the not-found
+     page. The public `AdminForbiddenReason` gets no new value.
+  2. Build the permission from the **catalog key** (not from the route text):
+     `users.<catalog key>.<verb>`, and check it with the evaluator as any page permission
+     (sensitive → MFA).
+- Every caller passes the route values or gets a deny: `AdminRouteView` passes
+  `RouteData.RouteValues`; the recheck after a role change passes `shown.RouteValues`;
+  `AdminNavMenu` does not check these pages (the per-type menu links carry their own permission,
+  below). A unit test fails when a caller of `CheckPageAsync(Type)` meets a `UserType` page and
+  allows it.
 - The deny matrix (`AdminDenyMatrix`) expands each such page once per registered type: no roles,
-  a permission of another type, holder.
+  a permission of another type, holder, an unknown type, a type in other case (`Customer`).
 - The services check again on every call (section 2), so a page check is not the only guard.
 
 ### Menu
@@ -487,8 +533,11 @@ only built-in modules use; `AdminMenu` filters it by the permission.
 - Title: the type's `DisplayName`. Server-side `MudTable`: columns display name, email, status
   (blocked chip), created, then the `ShowInList` fields in declaration order.
 - Search box (debounce 300 ms, 1 to 200 characters), a filter per `Filterable` field (text box,
-  yes/no/any, choice list) and a status filter. The query string holds search, filters, sort and
-  page, so a link opens the same view.
+  yes/no/any, choice list) and a status filter.
+- **URL state.** The query string holds only the status filter, Boolean and Choice filters, the
+  sort and the page. The search text and the Text filters stay in component state, because they
+  hold names and emails, and a reload or a shared link is an HTTP GET (prerender) that request
+  logs and proxies record. A reload clears them.
 - Sort by clicking a sortable column. Page sizes 25, 50, 100. With `TotalCount` null: previous and
   next buttons by `HasMore`.
 - Row click opens the detail page. Row selection and the action bar (bulk block and unblock) come
@@ -516,7 +565,8 @@ only built-in modules use; `AdminMenu` filters it by the permission.
 Fields: new email (trimmed, at most 254 characters, `System.Net.Mail.MailAddress` parse plus the
 rule "has one `@` and a dot in the domain", different from the current email, case-insensitive)
 and reason (1 to 1,000 characters, required). Text: "The user gets a confirmation message at the
-new address. The email changes after the user confirms it." It calls
+new address. The email changes after the user confirms it." When `NotifiesOldEmail` is false, the
+dialog adds: "The current address is not told about this change." It calls
 `AdminUserService.RequestEmailChangeAsync`, which does the same steps as the runner: a short unit
 with `EnsurePermissionAsync("users.<type>.change_email")` (database path), then
 `WriteAroundAsync` with a result mapper around the store call. `MfaRequired` goes to the step-up
@@ -550,7 +600,7 @@ Every store write goes through `IAdminAuditLog.WriteAroundAsync` with the result
 | Write | Action | Target | Before / after | Reason (attempted) | Result |
 |---|---|---|---|---|---|
 | Profile edit | `users.<key>.edit` | `<key>`, user ID | `{ "changed": [keys] }` plus, for fields with `AuditValues`, `{ "values": { key: old } }` / `{ key: new }` | admin reason or null | mapper |
-| Change email | `users.<key>.change_email` | `<key>`, user ID | none / `{ "pendingConfirmation": true }` | admin reason | mapper |
+| Change email | `users.<key>.change_email` | `<key>`, user ID | none / `{ "pendingConfirmation": true, "oldAddressNotified": <NotifiesOldEmail> }` | admin reason | mapper |
 | Reset password | `users.<key>.reset_password` | `<key>`, user ID | none | admin reason | via runner |
 | Block / unblock | `users.<key>.block` / `.unblock` | `<key>`, user ID | `{ "blocked": bool }` | admin reason | via runner |
 
@@ -569,10 +619,17 @@ Every store write goes through `IAdminAuditLog.WriteAroundAsync` with the result
 - **Child scope per store call.** In a Blazor circuit a scoped service lives as long as the tab. A
   store over a host `DbContext` (and #9 over `UserManager<TUser>`) must not live that long. So
   `AdminUserService` creates an async child scope per store call and resolves the keyed store in
-  it. It copies the admin principal and the correlation ID into the child scope's
+  it. It copies the admin principal, the remote IP and the correlation ID into the child scope's
   `AdminAuthenticationState` and `AdminContext`, so a store that injects `IAdminContext` sees the
-  acting admin (spike S1).
-- **Timeout.** Each call gets a token linked to the caller's token and `StoreTimeout`. Read
+  acting admin, and its own audit entries get the IP (spike S1). The unit of work is a singleton
+  over an `AsyncLocal`, so the `WriteAroundAsync` "no active unit" guard is the same in the child
+  scope.
+- **Timeout.** Each call gets a token linked to the caller's token and `StoreTimeout`. The store
+  must honor it (contract rule, module guide). AdminKit does not depend on that: it awaits the
+  call with `Task.WaitAsync(token)`, so a store that ignores the token still gives a timeout to
+  the admin on time. The child scope of a call that did not stop is disposed only when the call
+  task ends (a continuation), with a warning "store call did not honor cancellation" (user type
+  and operation). Read
   timeout: the page shows "The user store did not answer in time" with retry. Write timeout: "The
   store did not answer in time. The change may have happened; reload the user to check." The
   audit has `failed` with `OperationCanceledException` (R3).
@@ -595,7 +652,7 @@ Every store write goes through `IAdminAuditLog.WriteAroundAsync` with the result
 | Pages | Name, email, pending email, field values | Shown only with `users.<type>.read`. No masking in 0.1 |
 | Audit | User type key, user ID, changed field keys, admin reason | Field values only for `AuditValues = true` fields; no email addresses; no store messages |
 | Logs | User type, operation, user ID, exception | Never search text, filter values, field values or emails. The store exception is logged as it is (host data in the host's log) |
-| Query string | Search text and filter values | They show in the browser history of the admin. They are not sent to the server log by AdminKit (the circuit does not log the URL query). Documented in the guide |
+| URL | Type key, user ID, status, Boolean and Choice filter values, sort, page | Search text and Text filter values never go in the URL (they stay in component state): a GET of the page is in request logs and proxies. A user ID in the path is pseudonymous |
 | Reason text | Free text from the admin | The guide tells admins and hosts: a ticket reference, not personal data. Not scanned (audit plan rule 5) |
 
 Why no values by default: the audit table is append-only and keeps entries for at least 90 days
@@ -636,7 +693,17 @@ read-only) in a new `Scenario`.
 - Result mapping to the audit result and to the action result; audit shapes hold no email and
   no value of a field without `AuditValues`.
 - Child scope: the store gets a new scope per call and sees the acting admin in `IAdminContext`.
-- Timeout: a delayed store cancels at `StoreTimeout`.
+- Timeout: a delayed store cancels at `StoreTimeout`; a non-cooperative store (ignores the
+  token) still surfaces the timeout on time, its scope is disposed after it ends, and the warning
+  is logged.
+- Child scope: `IAdminContext` in the store has the actor, the remote IP and the correlation ID.
+- Type scope: one `FakeUserStore` class under two keys (`customer`, `partner`) filters by its
+  `[ServiceKey]`; the customer store returns null and `NotFound` for a partner ID; a write on a
+  partner ID through the customer type never calls the write method.
+- Per-type page rule: `CheckPageAsync(Type)` denies a `UserType` page; the overload gives not found
+  for a missing, unknown or other-case type and builds the permission from the catalog key.
+- `Url` field: `https`, `http`, `mailto` render as links; `javascript:`, `data:`, relative values
+  render as text and are refused by the edit form.
 
 ### Components (bUnit)
 
@@ -649,9 +716,12 @@ read-only) in a new `Scenario`.
 
 ### Integration (`tests/AdminKit.IntegrationTests`, Testcontainers PostgreSQL)
 
-- Deny matrix over the per-type pages: no roles, other type's permission, holder; sensitive
-  writes without MFA.
-- Prerender of `/users/customer` without the permission renders no user data.
+- Deny matrix over the per-type pages: no roles, other type's permission, holder, unknown type;
+  sensitive writes without MFA. Cross-type row: a holder of all `users.customer.*` opens
+  `/users/customer/<partner id>` and gets not found, no tab renders, and a block of that ID
+  returns not found with no change to the partner.
+- Prerender of `/users/customer` without the permission renders no user data. A search does not
+  change the URL.
 - Audit: a profile edit, an email change and a block each write `attempted` then `succeeded` or
   `failed` linked by `attempt_id`, with the shapes of section 8; a throwing store writes `failed`
   with the type name; a timeout writes `failed`.
@@ -689,18 +759,20 @@ admin page in this code base.
 
 | # | Risk | Mitigation |
 |---|---|---|
-| R1 | The per-type page rule is a second access path next to the static attribute | Internal attribute, AdminKit pages only; same evaluator; deny matrix per type; services check again |
+| R1 | The per-type page rule is a second access path next to the static attribute | Internal attribute, AdminKit pages only; fails closed without route values; catalog key; same evaluator; deny matrix per type; services check again |
 | R2 | A scoped store lives for the circuit and holds a stale `DbContext` | Child scope per store call (section 9) |
-| R3 | A timed-out write can have happened in the store, but the audit says `failed` | UI text says "may have happened"; reason holds the exception type; the store is idempotent for block (Conflict) |
+| R3 | A timed-out write can have happened in the store, but the audit says `failed` | UI text says "may have happened"; reason holds the exception type; a repeated block returns Conflict |
 | R4 | PII in the audit or logs | No values by default, no emails, no store messages, no search text in logs (section 10); unit tests on the shapes |
 | R5 | Five permissions per type make the roles page long | Only supported capabilities register; roles UI groups by module |
 | R6 | Offset paging is slow or not possible for some external providers | `TotalCount` optional, `HasMore`; a cursor can come as an optional query property later (Q6) |
 | R7 | `AdminModuleSet` gets a path that adds to a built-in module after `Configure` | Internal, used only by `AddUserStore`; same freeze and validation |
 | R8 | #45 or #7 PR 3 change their API in review | PR 2 and PR 3 start after those merge; PR 1 does not use them |
+| R9 | A store breaks the type scope rule (cross-type IDOR) | Contract rule on every member; `FindAsync` guard before writes and tabs; #9 required per-type predicate; guide; two-key test and deny-matrix row |
+| R10 | A store ignores cancellation | `WaitAsync` surfaces the timeout; late scope disposal; warning log; test |
 
-## 16. Open questions (with recommendations)
+## 16. Decisions (maintainer answers in the plan review)
 
-| # | Question | Recommendation |
+| # | Question | Decision |
 |---|---|---|
 | Q1 | Permission names: the task text has `.email` and `.password_reset`; ADR-0007, the modules plan and the architecture fix `.change_email` and `.reset_password` | Keep `.change_email` and `.reset_password` (already in ADR-0007, the docs and permission tests; a rename later is a break) |
 | Q2 | One interface with a `Capabilities` flag (sketch), or optional capability interfaces | Capability interfaces (section 3): no throwing stubs, new capabilities without a break; `Capabilities` stays as a mask on the registration |
@@ -708,7 +780,7 @@ admin page in this code base.
 | Q4 | Profile edit audit: values or field keys only | Field keys only; values only for fields with `AuditValues = true`; never email addresses |
 | Q5 | Audit reads (open a user's details) | Not in 0.1 (volume, and the audit page itself is not audited); an option later if a host needs access logs |
 | Q6 | Paging: offset with optional total, or a cursor | Offset + optional `TotalCount` + `HasMore` in 0.1 |
-| Q7 | User ID in the path or in the query string | Path with percent-encoding if spike S2 passes; else the query string |
+| Q7 | User ID in the path or in the query string | Path with percent-encoding only if spike S2 passes; else the query string `/users/{type}/details?id=...` |
 | Q8 | Start PR 1 before #7 PR 3 (the modules plan says #8 starts after it) | Yes: PR 1 needs only merged code; PR 2 waits for #45, PR 3 for #7 PR 3 |
 | Q9 | Reason: required for which writes | Required for block, unblock, reset password and change email; optional for a profile edit |
 | Q10 | Store timeout | Per user type, default 30 seconds, 1 second to 5 minutes |
@@ -739,3 +811,10 @@ Each PR: `scripts/check.sh` passes, `CHANGELOG.md` `[Unreleased]` entry,
 ## Revision log
 
 - Round 1: first version for plan review.
+- Round 2 (plan review CHANGES, 2 🔴, 1 🟠, 1 🟡): type scope rule on every store member, a
+  `FindAsync` guard before writes and tabs, #9 per-type predicate, two-key test and deny-matrix
+  row (section 3); search text and Text filters out of the URL (sections 6, 10); per-type page
+  rule `AdminPageAccess.UserType` fails closed, route-value overload, permission from the catalog
+  key (section 6); the child scope also gets the remote IP (section 9). Also: `Url` values render
+  as links only for http, https, mailto; `NotifiesOldEmail` for the email change; timeouts surface
+  for a store that ignores cancellation. Q1 to Q12 recorded as decisions.
