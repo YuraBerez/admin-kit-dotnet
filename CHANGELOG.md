@@ -24,6 +24,16 @@ All notable changes are listed here. The format follows
   triggers). The minimum supported version is PostgreSQL 16.
 - Start check of the runtime role on `audit_entries`: a missing table or no `INSERT` right stops
   the start; owner rights or an `UPDATE` right give a warning.
+- Audit log, part 2 (#6): `IAdminAuditLog.WriteAroundAsync` for a call outside the AdminKit
+  transaction: an `attempted` entry commits before the call, and a result entry with
+  `attempt_id` after it. The overload with a result mapper (`Func<T, AdminAuditResult>`,
+  `AdminAuditResult.Succeeded(...)` / `.Failed(...)`) records a returned failure as `failed` and
+  takes `after` from the result; an exception or a cancel is `failed`.
+- Audit retention: `AdminKitOptions.Audit.RetentionDays` (`AdminAuditOptions`; null keeps every
+  entry, else 90 to 3,650). A hosted job deletes older entries in batches of 5,000, each with its
+  own `audit.retention` entry in the same transaction; one instance runs at a time.
+- Role changes, role assignments and the code-role sync now write their audit entries
+  (`roles.*`, `admins.roles.assign`) to `audit_entries`, in the unit of the change.
 - Permissions (#5): `IAdminAuthorization` (`HasPermissionAsync`, `EnsurePermissionAsync`),
   `AdminForbiddenException` with `AdminForbiddenReason`, `[AdminPermission("...")]` (policy and
   scheme `AdminKit`, so a host default policy is not combined in), `[AdminAnyAdmin]` and

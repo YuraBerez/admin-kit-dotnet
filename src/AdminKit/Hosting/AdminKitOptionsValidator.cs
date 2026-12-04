@@ -7,6 +7,8 @@ namespace AdminKit.Hosting;
 /// <summary>Checks <see cref="AdminKitOptions"/> on start and before a command runs.</summary>
 internal sealed class AdminKitOptionsValidator : IValidateOptions<AdminKitOptions>
 {
+    private const int MaximumRetentionDays = 3650;
+
     public ValidateOptionsResult Validate(string? name, AdminKitOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -75,6 +77,11 @@ internal sealed class AdminKitOptionsValidator : IValidateOptions<AdminKitOption
 
         Range(failures, "Invitations.Lifetime", options.Invitations.Lifetime, TimeSpan.FromHours(1), TimeSpan.FromDays(14));
         Range(failures, "Invitations.PasswordResetLifetime", options.Invitations.PasswordResetLifetime, TimeSpan.FromMinutes(15), TimeSpan.FromDays(7));
+
+        if (options.Audit.RetentionDays is int retentionDays)
+        {
+            Range(failures, "Audit.RetentionDays", retentionDays, AdminAuditOptions.MinimumRetentionDays, MaximumRetentionDays);
+        }
     }
 
     private static void Range<T>(List<string> failures, string name, T value, T min, T max, string? minName = null)

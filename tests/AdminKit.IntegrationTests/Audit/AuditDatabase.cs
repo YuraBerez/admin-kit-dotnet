@@ -41,6 +41,24 @@ internal sealed record AuditDatabase(string Superuser, string Owner, string Runt
         return (long)(await command.ExecuteScalarAsync())!;
     }
 
+    /// <summary>Inserts <paramref name="count"/> entries of <paramref name="daysAgo"/> days as the superuser with the triggers off.</summary>
+    public async Task InsertOldAsync(int daysAgo, int count)
+    {
+        await using var connection = new NpgsqlConnection(Superuser);
+        await connection.OpenAsync();
+        await using var command = new NpgsqlCommand(
+            """
+            SET session_replication_role = replica;
+            INSERT INTO admin.audit_entries (occurred_at, actor_kind, actor_id, actor_name, action, module, target_type, outcome, correlation_id)
+            SELECT now() - make_interval(days => @days), 'system', 'system:test', 'system:test', 'tests.old', 'tests', 'test', 'succeeded', 'c'
+            FROM generate_series(1, @count);
+            """,
+            connection);
+        command.Parameters.AddWithValue("days", daysAgo);
+        command.Parameters.AddWithValue("count", count);
+        await command.ExecuteNonQueryAsync();
+    }
+
     /// <summary>Runs a statement and returns the SQLSTATE of its error, or null when it succeeds.</summary>
     public static async Task<string?> ErrorOfAsync(string connectionString, string sql)
     {

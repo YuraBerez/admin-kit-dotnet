@@ -40,15 +40,16 @@ internal sealed class RoleHost : IDisposable
     /// are not SuperAdmin only, so a custom role can hold them and rules E4 to E8 are reachable.
     /// </param>
     /// <param name="configure">More options, for example code roles.</param>
-    public static async Task<RoleHost> CreateAsync(PostgresFixture postgres, bool open = false, Action<AdminKitOptions>? configure = null)
+    /// <param name="recordAudit">True: a recording role audit hook; false: the real hook that writes to <c>audit_entries</c>.</param>
+    public static async Task<RoleHost> CreateAsync(PostgresFixture postgres, bool open = false, Action<AdminKitOptions>? configure = null, bool recordAudit = true)
     {
         var db = await postgres.CreateDatabaseAsync();
         Assert.Equal(0, (await AdminKitHosts.RunAsync(o => o.UseNpgsql(db), "admin-kit", "migrate")).ExitCode);
-        return On(db, open, configure);
+        return On(db, open, configure, recordAudit: recordAudit);
     }
 
     /// <summary>A second host on the same database (another instance).</summary>
-    public static RoleHost On(string db, bool open = false, Action<AdminKitOptions>? configure = null, TimeProvider? time = null) =>
+    public static RoleHost On(string db, bool open = false, Action<AdminKitOptions>? configure = null, TimeProvider? time = null, bool recordAudit = true) =>
         new(db, AdminKitHosts.Build(
             o =>
             {
@@ -75,8 +76,11 @@ internal sealed class RoleHost : IDisposable
                         [typeof(ModuleReadPage).Assembly]));
                 }
 
-                services.AddSingleton<RecordingAuditHook>();
-                services.AddSingleton<IAdminRoleAuditHook>(sp => sp.GetRequiredService<RecordingAuditHook>());
+                if (recordAudit)
+                {
+                    services.AddSingleton<RecordingAuditHook>();
+                    services.AddSingleton<IAdminRoleAuditHook>(sp => sp.GetRequiredService<RecordingAuditHook>());
+                }
                 services.AddSingleton(sp => new CountingStamp(ActivatorUtilities.CreateInstance<Auth.AdminSecurityStamp>(sp)));
                 services.AddSingleton<Auth.IAdminSecurityStamp>(sp => sp.GetRequiredService<CountingStamp>());
             }));

@@ -651,6 +651,14 @@ Results (PostgreSQL 18, before PR 1; the PR 1 tests repeat them on the real migr
 
 ## Revision log
 
+- PR 2: `WriteAroundAsync` gets a second overload with a result mapper
+  (`Func<T, AdminAuditResult>`: outcome, `after` and reason from the returned value, taken after
+  the call), from the #7 plan review (🔴: a returned failure was recorded as `succeeded`). A
+  canceled call now gets a `failed` result entry (reason = exception type name) instead of no
+  result entry; a missing result now means only "the result write failed or the process
+  stopped". The overload without a mapper takes a required `CancellationToken` (RS0026/RS0027:
+  only the overload with the most parameters has optional ones).
+
 - Round 2 (plan review CHANGES, 4 🟠, 1 🟡): the grant rejects a member of the owner role and a
   superuser, and the start check warns on them; the start fails when the table is missing or the
   runtime role cannot insert; the retention entry is written in each batch's unit; #6 PR 1 fixes

@@ -70,9 +70,9 @@ public static class AdminKitServiceCollectionExtensions
         services.AddScoped<AdminAuthorization>();
         services.AddScoped<IAdminAuthorization>(sp => sp.GetRequiredService<AdminAuthorization>());
 
-        // Role management: the services check rules E1 to E11 in their unit of work; #6 replaces the audit hook.
+        // Role management: the services check rules E1 to E11 in their unit of work and write their audit entries in it.
         services.AddSingleton<AdminPermissionsChanged>();
-        services.TryAddSingleton<IAdminRoleAuditHook, NoOpAdminRoleAuditHook>();
+        services.TryAddSingleton<IAdminRoleAuditHook, AdminRoleAuditHook>();
         services.AddScoped<AdminRoleAccess>();
         services.AddScoped<IAdminRoleService, AdminRoleService>();
         services.AddScoped<IAdminRoleAssignmentService, AdminRoleAssignmentService>();
@@ -110,11 +110,14 @@ public static class AdminKitServiceCollectionExtensions
         services.AddSingleton<AdminSignInService>();
         services.AddSingleton<AdminAccountCommands>();
 
-        // Audit: the writer, the public log and the hook of the sign-in and account code.
+        // Audit: the writer, the public log, the hook of the sign-in and account code, and the
+        // retention job (it does nothing without AdminAuditOptions.RetentionDays).
         services.AddSingleton<AdminAuditWriter>();
         services.AddScoped<IAdminAuditLog, AdminAuditLog>();
         services.TryAddSingleton<IAdminAuthAuditHook, AdminAuthAuditHook>();
         services.TryAddSingleton<IAdminAuditStartCheck, AdminAuditStartCheck>();
+        services.AddSingleton<AdminAuditRetentionService>();
+        services.AddHostedService(sp => sp.GetRequiredService<AdminAuditRetentionService>());
 
         // Seams: the permissions feature (#5) replaces these registrations.
         services.TryAddSingleton<IAdminSecurityStamp, AdminSecurityStamp>();
