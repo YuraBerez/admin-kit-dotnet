@@ -35,7 +35,7 @@ public sealed class MigrationTests(PostgresFixture postgres) : IClassFixture<Pos
         var result = await AdminKitHosts.RunAsync(o => o.UseNpgsql(db), "admin-kit", "migrate");
 
         Assert.Equal(0, result.ExitCode);
-        Assert.Equal(1L, await Sql.ScalarAsync(db, "SELECT count(*) FROM admin.__migrations_history"));
+        Assert.Equal(Sql.MigrationCount, await Sql.ScalarAsync(db, "SELECT count(*) FROM admin.__migrations_history"));
     }
 
     [Fact]
@@ -51,7 +51,7 @@ public sealed class MigrationTests(PostgresFixture postgres) : IClassFixture<Pos
 
         Assert.True(await Sql.TableExistsAsync(db, "public.orders"));
         Assert.Equal(1L, await Sql.ScalarAsync(db, "SELECT count(*) FROM public.\"__EFMigrationsHistory\""));
-        Assert.Equal(1L, await Sql.ScalarAsync(db, "SELECT count(*) FROM admin.__migrations_history"));
+        Assert.Equal(Sql.MigrationCount, await Sql.ScalarAsync(db, "SELECT count(*) FROM admin.__migrations_history"));
     }
 }
 
