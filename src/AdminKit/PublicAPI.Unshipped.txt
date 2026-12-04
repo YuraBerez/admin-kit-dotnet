@@ -24,8 +24,6 @@ AdminKit.AdminKitOptions.SignIn.get -> AdminKit.AdminSignInOptions!
 AdminKit.AdminKitOptions.TotpIssuer.get -> string?
 AdminKit.AdminKitOptions.TotpIssuer.set -> void
 AdminKit.AdminKitOptions.UseNpgsql(string! connectionString) -> AdminKit.AdminKitOptions!
-AdminKit.AdminKitVersion
-AdminKit.AdminKitVersion.AdminKitVersion() -> void
 AdminKit.AdminMfaPolicy
 AdminKit.AdminMfaPolicy.Required = 0 -> AdminKit.AdminMfaPolicy
 AdminKit.AdminMfaPolicy.SensitivePermissionsOnly = 1 -> AdminKit.AdminMfaPolicy
