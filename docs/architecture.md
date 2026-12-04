@@ -548,6 +548,36 @@ runs with the database role (modules have full trust, T14).
   entry without a result (the result write failed, or the process stopped) shows as "unknown
   outcome" on the audit page.
 
+### Audit page
+
+- Route `/audit`, permission `audit.read` (module `audit`, sensitive: an MFA session; granted to
+  the built-in role Admin, not to Manager), menu entry "Audit log" in group `admin` (Administration). The built-in module `audit`
+  registers the permission and the menu entry with `IAdminModule`, like the other built-in modules.
+  Read-only: no edit, delete or export control (export is not in 0.1). Reading the page is not
+  audited.
+- `IAdminAuditReader` (internal, scoped) checks `audit.read` on every call and reads with
+  `AsNoTracking`, outside a unit of work.
+- Filters, all exact and combined with `AND`, in the query string (a link opens a filtered view,
+  for example `/audit?targetType=admin&targetId=<id>`): time range (UTC), actor kind, actor ID,
+  module, action, target type and ID, outcome (`succeeded`, `failed`, `attempted`, `unknown`),
+  correlation ID, IP address or network (`ip <<= cidr`). A typed time stands for its whole unit:
+  "to" ends before the next day, minute or second. An IPv4 filter also matches the IPv4-mapped
+  IPv6 form (`::ffff:a.b.c.d`) of older rows; the writer stores such a client address as IPv4. A
+  value that is not valid (also a `size` or `entry` that is not a number) is named in a warning
+  and not applied. No free-text search.
+- Paging: keyset on (`occurred_at`, `id`), newest first, with a row value comparison
+  (`(occurred_at, id) < (@t, @id)`), so a page is one range scan of the index
+  `(occurred_at, id)`, also with a time range. Entries of one transaction have the same time; the
+  `id` breaks the tie. 25, 50 or 100 rows; "Newer" and "Older" links carry the edge cursor
+  (`before=` / `after=`); no total count.
+- States: an `attempted` entry with a result entry shows "attempted"; without one it is
+  "pending" for 5 minutes, then "unknown" (computed in the query with `NOT EXISTS` on
+  `attempt_id`; no row is updated).
+- `?entry=<id>` opens the detail panel: reason, correlation ID, IP, `before` and `after` as
+  indented JSON with the changed top-level keys, and links between an attempt and its result.
+  Every value is text with Razor encoding (no `MarkupString`); redacted values show as `***`, as
+  stored.
+
 ### Data Protection keys: persistence check
 
 TOTP secrets and admin cookies need a key ring that survives a restart. A start check reads
@@ -732,8 +762,8 @@ assignment): `roles.create`, `roles.update`, `roles.delete`,
 
 ## Module API
 
-Every module, built-in or not, uses this API. The roles, admins and settings features are
-built-in modules today; audit and users join with #6 and #8. Plan:
+Every module, built-in or not, uses this API. The roles, admins, settings and audit features
+are built-in modules today; users joins with #8. Plan:
 [plans/modules.md](plans/modules.md). PR 1 of #7 ships modules, permissions, pages and menu;
 user tabs, dashboard widgets (PR 2) and actions (PR 3) follow on the same builder.
 
@@ -772,7 +802,7 @@ public sealed class AdminKitBuilder   // returned by AddAdminKit
 ```
 
 - **Registration.** `AddAdminKit` registers the core and the built-in modules (`roles`,
-  `admins`, `settings`, in this order) and returns `AdminKitBuilder`. `AddModule` creates the
+  `admins`, `settings`, `audit`, in this order) and returns `AdminKitBuilder`. `AddModule` creates the
   module and calls `Configure` at once, exactly one time, so the module adds its services before
   the container is built. Host modules follow in call order. A package extends the builder
   (`builder.AddStoreBilling(...)`), as authentication handlers extend `AuthenticationBuilder`.

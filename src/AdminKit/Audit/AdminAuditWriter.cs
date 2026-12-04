@@ -76,7 +76,9 @@ internal sealed partial class AdminAuditWriter(
             ActorKind = AdminAuditValues.Of(actor.Kind),
             ActorId = actor.Id,
             ActorName = Cut(string.IsNullOrEmpty(actor.DisplayName) ? actor.Id : actor.DisplayName, AdminAuditEntryRow.ActorMaxLength),
-            Ip = ip,
+            // A dual-mode listener gives an IPv4 client as ::ffff:a.b.c.d; store the IPv4 form (as the
+            // access filter and the rate limiter compare it), so the page filter finds it.
+            Ip = ip is { IsIPv4MappedToIPv6: true } ? ip.MapToIPv4() : ip,
             Action = action,
             Module = module,
             TargetType = entry.TargetType,

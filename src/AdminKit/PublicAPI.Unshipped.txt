@@ -110,6 +110,8 @@ AdminKit.Shell.RoleEditor
 AdminKit.Shell.RoleEditor.Id.get -> System.Guid?
 AdminKit.Shell.RoleEditor.Id.set -> void
 AdminKit.Shell.RoleEditor.RoleEditor() -> void
+AdminKit.Shell.AuditLog
+AdminKit.Shell.AuditLog.AuditLog() -> void
 AdminKit.Shell.RoleList
 AdminKit.Shell.RoleList.RoleList() -> void
 AdminKit.Shell.SignInLayout
@@ -127,6 +129,7 @@ override AdminKit.Shell.LoginMfa.OnInitializedAsync() -> System.Threading.Tasks.
 override AdminKit.Shell.LoginRecovery.OnInitializedAsync() -> System.Threading.Tasks.Task!
 override AdminKit.Shell.NotFound.OnInitialized() -> void
 override AdminKit.Shell.RoleEditor.OnParametersSetAsync() -> System.Threading.Tasks.Task!
+override AdminKit.Shell.AuditLog.OnParametersSetAsync() -> System.Threading.Tasks.Task!
 override AdminKit.Shell.RoleList.OnInitializedAsync() -> System.Threading.Tasks.Task!
 static Microsoft.AspNetCore.Builder.AdminKitApplicationBuilderExtensions.MapAdminKit(this Microsoft.AspNetCore.Builder.IApplicationBuilder! app, string! prefix = "/admin") -> Microsoft.AspNetCore.Builder.IApplicationBuilder!
 static Microsoft.Extensions.DependencyInjection.AdminKitServiceCollectionExtensions.AddAdminKit(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, System.Action<AdminKit.AdminKitOptions!>! configure) -> AdminKit.AdminKitBuilder!
@@ -146,6 +149,7 @@ static Microsoft.Extensions.Hosting.AdminKitHostExtensions.RunAdminKitCommandsAs
 ~override AdminKit.Shell.Logout.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
 ~override AdminKit.Shell.NotFound.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
 ~override AdminKit.Shell.RoleEditor.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+~override AdminKit.Shell.AuditLog.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
 ~override AdminKit.Shell.RoleList.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
 ~override AdminKit.Shell.SignInLayout.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
 const AdminKit.AdminAuditOptions.MinimumRetentionDays = 90 -> int

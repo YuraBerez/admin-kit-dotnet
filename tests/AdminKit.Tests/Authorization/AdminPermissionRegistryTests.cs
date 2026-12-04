@@ -12,8 +12,12 @@ public sealed class AdminPermissionRegistryTests
         var registry = AdminPermissionRegistry.Build(AdminBuiltInModules.Permissions, []);
 
         Assert.Empty(registry.Errors);
-        Assert.Equal(["admins.manage", "roles.manage", "settings.manage"], registry.Permissions.Keys.Order(StringComparer.Ordinal));
-        Assert.All(registry.Permissions.Values, p => Assert.True(p.Sensitive && p.SuperAdminOnly && p.GrantTo == AdminBuiltInRoles.None));
+        Assert.Equal(["admins.manage", "audit.read", "roles.manage", "settings.manage"], registry.Permissions.Keys.Order(StringComparer.Ordinal));
+        Assert.All(registry.Permissions.Values.Where(p => p.Name != "audit.read"), p => Assert.True(p.Sensitive && p.SuperAdminOnly && p.GrantTo == AdminBuiltInRoles.None));
+
+        // Decision Q4: Admin reads the audit log, Manager does not; the entries hold personal data, so MFA.
+        var audit = registry.Find("audit.read")!;
+        Assert.Equal(("audit", AdminBuiltInRoles.Admin, true, false), (audit.ModuleId, audit.GrantTo, audit.Sensitive, audit.SuperAdminOnly));
     }
 
     [Fact]
@@ -54,10 +58,10 @@ public sealed class AdminPermissionRegistryTests
     [Fact]
     public void A_name_registered_twice_names_both_modules()
     {
-        var registry = AdminPermissionRegistry.Build([.. AdminBuiltInModules.Permissions, new("audit.read", "audit", "One"), new("audit.read", "audit", "Two")], []);
+        var registry = AdminPermissionRegistry.Build([.. AdminBuiltInModules.Permissions, new("reports.read", "reports", "One"), new("reports.read", "reports", "Two")], []);
 
         var error = Assert.Single(registry.Errors);
-        Assert.Contains("'audit.read' is registered twice (modules 'audit' and 'audit')", error, StringComparison.Ordinal);
+        Assert.Contains("'reports.read' is registered twice (modules 'reports' and 'reports')", error, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -73,24 +77,24 @@ public sealed class AdminPermissionRegistryTests
     [InlineData("  ")]
     public void An_empty_description_is_an_error(string description)
     {
-        var registry = AdminPermissionRegistry.Build([.. AdminBuiltInModules.Permissions, new("audit.read", "audit", description)], []);
+        var registry = AdminPermissionRegistry.Build([.. AdminBuiltInModules.Permissions, new("reports.read", "reports", description)], []);
 
-        Assert.Contains("'audit.read' has no description", Assert.Single(registry.Errors), StringComparison.Ordinal);
+        Assert.Contains("'reports.read' has no description", Assert.Single(registry.Errors), StringComparison.Ordinal);
     }
 
     [Fact]
     public void Super_admin_only_with_a_grant_is_an_error()
     {
-        var registry = AdminPermissionRegistry.Build([.. AdminBuiltInModules.Permissions, new("audit.read", "audit", "Read", AdminBuiltInRoles.Admin, SuperAdminOnly: true)], []);
+        var registry = AdminPermissionRegistry.Build([.. AdminBuiltInModules.Permissions, new("reports.read", "reports", "Read", AdminBuiltInRoles.Admin, SuperAdminOnly: true)], []);
 
-        Assert.Contains("'audit.read' is for SuperAdmin only", Assert.Single(registry.Errors), StringComparison.Ordinal);
+        Assert.Contains("'reports.read' is for SuperAdmin only", Assert.Single(registry.Errors), StringComparison.Ordinal);
     }
 
     [Fact]
     public void Every_problem_is_listed()
     {
         var registry = AdminPermissionRegistry.Build(
-            [.. AdminBuiltInModules.Permissions, new("Bad", "bad", "x"), new("audit.read", "audit", ""), new("audit.read", "audit", "x"), new("audit.write", "audit", "x", AdminBuiltInRoles.Manager, SuperAdminOnly: true)],
+            [.. AdminBuiltInModules.Permissions, new("Bad", "bad", "x"), new("reports.read", "reports", ""), new("reports.read", "reports", "x"), new("reports.write", "reports", "x", AdminBuiltInRoles.Manager, SuperAdminOnly: true)],
             []);
 
         Assert.Equal(3, registry.Errors.Count);
@@ -133,7 +137,7 @@ public sealed class AdminPermissionRegistryTests
     [Fact]
     public void The_validator_fails_the_options_with_every_error()
     {
-        var registry = AdminPermissionRegistry.Build([.. AdminBuiltInModules.Permissions, new("Bad", "bad", "x"), new("audit.read", "audit", "")], []);
+        var registry = AdminPermissionRegistry.Build([.. AdminBuiltInModules.Permissions, new("Bad", "bad", "x"), new("reports.read", "reports", "")], []);
 
         var result = new AdminPermissionValidator(AdminModuleCatalog.Build([], null), registry).Validate(null, new AdminKitOptions());
 

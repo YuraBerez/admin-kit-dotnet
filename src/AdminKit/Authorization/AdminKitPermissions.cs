@@ -11,4 +11,7 @@ internal static class AdminKitPermissions
     public const string AdminsManage = "admins.manage";
 
     public const string SettingsManage = "settings.manage";
+
+    /// <summary>Read the audit log: granted to Admin, not to Manager (decision Q4); sensitive, because entries hold IP addresses and personal data.</summary>
+    public const string AuditRead = "audit.read";
 }

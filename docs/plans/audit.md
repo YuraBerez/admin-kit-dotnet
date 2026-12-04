@@ -651,6 +651,13 @@ Results (PostgreSQL 18, before PR 1; the PR 1 tests repeat them on the real migr
 
 ## Revision log
 
+- PR 3: paging is a keyset on (`occurred_at`, `id`) with a row value comparison, not on `id`
+  alone, so a time range page uses the index `(occurred_at, id)` (R12) and the order is the
+  displayed time; the `id` breaks ties inside one transaction. The detail is a panel opened by
+  `?entry=<id>` (a link, so it also works in a new tab). The actor filter is a kind list plus an
+  exact actor ID text field; the admin autocomplete waits for the admin pages of #4. The module
+  filter is an exact text field, not a list. An outcome filter of `pending` is not offered.
+
 - PR 2: `WriteAroundAsync` gets a second overload with a result mapper
   (`Func<T, AdminAuditResult>`: outcome, `after` and reason from the returned value, taken after
   the call), from the #7 plan review (🔴: a returned failure was recorded as `succeeded`). A

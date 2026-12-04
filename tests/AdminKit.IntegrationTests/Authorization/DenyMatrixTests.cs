@@ -22,6 +22,8 @@ public sealed class DenyMatrixTests(PostgresFixture postgres) : IClassFixture<Po
         new(typeof(RoleEditor), "/roles/new"),
         new(typeof(RoleEditor), "/roles/" + AdminKit.Authorization.AdminBuiltInRoleIds.Manager),
         new(typeof(RoleEditor), "/roles/" + Guid.NewGuid()),
+        new(typeof(AuditLog), "/audit"),
+        new(typeof(AuditLog), "/audit?outcome=unknown&entry=1"),
         new(typeof(ModuleReadPage), "/module/read"),
         new(typeof(ModuleSecretPage), "/module/secret"),
     ];

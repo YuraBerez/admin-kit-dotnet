@@ -94,6 +94,10 @@
   <data name="ModuleAdmins" xml:space="preserve">
     <value>Admins</value>
   </data>
+  <data name="ModuleAudit" xml:space="preserve">
+    <value>Audit</value>
+    <comment>Name of the built-in module audit (the audit log).</comment>
+  </data>
   <data name="ModuleSettings" xml:space="preserve">
     <value>Settings</value>
   </data>
@@ -223,7 +227,7 @@
   </data>
   <data name="MenuAdministration" xml:space="preserve">
     <value>Administration</value>
-    <comment>Menu group of the roles and admins pages.</comment>
+    <comment>Menu group of the roles, admins and audit pages.</comment>
   </data>
   <data name="RolesTitle" xml:space="preserve">
     <value>Roles</value>
@@ -396,5 +400,185 @@
   <data name="RoleStronger" xml:space="preserve">
     <value>You cannot change or delete this role: it gives permissions that you do not have ({0}).</value>
     <comment>Read-only view of a custom role that is stronger than the admin (rule E5). {0} = comma-separated permission names.</comment>
+  </data>
+  <data name="PermissionAuditRead" xml:space="preserve">
+    <value>View the audit log</value>
+    <comment>Description of the permission audit.read.</comment>
+  </data>
+  <data name="AuditTitle" xml:space="preserve">
+    <value>Audit log</value>
+    <comment>Title of the audit page and its menu entry.</comment>
+  </data>
+  <data name="AuditFrom" xml:space="preserve">
+    <value>From (UTC)</value>
+    <comment>Audit filter: start of the time range, in UTC.</comment>
+  </data>
+  <data name="AuditTo" xml:space="preserve">
+    <value>To (UTC)</value>
+    <comment>Audit filter: end of the time range, in UTC. A minute or a day includes the whole minute or day.</comment>
+  </data>
+  <data name="AuditActorKind" xml:space="preserve">
+    <value>Actor kind</value>
+    <comment>Audit filter and column: admin, system or anonymous.</comment>
+  </data>
+  <data name="AuditActorId" xml:space="preserve">
+    <value>Actor ID</value>
+    <comment>Audit filter: the exact ID of the actor (admin ID or system:job).</comment>
+  </data>
+  <data name="AuditModule" xml:space="preserve">
+    <value>Module</value>
+    <comment>Audit filter and detail: the module of the action.</comment>
+  </data>
+  <data name="AuditAction" xml:space="preserve">
+    <value>Action</value>
+    <comment>Audit filter and column: the exact action name, for example roles.update.</comment>
+  </data>
+  <data name="AuditTargetType" xml:space="preserve">
+    <value>Target type</value>
+    <comment>Audit filter: the exact target type, for example role.</comment>
+  </data>
+  <data name="AuditTargetId" xml:space="preserve">
+    <value>Target ID</value>
+    <comment>Audit filter: the exact ID of the target.</comment>
+  </data>
+  <data name="AuditOutcome" xml:space="preserve">
+    <value>Outcome</value>
+    <comment>Audit filter and column.</comment>
+  </data>
+  <data name="AuditCorrelationId" xml:space="preserve">
+    <value>Correlation ID</value>
+    <comment>Audit filter and detail: the trace ID of the request or circuit.</comment>
+  </data>
+  <data name="AuditIp" xml:space="preserve">
+    <value>IP address or network</value>
+    <comment>Audit filter: an address such as 203.0.113.7 or a network such as 203.0.113.0/24.</comment>
+  </data>
+  <data name="AuditAny" xml:space="preserve">
+    <value>Any</value>
+    <comment>Audit filter: no restriction.</comment>
+  </data>
+  <data name="AuditEntry" xml:space="preserve">
+    <value>Entry</value>
+    <comment>Name of the query value that opens the entry detail; shown in the filter error.</comment>
+  </data>
+  <data name="AuditApply" xml:space="preserve">
+    <value>Apply</value>
+    <comment>Audit filter button.</comment>
+  </data>
+  <data name="AuditClear" xml:space="preserve">
+    <value>Clear</value>
+    <comment>Audit filter button: removes all filters.</comment>
+  </data>
+  <data name="AuditPageSize" xml:space="preserve">
+    <value>Rows per page</value>
+    <comment>Audit list: number of rows on one page.</comment>
+  </data>
+  <data name="AuditNewer" xml:space="preserve">
+    <value>Newer</value>
+    <comment>Audit list: link to the page of newer entries.</comment>
+  </data>
+  <data name="AuditOlder" xml:space="preserve">
+    <value>Older</value>
+    <comment>Audit list: link to the page of older entries.</comment>
+  </data>
+  <data name="AuditEmpty" xml:space="preserve">
+    <value>No entries match the filters.</value>
+    <comment>Audit list without rows.</comment>
+  </data>
+  <data name="AuditInvalidFilter" xml:space="preserve">
+    <value>These filter values are not valid and are not applied: {0}.</value>
+    <comment>Audit filter error. {0} = comma-separated filter names.</comment>
+  </data>
+  <data name="AuditTime" xml:space="preserve">
+    <value>Time (UTC)</value>
+    <comment>Audit column: the database time of the entry, in UTC.</comment>
+  </data>
+  <data name="AuditActor" xml:space="preserve">
+    <value>Actor</value>
+    <comment>Audit column: who did the action.</comment>
+  </data>
+  <data name="AuditTarget" xml:space="preserve">
+    <value>Target</value>
+    <comment>Audit column: the object of the action.</comment>
+  </data>
+  <data name="AuditIpColumn" xml:space="preserve">
+    <value>IP</value>
+    <comment>Audit column: the client IP address.</comment>
+  </data>
+  <data name="AuditActorAdmin" xml:space="preserve">
+    <value>Admin</value>
+    <comment>Actor kind badge.</comment>
+  </data>
+  <data name="AuditActorSystem" xml:space="preserve">
+    <value>System</value>
+    <comment>Actor kind badge.</comment>
+  </data>
+  <data name="AuditActorAnonymous" xml:space="preserve">
+    <value>Anonymous</value>
+    <comment>Actor kind badge.</comment>
+  </data>
+  <data name="AuditOutcomeSucceeded" xml:space="preserve">
+    <value>Succeeded</value>
+    <comment>Outcome badge.</comment>
+  </data>
+  <data name="AuditOutcomeFailed" xml:space="preserve">
+    <value>Failed</value>
+    <comment>Outcome badge.</comment>
+  </data>
+  <data name="AuditOutcomeAttempted" xml:space="preserve">
+    <value>Attempted</value>
+    <comment>Outcome badge: an attempt that has its result entry.</comment>
+  </data>
+  <data name="AuditOutcomePending" xml:space="preserve">
+    <value>Pending</value>
+    <comment>Outcome badge: an attempt without a result, younger than 5 minutes.</comment>
+  </data>
+  <data name="AuditOutcomeUnknown" xml:space="preserve">
+    <value>Unknown</value>
+    <comment>Outcome badge: an attempt without a result, older than 5 minutes.</comment>
+  </data>
+  <data name="AuditUnknownHelp" xml:space="preserve">
+    <value>The call was started, but no result was recorded. It may or may not have happened.</value>
+    <comment>Explains the unknown outcome in the entry detail.</comment>
+  </data>
+  <data name="AuditDetailTitle" xml:space="preserve">
+    <value>Entry {0}</value>
+    <comment>Title of the entry detail. {0} = the entry ID.</comment>
+  </data>
+  <data name="AuditClose" xml:space="preserve">
+    <value>Close</value>
+    <comment>Closes the entry detail.</comment>
+  </data>
+  <data name="AuditReason" xml:space="preserve">
+    <value>Reason</value>
+    <comment>Entry detail field.</comment>
+  </data>
+  <data name="AuditBefore" xml:space="preserve">
+    <value>Before</value>
+    <comment>Entry detail: the state before the change (redacted JSON).</comment>
+  </data>
+  <data name="AuditAfter" xml:space="preserve">
+    <value>After</value>
+    <comment>Entry detail: the state after the change (redacted JSON).</comment>
+  </data>
+  <data name="AuditChangedKeys" xml:space="preserve">
+    <value>Changed fields</value>
+    <comment>Entry detail: the top-level fields that differ between before and after.</comment>
+  </data>
+  <data name="AuditNone" xml:space="preserve">
+    <value>None</value>
+    <comment>Entry detail: an empty field.</comment>
+  </data>
+  <data name="AuditAttempt" xml:space="preserve">
+    <value>Attempt entry</value>
+    <comment>Entry detail: link from a result to its attempted entry.</comment>
+  </data>
+  <data name="AuditResult" xml:space="preserve">
+    <value>Result entry</value>
+    <comment>Entry detail: link from an attempt to its result entry.</comment>
+  </data>
+  <data name="AuditNotFound" xml:space="preserve">
+    <value>The entry does not exist. The retention can have deleted it.</value>
+    <comment>Entry detail for an ID without a row.</comment>
   </data>
 </root>
