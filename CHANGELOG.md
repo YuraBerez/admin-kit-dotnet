@@ -44,7 +44,9 @@ All notable changes are listed here. The format follows
 - Cookie scheme and policy `AdminKit`: cookie `__Secure-AdminKit` (`HttpOnly`, `Secure`,
   `SameSite=Strict`, path `{host PathBase}{prefix}`), every admin page and the Blazor hub require
   the policy, and the login redirect goes to `{prefix}/login` (the login page comes with sign-in).
-  A JWT or a host cookie never opens the admin. A host with one scheme and no default keeps that
+  A JWT or a host cookie never opens the admin, and the admin cookie is never a host user (it is
+  valid only under the prefix). Under the prefix only the framework and AdminKit static files are
+  anonymous; other host files there need the admin cookie. A host with one scheme and no default keeps that
   scheme as its default; a host with no scheme of its own gets `AdminKit` as its implicit default.
 - `IAdminContext` for admin requests and circuits (actor, IP, correlation ID), independent of the
   host's `AuthenticationStateProvider`.

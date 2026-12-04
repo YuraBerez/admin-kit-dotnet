@@ -38,4 +38,15 @@ public sealed class AdminKitPathTests
         var ex = Assert.Throws<InvalidOperationException>(() => path.SetMapped("/other"));
         Assert.Contains("more than once", ex.Message, StringComparison.Ordinal);
     }
+
+    [Theory]
+    [InlineData("_framework/blazor.web.js", true)]
+    [InlineData("/_framework/blazor.web.js", true)]
+    [InlineData("_content/AdminKit/adminkit.css", true)]
+    [InlineData("index.html", false)]
+    [InlineData("_content/Other/site.css", false)]
+    [InlineData("_content/AdminKitExtra/x.css", false)]
+    [InlineData(null, false)]
+    public void Only_framework_and_AdminKit_assets_are_anonymous(string? route, bool anonymous) =>
+        Assert.Equal(anonymous, AdminKit.Hosting.AdminKitBranch.IsAdminKitAsset(route));
 }

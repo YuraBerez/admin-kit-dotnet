@@ -79,6 +79,21 @@ public sealed class JwtHostTests
         Assert.Equal(HttpStatusCode.OK, hub.StatusCode);
     }
 
+    [Theory]
+    [InlineData("jwt")]
+    [InlineData("jwt-implicit")]
+    public async Task Host_static_files_under_the_prefix_need_the_admin_cookie(string scenario)
+    {
+        await using var host = PipelineHost.Create(scenario);
+        using var client = host.Client();
+
+        using var anonymous = await client.GetAsync("/admin/index.html");
+        using var withJwt = await client.GetAsync("/admin/index.html", jwt: PipelineHost.Jwt());
+
+        PipelineHost.AssertLoginRedirect(anonymous, "/admin/login", "/admin/index.html");
+        PipelineHost.AssertLoginRedirect(withJwt, "/admin/login", "/admin/index.html");
+    }
+
     [Fact]
     public async Task The_guard_does_not_open_host_routes()
     {

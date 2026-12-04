@@ -128,6 +128,43 @@ public sealed class BranchTests
     }
 
     [Fact]
+    public async Task Host_static_files_under_the_prefix_are_not_anonymous()
+    {
+        await using var host = PipelineHost.Create("fallback");
+        using var client = host.Client();
+
+        using var anonymous = await client.GetAsync("/admin/index.html");
+
+        PipelineHost.AssertLoginRedirect(anonymous, "/admin/login", "/admin/index.html");
+    }
+
+    [Fact]
+    public async Task The_admin_cookie_is_not_a_host_user()
+    {
+        // The plain host has no scheme of its own, so AdminKit is its implicit default scheme.
+        await using var host = PipelineHost.Create("plain");
+        using var client = host.Client();
+
+        using var hostProbe = await client.GetAsync("/test/host-user", host.AdminCookie());
+        using var adminProbe = await client.GetAsync("/admin/test/context", host.AdminCookie());
+
+        Assert.Equal(string.Empty, await hostProbe.Content.ReadAsStringAsync());
+        Assert.Contains("\"admin-1\"", await adminProbe.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_cookie_path_is_the_configured_prefix_in_any_request_casing()
+    {
+        await using var host = PipelineHost.Create("plain");
+        using var client = host.Client();
+
+        using var response = await client.GetAsync("/ADMIN/test/sign-in");
+
+        var cookie = Assert.Single(response.Headers.GetValues("Set-Cookie"));
+        Assert.Contains("path=/admin", cookie.Split("; "));
+    }
+
+    [Fact]
     public async Task Host_routes_outside_the_prefix_do_not_change()
     {
         await using var host = PipelineHost.Create("fallback");

@@ -123,9 +123,11 @@ A/B tests, see #15; admin SSO) use the same module API.
   the host's default scheme). It first sets `IAuthenticationFeature` to the branch path base, so the
   login redirect goes to `{host PathBase}{prefix}/login` and the cookie gets
   `Path={host PathBase}{prefix}`.
-- Static assets (`MapStaticAssets()` in the branch, for `_framework/blazor.web.js` and the package
-  CSS) are `AllowAnonymous`, so a host fallback policy does not block them. The manifest is the
-  host's, so host assets also answer under the prefix; they are public already.
+- Static assets: `MapStaticAssets()` in the branch maps the host's manifest. Only the framework
+  and AdminKit files (`_framework/*`, `_content/AdminKit/*`) are `AllowAnonymous`, so a host
+  fallback policy does not block them. Every other file under the prefix (for example a host
+  `index.html`) requires the `AdminKit` policy, so the branch never opens a file that the host
+  protects.
 - The branch endpoint data sources are added to the shared `RouteOptions.EndpointDataSources`, so
   the host's OpenAPI document can see admin minimal-API endpoints. Every minimal-API endpoint
   that AdminKit maps gets `.ExcludeFromDescription()`.
@@ -143,7 +145,10 @@ A/B tests, see #15; admin SSO) use the same module API.
   case, and when the switch `Microsoft.AspNetCore.Authentication.SuppressAutoDefaultScheme` is
   set, it changes nothing. A host with no scheme of its own gets `AdminKit` as its implicit
   default (the only scheme): a host endpoint that requires authorization without a scheme then
-  challenges to the admin login page instead of throwing.
+  challenges to the admin login page instead of throwing. The admin cookie is valid only for
+  requests under the prefix, so it never authenticates a host endpoint.
+- The login redirect and the cookie path use the configured prefix, not the casing of the request
+  (`/ADMIN/...` still gives `Path=/admin`).
 - Blazor Interactive Server keeps a SignalR circuit per browser tab. With more than one instance,
   the host needs sticky sessions (or a SignalR service) for the admin path, and shared Data
   Protection keys for the cookie.

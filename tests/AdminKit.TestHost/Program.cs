@@ -145,6 +145,10 @@ public sealed class Program
             return Results.Ok(await command.ExecuteScalarAsync(cancellationToken));
         }).AllowAnonymous();
 
+        // The host user of a request outside the admin; empty when there is none.
+        app.MapGet("/test/host-user", (ClaimsPrincipal user) => Results.Text(user.FindFirstValue(ClaimTypes.NameIdentifier) ?? string.Empty))
+            .AllowAnonymous();
+
         if (scenario.StartsWith("jwt", StringComparison.Ordinal))
         {
             app.MapGet("/api/me", (ClaimsPrincipal user) => Results.Ok(user.FindFirstValue("sub"))).RequireAuthorization();

@@ -2,8 +2,10 @@ using System.Security.Claims;
 using AdminKit.Security;
 using AdminKit.Shell;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace AdminKit.Hosting;
@@ -17,6 +19,8 @@ internal static class AdminKitBranch
     private const string GlobalEndpointRouteBuilderKey = "__GlobalEndpointRouteBuilder";
 
     private static readonly object AdminRequestKey = new();
+
+    private static readonly string[] AnonymousAssetPrefixes = ["_framework/", "_content/AdminKit/"];
 
     public static void Configure(IApplicationBuilder branch)
     {
@@ -45,13 +49,32 @@ internal static class AdminKitBranch
         branch.UseAntiforgery();
         branch.UseEndpoints(endpoints =>
         {
-            // Public package files (CSS, blazor.web.js): a host fallback policy must not block them.
-            endpoints.MapStaticAssets().AllowAnonymous();
+            // The manifest is the host's: only the framework and AdminKit files are anonymous (a host
+            // fallback policy must not block them). Every other file needs the admin policy, so the
+            // branch never opens a host file that the host protects.
+            endpoints.MapStaticAssets().Add(static endpoint =>
+            {
+                if (endpoint is RouteEndpointBuilder route && IsAdminKitAsset(route.RoutePattern.RawText))
+                {
+                    endpoint.Metadata.Add(new AllowAnonymousAttribute());
+                }
+                else
+                {
+                    endpoint.Metadata.Add(new AuthorizeAttribute(AdminKitAuthentication.Policy));
+                }
+            });
             endpoints.MapRazorComponents<AdminApp>()
                 .AddInteractiveServerRenderMode()
                 .RequireAuthorization(AdminKitAuthentication.Policy);
             endpoints.ServiceProvider.GetService<AdminKitTestEndpoints>()?.Map(endpoints);
         });
+    }
+
+    /// <summary>True for a static asset route of the framework or of the AdminKit package.</summary>
+    public static bool IsAdminKitAsset(string? route)
+    {
+        var path = route?.TrimStart('/') ?? string.Empty;
+        return AnonymousAssetPrefixes.Any(prefix => path.StartsWith(prefix, StringComparison.Ordinal));
     }
 
     public static Task GuardAsync(HttpContext context)
@@ -65,6 +88,20 @@ internal static class AdminKitBranch
     /// <summary>True for a request that went through the AdminKit branch, for example the admin hub connection.</summary>
     public static bool IsAdminRequest(HttpContext context) => context.Items.ContainsKey(AdminRequestKey);
 
+    // The branch path base has the casing of the request (/ADMIN). The cookie path and the login
+    // redirect use the configured prefix, so the cookie path is always the same.
+    private static PathString CanonicalPathBase(HttpContext context)
+    {
+        var pathBase = context.Request.PathBase.Value ?? string.Empty;
+        var prefix = context.RequestServices.GetRequiredService<AdminKitPath>().Prefix;
+        if (prefix is null || !pathBase.EndsWith(prefix, StringComparison.OrdinalIgnoreCase))
+        {
+            return context.Request.PathBase;
+        }
+
+        return new PathString(pathBase[..^prefix.Length] + prefix);
+    }
+
     // Not UseAuthentication(): it uses the host's default scheme, and a host principal (for example
     // JWT) must never be the user in the branch.
     private static async Task AuthenticateAsync(HttpContext context, RequestDelegate next)
@@ -74,7 +111,7 @@ internal static class AdminKitBranch
         context.Features.Set<IAuthenticationFeature>(new AuthenticationFeature
         {
             OriginalPath = context.Request.Path,
-            OriginalPathBase = context.Request.PathBase,
+            OriginalPathBase = CanonicalPathBase(context),
         });
 
         var result = await context.AuthenticateAsync(AdminKitAuthentication.Scheme).ConfigureAwait(false);
