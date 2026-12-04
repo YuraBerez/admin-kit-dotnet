@@ -198,6 +198,28 @@ public sealed class RoleEscalationTests(PostgresFixture postgres) : IClassFixtur
         Assert.False(roles[AdminBuiltInRoleIds.SuperAdmin]);
     }
 
+    [Fact]
+    public async Task The_editor_lock_matches_E5_a_role_with_a_permission_outside_the_grantable_set_cannot_be_saved()
+    {
+        // The role editor opens a custom role read-only when it stores a registered permission that
+        // GetGrantablePermissionsAsync does not give. These are the roles whose save E5 refuses.
+        using var host = await RoleHost.CreateAsync(postgres, open: true);
+        var caller = await RoleRows.AdminWithAsync(host.Db, RolesManage, Read);
+        var stronger = await RoleRows.CreateCustomAsync(host.Db, Read, Secret);
+        var weaker = await RoleRows.CreateCustomAsync(host.Db, Read);
+        using var scope = host.As(caller);
+
+        var grantable = (await scope.Roles.GetGrantablePermissionsAsync(default)).Select(p => p.Name).ToHashSet();
+        var locked = (await scope.Roles.GetAsync(stronger, default))!.Permissions.Where(p => !grantable.Contains(p));
+
+        Assert.Equal([Secret], locked);
+        await AssertDeniedAsync(host, MissingPermission,
+            () => scope.Roles.UpdateAsync(stronger, 1, "Same", null, Set(Read, Secret), default),
+            () => scope.Roles.UpdateAsync(stronger, 1, "Same", null, Set(Read), default));
+        Assert.All((await scope.Roles.GetAsync(weaker, default))!.Permissions, p => Assert.Contains(p, grantable));
+        await scope.Roles.UpdateAsync(weaker, 1, "Weaker", null, Set(Read), default);
+    }
+
     private static Func<Task>[] AllCalls(AdminScope scope, Guid roleId, Guid adminId) =>
     [
         () => scope.Roles.ListAsync(default),

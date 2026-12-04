@@ -109,6 +109,37 @@ public sealed class RoleEditorTests : ShellTestContext
     }
 
     [Fact]
+    public void A_custom_role_with_a_permission_that_the_caller_may_not_give_is_read_only()
+    {
+        // E5: the service refuses a save or delete of this role, so the form must not offer one
+        // (and must not drop test.write from the list).
+        var role = Custom(EvaluatorKit.Read, EvaluatorKit.Write);
+
+        var page = Render<RoleEditor>(p => p.Add(e => e.Id, role.Id));
+
+        Assert.Equal(
+            "You cannot change or delete this role: it gives permissions that you do not have (test.write).",
+            page.Find(".adminkit-role-stronger").TextContent.Trim());
+        Assert.Equal([EvaluatorKit.Read, EvaluatorKit.Write], page.FindAll("li[data-permission]").Select(l => l.TextContent.Trim()));
+        Assert.Empty(page.FindAll("input"));
+        Assert.Empty(page.FindAll(".adminkit-role-save"));
+        Assert.Empty(page.FindAll(".adminkit-role-delete"));
+        Assert.Empty(page.FindAll(".adminkit-role-source"));
+    }
+
+    [Fact]
+    public void Stored_permissions_that_give_nothing_do_not_lock_the_role_and_show_in_the_note()
+    {
+        var role = Custom(EvaluatorKit.Read, "roles.manage", "gone.module_permission");
+
+        var page = Render<RoleEditor>(p => p.Add(e => e.Id, role.Id));
+
+        Assert.Single(page.FindAll(".adminkit-role-save"));
+        Assert.Empty(page.FindAll(".adminkit-role-stronger"));
+        Assert.EndsWith("roles.manage, gone.module_permission", page.Find(".adminkit-role-unknown").TextContent.Trim(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Delete_asks_first_then_deletes_and_goes_to_the_list()
     {
         var role = Custom(EvaluatorKit.Read);

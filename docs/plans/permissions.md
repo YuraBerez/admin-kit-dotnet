@@ -754,7 +754,10 @@ No open questions at the moment.
 - Permission picker: it lists only the permissions that the caller may give (registered, not
   SuperAdmin only, in the caller's set) instead of showing the others disabled. The list comes
   from the new internal `IAdminRoleService.GetGrantablePermissionsAsync` (E1, then the caller's
-  set from the database). Stored permissions that are no longer registered show in a note.
+  set from the database). A custom role that stores a registered permission outside that list
+  opens read-only with a note that names it (E5 refuses its save and delete), so the form never
+  drops a permission or loses edits. Stored permissions that give nothing (not registered, or
+  SuperAdmin only) show in a note; a save removes them.
 - Role picker: the new internal `IAdminRoleAssignmentService.ListAssignableAsync` gives every role
   with an `Assignable` flag (E6 and E8 by the caller's set from the database), so the picker
   needs no permission data. The picker is a C# component (a `.razor` type is public).

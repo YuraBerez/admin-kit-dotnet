@@ -41,7 +41,7 @@
     {
       <MudText Typo="Typo.body1" Class="adminkit-role-not-found">@L["RoleErrorNotFound"]</MudText>
     }
-    else if (_role is not null && !IsEditable(_role))
+    else if (_role is not null && !IsEditable(_role, _grantable))
     {
       @ReadOnlyView(_role)
     }
@@ -108,8 +108,9 @@
 
     private string Title => _role?.Name ?? (Id is null ? L["RoleNew"] : L["RolesTitle"]);
 
+    // Stored permissions that give nothing (not registered, or SuperAdmin only): a save removes them.
     private IReadOnlyList<string> UnknownPermissions =>
-        _role is null ? [] : [.. _role.Permissions.Where(p => Registry.Find(p) is null)];
+        _role is null ? [] : [.. _role.Permissions.Where(p => Registry.Find(p) is not { SuperAdminOnly: false })];
 
     /// <inheritdoc />
     protected override async Task OnParametersSetAsync()
@@ -121,12 +122,21 @@
         await LoadAsync();
     }
 
-    private static bool IsEditable(AdminRoleDetails role) => role.Kind == AdminRoleKinds.Custom;
+    private static bool IsCustom(AdminRoleDetails role) => role.Kind == AdminRoleKinds.Custom;
+
+    // E5: a custom role that gives a permission which the caller may not give is read-only here, so
+    // the form never drops a permission or offers a save and delete that the service refuses.
+    private bool IsEditable(AdminRoleDetails role, IReadOnlyList<AdminPermissionDefinition> grantable) =>
+        IsCustom(role) && StrongerPermissions(role, grantable).Count == 0;
+
+    private IReadOnlyList<string> StrongerPermissions(AdminRoleDetails role, IReadOnlyList<AdminPermissionDefinition> grantable) =>
+        [.. role.Permissions.Where(p => Registry.Find(p) is { SuperAdminOnly: false } && !grantable.Any(g => g.Name == p))];
 
     private async Task LoadAsync()
     {
         _role = Id is { } id ? await Roles.GetAsync(id) : null;
-        if (_role is null || IsEditable(_role))
+        _grantable = [];
+        if (_role is null || IsCustom(_role))
         {
             _grantable = await Roles.GetGrantablePermissionsAsync();
         }
@@ -202,6 +212,10 @@
         if (role.RemovedFromCode)
         {
             <MudAlert Severity="Severity.Warning" Class="adminkit-role-removed">@L["RoleRemovedText"]</MudAlert>
+        }
+        else if (IsCustom(role))
+        {
+            <MudAlert Severity="Severity.Info" Class="adminkit-role-stronger">@L["RoleStronger", string.Join(", ", StrongerPermissions(role, _grantable))]</MudAlert>
         }
         else
         {

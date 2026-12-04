@@ -297,7 +297,7 @@
     <comment>Mark of a sensitive permission in the picker.</comment>
   </data>
   <data name="RoleUnknownPermissions" xml:space="preserve">
-    <value>These permissions are no longer registered and give nothing. Saving the role removes them: {0}</value>
+    <value>These permissions are not registered or are for SuperAdmin only, so they give nothing. Saving the role removes them: {0}</value>
     <comment>{0} = comma-separated permission names.</comment>
   </data>
   <data name="RoleSave" xml:space="preserve">
@@ -383,5 +383,9 @@
   <data name="RoleErrorLastSuperAdmin" xml:space="preserve">
     <value>At least one active admin must keep the SuperAdmin role.</value>
     <comment>Role error LastSuperAdmin (E9).</comment>
+  </data>
+  <data name="RoleStronger" xml:space="preserve">
+    <value>You cannot change or delete this role: it gives permissions that you do not have ({0}).</value>
+    <comment>Read-only view of a custom role that is stronger than the admin (rule E5). {0} = comma-separated permission names.</comment>
   </data>
 </root>

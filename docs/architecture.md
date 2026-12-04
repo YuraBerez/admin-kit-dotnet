@@ -649,8 +649,10 @@ Pages (`AdminKit` assembly, menu group "Administration"; all `[AdminPermission("
 
 - The permission picker is grouped by module, with the description and a sensitive mark. It lists
   only the permissions that `IAdminRoleService.GetGrantablePermissionsAsync` returns: registered,
-  not SuperAdmin only and in the caller's set (E3, E4). Stored permissions that are no longer
-  registered show in a note; a save removes them.
+  not SuperAdmin only and in the caller's set (E3, E4). A custom role that gives a permission
+  outside that list opens read-only with a note (E5 refuses its save and delete). Stored
+  permissions that give nothing (not registered, or SuperAdmin only) show in a note; a save
+  removes them.
 - The role picker (internal `AdminRolePicker`, placed by #4 on the admin and invitation pages)
   reads `IAdminRoleAssignmentService.ListAssignableAsync` and disables every role that the caller
   may not add or remove (E6, E8), also a selected one.
