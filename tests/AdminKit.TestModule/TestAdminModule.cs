@@ -3,8 +3,8 @@ namespace AdminKit.TestModule;
 /// <summary>
 /// A real module for the integration tests: ID <c>module</c>, the permissions
 /// <see cref="TestModulePermissions.Read"/> and <see cref="TestModulePermissions.Secret"/>, the pages
-/// of this assembly, a menu group with an item per page, a user tab and a dashboard widget (both
-/// need <see cref="TestModulePermissions.Read"/>).
+/// of this assembly, a menu group with an item per page, a user tab, a dashboard widget and the
+/// action <see cref="TouchAction"/> (all need <see cref="TestModulePermissions.Read"/>).
 /// </summary>
 public sealed class TestAdminModule : IAdminModule
 {
@@ -29,6 +29,9 @@ public sealed class TestAdminModule : IAdminModule
     /// <summary>The module ID, also the first route segment of its pages.</summary>
     public const string ModuleId = "module";
 
+    /// <summary>A row and bulk action on app users that succeeds with the user ID as the after state.</summary>
+    public const string TouchAction = "module.touch";
+
     /// <inheritdoc />
     public string Id => ModuleId;
 
@@ -47,6 +50,14 @@ public sealed class TestAdminModule : IAdminModule
             .AddMenuItem<ModuleReadPage>("Read", ModuleId, order: 1)
             .AddMenuItem<ModuleSecretPage>("Secret", ModuleId, order: 2)
             .AddUserTab<ModuleUserTab>("Module tab", TestModulePermissions.Read)
-            .AddDashboardWidget<ModuleWidget>("Module widget", TestModulePermissions.Read);
+            .AddDashboardWidget<ModuleWidget>("Module widget", TestModulePermissions.Read)
+            .AddAction(new AdminActionDefinition<AdminUserRef>
+            {
+                Id = TouchAction,
+                Title = "Touch",
+                Permission = TestModulePermissions.Read,
+                Scope = AdminActionScope.RowAndBulk,
+                RunAsync = static (context, _) => Task.FromResult(AdminActionResult.Success(new { context.Target.UserId })),
+            });
     }
 }

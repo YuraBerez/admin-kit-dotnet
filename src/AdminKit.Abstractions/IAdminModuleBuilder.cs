@@ -97,4 +97,19 @@ public interface IAdminModuleBuilder
     /// <returns>This builder.</returns>
     IAdminModuleBuilder AddDashboardWidget<TComponent>(string title, string permission, int order = 0)
         where TComponent : IComponent;
+
+    /// <summary>
+    /// Adds an action on a target. The action bar shows it to an admin who has its permission; the
+    /// action runner checks the permission again against the database for every target, refuses a
+    /// run outside <see cref="AdminActionDefinition{TTarget}.Scope"/>, refuses a selection of more
+    /// than 100 targets, and audits each target with its result.
+    /// </summary>
+    /// <typeparam name="TTarget">
+    /// The target type. Version 0.1 supports <see cref="AdminUserRef"/> only; another type stops the
+    /// start (actions on entities come later on this method).
+    /// </typeparam>
+    /// <param name="action">The action.</param>
+    /// <returns>This builder.</returns>
+    IAdminModuleBuilder AddAction<TTarget>(AdminActionDefinition<TTarget> action)
+        where TTarget : notnull;
 }

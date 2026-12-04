@@ -763,3 +763,9 @@ steps, the items moved out of 0.1).
   `AdminKitBuilder.AddUserStore(key, ...)`, which records the permissions, menu item and actions
   of that user type in the `users` module when it is called (section 4, R5); the package example
   uses the builder form (`builder.AddStoreBilling(...)`).
+- PR 3 (implementation note): `AdminActionResult` has no `Before`. The merged result-aware
+  `WriteAroundAsync` (#6 PR 2) takes `before` from the entry, which is written before the call, and
+  `after`, outcome and reason from the result; so the result carries `After` and `Message` only. A
+  `Before` property can come later as an optional member, if the audit overload gets one. The
+  action bar asks for the confirmation and the reason inline under the buttons, not in a modal
+  dialog.
