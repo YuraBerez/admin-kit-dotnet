@@ -1,5 +1,6 @@
 using AdminKit.Authorization;
 using AdminKit.Data;
+using AdminKit.Modules;
 using AdminKit.Roles;
 using AdminKit.Security;
 using AdminKit.Shell;
@@ -22,7 +23,10 @@ public abstract class ShellTestContext : BunitContext, IAsyncLifetime
         Services.AddMudServices();
         Services.AddLocalization();
         Services.AddSingleton(typeof(ILogger<>), typeof(NullLogger<>));
-        Services.AddSingleton(AdminMenu.Create(ModuleKit.Build()));
+        var catalog = ModuleKit.Build();
+        Services.AddSingleton(catalog);
+        Services.AddSingleton(AdminMenu.Create(catalog));
+        Services.AddSingleton<AdminModuleStrings>();
         Services.AddSingleton(AdminState);
         Services.AddSingleton(EvaluatorKit.TestRegistry());
         Services.AddSingleton<TimeProvider>(Time);

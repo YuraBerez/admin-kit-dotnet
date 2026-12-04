@@ -105,6 +105,12 @@ public sealed class StartValidationTests
     private sealed class NoAudit : IAdminAuditLog
     {
         public Task WriteAsync(AdminAuditEntry entry, CancellationToken cancellationToken = default) => Task.CompletedTask;
+
+        public Task<T> WriteAroundAsync<T>(AdminAuditEntry entry, Func<CancellationToken, Task<T>> call, CancellationToken cancellationToken = default) =>
+            call(cancellationToken);
+
+        public Task<T> WriteAroundAsync<T>(AdminAuditEntry entry, Func<CancellationToken, Task<T>> call, Func<T, AdminAuditResult> map, CancellationToken cancellationToken = default) =>
+            call(cancellationToken);
     }
 
     private sealed class FakeContext : IAdminContext

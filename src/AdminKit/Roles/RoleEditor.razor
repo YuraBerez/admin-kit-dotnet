@@ -4,6 +4,7 @@
 @using AdminKit.Authorization
 @using AdminKit.Components
 @using AdminKit.Data
+@using AdminKit.Modules
 @using AdminKit.Roles
 @using Microsoft.AspNetCore.Components
 @using Microsoft.Extensions.Localization
@@ -13,6 +14,7 @@
 @attribute [AdminPermission("roles.manage")]
 @inject IAdminRoleService Roles
 @inject AdminPermissionRegistry Registry
+@inject AdminModuleStrings ModuleText
 @inject NavigationManager Navigation
 @inject IStringLocalizer<AdminKitStrings> L
 @* Create, view, edit, delete and convert a role. Built-in and code roles are read-only; a code role
@@ -61,12 +63,12 @@
       foreach (var module in _grantable.GroupBy(p => p.ModuleId))
       {
         <div class="adminkit-picker-module">
-          <MudText Typo="Typo.subtitle1" HtmlTag="h3">@module.Key</MudText>
+          <MudText Typo="Typo.subtitle1" HtmlTag="h3">@ModuleText.ModuleName(module.Key)</MudText>
           @foreach (var permission in module)
           {
             <div class="adminkit-picker-permission" data-permission="@permission.Name">
               <MudCheckBox T="bool" Value="@_selected.Contains(permission.Name)" ValueChanged="@(v => Toggle(permission.Name, v))" Label="@permission.Name" />
-              <MudText Typo="Typo.caption" HtmlTag="span">@L[permission.Description]</MudText>
+              <MudText Typo="Typo.caption" HtmlTag="span">@ModuleText.Description(permission)</MudText>
               @if (permission.Sensitive)
               {
                 <MudText Typo="Typo.caption" HtmlTag="span" Color="Color.Warning" Class="adminkit-picker-sensitive">@L["PermissionSensitive"]</MudText>
@@ -230,7 +232,7 @@
         foreach (var module in role.Permissions.GroupBy(p => Registry.Find(p)?.ModuleId ?? p.Split('.')[0]))
         {
             <div class="adminkit-picker-module">
-              <MudText Typo="Typo.subtitle1" HtmlTag="h3">@module.Key</MudText>
+              <MudText Typo="Typo.subtitle1" HtmlTag="h3">@ModuleText.ModuleName(module.Key)</MudText>
               <ul class="adminkit-role-permissions">
                 @foreach (var permission in module)
                 {

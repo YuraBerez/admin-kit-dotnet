@@ -1,7 +1,11 @@
+using AdminKit.Authorization;
 using AdminKit.Data;
+using AdminKit.Modules;
 using AdminKit.Roles;
 using AdminKit.Shell;
 using AdminKit.Tests.Authorization;
+using AdminKit.Tests.Modules;
+using AdminKit.Tests.Resources;
 using AdminKit.Tests.Shell;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
@@ -30,6 +34,37 @@ public sealed class RoleEditorTests : ShellTestContext
         Assert.Empty(page.Find($"[data-permission='{EvaluatorKit.Read}']").QuerySelectorAll(".adminkit-picker-sensitive"));
         Assert.Single(page.Find($"[data-permission='{EvaluatorKit.Secret}']").QuerySelectorAll(".adminkit-picker-sensitive"));
         Assert.Empty(page.FindAll(".adminkit-role-delete"));
+    }
+
+    [Fact]
+    public void The_picker_shows_the_module_name_and_descriptions_from_the_module_strings_not_the_AdminKit_strings()
+    {
+        // "RoleSave" is also an AdminKit key ("Save"): the module text must win. A module without
+        // strings shows its description as it is, also when it equals an AdminKit key.
+        Services.AddSingleton(ModuleKit.Build(
+            new LambdaModule("shop", b => b.UseStrings<ShopStrings>().AddPermission("shop.read", "RoleSave", AdminBuiltInRoles.None), "ModuleShop"),
+            new LambdaModule("plain", b => b.AddPermission("plain.read", "RoleSave", AdminBuiltInRoles.None), "Plain module")));
+        _roles.Grantable.Clear();
+        _roles.Grantable.AddRange([new AdminPermissionDefinition("shop.read", "shop", "RoleSave"), new AdminPermissionDefinition("plain.read", "plain", "RoleSave")]);
+
+        var page = Render<RoleEditor>();
+
+        Assert.Equal(["Shop module", "Plain module"], page.FindAll(".adminkit-picker-module h3").Select(h => h.TextContent.Trim()));
+        Assert.Contains("Read the shop orders", page.Find("[data-permission='shop.read']").TextContent, StringComparison.Ordinal);
+        Assert.Contains("RoleSave", page.Find("[data-permission='plain.read']").TextContent, StringComparison.Ordinal);
+        Assert.DoesNotContain(">Save<", page.Find("[data-permission='plain.read']").InnerHtml, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_built_in_module_names_come_from_the_AdminKit_strings()
+    {
+        _roles.Grantable.Clear();
+        _roles.Grantable.Add(AdminBuiltInModules.Permissions.Single(p => p.ModuleId == "settings"));
+
+        var page = Render<RoleEditor>();
+
+        Assert.Equal("Settings", page.Find(".adminkit-picker-module h3").TextContent.Trim());
+        Assert.Contains("Manage the admin settings", page.Find("[data-permission='settings.manage']").TextContent, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -183,7 +218,7 @@ public sealed class RoleEditorTests : ShellTestContext
 
         Assert.Equal(source, page.Find(".adminkit-role-source").TextContent.Trim());
         Assert.Equal("Admins with this role: 2", page.Find(".adminkit-role-admins").TextContent.Trim());
-        Assert.Equal(["roles", "test"], page.FindAll(".adminkit-picker-module h3").Select(h => h.TextContent.Trim()));
+        Assert.Equal(["Roles", "test"], page.FindAll(".adminkit-picker-module h3").Select(h => h.TextContent.Trim()));
         Assert.Equal(["roles.manage", EvaluatorKit.Read], page.FindAll("li[data-permission]").Select(l => l.TextContent.Trim()));
         Assert.Empty(page.FindAll("input"));
         Assert.Empty(page.FindAll(".adminkit-role-save"));

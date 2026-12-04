@@ -1,9 +1,9 @@
 @using System.ComponentModel
 @using AdminKit.Authorization
+@using AdminKit.Modules
 @using AdminKit.Roles
 @using Microsoft.AspNetCore.Components
 @using Microsoft.AspNetCore.Components.Routing
-@using Microsoft.Extensions.Localization
 @using MudBlazor
 @namespace AdminKit.Shell
 @attribute [EditorBrowsable(EditorBrowsableState.Never)]
@@ -11,7 +11,7 @@
 @inject AdminMenu Menu
 @inject AdminPermissionsChanged Changes
 @inject AdminAuthorization Access
-@inject IStringLocalizerFactory Localizers
+@inject AdminModuleStrings ModuleText
 @* The menu from the internal registry, without the entries whose page the admin may not open
    (convenience only: the page checks again). It filters again after a committed role change.
    Not a contract. *@
@@ -30,7 +30,6 @@
 </MudNavMenu>
 
 @code {
-    private readonly Dictionary<Type, IStringLocalizer> _localizers = [];
     private IReadOnlyList<AdminMenuGroup> _groups = [];
 
     /// <summary>Stops the filter after role changes.</summary>
@@ -73,20 +72,7 @@
     }
 
     // A title is a key of the module strings; without strings, or without the key, it shows as it is.
-    private string Text(string title, Type? strings)
-    {
-        if (strings is null)
-        {
-            return title;
-        }
-
-        if (!_localizers.TryGetValue(strings, out var localizer))
-        {
-            localizer = _localizers[strings] = Localizers.Create(strings);
-        }
-
-        return localizer[title];
-    }
+    private string Text(string title, Type? strings) => ModuleText.Text(title, strings);
 
     private RenderFragment Links(IReadOnlyList<AdminMenuItem> items) => __builder =>
     {

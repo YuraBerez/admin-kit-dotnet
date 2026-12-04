@@ -20,6 +20,9 @@ All notable changes are listed here. The format follows
   `AddModule`. The built-in features `roles`, `admins` and `settings` are modules on the same API;
   their permission names do not change. The menu is built from the modules, with the core group
   Administration (`admin`).
+- The menu and the role editor show module titles, permission descriptions and module names
+  through the strings of their module (`UseStrings`), never through the AdminKit strings; without
+  module strings the text shows as it is.
 - Module start checks in one `OptionsValidationException`: module ID rule and uniqueness, display
   name, reserved IDs (built-in module IDs, `admin`, `auth`, `setup`, built-in route segments), no
   `AddPages` with the `AdminKit` or the host application assembly, a page assembly added once and
