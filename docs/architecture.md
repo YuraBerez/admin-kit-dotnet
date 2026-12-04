@@ -557,6 +557,51 @@ its old roles again after `admin-kit migrate` of the new version, also at its fi
 instance that is started or restarted after the new ones still can: do not restart old instances
 during a deploy. The start times come from the clock of each host.
 
+### Role management
+
+Two internal services do every role write; the roles pages (and #4's admin pages) only call them.
+`IAdminRoleService` creates, edits, deletes and converts roles; `IAdminRoleAssignmentService`
+sets the roles of an admin and gives #4 the invitation and last-SuperAdmin checks. Every method
+runs in `IAdminUnitOfWork.ExecuteAsync` (it joins the caller's unit). Every caller set and target
+set below is read from the database in that transaction, never from the cache.
+
+| # | Rule | Applies to |
+|---|---|---|
+| E1 | Caller has `roles.manage` (roles) or `admins.manage` (assignment), both sensitive, so with an MFA session | Every method, reads too |
+| E2 | `built_in` and `code` roles are not edited or deleted, by any caller. A code role removed from code can be deleted or converted to custom | Update, delete |
+| E3 | Every permission of the new set is registered and not SuperAdmin only | Create, update |
+| E4 | The new set is a subset of the caller's set | Create, update |
+| E5 | The current set of the role is a subset of the caller's set | Update, delete, convert |
+| E6 | Every role added or removed gives a subset of the caller's set | Assignment, invitation |
+| E7 | The target admin's set is a subset of the caller's set | Assignment |
+| E8 | Only an active SuperAdmin adds or removes the SuperAdmin role | Assignment, invitation |
+| E9 | At least one active admin keeps the SuperAdmin role | Assignment, #4 deactivate and delete |
+| E10 | A role with assigned admins is not deleted; the error has their number | Delete |
+| E11 | Name trimmed, 1 to 64 characters, unique without case, not a built-in name and not the name of a code role declared in the process (also before its first sync) | Create, update |
+
+- A denied caller gets `AdminForbiddenException` (E1, E4 to E8; logged as a warning with the
+  rule). A validation or conflict error is the internal `AdminRoleException` with an error code
+  (E2, E3, E9, E10, E11, not found, stale `version`). Nothing is written in either case.
+- E9: every change that can remove a SuperAdmin first locks the SuperAdmin row of `roles`
+  (`SELECT ... FOR UPDATE`), then counts the active SuperAdmins. `SetRolesAsync` always takes this
+  lock first, so assignment changes run one at a time and read every earlier commit.
+  `EnsureNotLastSuperAdminAsync` throws `InvalidOperationException` outside a unit of work.
+- Delete locks the role row before it counts the assignments (E10).
+- An assignment change renews the admin's security stamp in the same transaction (ADR-0004):
+  the admin signs in again. A role permission edit does not: the sets are read live.
+- After the commit, the cache is cleared and the internal notification `AdminPermissionsChanged`
+  runs with `AdminRoleChanged(RoleId, RoleName, Action)` or `AdminRolesAssigned(AdminId, Added,
+  Removed)`. A rollback drops both.
+- Invitations (#4): `EnsureCanAssignAsync` at create (the caller), and
+  `EnsureInviterCanAssignAsync` at accept: the inviter's current set must hold `admins.manage`
+  and pass E6 and E8. No MFA check at accept.
+
+Audit actions, through the internal hook `IAdminRoleAuditHook` in the same unit of work (a no-op
+until the audit feature replaces it): `roles.create`, `roles.update`, `roles.delete`,
+`roles.convert` (before and after = name, description, kind, sorted permissions),
+`admins.roles.assign` (before and after = sorted role names) and `roles.sync` (actor
+`system:role-sync`; insert, change, mark removed).
+
 ## Module API
 
 Every module, built-in or not, uses this API. The users, audit, roles and admins pages are
