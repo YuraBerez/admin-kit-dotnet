@@ -1,4 +1,7 @@
 using AdminKit.IntegrationTests.Infrastructure;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace AdminKit.IntegrationTests.Pipeline;
 
@@ -15,11 +18,16 @@ public sealed class MapValidationTests
     }
 
     [Fact]
-    public void AddAdminKit_without_MapAdminKit_stops_the_start()
+    public async Task AddAdminKit_without_MapAdminKit_stops_the_start()
     {
-        using var host = PipelineHost.Create("no-map");
+        // A WebApplication without WebApplicationFactory: a factory host that fails in a hosted
+        // service can be disposed by its entry point before the factory sees the exception.
+        var builder = WebApplication.CreateBuilder();
+        builder.WebHost.UseTestServer();
+        builder.Services.AddAdminKit(o => o.UseNpgsql("Host=localhost;Database=unused"));
+        await using var app = builder.Build();
 
-        var ex = Assert.Throws<InvalidOperationException>(() => host.CreateClient());
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => app.StartAsync());
         Assert.Contains("Call app.MapAdminKit(", ex.Message, StringComparison.Ordinal);
     }
 

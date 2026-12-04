@@ -33,11 +33,11 @@ public sealed class Program
     /// <c>jwt-implicit</c> (like <c>jwt</c> without explicit auth calls, plus a catch-all);
     /// <c>pathbase</c> (<c>UsePathBase("/app")</c>); <c>auth-before</c> (<c>UseAuthorization</c> before the
     /// map); <c>blazor</c> (own Blazor app at the root); <c>blazor-identity</c> (plus Identity cookies
-    /// and a revalidating provider); <c>no-map</c>; <c>map-twice</c>.
+    /// and a revalidating provider); <c>map-twice</c>.
     /// </summary>
     public static readonly IReadOnlySet<string> Scenarios = new HashSet<string>(StringComparer.Ordinal)
     {
-        "plain", "fallback", "jwt", "jwt-single", "jwt-implicit", "pathbase", "auth-before", "blazor", "blazor-identity", "no-map", "map-twice",
+        "plain", "fallback", "jwt", "jwt-single", "jwt-implicit", "pathbase", "auth-before", "blazor", "blazor-identity", "map-twice",
     };
 
     private const string CountSettingsSql = "SELECT count(*) FROM admin.settings";
@@ -119,10 +119,7 @@ public sealed class Program
             app.UseAuthorization();
         }
 
-        if (scenario != "no-map")
-        {
-            app.MapAdminKit(configuration["AdminKit:Prefix"] ?? "/admin");
-        }
+        app.MapAdminKit(configuration["AdminKit:Prefix"] ?? "/admin");
 
         if (scenario == "map-twice")
         {
