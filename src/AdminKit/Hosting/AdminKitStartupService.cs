@@ -1,3 +1,4 @@
+using AdminKit.Authorization;
 using AdminKit.Data;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -13,6 +14,7 @@ internal sealed partial class AdminKitStartupService(
     IOptions<AdminKitOptions> options,
     AdminKitPath path,
     AdminKitMigrator migrator,
+    AdminCodeRoleSync codeRoles,
     ILogger<AdminKitStartupService> logger) : IHostedLifecycleService
 {
     public async Task StartingAsync(CancellationToken cancellationToken)
@@ -35,6 +37,9 @@ internal sealed partial class AdminKitStartupService(
         }
 
         await migrator.MigrateAsync(value.MigrationsGrantTo, cancellationToken).ConfigureAwait(false);
+
+        // A failed sync stops the start, as a failed migration does.
+        await codeRoles.SyncAsync(cancellationToken).ConfigureAwait(false);
     }
 
     public Task StartAsync(CancellationToken cancellationToken) => Task.CompletedTask;

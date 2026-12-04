@@ -1,6 +1,8 @@
 using System.Data.Common;
+using AdminKit.Authorization;
 using AdminKit.Data;
 using AdminKit.Hosting;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 
@@ -85,6 +87,14 @@ internal static class AdminKitCommandRunner
                         await output.WriteLineAsync($"admin-kit migrate: role '{migrate.GrantTo}' has the runtime rights on schema admin.").ConfigureAwait(false);
                     }
 
+                    var synced = await services.GetRequiredService<AdminCodeRoleSync>().SyncAsync(cancellationToken).ConfigureAwait(false);
+                    await output.WriteLineAsync(
+                        $"admin-kit migrate: the code roles are synced ({synced.Inserted} inserted, {synced.Updated} updated, {synced.Removed} removed from code).").ConfigureAwait(false);
+                    foreach (var conflict in synced.Conflicts)
+                    {
+                        await error.WriteLineAsync($"admin-kit migrate: warning: the code role '{conflict}' is not applied, because a custom role has the same name.").ConfigureAwait(false);
+                    }
+
                     break;
             }
 
@@ -95,7 +105,7 @@ internal static class AdminKitCommandRunner
             await error.WriteLineAsync($"admin-kit migrate: --grant-to: {ex.Message}").ConfigureAwait(false);
             return UsageError;
         }
-        catch (Exception ex) when (ex is DbException or InvalidOperationException or ArgumentException or TimeoutException)
+        catch (Exception ex) when (ex is DbException or DbUpdateException or InvalidOperationException or ArgumentException or TimeoutException)
         {
             await error.WriteLineAsync($"admin-kit: the command failed. {ex.Message}").ConfigureAwait(false);
             return Failure;

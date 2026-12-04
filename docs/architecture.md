@@ -392,7 +392,8 @@ dotnet MyApi.dll admin-kit reset-password --email owner@example.com
   for a long migration of another host; cancellation still ends the wait. (EF Core locks the history table only per migration
   transaction, which does not stop a second host between two pending migrations.)
 - Migrations and grants use `MigrationsConnectionString` when it is set, else the runtime
-  connection string.
+  connection string. After the migration (and the grant), `admin-kit migrate` and
+  `ApplyMigrationsOnStart` sync the code roles on the runtime connection.
 - `create-superadmin --email <e> [--display-name <n>]` reads the password from the environment
   variable `ADMINKIT_SUPERADMIN_PASSWORD` when it is set; else from standard input: twice without
   echo from a terminal, or one line from redirected input. It never accepts a password as an
@@ -523,6 +524,32 @@ One naming scheme for every module: lowercase segments with dots, `<module>[.<sc
   module grants them to that role. A SuperAdmin-only permission (`roles.manage`,
   `admins.manage`, `settings.manage`, internal flag) is never in a custom or code role.
 - A sensitive permission also needs a session with `mfa` in `amr`.
+
+### Code roles
+
+`o.AddRole("Support", "users.customer.read", ...)` declares a role in code. The start fails when
+its name is empty, has leading or trailing white space, is longer than 64 characters, is a
+built-in role name (any case) or is declared twice (any case), or when a permission is not
+registered or is SuperAdmin only.
+
+The sync makes the `code` rows of `roles` equal to the code. It runs after `admin-kit migrate`,
+after `ApplyMigrationsOnStart` (a failure stops the start), or else once per process at the first
+permission check (a failure is logged and the next check tries again). One sync is one
+transaction under `pg_advisory_xact_lock` with a fixed key, actor `system:role-sync`. It always
+opens its own unit of work, also when a check inside another unit starts it. Until a sync of the
+process works, code roles give no permissions (fail closed); built-in and custom roles do.
+
+| Case | Result |
+|---|---|
+| No role with the name | Insert (`kind = code`) with its permissions |
+| `code` row, other permissions or another name case | Set them; `version + 1` |
+| `code` row, same permissions | Nothing |
+| `code` row with `code_removed_at`, in code again | Clear `code_removed_at`; set the permissions |
+| `custom` row with the same name | Not applied; error in the log on every sync; the custom role does not change |
+| `code` row no longer in code | Delete its permissions, set `code_removed_at`; assignments stay |
+
+In a rolling deploy an old instance that starts late can set the old permissions again until a
+new instance syncs. Run `admin-kit migrate` as the deploy step.
 
 ## Module API
 

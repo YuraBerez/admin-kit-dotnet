@@ -15,6 +15,7 @@ internal sealed partial class AdminPermissionEvaluator(
     IAdminRoleGrantStore store,
     AdminPermissionCache cache,
     AdminUnitOfWork unitOfWork,
+    IAdminCodeRoleSync codeRoles,
     ILogger<AdminPermissionEvaluator> logger)
 {
     private static readonly object UnitMemoKey = new();
@@ -82,7 +83,7 @@ internal sealed partial class AdminPermissionEvaluator(
             var memo = (Dictionary<Guid, IReadOnlySet<string>>)unit.GetOrAddItem(UnitMemoKey, static () => new Dictionary<Guid, IReadOnlySet<string>>());
             if (!memo.TryGetValue(adminId, out var inUnit))
             {
-                inUnit = await LoadAsync(adminId, cancellationToken).ConfigureAwait(false);
+                inUnit = await LoadAsync(adminId, await SyncCodeRolesAsync(cancellationToken).ConfigureAwait(false), cancellationToken).ConfigureAwait(false);
                 memo[adminId] = inUnit;
             }
 
@@ -94,8 +95,10 @@ internal sealed partial class AdminPermissionEvaluator(
             return cached;
         }
 
+        // The sync clears the cache after it commits, so it runs before the generation is taken.
+        var codeRolesSynced = await SyncCodeRolesAsync(cancellationToken).ConfigureAwait(false);
         var generation = cache.Generation;
-        var permissions = await LoadAsync(adminId, cancellationToken).ConfigureAwait(false);
+        var permissions = await LoadAsync(adminId, codeRolesSynced, cancellationToken).ConfigureAwait(false);
         cache.Store(adminId, permissions, generation);
         return permissions;
     }
@@ -120,7 +123,11 @@ internal sealed partial class AdminPermissionEvaluator(
         return granted.Select(p => p.Name).ToHashSet(StringComparer.Ordinal);
     }
 
-    private async Task<IReadOnlySet<string>> LoadAsync(Guid adminId, CancellationToken cancellationToken)
+    // The first check of the process syncs the code roles. Until a sync works, code roles give
+    // nothing (fail closed); built-in and custom roles do not need it.
+    private Task<bool> SyncCodeRolesAsync(CancellationToken cancellationToken) => codeRoles.EnsureSyncedAsync(cancellationToken);
+
+    private async Task<IReadOnlySet<string>> LoadAsync(Guid adminId, bool codeRolesSynced, CancellationToken cancellationToken)
     {
         var grants = await store.GetGrantsAsync(adminId, cancellationToken).ConfigureAwait(false);
         var permissions = new HashSet<string>(StringComparer.Ordinal);
@@ -129,6 +136,11 @@ internal sealed partial class AdminPermissionEvaluator(
             if (string.Equals(grant.Kind, AdminRoleKinds.BuiltIn, StringComparison.Ordinal))
             {
                 permissions.UnionWith(BuiltInPermissions(grant.RoleId));
+                continue;
+            }
+
+            if (!codeRolesSynced && string.Equals(grant.Kind, AdminRoleKinds.Code, StringComparison.Ordinal))
+            {
                 continue;
             }
 

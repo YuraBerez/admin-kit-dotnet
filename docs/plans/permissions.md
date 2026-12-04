@@ -684,6 +684,22 @@ No open questions at the moment.
   `admin_roles`. The `Roles` migration gives the SuperAdmin role to every admin without a role
   row, so admins created before it keep their access.
 
+## Deviations in PR 2
+
+- No audit entry `roles.sync` yet: the audit hook `IAdminRoleAuditHook` comes with the other seams
+  in PR 3. The sync logs its result (inserted, updated, removed, not applied).
+- A change of only the name case of a code role (`Support` to `support`) updates the stored name
+  (`version + 1`).
+- The lazy sync runs before the grant read of every uncached check until it succeeds once, so a
+  check also syncs for an admin without code roles. A sync started inside another unit of work
+  runs in its own unit (execution flow suppressed), so a rollback of the caller does not undo it.
+- `ApplyMigrationsOnStart`: a failed sync stops the start, as a failed migration does.
+  `admin-kit migrate` prints a warning on standard error for each name clash and still exits 0.
+- The sync uses the runtime connection, also after a migration with
+  `MigrationsConnectionString`.
+- E11 (code role names reserved for UI roles) is in PR 3 with the other rules; the name check on
+  start covers the code side.
+
 ## Revision log
 
 - Round 2 (plan review CHANGES, no blocking item): two read paths, database in a unit and cache
