@@ -132,6 +132,7 @@ public static class AdminKitServiceCollectionExtensions
         services.TryAddSingleton<IAdminAuditStartCheck, AdminAuditStartCheck>();
         services.AddSingleton<AdminAuditRetentionService>();
         services.AddHostedService(sp => sp.GetRequiredService<AdminAuditRetentionService>());
+        services.AddScoped<IAdminAuditReader, AdminAuditReader>();
 
         // Seams: the permissions feature (#5) replaces these registrations.
         services.TryAddSingleton<IAdminSecurityStamp, AdminSecurityStamp>();

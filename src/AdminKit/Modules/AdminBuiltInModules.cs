@@ -13,7 +13,7 @@ namespace AdminKit.Modules;
 internal static class AdminBuiltInModules
 {
     /// <summary>The built-in modules, in their fixed order.</summary>
-    public static IReadOnlyList<IAdminModule> Create() => [new RolesModule(), new AdminsModule(), new SettingsModule()];
+    public static IReadOnlyList<IAdminModule> Create() => [new RolesModule(), new AdminsModule(), new SettingsModule(), new AuditModule()];
 
     /// <summary>The permissions of the built-in modules (a throwaway set; for tests and seams).</summary>
     public static IReadOnlyList<AdminPermissionDefinition> Permissions { get; } = BuildPermissions();
@@ -71,6 +71,21 @@ internal static class AdminBuiltInModules
         {
             module.UseStrings<AdminKitStrings>();
             Internal(module).AddSuperAdminPermission(AdminKitPermissions.SettingsManage, "PermissionSettingsManage");
+        }
+    }
+
+    /// <summary>Audit: the read-only audit log page.</summary>
+    private sealed class AuditModule : IAdminModule
+    {
+        public string Id => "audit";
+
+        public string DisplayName => "ModuleAudit";
+
+        public void Configure(IAdminModuleBuilder module)
+        {
+            module.UseStrings<AdminKitStrings>();
+            module.AddPermission(AdminKitPermissions.AuditRead, "PermissionAuditRead", AdminBuiltInRoles.Admin, sensitive: true);
+            module.AddMenuItem<AuditLog>("AuditTitle", AdminReservedIds.AdminGroup, Icons.Material.Outlined.History, 200);
         }
     }
 }

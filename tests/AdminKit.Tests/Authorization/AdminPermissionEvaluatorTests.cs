@@ -82,7 +82,7 @@ public sealed class AdminPermissionEvaluatorTests
         var all = _kit.Registry.Permissions.Keys.ToHashSet(StringComparer.Ordinal);
 
         Assert.True(_kit.Evaluator.BuiltInPermissions(AdminBuiltInRoleIds.SuperAdmin).SetEquals(all));
-        Assert.True(_kit.Evaluator.BuiltInPermissions(AdminBuiltInRoleIds.Admin).SetEquals([EvaluatorKit.Read, EvaluatorKit.ManagerRead]));
+        Assert.True(_kit.Evaluator.BuiltInPermissions(AdminBuiltInRoleIds.Admin).SetEquals([AdminKitPermissions.AuditRead, EvaluatorKit.Read, EvaluatorKit.ManagerRead]));
         Assert.True(_kit.Evaluator.BuiltInPermissions(AdminBuiltInRoleIds.Manager).SetEquals([EvaluatorKit.ManagerRead]));
         Assert.Empty(_kit.Evaluator.BuiltInPermissions(Guid.NewGuid()));
     }
@@ -98,7 +98,7 @@ public sealed class AdminPermissionEvaluatorTests
             Assert.Null(await _kit.CheckAsync(Principals.Admin(_admin, mfa: true), permission, mfa: true));
         }
 
-        Assert.All(AdminBuiltInModules.Permissions, p => Assert.DoesNotContain(p.Name, _kit.Evaluator.BuiltInPermissions(AdminBuiltInRoleIds.Admin)));
+        Assert.All(AdminBuiltInModules.Permissions.Where(p => p.SuperAdminOnly), p => Assert.DoesNotContain(p.Name, _kit.Evaluator.BuiltInPermissions(AdminBuiltInRoleIds.Admin)));
         Assert.Equal(AdminForbiddenReason.MissingPermission, await _kit.CheckAsync(Principals.Admin(other, mfa: true), "roles.manage"));
     }
 
