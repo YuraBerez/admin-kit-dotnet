@@ -790,7 +790,7 @@ assignment): `roles.create`, `roles.update`, `roles.delete`,
 Every module, built-in or not, uses this API. The roles, admins, settings and audit features
 are built-in modules today; users joins with #8. Plan:
 [plans/modules.md](plans/modules.md). PR 1 of #7 ships modules, permissions, pages and menu;
-PR 2 ships user tabs and dashboard widgets; actions (PR 3) follow on the same builder.
+PR 2 ships user tabs and dashboard widgets; PR 3 ships actions on app users.
 
 ```csharp
 public interface IAdminModule
@@ -818,10 +818,44 @@ public interface IAdminModuleBuilder   // implemented by AdminKit only; new memb
     IAdminModuleBuilder AddDashboardWidget<TComponent>(string title, string permission,
         int order = 0) where TComponent : IComponent;
 
-    // #7 PR 3: AddAction<TTarget>(AdminActionDefinition<TTarget>) with TTarget = AdminUserRef in 0.1.
+    IAdminModuleBuilder AddAction<TTarget>(AdminActionDefinition<TTarget> action)
+        where TTarget : notnull;   // 0.1: TTarget = AdminUserRef only (V14)
 }
 
 public sealed record AdminUserRef(string UserType, string UserId);   // an app user (#8)
+
+[Flags] public enum AdminActionScope { Row = 1, Bulk = 2, RowAndBulk = Row | Bulk }
+
+public sealed class AdminActionDefinition<TTarget> where TTarget : notnull   // init properties
+{
+    public required string Id { get; init; }           // <module id>.[<scope>.]<verb>; also the audit action
+    public required string Title { get; init; }
+    public required string Permission { get; init; }
+    public required Func<AdminActionContext<TTarget>, CancellationToken, Task<AdminActionResult>>
+        RunAsync { get; init; }
+    public AdminActionScope Scope { get; init; } = AdminActionScope.Row;
+    public bool RequiresConfirmation { get; init; }    // UI step only
+    public bool RequiresReason { get; init; }          // 1 to 1,000 characters after trimming
+    public string? UserType { get; init; }             // null = every user type
+    public int Order { get; init; }
+}
+
+public sealed class AdminActionContext<TTarget>       // created by the runner only
+{
+    public TTarget Target { get; }
+    public string? Reason { get; }                     // trimmed; null when empty
+    public AdminActor Actor { get; }
+    public IServiceProvider Services { get; }          // the circuit or request scope
+}
+
+public sealed class AdminActionResult
+{
+    public bool Succeeded { get; }
+    public string? Message { get; }                    // module strings key or text
+    public object? After { get; }                      // to the result audit entry, redacted
+    public static AdminActionResult Success(object? after = null, string? message = null);
+    public static AdminActionResult Failure(string message, object? after = null);
+}
 
 public sealed class AdminKitBuilder   // returned by AddAdminKit
 {
@@ -862,6 +896,28 @@ public sealed class AdminKitBuilder   // returned by AddAdminKit
   line is logged. A widget has the ID `<module id>.<position>` (no type name in the markup). Both filter again after a committed role change. The
   check is a convenience for the render: a part's services check the permission for their data
   (risk R1 of the plan).
+- **Actions.** The internal action bar (`AdminActionBar`, placed by the #8 user pages with one
+  target for a row or the selection for bulk) shows the actions of its scope whose user type fits
+  every target and whose permission the admin has, in order (order, title key, module order). A
+  click asks for the confirmation and the reason when the action needs them. The internal,
+  scoped action runner is the control; it never trusts the bar. Per run: (1) find the action by
+  ID; (2) a bulk run of more than 100 targets is refused before any run, with a message that names
+  the limit; (3) the scope again: a row-only action is refused in a bulk run, a bulk-only action in
+  a single run; (4) the reason: trimmed, at most 1,000 characters (never cut), required when
+  `RequiresReason`. Then per target, in order: (5) the target (user type of the action, a valid
+  user type and ID); (6) `EnsurePermissionAsync` in a short unit of work, so the check reads the
+  database and not the cache, and a revoke during a bulk run denies the next targets; (7) the
+  result-aware `IAdminAuditLog.WriteAroundAsync` around `RunAsync`, outside any AdminKit
+  transaction: `attempted`, then `succeeded` or `failed` from the result (action = action ID,
+  target type = user type, target ID = user ID, the reason, `after` from the result; a failure
+  message is the reason of the failed entry). A refusal writes nothing. An
+  `AdminForbiddenException` runs nothing and writes nothing; the bar shows the access text (a
+  step-up link for `MfaRequired`, no redirect, as in a slot). An exception is audited as
+  `failed`, logged with the module ID, and the bar shows a general text. A failed or refused
+  target does not stop a bulk run; a cancel (closed circuit) stops after the current target.
+  The bar shows the result, or for bulk a summary (done, failed, not allowed) with the first
+  failure texts. There is no action mode inside `IAdminUnitOfWork` (Q9) and no "before"
+  snapshot: `WriteAroundAsync` writes `before` from the entry, before the call.
 - **Reserved IDs.** A host module cannot use these as its module ID or menu group ID: the
   built-in module IDs (`roles`, `admins`, `settings`, `audit`, `users`), the core group `admin`,
   the audit prefixes `auth` and `setup`, and the first route segment of every `AdminKit` page that
@@ -872,7 +928,9 @@ public sealed class AdminKitBuilder   // returned by AddAdminKit
   menu group of another registered module by name.
 - **Not in 0.1** (no user yet, ADR-0006): admin endpoints (`MapAdminEndpoints`; first user is an
   export), the public event bus (`IAdminEvent`, `IAdminEventBus`, `AddEventHandler`; follow-up
-  #38), actions on host entities (#14) and a public action runner (#14).
+  #38), actions on host entities (#14), a public action runner (#14), action inputs other than the
+  reason (a module dialog that calls a checked service instead) and an action mode inside
+  `IAdminUnitOfWork`.
 
 ### Pages and routes
 
@@ -919,13 +977,13 @@ each line, together with the permission and page errors:
 | V10 | No route under `_blazor`, `_framework`, `_content` or the keep-alive path |
 | V11 | A menu item page is a routable page of the module with a route without parameters, once in the menu |
 | V12 | A menu group ID is `<module id>` or `<module id>.<name>` and unique; an item names a registered group |
-| V15 | The permission of a tab or widget is registered (by any module) |
+| V13 | An action ID is `<module id>.[<scope>.]<verb>` (2 to 4 segments, at most 100 characters, the first segment the module ID) and unique; the title is not empty; `RunAsync` is set; the scope has `Row` or `Bulk` and nothing else |
+| V14 | The action target type is `AdminUserRef` (0.1) |
+| V15 | The permission of an action, tab or widget is registered (by any module) |
 | V16 | A tab or widget component is not abstract, not routable and registered once per slot; a tab has a public `[Parameter] AdminUserRef User`; the title is not empty |
-| V17 | A tab `userType` is null or matches `^[a-z][a-z0-9_]*$` (#8 adds "is a registered user type") |
+| V17 | A tab or action `userType` is null or matches `^[a-z][a-z0-9_]*$` (#8 adds "is a registered user type") |
 | V18 | Page attributes and permissions (permission registry and page scanner) |
 | V19 | `IAdminAuthorization`, `IAdminAuditLog` and `IAdminContext` are the AdminKit types and the `AdminKit` policy is unchanged (checked by the start service, because it resolves services) |
-
-V13 and V14, and V15 to V17 for actions, come with #7 PR 3.
 
 ### Cross-cutting services
 
