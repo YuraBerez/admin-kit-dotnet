@@ -26,12 +26,17 @@ public sealed class PostgresFixture : IAsyncLifetime
     }
 
     /// <summary>Creates a login role. The name is quoted, so it can have spaces and capitals.</summary>
-    public async Task<string> CreateRoleAsync(string prefix = "role")
+    public async Task<string> CreateRoleAsync(string prefix = "role", bool superuser = false, bool createRole = false)
     {
         var name = $"{prefix}_{Guid.NewGuid():N}";
-        await ExecScriptAsync($"CREATE ROLE \"{name}\" LOGIN PASSWORD '{RolePassword}';");
+        var attributes = (superuser ? "SUPERUSER " : string.Empty) + (createRole ? "CREATEROLE " : string.Empty);
+        await ExecScriptAsync($"CREATE ROLE \"{name}\" LOGIN {attributes}PASSWORD '{RolePassword}';");
         return name;
     }
+
+    /// <summary>Makes <paramref name="member"/> a member of <paramref name="role"/>; <paramref name="inherit"/> false gives SET only.</summary>
+    public Task GrantMembershipAsync(string role, string member, bool inherit = true) =>
+        ExecScriptAsync($"GRANT \"{role}\" TO \"{member}\" WITH INHERIT {(inherit ? "TRUE" : "FALSE")};");
 
     /// <summary>The connection string of a database, as the superuser or as a role.</summary>
     public string ConnectionString(string database, string? role = null)

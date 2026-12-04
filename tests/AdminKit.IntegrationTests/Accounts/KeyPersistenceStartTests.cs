@@ -53,7 +53,7 @@ public sealed class KeyPersistenceStartTests(PostgresFixture postgres) : IClassF
 
     private static TestHostFactory Factory(string db, params (string Key, string? Value)[] settings)
     {
-        var values = new Dictionary<string, string?> { ["ConnectionStrings:AdminKit"] = db, ["PersistKeys"] = "false" };
+        var values = new Dictionary<string, string?> { ["ConnectionStrings:AdminKit"] = db, ["AdminKit:ApplyMigrationsOnStart"] = "true", ["PersistKeys"] = "false" };
         foreach (var (key, value) in settings)
         {
             values[key] = value;

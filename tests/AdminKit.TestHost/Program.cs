@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Net;
 using System.Security.Claims;
+using AdminKit.Audit;
 using AdminKit.Authorization;
 using AdminKit.Hosting;
 using AdminKit.Security;
@@ -12,6 +13,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.IdentityModel.Tokens;
 using Npgsql;
 
@@ -23,7 +25,8 @@ namespace AdminKit.TestHost;
 /// <c>AdminKit:MigrationsGrantTo</c>, <c>AdminKit:Prefix</c>, <c>AdminKit:TestModule</c> (adds the
 /// pages and permissions of <c>AdminKit.TestModule</c>), <c>Jwt:Key</c> (base64),
 /// <c>AdminKit:CodeRoles:&lt;name&gt;</c> (a code role with comma-separated permissions),
-/// <c>AdminKit:AllowUnpersistedDataProtectionKeys</c>, <c>PersistKeys</c> (default true) and
+/// <c>AdminKit:AllowUnpersistedDataProtectionKeys</c>, <c>AdminKit:SkipAuditStartCheck</c> (a host
+/// without a database), <c>PersistKeys</c> (default true) and
 /// <c>Scenario</c>, which selects the host pipeline (see <see cref="Scenarios"/>).
 /// </summary>
 public sealed class Program
@@ -95,6 +98,12 @@ public sealed class Program
             configuration.GetSection("AdminKit:Options").Bind(o);
         });
         services.AddSingleton(new AdminKitTestEndpoints(MapProbes));
+
+        // Pipeline tests have no database: their hosts skip the audit start check.
+        if (configuration.GetValue<bool>("AdminKit:SkipAuditStartCheck"))
+        {
+            services.Replace(ServiceDescriptor.Singleton<IAdminAuditStartCheck, NoAuditStartCheck>());
+        }
         if (configuration.GetValue<bool>("AdminKit:TestModule"))
         {
             services.AddSingleton(new AdminKitTestModule(typeof(ModuleReadPage).Assembly,
@@ -258,4 +267,10 @@ public sealed class Program
             return Results.Ok();
         }).AllowAnonymous().ExcludeFromDescription();
     }
+}
+
+/// <summary>The audit start check of a host without a database: checks nothing.</summary>
+internal sealed class NoAuditStartCheck : IAdminAuditStartCheck
+{
+    public Task CheckAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 }

@@ -25,12 +25,14 @@ public sealed class StartupTests(PostgresFixture postgres) : IClassFixture<Postg
     }
 
     [Fact]
-    public async Task Without_the_option_nothing_is_migrated()
+    public async Task Without_the_option_nothing_is_migrated_and_the_missing_audit_table_stops_the_start()
     {
         var db = await postgres.CreateDatabaseAsync();
         await using var factory = new TestHostFactory(new Dictionary<string, string?> { ["ConnectionStrings:AdminKit"] = db });
-        using var client = factory.CreateClient();
 
+        var ex = Assert.Throws<InvalidOperationException>(() => factory.CreateClient().Dispose());
+
+        Assert.Contains("audit table is missing", ex.Message, StringComparison.Ordinal);
         Assert.False(await Sql.TableExistsAsync(db, "admin.__migrations_history"));
     }
 
