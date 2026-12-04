@@ -58,6 +58,12 @@ All notable changes are listed here. The format follows
   own `audit.retention` entry in the same transaction; one instance runs at a time.
 - Role changes, role assignments and the code-role sync now write their audit entries
   (`roles.*`, `admins.roles.assign`) to `audit_entries`, in the unit of the change.
+- Audit page (#6): `/audit`, menu entry "Audit log", permission `audit.read` (sensitive, needs an
+  MFA session; granted to the built-in role Admin, not to Manager). Filters in the query string
+  (time range in UTC, actor, module, action, target, outcome, correlation ID, IP or network),
+  keyset paging on (`occurred_at`, `id`) with "Newer" and "Older", and a detail panel with the
+  redacted `before` and `after` as text. An attempt without a result shows "pending", and after
+  5 minutes "unknown". Reading the page is not audited; no export in 0.1.
 - Permissions (#5): `IAdminAuthorization` (`HasPermissionAsync`, `EnsurePermissionAsync`),
   `AdminForbiddenException` with `AdminForbiddenReason`, `[AdminPermission("...")]` (policy and
   scheme `AdminKit`, so a host default policy is not combined in), `[AdminAnyAdmin]` and

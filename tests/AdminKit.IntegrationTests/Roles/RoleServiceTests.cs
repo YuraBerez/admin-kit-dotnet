@@ -61,7 +61,7 @@ public sealed class RoleServiceTests(PostgresFixture postgres) : IClassFixture<P
         Assert.Equal((AdminRoleKinds.Custom, 2, 2), (custom.Kind, custom.PermissionCount, custom.AdminCount));
         var builtIn = Assert.Single(roles, r => r.Id == AdminBuiltInRoleIds.SuperAdmin);
         Assert.Equal((AdminRoleKinds.BuiltIn, 1), (builtIn.Kind, builtIn.AdminCount));
-        Assert.Equal(5, builtIn.PermissionCount); // three built-in permissions and two of the test module
+        Assert.Equal(6, builtIn.PermissionCount); // four built-in permissions and two of the test module
     }
 
     [Fact]
@@ -75,7 +75,7 @@ public sealed class RoleServiceTests(PostgresFixture postgres) : IClassFixture<P
         var permissions = await scope.Roles.GetGrantablePermissionsAsync(default);
         var roles = await scope.Assignments.ListAssignableAsync(default);
 
-        Assert.Equal([Read, Secret], permissions.Select(p => p.Name));
+        Assert.Equal([AdminKitPermissions.AuditRead, Read, Secret], permissions.Select(p => p.Name));
         Assert.Equal(["Admin", "Manager", "SuperAdmin"], roles.Take(3).Select(r => r.Name)); // built-in first, then by name
         Assert.Contains(roles, r => r.Id == custom && r.Kind == AdminRoleKinds.Custom);
         Assert.All(roles, r => Assert.True(r.Assignable, r.Name));

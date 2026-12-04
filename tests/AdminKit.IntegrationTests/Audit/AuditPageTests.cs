@@ -123,7 +123,7 @@ public sealed class AuditPageTests(PostgresFixture postgres) : IClassFixture<Pos
             new Dictionary<long, string> { [unknown] = "unknown", [pending] = "pending", [paired] = "attempted", [result] = "failed", [succeeded] = "succeeded" },
             all.ToDictionary(i => i.Id, i => i.State));
         Assert.Equal([unknown], (await ListAsync(scope, new AdminAuditFilter { Outcome = "unknown" })).Select(i => i.Id));
-        Assert.Equal([pending, paired, unknown], (await ListAsync(scope, new AdminAuditFilter { Outcome = "attempted" })).Select(i => i.Id).Order().Reverse());
+        Assert.Equal(new[] { unknown, pending, paired }.Order(), (await ListAsync(scope, new AdminAuditFilter { Outcome = "attempted" })).Select(i => i.Id).Order());
         Assert.Equal([result], (await ListAsync(scope, new AdminAuditFilter { Outcome = "failed" })).Select(i => i.Id));
 
         var attempt = await scope.AuditReader.GetAsync(paired);
@@ -142,7 +142,7 @@ public sealed class AuditPageTests(PostgresFixture postgres) : IClassFixture<Pos
         var a = await InsertAsync(host.Db, "now() - interval '2 days'", "succeeded", ip: "203.0.113.7", actorId: "a-1", targetId: "1", correlation: "c-1");
         var b = await InsertAsync(host.Db, "now() - interval '1 day'", "succeeded", ip: "203.0.113.200", actorId: "a-2", targetId: "2", action: "orders.cancel");
         var c = await InsertAsync(host.Db, "now()", "failed", ip: "198.51.100.1", actorId: "a-1", targetId: "1");
-        var cli = await InsertAsync(host.Db, "now()", "succeeded", actorKind: "system", actorId: "system:cli");
+        var cli = await InsertAsync(host.Db, "now()", "succeeded", actorKind: "system", actorId: "system:cli", targetId: null);
         using var scope = host.As(await AdminWithAuditReadAsync(host.Db));
         var now = DateTimeOffset.UtcNow;
 
@@ -205,7 +205,9 @@ public sealed class AuditPageTests(PostgresFixture postgres) : IClassFixture<Pos
         using (var scope = host.Services.CreateScope())
         {
             var log = scope.ServiceProvider.GetRequiredService<IAdminAuditLog>();
-            await scope.ServiceProvider.GetRequiredService<IAdminUnitOfWork>().ExecuteAsync(ct => log.WriteAsync(
+            await scope.ServiceProvider.GetRequiredService<IAdminUnitOfWork>().ExecuteAsync(async ct =>
+            {
+                await log.WriteAsync(
                 new AdminAuditEntry(
                     "orders.refund",
                     "order",
@@ -213,7 +215,9 @@ public sealed class AuditPageTests(PostgresFixture postgres) : IClassFixture<Pos
                     new { Password = "hunter2-pass", Name = "<script>alert(1)</script>" },
                     new { ApiKey = "sk-live-0123", Name = "Refunded", Secret = new byte[] { 1, 2 } },
                     "customer <b>request</b>"),
-                ct));
+                ct);
+                return 0;
+            });
         }
 
         var id = (long)(await Sql.ScalarAsync(db, "SELECT id FROM admin.audit_entries WHERE action = 'orders.refund'"))!;

@@ -134,7 +134,7 @@ internal sealed class AdminScope(IServiceScope scope) : IDisposable
 
     public IAdminRoleAssignmentService Assignments => scope.ServiceProvider.GetRequiredService<IAdminRoleAssignmentService>();
 
-    public Audit.IAdminAuditReader AuditReader => scope.ServiceProvider.GetRequiredService<Audit.IAdminAuditReader>();
+    public AdminKit.Audit.IAdminAuditReader AuditReader => scope.ServiceProvider.GetRequiredService<AdminKit.Audit.IAdminAuditReader>();
 
     public IAdminAuthorization Authorization => scope.ServiceProvider.GetRequiredService<IAdminAuthorization>();
 
