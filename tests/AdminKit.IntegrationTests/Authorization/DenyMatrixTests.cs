@@ -18,6 +18,10 @@ public sealed class DenyMatrixTests(PostgresFixture postgres) : IClassFixture<Po
         new(typeof(LoginRecovery), "/login/recovery"),
         new(typeof(LoginEnroll), "/login/enroll"),
         new(typeof(Logout), "/logout"),
+        new(typeof(RoleList), "/roles"),
+        new(typeof(RoleEditor), "/roles/new"),
+        new(typeof(RoleEditor), "/roles/" + AdminKit.Authorization.AdminBuiltInRoleIds.Manager),
+        new(typeof(RoleEditor), "/roles/" + Guid.NewGuid()),
         new(typeof(ModuleReadPage), "/module/read"),
         new(typeof(ModuleSecretPage), "/module/secret"),
     ];
@@ -77,6 +81,26 @@ public sealed class DenyMatrixTests(PostgresFixture postgres) : IClassFixture<Po
 
         Assert.Contains("You do not have the permission to open this page.", plain, StringComparison.Ordinal);
         Assert.Contains("This action needs a session with two-factor sign-in.", mfa, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_roles_pages_render_for_a_SuperAdmin_with_mfa()
+    {
+        var db = await MigratedDatabaseAsync();
+        await using var host = PipelineHost.Create("jwt", connectionString: db, testModule: true);
+        using var client = host.Client();
+        var cookie = host.AdminCookie(await RoleRows.SuperAdminAsync(db), mfa: true);
+
+        var list = await (await client.GetAsync("/admin/roles", cookie)).Content.ReadAsStringAsync();
+        var manager = await (await client.GetAsync("/admin/roles/" + AdminKit.Authorization.AdminBuiltInRoleIds.Manager, cookie)).Content.ReadAsStringAsync();
+        var create = await (await client.GetAsync("/admin/roles/new", cookie)).Content.ReadAsStringAsync();
+
+        Assert.Contains("adminkit-role-row", list, StringComparison.Ordinal);
+        Assert.Contains("SuperAdmin", list, StringComparison.Ordinal);
+        Assert.Contains("Built in: AdminKit sets the permissions of this role.", manager, StringComparison.Ordinal);
+        Assert.DoesNotContain("adminkit-role-save", manager, StringComparison.Ordinal);
+        Assert.Contains("data-permission=\"module.read\"", create, StringComparison.Ordinal);
+        Assert.DoesNotContain("data-permission=\"roles.manage\"", create, StringComparison.Ordinal);
     }
 
     private async Task<string> MigratedDatabaseAsync()

@@ -3,6 +3,7 @@ using AdminKit.Tests.Authorization;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Rendering;
 using Microsoft.AspNetCore.Components.Web;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace AdminKit.Tests.Shell;
 
@@ -29,6 +30,69 @@ public sealed class AdminLayoutTests : ShellTestContext
         Assert.Equal(text, layout.Find(".adminkit-forbidden").TextContent.Trim());
         Assert.Equal("AdminKit", layout.Find(".adminkit-product").TextContent.Trim());
     }
+
+    [Fact]
+    public void A_missing_two_factor_step_shows_how_to_get_one()
+    {
+        var layout = RenderThrowing(AdminForbiddenReason.MfaRequired);
+
+        layout.Find("button.throw").Click();
+
+        Assert.Equal("Sign out and sign in again with your authenticator code to continue.", layout.Find(".adminkit-forbidden-mfa").TextContent.Trim());
+        Assert.Equal("logout", layout.Find("a.adminkit-forbidden-signout").GetAttribute("href"));
+    }
+
+    [Fact]
+    public void A_missing_permission_has_no_two_factor_hint()
+    {
+        var layout = RenderThrowing(AdminForbiddenReason.MissingPermission);
+
+        layout.Find("button.throw").Click();
+
+        Assert.Empty(layout.FindAll(".adminkit-forbidden-mfa"));
+        Assert.Empty(layout.FindAll(".adminkit-forbidden-signout"));
+    }
+
+    [Fact]
+    public void A_denied_action_asks_the_route_view_to_check_the_page_again()
+    {
+        var requests = 0;
+        Services.GetRequiredService<AdminPageCheck>().Requested += (_, _) => requests++;
+        var layout = RenderThrowing(AdminForbiddenReason.MissingPermission);
+
+        layout.Find("button.throw").Click();
+
+        Assert.Equal(1, requests);
+    }
+
+    [Fact]
+    public void Another_error_does_not_check_the_page_again()
+    {
+        var requests = 0;
+        Services.GetRequiredService<AdminPageCheck>().Requested += (_, _) => requests++;
+        var layout = Render<LayoutView>(p => p
+            .Add(l => l.Layout, typeof(AdminLayout))
+            .Add(l => l.ChildContent, (RenderFragment)(b =>
+            {
+                b.OpenComponent<ThrowingButton>(0);
+                b.AddComponentParameter(1, nameof(ThrowingButton.Other), true);
+                b.CloseComponent();
+            })));
+
+        layout.Find("button.throw").Click();
+
+        Assert.Equal(0, requests);
+    }
+
+    private IRenderedComponent<LayoutView> RenderThrowing(AdminForbiddenReason reason) =>
+        Render<LayoutView>(p => p
+            .Add(l => l.Layout, typeof(AdminLayout))
+            .Add(l => l.ChildContent, (RenderFragment)(b =>
+            {
+                b.OpenComponent<ThrowingButton>(0);
+                b.AddComponentParameter(1, nameof(ThrowingButton.Reason), reason);
+                b.CloseComponent();
+            })));
 
     [Fact]
     public void Another_error_shows_the_general_error()

@@ -639,6 +639,38 @@ set below is read from the database in that transaction, never from the cache.
   `EnsureInviterCanAssignAsync` at accept: the inviter's current set must hold `admins.manage`
   and pass E6 and E8. No MFA check at accept.
 
+Pages (`AdminKit` assembly, menu group "Administration"; all `[AdminPermission("roles.manage")]`):
+
+| Route | Content |
+|---|---|
+| `/roles` | Every role with its source (built in, defined in code, custom), the number of permissions and admins; warnings for a custom role that blocks a code role and for code roles removed from code |
+| `/roles/new` | Name, description and the permission picker |
+| `/roles/{id}` | Custom role: edit, delete with a confirmation. Built-in and code role: read-only with the source. Code role removed from code: delete or convert to custom |
+
+- The permission picker is grouped by module, with the description and a sensitive mark. It lists
+  only the permissions that `IAdminRoleService.GetGrantablePermissionsAsync` returns: registered,
+  not SuperAdmin only and in the caller's set (E3, E4). Stored permissions that are no longer
+  registered show in a note; a save removes them.
+- The role picker (internal `AdminRolePicker`, placed by #4 on the admin and invitation pages)
+  reads `IAdminRoleAssignmentService.ListAssignableAsync` and disables every role that the caller
+  may not add or remove (E6, E8), also a selected one.
+- Every `AdminRoleError` has a text `RoleError<Code>` in `AdminKitStrings.resx`. An
+  `AdminForbiddenException` from a page action is not caught by the page: the layout's error
+  boundary shows it (below).
+- The pages are convenience only: every write checks every rule again in the service.
+
+Live changes in an open circuit:
+
+- `AdminRouteView`, `AdminNavMenu` and `AdminAuthorizeView` subscribe to
+  `AdminPermissionsChanged`. The route view checks the shown page again and shows the
+  access-denied content when it is no longer allowed (an allowed page is not rendered again); the
+  menu filters again; `AdminAuthorizeView` checks again.
+- A denied action (`AdminForbiddenException` in a page) reaches the layout's error boundary: it
+  shows a message, keeps the circuit and asks the route view (scoped `AdminPageCheck`) to check
+  the page again from the database (in a unit of work, not the cache), so a revoke on another
+  instance also closes the page. `MfaRequired` adds a hint and a sign-out link; the step-up page
+  (#4) replaces the hint when it ships.
+
 Audit actions, through the internal hook `IAdminRoleAuditHook` in the same unit of work (a no-op
 until the audit feature replaces it): `roles.create`, `roles.update`, `roles.delete`,
 `roles.convert` (before and after = name, description, kind, sorted permissions),

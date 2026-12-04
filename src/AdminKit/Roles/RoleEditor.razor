@@ -1,0 +1,250 @@
+@page "/roles/new"
+@page "/roles/{Id:guid}"
+@using System.ComponentModel
+@using AdminKit.Authorization
+@using AdminKit.Components
+@using AdminKit.Data
+@using AdminKit.Roles
+@using Microsoft.AspNetCore.Components
+@using Microsoft.Extensions.Localization
+@using MudBlazor
+@namespace AdminKit.Shell
+@attribute [EditorBrowsable(EditorBrowsableState.Never)]
+@attribute [AdminPermission("roles.manage")]
+@inject IAdminRoleService Roles
+@inject AdminPermissionRegistry Registry
+@inject NavigationManager Navigation
+@inject IStringLocalizer<AdminKitStrings> L
+@* Create, view, edit, delete and convert a role. Built-in and code roles are read-only; a code role
+   that is no longer declared in code can be deleted or converted. The permission picker lists only
+   the permissions that the caller may give (E3, E4). Convenience only: the service checks every
+   rule again. A rule error shows its text; a denied call goes to the layout's error boundary.
+   Not a contract. *@
+<AdminPage Title="@Title">
+  <Actions>
+    <MudButton Href="roles" Variant="Variant.Text" Class="adminkit-role-back">@L["RoleBack"]</MudButton>
+  </Actions>
+  <ChildContent>
+    @if (_error is not null)
+    {
+      <MudAlert Severity="Severity.Error" Class="adminkit-role-error">@_error</MudAlert>
+    }
+    @if (_saved)
+    {
+      <MudAlert Severity="Severity.Success" Class="adminkit-role-saved">@L["RoleSaved"]</MudAlert>
+    }
+    @if (!_loaded)
+    {
+      <MudProgressLinear Indeterminate="true" />
+    }
+    else if (Id is not null && _role is null)
+    {
+      <MudText Typo="Typo.body1" Class="adminkit-role-not-found">@L["RoleErrorNotFound"]</MudText>
+    }
+    else if (_role is not null && !IsEditable(_role))
+    {
+      @ReadOnlyView(_role)
+    }
+    else
+    {
+      if (_role is { CodeRoleConflict: true })
+      {
+        <MudAlert Severity="Severity.Warning" Class="adminkit-role-conflict">@L["RoleConflictWarning", _role.Name]</MudAlert>
+      }
+      <MudTextField T="string" @bind-Value="_name" Label="@L["RoleName"]" MaxLength="64" Required="true" Class="adminkit-role-name" />
+      <MudTextField T="string" @bind-Value="_description" Label="@L["RoleDescription"]" Lines="2" Class="adminkit-role-description" />
+      <MudText Typo="Typo.h6" HtmlTag="h2" Class="mt-6">@L["RolePermissions"]</MudText>
+      if (_grantable.Count == 0)
+      {
+        <MudText Typo="Typo.body2" Class="adminkit-picker-empty">@L["RoleNoGrantablePermissions"]</MudText>
+      }
+      foreach (var module in _grantable.GroupBy(p => p.ModuleId))
+      {
+        <div class="adminkit-picker-module">
+          <MudText Typo="Typo.subtitle1" HtmlTag="h3">@module.Key</MudText>
+          @foreach (var permission in module)
+          {
+            <div class="adminkit-picker-permission" data-permission="@permission.Name">
+              <MudCheckBox T="bool" Value="@_selected.Contains(permission.Name)" ValueChanged="@(v => Toggle(permission.Name, v))" Label="@permission.Name" />
+              <MudText Typo="Typo.caption" HtmlTag="span">@L[permission.Description]</MudText>
+              @if (permission.Sensitive)
+              {
+                <MudText Typo="Typo.caption" HtmlTag="span" Color="Color.Warning" Class="adminkit-picker-sensitive">@L["PermissionSensitive"]</MudText>
+              }
+            </div>
+          }
+        </div>
+      }
+      if (UnknownPermissions is { Count: > 0 } unknown)
+      {
+        <MudAlert Severity="Severity.Info" Class="adminkit-role-unknown">@L["RoleUnknownPermissions", string.Join(", ", unknown)]</MudAlert>
+      }
+      <div class="adminkit-page-actions mt-6">
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync" Disabled="_busy" Class="adminkit-role-save">@L["RoleSave"]</MudButton>
+        @if (_role is not null)
+        {
+          @DeleteButton(_role)
+        }
+      </div>
+    }
+  </ChildContent>
+</AdminPage>
+
+@code {
+    private AdminRoleDetails? _role;
+    private IReadOnlyList<AdminPermissionDefinition> _grantable = [];
+    private HashSet<string> _selected = new(StringComparer.Ordinal);
+    private string? _name;
+    private string? _description;
+    private string? _error;
+    private bool _loaded;
+    private bool _saved;
+    private bool _busy;
+    private bool _confirmDelete;
+
+    /// <summary>The role to show; <see langword="null"/> on <c>/roles/new</c>.</summary>
+    [Parameter]
+    public Guid? Id { get; set; }
+
+    private string Title => _role?.Name ?? (Id is null ? L["RoleNew"] : L["RolesTitle"]);
+
+    private IReadOnlyList<string> UnknownPermissions =>
+        _role is null ? [] : [.. _role.Permissions.Where(p => Registry.Find(p) is null)];
+
+    /// <inheritdoc />
+    protected override async Task OnParametersSetAsync()
+    {
+        _loaded = false;
+        _error = null;
+        _saved = false;
+        _confirmDelete = false;
+        await LoadAsync();
+    }
+
+    private static bool IsEditable(AdminRoleDetails role) => role.Kind == AdminRoleKinds.Custom;
+
+    private async Task LoadAsync()
+    {
+        _role = Id is { } id ? await Roles.GetAsync(id) : null;
+        if (_role is null || IsEditable(_role))
+        {
+            _grantable = await Roles.GetGrantablePermissionsAsync();
+        }
+
+        _name = _role?.Name;
+        _description = _role?.Description;
+        _selected = new HashSet<string>(_role?.Permissions.Where(p => _grantable.Any(g => g.Name == p)) ?? [], StringComparer.Ordinal);
+        _loaded = true;
+    }
+
+    private void Toggle(string permission, bool on)
+    {
+        if (on)
+        {
+            _selected.Add(permission);
+        }
+        else
+        {
+            _selected.Remove(permission);
+        }
+    }
+
+    private Task SaveAsync() => RunAsync(async () =>
+    {
+        if (_role is null)
+        {
+            var id = await Roles.CreateAsync(_name ?? string.Empty, _description, _selected);
+            Navigation.NavigateTo("roles/" + id);
+            return;
+        }
+
+        await Roles.UpdateAsync(_role.Id, _role.Version, _name ?? string.Empty, _description, _selected);
+        await LoadAsync();
+        _saved = true;
+    });
+
+    private Task DeleteAsync() => RunAsync(async () =>
+    {
+        await Roles.DeleteAsync(_role!.Id, _role.Version);
+        Navigation.NavigateTo("roles");
+    });
+
+    private Task ConvertAsync() => RunAsync(async () =>
+    {
+        await Roles.ConvertToCustomAsync(_role!.Id, _role.Version);
+        await LoadAsync();
+        _saved = true;
+    });
+
+    // A rule error shows its text. AdminForbiddenException is not caught: the layout's error boundary shows it.
+    private async Task RunAsync(Func<Task> action)
+    {
+        _error = null;
+        _saved = false;
+        _busy = true;
+        try
+        {
+            await action();
+        }
+        catch (AdminRoleException ex)
+        {
+            _error = AdminRoleMessages.For(L, ex);
+            _confirmDelete = false;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private RenderFragment ReadOnlyView(AdminRoleDetails role) => __builder =>
+    {
+        if (role.RemovedFromCode)
+        {
+            <MudAlert Severity="Severity.Warning" Class="adminkit-role-removed">@L["RoleRemovedText"]</MudAlert>
+        }
+        else
+        {
+            <MudAlert Severity="Severity.Info" Class="adminkit-role-source">@L[role.Kind == AdminRoleKinds.BuiltIn ? "RoleSourceBuiltIn" : "RoleSourceCode"]</MudAlert>
+        }
+        if (role.Description is not null)
+        {
+            <MudText Typo="Typo.body1" Class="adminkit-role-description">@role.Description</MudText>
+        }
+        <MudText Typo="Typo.body2" Class="adminkit-role-admins">@L["RoleAssignedCount", role.AdminCount]</MudText>
+        <MudText Typo="Typo.h6" HtmlTag="h2" Class="mt-6">@L["RolePermissions"]</MudText>
+        foreach (var module in role.Permissions.GroupBy(p => Registry.Find(p)?.ModuleId ?? p.Split('.')[0]))
+        {
+            <div class="adminkit-picker-module">
+              <MudText Typo="Typo.subtitle1" HtmlTag="h3">@module.Key</MudText>
+              <ul class="adminkit-role-permissions">
+                @foreach (var permission in module)
+                {
+                    <li data-permission="@permission">@permission</li>
+                }
+              </ul>
+            </div>
+        }
+        if (role.RemovedFromCode)
+        {
+            <div class="adminkit-page-actions mt-6">
+              <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="ConvertAsync" Disabled="_busy" Class="adminkit-role-convert">@L["RoleConvert"]</MudButton>
+              @DeleteButton(role)
+            </div>
+        }
+    };
+
+    private RenderFragment DeleteButton(AdminRoleDetails role) => __builder =>
+    {
+        if (_confirmDelete)
+        {
+            <MudAlert Severity="Severity.Warning" Class="adminkit-role-delete-confirm">@L["RoleDeleteConfirm", role.Name]</MudAlert>
+            <MudButton Variant="Variant.Filled" Color="Color.Error" OnClick="DeleteAsync" Disabled="_busy" Class="adminkit-role-delete-yes">@L["RoleDeleteConfirmButton"]</MudButton>
+            <MudButton Variant="Variant.Text" OnClick="@(() => _confirmDelete = false)" Class="adminkit-role-delete-no">@L["Cancel"]</MudButton>
+        }
+        else
+        {
+            <MudButton Variant="Variant.Outlined" Color="Color.Error" OnClick="@(() => _confirmDelete = true)" Disabled="_busy" Class="adminkit-role-delete">@L["RoleDelete"]</MudButton>
+        }
+    };
+}

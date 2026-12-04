@@ -1,8 +1,11 @@
+@using AdminKit.Roles
 @using Microsoft.AspNetCore.Components
 @namespace AdminKit.Components
+@implements IDisposable
 @inject IAdminAuthorization Authorization
+@inject AdminPermissionsChanged Changes
 @* Shows content by a permission. Convenience only: the action behind a button checks again with
-   IAdminAuthorization.EnsurePermissionAsync. *@
+   IAdminAuthorization.EnsurePermissionAsync. It checks again after a committed role change. *@
 @if (_allowed)
 {
   @ChildContent
@@ -29,6 +32,12 @@ else if (_checked)
     [Parameter]
     public RenderFragment? NotAuthorized { get; set; }
 
+    /// <summary>Stops the check after role changes.</summary>
+    public void Dispose() => Changes.Changed -= OnPermissionsChanged;
+
+    /// <inheritdoc />
+    protected override void OnInitialized() => Changes.Changed += OnPermissionsChanged;
+
     /// <inheritdoc />
     protected override async Task OnParametersSetAsync()
     {
@@ -39,6 +48,11 @@ else if (_checked)
             _checked = false;
         }
 
+        await CheckAsync();
+    }
+
+    private async Task CheckAsync()
+    {
         var permission = Permission;
         var allowed = await Authorization.HasPermissionAsync(permission);
         if (string.Equals(permission, Permission, StringComparison.Ordinal))
@@ -48,4 +62,11 @@ else if (_checked)
             _checkedPermission = permission;
         }
     }
+
+    // Raised on the thread of the commit, maybe of another circuit: back to this renderer.
+    private void OnPermissionsChanged(object? sender, AdminRoleEvent change) => _ = InvokeAsync(async () =>
+    {
+        await CheckAsync();
+        StateHasChanged();
+    });
 }

@@ -749,6 +749,29 @@ No open questions at the moment.
 - `AdminPermissionsChanged` is a singleton with an `EventHandler<AdminRoleEvent>`; it clears the
   cache before it notifies. The layout and `AdminAuthorizeView` subscribe in PR 4.
 
+## Deviations in PR 4
+
+- Permission picker: it lists only the permissions that the caller may give (registered, not
+  SuperAdmin only, in the caller's set) instead of showing the others disabled. The list comes
+  from the new internal `IAdminRoleService.GetGrantablePermissionsAsync` (E1, then the caller's
+  set from the database). Stored permissions that are no longer registered show in a note.
+- Role picker: the new internal `IAdminRoleAssignmentService.ListAssignableAsync` gives every role
+  with an `Assignable` flag (E6 and E8 by the caller's set from the database), so the picker
+  needs no permission data. The picker is a C# component (a `.razor` type is public).
+- `/roles/new` and `/roles/{id}` are one page type (`RoleEditor`) with two routes; the deny matrix
+  has a case for each route (and for a built-in role and an unknown ID).
+- Layout re-check: `AdminRouteView` (not the layout) subscribes to `AdminPermissionsChanged`,
+  because it knows the page type. A denied page shows the access-denied content in place (as for a
+  denied navigation), not a navigation to `/access-denied`. After an `AdminForbiddenException` the
+  error boundary asks for a check from the database (scoped `AdminPageCheck`).
+- `MfaRequired` in the error boundary: no step-up page exists yet (#4 moved `/step-up` to a later
+  PR), so the boundary shows the message, a hint to sign in again with the authenticator code and
+  a sign-out link. #4 replaces them with a redirect to `/step-up?ReturnUrl=...`.
+- The menu (`AdminNavMenu`) also filters again after `AdminPermissionsChanged`.
+- `AdminAuthorizeView` and `AdminNavMenu` implement `IDisposable` (new public API lines).
+- Registry unit tests that built a registry without the built-in permissions now include them:
+  the AdminKit assembly scan finds the new `roles.manage` pages.
+
 ## Revision log
 
 - Round 2 (plan review CHANGES, no blocking item): two read paths, database in a unit and cache

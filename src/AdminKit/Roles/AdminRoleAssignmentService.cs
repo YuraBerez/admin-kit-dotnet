@@ -6,6 +6,14 @@ using Npgsql;
 
 namespace AdminKit.Roles;
 
+/// <summary>A role in the role picker.</summary>
+/// <param name="Id">The role ID.</param>
+/// <param name="Name">The name.</param>
+/// <param name="Kind">One of <see cref="AdminRoleKinds"/>.</param>
+/// <param name="Description">The description.</param>
+/// <param name="Assignable">The caller may add or remove it (E6, E8). The picker disables the other roles.</param>
+internal sealed record AdminAssignableRole(Guid Id, string Name, string Kind, string? Description, bool Assignable);
+
 /// <summary>
 /// The roles of admins: the seam for the admin pages and invitations (#4). Every method runs in
 /// <see cref="IAdminUnitOfWork.ExecuteAsync{T}"/> and joins the caller's unit.
@@ -14,6 +22,12 @@ internal interface IAdminRoleAssignmentService
 {
     /// <summary>The role IDs of an admin. Needs <c>admins.manage</c>.</summary>
     Task<IReadOnlyList<Guid>> GetRolesAsync(Guid adminId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Every role, with the flag that the caller may add or remove it (E6, E8), for the role picker.
+    /// Needs <c>admins.manage</c>. Convenience only: <see cref="SetRolesAsync"/> checks again.
+    /// </summary>
+    Task<IReadOnlyList<AdminAssignableRole>> ListAssignableAsync(CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Makes the roles of <paramref name="adminId"/> equal to <paramref name="roleIds"/> (rules E1, E6 to E9).
@@ -68,6 +82,24 @@ internal sealed class AdminRoleAssignmentService(
             await using (context.ConfigureAwait(false))
             {
                 return await context.RoleAssignments.AsNoTracking().Where(a => a.AdminId == adminId).Select(a => a.RoleId).ToListAsync(ct).ConfigureAwait(false);
+            }
+        }, cancellationToken);
+
+    public Task<IReadOnlyList<AdminAssignableRole>> ListAssignableAsync(CancellationToken cancellationToken = default) =>
+        unitOfWork.ExecuteAsync<IReadOnlyList<AdminAssignableRole>>(async ct =>
+        {
+            var caller = await access.EnsureCallerAsync(Permission, ct).ConfigureAwait(false);   // E1
+            var context = await contexts.CreateAsync(ct).ConfigureAwait(false);
+            await using (context.ConfigureAwait(false))
+            {
+                var callerIsSuperAdmin = await IsActiveSuperAdminAsync(context, caller.Id, ct).ConfigureAwait(false);
+                var roles = await context.Roles.AsNoTracking().Include(r => r.Permissions).ToListAsync(ct).ConfigureAwait(false);
+                return [.. roles
+                    .Select(r => new AdminAssignableRole(r.Id, r.Name, r.Kind, r.Description,
+                        AdminRoleRules.FirstMissing(access.SetOf(r), caller.Set) is null                         // E6
+                        && AdminRoleRules.CanChangeSuperAdmin(callerIsSuperAdmin, [r.Id])))                      // E8
+                    .OrderBy(r => r.Kind != AdminRoleKinds.BuiltIn)
+                    .ThenBy(r => r.Name, StringComparer.OrdinalIgnoreCase)];
             }
         }, cancellationToken);
 
@@ -240,14 +272,17 @@ internal sealed class AdminRoleAssignmentService(
             return;
         }
 
-        var callerIsSuperAdmin = await context.RoleAssignments.AnyAsync(
-            a => a.AdminId == callerId && a.RoleId == AdminBuiltInRoleIds.SuperAdmin && context.Admins.Any(admin => admin.Id == a.AdminId && admin.IsActive),
-            cancellationToken).ConfigureAwait(false);
+        var callerIsSuperAdmin = await IsActiveSuperAdminAsync(context, callerId, cancellationToken).ConfigureAwait(false);
         if (!AdminRoleRules.CanChangeSuperAdmin(callerIsSuperAdmin, list))
         {
             throw access.Deny(actor, Permission, "E8");
         }
     }
+
+    private static Task<bool> IsActiveSuperAdminAsync(AdminKitDbContext context, Guid adminId, CancellationToken cancellationToken) =>
+        context.RoleAssignments.AnyAsync(
+            a => a.AdminId == adminId && a.RoleId == AdminBuiltInRoleIds.SuperAdmin && context.Admins.Any(admin => admin.Id == a.AdminId && admin.IsActive),
+            cancellationToken);
 
     private static async Task<Dictionary<Guid, AdminRole>> LoadRolesAsync(AdminKitDbContext context, IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken)
     {

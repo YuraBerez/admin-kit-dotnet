@@ -52,6 +52,7 @@ AdminKit.Components.AdminAuthorizeView
 AdminKit.Components.AdminAuthorizeView.AdminAuthorizeView() -> void
 AdminKit.Components.AdminAuthorizeView.ChildContent.get -> Microsoft.AspNetCore.Components.RenderFragment?
 AdminKit.Components.AdminAuthorizeView.ChildContent.set -> void
+AdminKit.Components.AdminAuthorizeView.Dispose() -> void
 AdminKit.Components.AdminAuthorizeView.NotAuthorized.get -> Microsoft.AspNetCore.Components.RenderFragment?
 AdminKit.Components.AdminAuthorizeView.NotAuthorized.set -> void
 AdminKit.Components.AdminAuthorizeView.Permission.get -> string!
@@ -74,6 +75,7 @@ AdminKit.Shell.AdminLayout
 AdminKit.Shell.AdminLayout.AdminLayout() -> void
 AdminKit.Shell.AdminNavMenu
 AdminKit.Shell.AdminNavMenu.AdminNavMenu() -> void
+AdminKit.Shell.AdminNavMenu.Dispose() -> void
 AdminKit.Shell.AdminRoutes
 AdminKit.Shell.AdminRoutes.AdminRoutes() -> void
 AdminKit.Shell.Dashboard
@@ -90,11 +92,18 @@ AdminKit.Shell.Logout
 AdminKit.Shell.Logout.Logout() -> void
 AdminKit.Shell.NotFound
 AdminKit.Shell.NotFound.NotFound() -> void
+AdminKit.Shell.RoleEditor
+AdminKit.Shell.RoleEditor.Id.get -> System.Guid?
+AdminKit.Shell.RoleEditor.Id.set -> void
+AdminKit.Shell.RoleEditor.RoleEditor() -> void
+AdminKit.Shell.RoleList
+AdminKit.Shell.RoleList.RoleList() -> void
 AdminKit.Shell.SignInLayout
 AdminKit.Shell.SignInLayout.SignInLayout() -> void
 Microsoft.AspNetCore.Builder.AdminKitApplicationBuilderExtensions
 Microsoft.Extensions.DependencyInjection.AdminKitServiceCollectionExtensions
 Microsoft.Extensions.Hosting.AdminKitHostExtensions
+override AdminKit.Components.AdminAuthorizeView.OnInitialized() -> void
 override AdminKit.Components.AdminAuthorizeView.OnParametersSetAsync() -> System.Threading.Tasks.Task!
 override AdminKit.Shell.AdminLayout.OnParametersSetAsync() -> System.Threading.Tasks.Task!
 override AdminKit.Shell.AdminNavMenu.OnInitializedAsync() -> System.Threading.Tasks.Task!
@@ -103,6 +112,8 @@ override AdminKit.Shell.LoginEnroll.OnInitializedAsync() -> System.Threading.Tas
 override AdminKit.Shell.LoginMfa.OnInitializedAsync() -> System.Threading.Tasks.Task!
 override AdminKit.Shell.LoginRecovery.OnInitializedAsync() -> System.Threading.Tasks.Task!
 override AdminKit.Shell.NotFound.OnInitialized() -> void
+override AdminKit.Shell.RoleEditor.OnParametersSetAsync() -> System.Threading.Tasks.Task!
+override AdminKit.Shell.RoleList.OnInitializedAsync() -> System.Threading.Tasks.Task!
 static Microsoft.AspNetCore.Builder.AdminKitApplicationBuilderExtensions.MapAdminKit(this Microsoft.AspNetCore.Builder.IApplicationBuilder! app, string! prefix = "/admin") -> Microsoft.AspNetCore.Builder.IApplicationBuilder!
 static Microsoft.Extensions.DependencyInjection.AdminKitServiceCollectionExtensions.AddAdminKit(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, System.Action<AdminKit.AdminKitOptions!>! configure) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
 static Microsoft.Extensions.Hosting.AdminKitHostExtensions.RunAdminKitCommandsAsync(this Microsoft.Extensions.Hosting.IHost! host, string![]! args) -> System.Threading.Tasks.Task<bool>!
@@ -120,4 +131,6 @@ static Microsoft.Extensions.Hosting.AdminKitHostExtensions.RunAdminKitCommandsAs
 ~override AdminKit.Shell.LoginRecovery.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
 ~override AdminKit.Shell.Logout.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
 ~override AdminKit.Shell.NotFound.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+~override AdminKit.Shell.RoleEditor.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+~override AdminKit.Shell.RoleList.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
 ~override AdminKit.Shell.SignInLayout.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void

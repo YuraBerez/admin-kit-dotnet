@@ -1,0 +1,75 @@
+@page "/roles"
+@using System.ComponentModel
+@using AdminKit.Components
+@using AdminKit.Roles
+@using Microsoft.AspNetCore.Components
+@using Microsoft.Extensions.Localization
+@using MudBlazor
+@namespace AdminKit.Shell
+@attribute [EditorBrowsable(EditorBrowsableState.Never)]
+@attribute [AdminPermission("roles.manage")]
+@inject IAdminRoleService Roles
+@inject IStringLocalizer<AdminKitStrings> L
+@* The roles list: built-in roles first, then by name. Warnings for a custom role that blocks a code
+   role of the same name, and for code roles that are no longer declared in code. The service checks
+   roles.manage again. Not a contract. *@
+<AdminPage Title="@L["RolesTitle"]">
+  <Actions>
+    <MudButton Href="roles/new" Variant="Variant.Filled" Color="Color.Primary" Class="adminkit-role-new">@L["RoleNew"]</MudButton>
+  </Actions>
+  <ChildContent>
+    @if (_roles is null)
+    {
+      <MudProgressLinear Indeterminate="true" />
+    }
+    else
+    {
+      foreach (var role in _roles.Where(r => r.CodeRoleConflict))
+      {
+        <MudAlert Severity="Severity.Warning" Class="adminkit-role-conflict">@L["RoleConflictWarning", role.Name]</MudAlert>
+      }
+      foreach (var role in _roles.Where(r => r.RemovedFromCode))
+      {
+        <MudAlert Severity="Severity.Warning" Class="adminkit-role-removed">@L["RoleRemovedWarning", role.Name]</MudAlert>
+      }
+      <MudSimpleTable Dense="true" Hover="true" Class="adminkit-roles">
+        <thead>
+          <tr>
+            <th>@L["RoleName"]</th>
+            <th>@L["RoleKind"]</th>
+            <th>@L["RolePermissionCount"]</th>
+            <th>@L["RoleAdminCount"]</th>
+          </tr>
+        </thead>
+        <tbody>
+          @foreach (var role in _roles)
+          {
+            <tr class="adminkit-role-row">
+              <td><MudLink Href="@("roles/" + role.Id)">@role.Name</MudLink></td>
+              <td>@KindText(role.Kind)</td>
+              <td>@role.PermissionCount</td>
+              <td>@role.AdminCount</td>
+            </tr>
+          }
+        </tbody>
+      </MudSimpleTable>
+    }
+  </ChildContent>
+</AdminPage>
+
+@code {
+    private IReadOnlyList<AdminRoleSummary>? _roles;
+
+    /// <inheritdoc />
+    protected override async Task OnInitializedAsync() => _roles = await Roles.ListAsync();
+
+    private string KindText(string kind) => L[RoleKindKey(kind)];
+
+    /// <summary>The resource key of a role kind.</summary>
+    internal static string RoleKindKey(string kind) => kind switch
+    {
+        AdminKit.Data.AdminRoleKinds.BuiltIn => "RoleKindBuiltIn",
+        AdminKit.Data.AdminRoleKinds.Code => "RoleKindCode",
+        _ => "RoleKindCustom",
+    };
+}

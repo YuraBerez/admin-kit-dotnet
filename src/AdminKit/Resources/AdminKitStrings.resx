@@ -208,4 +208,180 @@
     <value>You are signed out.</value>
     <comment>Shown on the sign-out page without a session.</comment>
   </data>
+  <data name="ForbiddenMfaHint" xml:space="preserve">
+    <value>Sign out and sign in again with your authenticator code to continue.</value>
+    <comment>Shown under a denied action that needs a two-factor session.</comment>
+  </data>
+  <data name="MenuAdministration" xml:space="preserve">
+    <value>Administration</value>
+    <comment>Menu group of the roles and admins pages.</comment>
+  </data>
+  <data name="RolesTitle" xml:space="preserve">
+    <value>Roles</value>
+    <comment>Title of the roles page and its menu entry.</comment>
+  </data>
+  <data name="RoleNew" xml:space="preserve">
+    <value>New role</value>
+    <comment>Button and page title to create a custom role.</comment>
+  </data>
+  <data name="RoleBack" xml:space="preserve">
+    <value>All roles</value>
+    <comment>Link from a role back to the roles list.</comment>
+  </data>
+  <data name="RoleName" xml:space="preserve">
+    <value>Name</value>
+    <comment>Role name column and field.</comment>
+  </data>
+  <data name="RoleDescription" xml:space="preserve">
+    <value>Description</value>
+    <comment>Role description field.</comment>
+  </data>
+  <data name="RoleKind" xml:space="preserve">
+    <value>Source</value>
+    <comment>Column with the kind of a role.</comment>
+  </data>
+  <data name="RolePermissionCount" xml:space="preserve">
+    <value>Permissions</value>
+    <comment>Column with the number of permissions of a role.</comment>
+  </data>
+  <data name="RoleAdminCount" xml:space="preserve">
+    <value>Admins</value>
+    <comment>Column with the number of admins that have a role.</comment>
+  </data>
+  <data name="RoleKindBuiltIn" xml:space="preserve">
+    <value>Built in</value>
+    <comment>Kind of a role that AdminKit gives (SuperAdmin, Admin, Manager).</comment>
+  </data>
+  <data name="RoleKindCode" xml:space="preserve">
+    <value>Defined in code</value>
+    <comment>Kind of a role that the host declares in code.</comment>
+  </data>
+  <data name="RoleKindCustom" xml:space="preserve">
+    <value>Custom</value>
+    <comment>Kind of a role that an admin created in the UI.</comment>
+  </data>
+  <data name="RoleConflictWarning" xml:space="preserve">
+    <value>The custom role {0} has the name of a role defined in code. The role from code is not applied until the custom role is renamed or deleted.</value>
+    <comment>{0} = role name.</comment>
+  </data>
+  <data name="RoleRemovedWarning" xml:space="preserve">
+    <value>The role {0} is no longer defined in code and gives no permissions. Delete it or convert it to a custom role.</value>
+    <comment>{0} = role name.</comment>
+  </data>
+  <data name="RoleRemovedText" xml:space="preserve">
+    <value>This role is no longer defined in code and gives no permissions. Its admins keep it. Delete it or convert it to a custom role.</value>
+    <comment>Read-only view of a code role that was removed from code.</comment>
+  </data>
+  <data name="RoleSourceBuiltIn" xml:space="preserve">
+    <value>Built in: AdminKit sets the permissions of this role. It cannot be changed.</value>
+    <comment>Read-only view of a built-in role.</comment>
+  </data>
+  <data name="RoleSourceCode" xml:space="preserve">
+    <value>Defined in code: the application sets the permissions of this role. It cannot be changed here.</value>
+    <comment>Read-only view of a code role.</comment>
+  </data>
+  <data name="RoleAssignedCount" xml:space="preserve">
+    <value>Admins with this role: {0}</value>
+    <comment>{0} = number of admins.</comment>
+  </data>
+  <data name="RolePermissions" xml:space="preserve">
+    <value>Permissions</value>
+    <comment>Heading of the permission list or picker.</comment>
+  </data>
+  <data name="RoleNoGrantablePermissions" xml:space="preserve">
+    <value>There are no permissions that you can give to a role.</value>
+    <comment>Permission picker without permissions.</comment>
+  </data>
+  <data name="PermissionSensitive" xml:space="preserve">
+    <value>Sensitive: needs two-factor sign-in</value>
+    <comment>Mark of a sensitive permission in the picker.</comment>
+  </data>
+  <data name="RoleUnknownPermissions" xml:space="preserve">
+    <value>These permissions are no longer registered and give nothing. Saving the role removes them: {0}</value>
+    <comment>{0} = comma-separated permission names.</comment>
+  </data>
+  <data name="RoleSave" xml:space="preserve">
+    <value>Save</value>
+    <comment>Save button of the role editor.</comment>
+  </data>
+  <data name="RoleSaved" xml:space="preserve">
+    <value>The role was saved.</value>
+    <comment>Message after a save or a convert.</comment>
+  </data>
+  <data name="RoleConvert" xml:space="preserve">
+    <value>Convert to custom role</value>
+    <comment>Button for a code role that was removed from code.</comment>
+  </data>
+  <data name="RoleDelete" xml:space="preserve">
+    <value>Delete</value>
+    <comment>Delete button of a role.</comment>
+  </data>
+  <data name="RoleDeleteConfirm" xml:space="preserve">
+    <value>Delete the role {0}? This cannot be undone.</value>
+    <comment>{0} = role name.</comment>
+  </data>
+  <data name="RoleDeleteConfirmButton" xml:space="preserve">
+    <value>Delete role</value>
+    <comment>Confirm button of the role delete.</comment>
+  </data>
+  <data name="Cancel" xml:space="preserve">
+    <value>Cancel</value>
+    <comment>Cancel button.</comment>
+  </data>
+  <data name="RolePickerLocked" xml:space="preserve">
+    <value>You cannot add or remove this role.</value>
+    <comment>Role picker: a role that the admin may not give or take.</comment>
+  </data>
+  <data name="RoleErrorNotFound" xml:space="preserve">
+    <value>The role does not exist. It was maybe deleted.</value>
+    <comment>Role error NotFound.</comment>
+  </data>
+  <data name="RoleErrorAdminNotFound" xml:space="preserve">
+    <value>The admin does not exist.</value>
+    <comment>Role error AdminNotFound.</comment>
+  </data>
+  <data name="RoleErrorReadOnly" xml:space="preserve">
+    <value>Built-in roles and roles defined in code cannot be changed or deleted.</value>
+    <comment>Role error ReadOnly (E2).</comment>
+  </data>
+  <data name="RoleErrorNotRemovedFromCode" xml:space="preserve">
+    <value>Only a role that is no longer defined in code can be converted.</value>
+    <comment>Role error NotRemovedFromCode.</comment>
+  </data>
+  <data name="RoleErrorConcurrency" xml:space="preserve">
+    <value>The role was changed by another admin. Reload the page.</value>
+    <comment>Role error Concurrency.</comment>
+  </data>
+  <data name="RoleErrorNameEmpty" xml:space="preserve">
+    <value>Enter a name.</value>
+    <comment>Role error NameEmpty (E11).</comment>
+  </data>
+  <data name="RoleErrorNameTooLong" xml:space="preserve">
+    <value>The name can have at most 64 characters.</value>
+    <comment>Role error NameTooLong (E11).</comment>
+  </data>
+  <data name="RoleErrorNameReserved" xml:space="preserve">
+    <value>The name {0} is reserved for a built-in role or a role defined in code.</value>
+    <comment>Role error NameReserved (E11). {0} = name.</comment>
+  </data>
+  <data name="RoleErrorNameTaken" xml:space="preserve">
+    <value>A role with the name {0} already exists.</value>
+    <comment>Role error NameTaken (E11). {0} = name.</comment>
+  </data>
+  <data name="RoleErrorUnknownPermission" xml:space="preserve">
+    <value>The permission {0} is not registered.</value>
+    <comment>Role error UnknownPermission (E3). {0} = permission.</comment>
+  </data>
+  <data name="RoleErrorSuperAdminOnlyPermission" xml:space="preserve">
+    <value>The permission {0} is for SuperAdmin only.</value>
+    <comment>Role error SuperAdminOnlyPermission (E3). {0} = permission.</comment>
+  </data>
+  <data name="RoleErrorAssigned" xml:space="preserve">
+    <value>The role cannot be deleted: {0} admins have it. Remove it from them first.</value>
+    <comment>Role error Assigned (E10). {0} = number of admins.</comment>
+  </data>
+  <data name="RoleErrorLastSuperAdmin" xml:space="preserve">
+    <value>At least one active admin must keep the SuperAdmin role.</value>
+    <comment>Role error LastSuperAdmin (E9).</comment>
+  </data>
 </root>

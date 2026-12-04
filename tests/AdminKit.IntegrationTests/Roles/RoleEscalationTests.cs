@@ -179,15 +179,36 @@ public sealed class RoleEscalationTests(PostgresFixture postgres) : IClassFixtur
     private const AdminForbiddenReason MissingPermission = AdminForbiddenReason.MissingPermission;
 
     /// <summary>Every method of both services; a denied caller gets the same reason from each.</summary>
+    [Fact]
+    public async Task The_pickers_offer_only_what_the_caller_may_give()
+    {
+        // E4 for the permission picker, E6 and E8 for the role picker.
+        using var host = await RoleHost.CreateAsync(postgres, open: true);
+        var caller = await RoleRows.AdminWithAsync(host.Db, RolesManage, AdminsManage, Read);
+        var weaker = await RoleRows.CreateCustomAsync(host.Db, Read);
+        var stronger = await RoleRows.CreateCustomAsync(host.Db, Read, Secret);
+        using var scope = host.As(caller);
+
+        var permissions = await scope.Roles.GetGrantablePermissionsAsync(default);
+        var roles = (await scope.Assignments.ListAssignableAsync(default)).ToDictionary(r => r.Id, r => r.Assignable);
+
+        Assert.Equal([AdminsManage, Read, RolesManage], permissions.Select(p => p.Name));
+        Assert.True(roles[weaker]);
+        Assert.False(roles[stronger]);
+        Assert.False(roles[AdminBuiltInRoleIds.SuperAdmin]);
+    }
+
     private static Func<Task>[] AllCalls(AdminScope scope, Guid roleId, Guid adminId) =>
     [
         () => scope.Roles.ListAsync(default),
         () => scope.Roles.GetAsync(roleId, default),
+        () => scope.Roles.GetGrantablePermissionsAsync(default),
         () => scope.Roles.CreateAsync("New role", null, Set(Read), default),
         () => scope.Roles.UpdateAsync(roleId, 1, "Changed", null, Set(), default),
         () => scope.Roles.DeleteAsync(roleId, 1, default),
         () => scope.Roles.ConvertToCustomAsync(roleId, 1, default),
         () => scope.Assignments.GetRolesAsync(adminId, default),
+        () => scope.Assignments.ListAssignableAsync(default),
         () => scope.Assignments.SetRolesAsync(adminId, Ids(roleId), default),
         () => scope.Assignments.SetRolesAsync(adminId, Ids(), default),
         () => scope.Assignments.EnsureCanAssignAsync(Ids(roleId), default),
