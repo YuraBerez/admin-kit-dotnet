@@ -404,7 +404,10 @@ after the migration, in its own transaction, on the migration connection:
    (defense in depth). Statements: `GRANT USAGE ON SCHEMA admin`, `GRANT SELECT, INSERT, UPDATE,
    DELETE ON ALL TABLES IN SCHEMA admin`, `GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA admin`.
    #6 narrows `audit_entries` to `SELECT, INSERT, DELETE`. No string-built SQL in C#, so no
-   CA2100.
+   CA2100. The transaction starts with `pg_advisory_xact_lock(<constant key>)`, because concurrent
+   `GRANT` statements on one object fail with "tuple concurrently updated" (PR 1 review). After
+   the grants, `REVOKE ALL ON admin.__migrations_history` keeps the runtime role off the history
+   table.
 
 | Path | Grants |
 |---|---|

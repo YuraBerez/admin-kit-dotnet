@@ -32,20 +32,41 @@ internal sealed class AdminUnitOfWork(AdminKitDataSource dataSource) : IAdminUni
                 _current.Value = new ActiveUnit(connection, transaction);
                 try
                 {
-                    var result = await work(cancellationToken).ConfigureAwait(false);
+                    T result;
+                    try
+                    {
+                        result = await work(cancellationToken).ConfigureAwait(false);
+                    }
+                    catch
+                    {
+                        await TryRollbackAsync(transaction).ConfigureAwait(false);
+                        throw;
+                    }
+
+                    // A failed commit is not followed by a rollback: the server ends the transaction,
+                    // and a second error would hide the commit error. Dispose cleans up.
                     await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
                     return result;
-                }
-                catch
-                {
-                    await transaction.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
-                    throw;
                 }
                 finally
                 {
                     _current.Value = null;
                 }
             }
+        }
+    }
+
+    // The exception of the work is the one the caller must see. A rollback that fails too (for
+    // example on a broken connection) must not replace it; dispose closes the connection.
+    private static async Task TryRollbackAsync(DbTransaction transaction)
+    {
+        try
+        {
+            await transaction.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is DbException or InvalidOperationException)
+        {
+            // The original exception is rethrown by the caller.
         }
     }
 

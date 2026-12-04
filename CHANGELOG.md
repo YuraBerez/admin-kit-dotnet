@@ -29,7 +29,8 @@ All notable changes are listed here. The format follows
 - `IAdminUnitOfWork`: one connection and one transaction for the AdminKit contexts in a unit.
 - `app.RunAdminKitCommandsAsync(args)` with `admin-kit migrate [--grant-to <role>]`, run from the
   host's own executable. Exit codes 0, 1 and 2. The role name is checked (`public` and `pg_*`
-  are rejected, the role must exist) and is never part of the SQL text.
+  are rejected, the role must exist) and is never part of the SQL text. Grants are serialized
+  with an advisory lock, and the runtime role gets no rights on `admin.__migrations_history`.
 - `ApplyMigrationsOnStart`: migrations before the server accepts requests, with an optional grant
   to the runtime role (`MigrationsGrantTo`).
 - The sample host calls `AddAdminKit` and `RunAdminKitCommandsAsync`.

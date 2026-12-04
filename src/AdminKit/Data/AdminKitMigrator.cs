@@ -15,9 +15,20 @@ internal sealed partial class AdminKitMigrator(
     ILoggerFactory loggerFactory,
     ILogger<AdminKitMigrator> logger)
 {
+    /// <summary>
+    /// The key of the transaction-level advisory lock that serializes the grant. Two hosts that
+    /// start together grant on the same objects, and concurrent GRANT statements on one object fail
+    /// with "tuple concurrently updated". The value is the ASCII text "AdmnKitG" as a 64-bit
+    /// integer; it never changes, so that every AdminKit version takes the same lock.
+    /// </summary>
+    internal const long GrantLockKey = 0x41646D6E4B697447;
+
     // The role name is never part of the SQL text. It goes in as a parameter, and format('%I')
-    // quotes it as one identifier. The DO block rejects PUBLIC and pg_* again.
+    // quotes it as one identifier. The DO block rejects PUBLIC and pg_* again. The runtime role gets
+    // no rights on the migrations history table: a row change there would make a later migration
+    // run again or be skipped.
     private const string GrantSql = """
+        SELECT pg_advisory_xact_lock(@lock_key);
         SELECT set_config('adminkit.grant_to', @role, true);
         DO $grant$
         DECLARE
@@ -29,6 +40,7 @@ internal sealed partial class AdminKitMigrator(
           EXECUTE format('GRANT USAGE ON SCHEMA admin TO %I', role_name);
           EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA admin TO %I', role_name);
           EXECUTE format('GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA admin TO %I', role_name);
+          EXECUTE format('REVOKE ALL ON admin.__migrations_history FROM %I', role_name);
         END
         $grant$;
         """;
@@ -100,6 +112,7 @@ internal sealed partial class AdminKitMigrator(
                 var command = new NpgsqlCommand(GrantSql, connection, transaction);
                 await using (command.ConfigureAwait(false))
                 {
+                    command.Parameters.AddWithValue("lock_key", GrantLockKey);
                     command.Parameters.AddWithValue("role", role);
                     await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
                 }

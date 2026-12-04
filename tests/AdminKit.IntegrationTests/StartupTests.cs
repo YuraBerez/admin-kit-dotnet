@@ -52,6 +52,36 @@ public sealed class StartupTests(PostgresFixture postgres) : IClassFixture<Postg
     }
 
     [Fact]
+    public async Task Hosts_that_start_together_with_a_grant_all_start()
+    {
+        var owner = await postgres.CreateRoleAsync("owner");
+        var runtime = await postgres.CreateRoleAsync("runtime");
+        var db = await postgres.CreateDatabaseAsync(owner);
+        var settings = new Dictionary<string, string?>
+        {
+            ["ConnectionStrings:AdminKit"] = postgres.As(db, runtime),
+            ["ConnectionStrings:AdminKitMigrations"] = postgres.As(db, owner),
+            ["AdminKit:ApplyMigrationsOnStart"] = "true",
+            ["AdminKit:MigrationsGrantTo"] = runtime,
+        };
+        var factories = Enumerable.Range(0, 6).Select(_ => new TestHostFactory(settings)).ToList();
+        try
+        {
+            await Task.WhenAll(factories.Select(f => Task.Run(() => f.CreateClient().Dispose())));
+        }
+        finally
+        {
+            foreach (var factory in factories)
+            {
+                await factory.DisposeAsync();
+            }
+        }
+
+        Assert.Equal(1L, await Sql.ScalarAsync(db, "SELECT count(*) FROM admin.__migrations_history"));
+        Assert.Equal(0L, await Sql.ScalarAsync(postgres.As(db, runtime), "SELECT count(*) FROM admin.settings"));
+    }
+
+    [Fact]
     public async Task Migration_role_grants_the_runtime_role_on_start()
     {
         var owner = await postgres.CreateRoleAsync("owner");

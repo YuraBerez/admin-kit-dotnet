@@ -84,6 +84,30 @@ public sealed class AdminUnitOfWorkTests : IDisposable
     }
 
     [Fact]
+    public async Task Failed_rollback_does_not_hide_the_exception_of_the_work()
+    {
+        _dataSource.OnTransaction = t => t.RollbackFails = true;
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            _unitOfWork.ExecuteAsync<int>(_ => throw new InvalidOperationException("work failed")));
+
+        Assert.Equal("work failed", ex.Message);
+        Assert.True(Assert.Single(Assert.Single(_dataSource.Connections).Transactions).RolledBack);
+    }
+
+    [Fact]
+    public async Task Failed_commit_is_not_followed_by_a_rollback()
+    {
+        _dataSource.OnTransaction = t => t.CommitFails = true;
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => _unitOfWork.ExecuteAsync(_ => Task.FromResult(1)));
+
+        Assert.Equal("commit failed", ex.Message);
+        Assert.False(Assert.Single(Assert.Single(_dataSource.Connections).Transactions).RolledBack);
+        Assert.Null(_unitOfWork.Current);
+    }
+
+    [Fact]
     public async Task Work_is_required()
     {
         await Assert.ThrowsAsync<ArgumentNullException>(() => _unitOfWork.ExecuteAsync<int>(null!));

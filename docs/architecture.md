@@ -266,8 +266,11 @@ Recommended setup: two PostgreSQL roles.
   (`o.MigrationsConnectionString`).
 - **Runtime role**: used by the running host. `--grant-to` gives it `USAGE` on schema `admin`,
   `SELECT`, `INSERT`, `UPDATE` and `DELETE` on the tables, `USAGE` and `SELECT` on the sequences,
-  and only `SELECT`, `INSERT` and `DELETE` on `audit_entries`. It does not own the tables, so it
-  cannot drop or disable a trigger.
+  and only `SELECT`, `INSERT` and `DELETE` on `audit_entries`. It gets no rights on
+  `admin.__migrations_history`: a changed row there would make a later migration run again or be
+  skipped. It does not own the tables, so it cannot drop or disable a trigger.
+- The grant takes a transaction-level advisory lock with a fixed key first, so hosts that start
+  together do not grant at the same time (concurrent `GRANT` on one object fails in PostgreSQL).
 - With `ApplyMigrationsOnStart` and a migration role, `o.MigrationsGrantTo = "<runtime-role>"`
   makes the same grant after every startup migration, so the new tables of an upgrade get the
   rights. Without it, AdminKit logs a warning at start. `MigrationsGrantTo` needs
