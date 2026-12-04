@@ -1,0 +1,33 @@
+@using System.ComponentModel
+@using Microsoft.AspNetCore.Components
+@using Microsoft.AspNetCore.Components.Routing
+@using Microsoft.Extensions.Localization
+@using MudBlazor
+@namespace AdminKit.Shell
+@attribute [EditorBrowsable(EditorBrowsableState.Never)]
+@inject AdminMenu Menu
+@inject IStringLocalizer<AdminKitStrings> L
+@* The menu from the internal registry. Not a contract. *@
+<MudNavMenu>
+  @foreach (var group in Menu.Groups)
+  {
+    if (group.Title is null)
+    {
+      @Links(group.Items)
+    }
+    else
+    {
+      <MudNavGroup Title="@L[group.Title]" Expanded="true">@Links(group.Items)</MudNavGroup>
+    }
+  }
+</MudNavMenu>
+
+@code {
+    private RenderFragment Links(IReadOnlyList<AdminMenuItem> items) => __builder =>
+    {
+        foreach (var item in items)
+        {
+            <MudNavLink Href="@item.Href" Icon="@item.Icon" Match="@(item.Href.Length == 0 ? NavLinkMatch.All : NavLinkMatch.Prefix)">@L[item.Title]</MudNavLink>
+        }
+    };
+}

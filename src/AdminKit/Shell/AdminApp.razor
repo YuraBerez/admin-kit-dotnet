@@ -3,20 +3,33 @@
 @using Microsoft.AspNetCore.Components.Routing
 @using Microsoft.AspNetCore.Components.Web
 @using Microsoft.AspNetCore.Http
+@using Microsoft.Extensions.Localization
 @namespace AdminKit.Shell
 @attribute [EditorBrowsable(EditorBrowsableState.Never)]
-@* The root of the admin. Not a contract: the shell can change in any version. *@
+@inject IStringLocalizer<AdminKitStrings> L
+@* The root of the admin. Not a contract: the shell can change in any version. The reconnect UI
+   is here and not in the interactive layout: Blazor finds #components-reconnect-modal once at
+   start, and the interactive render replaces the prerendered layout. *@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <base href="@BaseHref" />
-    <HeadOutlet @rendermode="PageRenderMode" />
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <base href="@BaseHref" />
+  <link rel="stylesheet" href="@Assets["_content/MudBlazor/MudBlazor.min.css"]" />
+  <link rel="stylesheet" href="@Assets["_content/AdminKit/adminkit.css"]" />
+  <ImportMap />
+  <HeadOutlet @rendermode="PageRenderMode" />
 </head>
 <body>
-    <AdminRoutes @rendermode="PageRenderMode" />
-    <script src="_framework/blazor.web.js"></script>
+  <AdminRoutes @rendermode="PageRenderMode" />
+  <div id="components-reconnect-modal" class="adminkit-reconnect" role="status">
+    <p class="adminkit-reconnect-retrying">@L["ReconnectRetrying"]</p>
+    <p class="adminkit-reconnect-failed">@L["ReconnectFailed"]</p>
+    <p class="adminkit-reconnect-rejected">@L["ReconnectRejected"]</p>
+  </div>
+  <script src="_framework/blazor.web.js"></script>
+  <script src="@Assets["_content/MudBlazor/MudBlazor.min.js"]"></script>
 </body>
 </html>
 
@@ -27,7 +40,7 @@
     // {host PathBase}{prefix}/: links outside it are external, so admin navigation never enters the host router.
     private string BaseHref => HttpContext.Request.PathBase + "/";
 
-    // Pages with [ExcludeFromInteractiveRouting] (sign-in, #4) stay static server-rendered.
+    // Pages with [ExcludeFromInteractiveRouting] (the not-found page; sign-in, #4) stay static server-rendered.
     private IComponentRenderMode? PageRenderMode =>
         HttpContext.AcceptsInteractiveRouting() ? RenderMode.InteractiveServer : null;
 }

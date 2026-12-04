@@ -124,10 +124,15 @@ A/B tests, see #15; admin SSO) use the same module API.
   login redirect goes to `{host PathBase}{prefix}/login` and the cookie gets
   `Path={host PathBase}{prefix}`.
 - Static assets: `MapStaticAssets()` in the branch maps the host's manifest. Only the files that
-  the admin shell loads (`_framework/blazor.web.*`, `_content/AdminKit/*`) are `AllowAnonymous`, so a host
+  the admin shell loads (`_framework/blazor.web.*`, `_content/AdminKit/*`, `_content/MudBlazor/*`) are `AllowAnonymous`, so a host
   fallback policy does not block them. Every other file under the prefix (for example a host
   `index.html`) requires the `AdminKit` policy, so the branch never opens a file that the host
   protects.
+- 404 inside the shell: the branch re-executes an admin path that matches no endpoint to the
+  shell's not-found page (`{prefix}/not-found`, `UseStatusCodePagesWithReExecute` in a new scope).
+  The page is anonymous and static (`[ExcludeFromInteractiveRouting]`), so an unknown path gives
+  404 and not a redirect to the login page. A status from an endpoint (the hub's 401, an
+  antiforgery 400) keeps its own response.
 - The branch endpoint data sources are added to the shared `RouteOptions.EndpointDataSources`, so
   the host's OpenAPI document can see admin minimal-API endpoints. Every minimal-API endpoint
   that AdminKit maps gets `.ExcludeFromDescription()`.
@@ -541,6 +546,13 @@ over `UserManager<TUser>` for any `TUser`.
 The UI is in English in 0.x. Every string is in `.resx` resources and is read through
 `IStringLocalizer`, so translations can be added later without code changes. Modules follow the
 same rule.
+
+The shell strings are in `Resources/AdminKitStrings.resx` (neutral = English), read through
+`IStringLocalizer<AdminKitStrings>`. `[assembly: ResourceLocation("Resources")]` and
+`[assembly: RootNamespace("AdminKit")]` keep this lookup independent of the host's
+`LocalizationOptions.ResourcesPath`. With any host request culture and no translation, the
+neutral (English) strings answer. A unit test fails on literal text in a `.razor` file and on a
+key that is not in the `.resx` file.
 
 ## Security model
 

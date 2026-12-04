@@ -1,0 +1,34 @@
+@page "/not-found"
+@using System.ComponentModel
+@using AdminKit.Components
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Components
+@using Microsoft.AspNetCore.Http
+@using Microsoft.Extensions.Localization
+@using MudBlazor
+@namespace AdminKit.Shell
+@layout AdminLayout
+@attribute [EditorBrowsable(EditorBrowsableState.Never)]
+@attribute [AllowAnonymous]
+@attribute [ExcludeFromInteractiveRouting]
+@inject IStringLocalizer<AdminKitStrings> L
+@* The 404 page inside the shell. The branch re-executes to it for an admin path without an
+   endpoint. Anonymous and static: an unknown path gives 404, not a redirect to the login page.
+   Not a contract. *@
+<AdminPage Title="@L["NotFoundTitle"]">
+  <MudText Typo="Typo.body1">@L["NotFoundText"]</MudText>
+</AdminPage>
+
+@code {
+    [CascadingParameter]
+    private HttpContext? HttpContext { get; set; }
+
+    /// <inheritdoc />
+    protected override void OnInitialized()
+    {
+        if (HttpContext is { Response.HasStarted: false })
+        {
+            HttpContext.Response.StatusCode = StatusCodes.Status404NotFound;
+        }
+    }
+}

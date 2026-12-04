@@ -1,24 +1,14 @@
 @page "/"
 @using System.ComponentModel
+@using AdminKit.Components
 @using Microsoft.AspNetCore.Components
-@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.Extensions.Localization
+@using MudBlazor
 @namespace AdminKit.Shell
 @attribute [EditorBrowsable(EditorBrowsableState.Never)]
-@* Placeholder start page; the shell (#3, PR 3) replaces it. Not a contract. *@
-<main class="adminkit-dashboard">@_name</main>
-
-@code {
-    private string? _name;
-
-    [CascadingParameter]
-    private Task<AuthenticationState>? AuthenticationState { get; set; }
-
-    /// <inheritdoc />
-    protected override async Task OnInitializedAsync()
-    {
-        if (AuthenticationState is not null)
-        {
-            _name = (await AuthenticationState).User.Identity?.Name;
-        }
-    }
-}
+@inject IStringLocalizer<AdminKitStrings> L
+@* The start page. Modules add widgets with #7. Not a contract. *@
+<AdminPage Title="@L["Dashboard"]">
+  <MudText Typo="Typo.body1" Class="adminkit-empty">@L["DashboardEmpty"]</MudText>
+  <MudText Typo="Typo.caption" Class="adminkit-version">@L["Version", AdminKitInfo.Version]</MudText>
+</AdminPage>

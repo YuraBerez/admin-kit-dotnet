@@ -1,0 +1,58 @@
+@using System.ComponentModel
+@using Microsoft.AspNetCore.Components
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.AspNetCore.Components.Web
+@using Microsoft.Extensions.Localization
+@using MudBlazor
+@namespace AdminKit.Shell
+@inherits LayoutComponentBase
+@attribute [EditorBrowsable(EditorBrowsableState.Never)]
+@inject IStringLocalizer<AdminKitStrings> L
+@* The admin layout: app bar, menu drawer and the page in an error boundary. Not a contract. *@
+<MudThemeProvider />
+<MudPopoverProvider />
+<MudLayout>
+  <MudAppBar Elevation="1">
+    <MudIconButton Icon="@Icons.Material.Filled.Menu" Color="Color.Inherit" Edge="Edge.Start" OnClick="ToggleDrawer" aria-label="@L["MenuToggle"]" />
+    <MudText Typo="Typo.h6" HtmlTag="span" Class="adminkit-product">@L["ProductName"]</MudText>
+    <MudSpacer />
+    <MudText Typo="Typo.body2" HtmlTag="span" Class="adminkit-user">@_userName</MudText>
+  </MudAppBar>
+  <MudDrawer @bind-Open="_drawerOpen" ClipMode="DrawerClipMode.Always" Elevation="1">
+    <AdminNavMenu />
+  </MudDrawer>
+  <MudMainContent>
+    <main>
+      <MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="adminkit-content">
+        <ErrorBoundary @ref="_errorBoundary">
+          <ChildContent>@Body</ChildContent>
+          <ErrorContent>
+            <MudAlert Severity="Severity.Error">@L["ErrorText"]</MudAlert>
+          </ErrorContent>
+        </ErrorBoundary>
+      </MudContainer>
+    </main>
+  </MudMainContent>
+</MudLayout>
+
+@code {
+    private bool _drawerOpen = true;
+    private string? _userName;
+    private ErrorBoundary? _errorBoundary;
+
+    [CascadingParameter]
+    private Task<AuthenticationState>? AuthenticationState { get; set; }
+
+    /// <inheritdoc />
+    protected override async Task OnParametersSetAsync()
+    {
+        // A new page after an error shows again.
+        _errorBoundary?.Recover();
+        if (AuthenticationState is not null)
+        {
+            _userName = (await AuthenticationState).User.Identity?.Name;
+        }
+    }
+
+    private void ToggleDrawer() => _drawerOpen = !_drawerOpen;
+}

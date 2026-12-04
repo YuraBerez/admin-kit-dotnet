@@ -2,10 +2,12 @@ using AdminKit;
 using AdminKit.Data;
 using AdminKit.Hosting;
 using AdminKit.Security;
+using AdminKit.Shell;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Components.Server.Circuits;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
+using MudBlazor.Services;
 
 namespace Microsoft.Extensions.DependencyInjection;
 
@@ -52,6 +54,9 @@ public static class AdminKitServiceCollectionExtensions
             p => p.AddAuthenticationSchemes(AdminKitAuthentication.Scheme).RequireAuthenticatedUser()));
 
         services.AddRazorComponents().AddInteractiveServerComponents();
+        services.AddMudServices();
+        services.AddLocalization();
+        services.AddSingleton(AdminMenu.CreateDefault());
         services.AddHttpContextAccessor();
         services.AddScoped<AdminAuthenticationState>();
         services.AddScoped<AdminContext>();

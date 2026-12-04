@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="ProductName" xml:space="preserve">
+    <value>AdminKit</value>
+    <comment>The product name in the app bar and in the browser tab title.</comment>
+  </data>
+  <data name="PageTitle" xml:space="preserve">
+    <value>{0} - AdminKit</value>
+    <comment>The browser tab title. {0} is the page title.</comment>
+  </data>
+  <data name="MenuToggle" xml:space="preserve">
+    <value>Show or hide the menu</value>
+    <comment>The label of the menu button in the app bar.</comment>
+  </data>
+  <data name="Dashboard" xml:space="preserve">
+    <value>Dashboard</value>
+    <comment>The dashboard menu item and page title.</comment>
+  </data>
+  <data name="DashboardEmpty" xml:space="preserve">
+    <value>No widgets yet.</value>
+    <comment>The dashboard when no module adds a widget.</comment>
+  </data>
+  <data name="Version" xml:space="preserve">
+    <value>AdminKit {0}</value>
+    <comment>The package version on the dashboard. {0} is the version.</comment>
+  </data>
+  <data name="NotFoundTitle" xml:space="preserve">
+    <value>Page not found</value>
+    <comment>The title of the 404 page.</comment>
+  </data>
+  <data name="NotFoundText" xml:space="preserve">
+    <value>The page does not exist. Use the menu to go to another page.</value>
+    <comment>The text of the 404 page.</comment>
+  </data>
+  <data name="ErrorText" xml:space="preserve">
+    <value>An error occurred on this page. Go to another page or reload the page.</value>
+    <comment>Shown when a page throws an error.</comment>
+  </data>
+  <data name="ReconnectRetrying" xml:space="preserve">
+    <value>Connection lost. Trying to connect again...</value>
+    <comment>Shown while the browser connects to the server again.</comment>
+  </data>
+  <data name="ReconnectFailed" xml:space="preserve">
+    <value>Could not connect to the server. Reload the page.</value>
+    <comment>Shown when the reconnection failed.</comment>
+  </data>
+  <data name="ReconnectRejected" xml:space="preserve">
+    <value>The session ended. Reload the page.</value>
+    <comment>Shown when the server rejected the session.</comment>
+  </data>
+</root>

@@ -4,6 +4,7 @@ using AdminKit.Shell;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
@@ -20,9 +21,13 @@ internal static class AdminKitBranch
 
     private static readonly object AdminRequestKey = new();
 
-    // Only the files the admin shell loads: blazor.web.js (also fingerprinted and compressed) and
-    // the package files. Other _framework files (for example a host WebAssembly client) stay protected.
-    private static readonly string[] AnonymousAssetPrefixes = ["_framework/blazor.web.", "_content/AdminKit/"];
+    /// <summary>The page that the branch re-executes to for an admin path without an endpoint.</summary>
+    public const string NotFoundPath = "/not-found";
+
+    // Only the files the admin shell loads: blazor.web.js (also fingerprinted and compressed), the
+    // AdminKit files and the MudBlazor files. Other _framework files (for example a host WebAssembly
+    // client) stay protected.
+    private static readonly string[] AnonymousAssetPrefixes = ["_framework/blazor.web.", "_content/AdminKit/", "_content/MudBlazor/"];
 
     public static void Configure(IApplicationBuilder branch)
     {
@@ -40,8 +45,23 @@ internal static class AdminKitBranch
 
         // 3. Security headers and the host and IP allowlist come here.
 
+        // The 404 page inside the shell, in a new scope (the steps below run again for it).
+        branch.UseStatusCodePagesWithReExecute(NotFoundPath, createScopeForStatusCodePages: true);
+
         // 4.
         branch.UseRouting();
+
+        // Only a path without an endpoint gets the 404 page. A status from an endpoint (the hub's
+        // 401, a 400 from antiforgery) keeps its own response.
+        branch.Use(static (context, next) =>
+        {
+            if (context.GetEndpoint() is not null && context.Features.Get<IStatusCodePagesFeature>() is { } statusCodePages)
+            {
+                statusCodePages.Enabled = false;
+            }
+
+            return next(context);
+        });
 
         // 5. and 6.
         branch.Use(AuthenticateAsync);

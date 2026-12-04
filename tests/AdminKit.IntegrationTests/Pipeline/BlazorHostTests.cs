@@ -50,6 +50,6 @@ public sealed class BlazorHostTests
 
         using var response = await client.GetAsync("/admin/", host.AdminCookie());
 
-        Assert.Contains($"<main class=\"adminkit-dashboard\">{PipelineHost.AdminName}</main>", await response.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        Assert.Contains($">{PipelineHost.AdminName}</span>", await response.Content.ReadAsStringAsync(), StringComparison.Ordinal);
     }
 }

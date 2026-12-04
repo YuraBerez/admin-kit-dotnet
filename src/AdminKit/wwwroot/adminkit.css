@@ -1,0 +1,53 @@
+/* AdminKit shell styles. MudBlazor gives the rest. */
+
+.adminkit-page-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+}
+
+.adminkit-page-actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.adminkit-content {
+  padding-top: 1.5rem;
+  padding-bottom: 1.5rem;
+}
+
+/* Reconnect UI: Blazor sets the components-reconnect-* classes on #components-reconnect-modal. */
+.adminkit-reconnect {
+  display: none;
+}
+
+.adminkit-reconnect.components-reconnect-show,
+.adminkit-reconnect.components-reconnect-retrying,
+.adminkit-reconnect.components-reconnect-failed,
+.adminkit-reconnect.components-reconnect-resume-failed,
+.adminkit-reconnect.components-reconnect-rejected {
+  display: block;
+  position: fixed;
+  inset: auto 0 0 0;
+  z-index: 2000;
+  padding: 0.75rem 1rem;
+  background: #424242;
+  color: #fff;
+  text-align: center;
+}
+
+.adminkit-reconnect p {
+  display: none;
+  margin: 0;
+}
+
+.adminkit-reconnect.components-reconnect-show .adminkit-reconnect-retrying,
+.adminkit-reconnect.components-reconnect-retrying .adminkit-reconnect-retrying,
+.adminkit-reconnect.components-reconnect-failed .adminkit-reconnect-failed,
+.adminkit-reconnect.components-reconnect-resume-failed .adminkit-reconnect-failed,
+.adminkit-reconnect.components-reconnect-rejected .adminkit-reconnect-rejected {
+  display: block;
+}
