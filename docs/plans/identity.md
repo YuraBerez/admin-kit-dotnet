@@ -1,8 +1,8 @@
 # Implementation plan: ASP.NET Core Identity adapter (#9)
 
 - Issue: #9 (ASP.NET Core Identity adapter, package `AdminKit.Identity`)
-- Status: round 3, after plan review round 2 (CHANGES: 1 🟠). All findings of rounds 1 and 2 are
-  fixed in this text; no further review round. Q1 to Q11 (section 15) are decisions. No code yet.
+- Status: round 4, after plan review round 3 (CHANGES: 1 🟠, fixed with option (b)). All findings
+  of rounds 1 to 3 are fixed in this text; no further review round. Q1 to Q11 (section 15) are decisions. No code yet.
 - Fixed decisions: ADR-0007 (one `IAdminUserStore` per user type; `AdminKit.Identity` implements
   it over `UserManager<TUser>`), ADR-0008 (dependency policy), ADR-0009 (public API tracking) and
   the users plan ([users.md](users.md)): the store contract (section 3), `AddUserStore<TStore>`
@@ -24,7 +24,7 @@
 | Built-in profile fields from `IdentityUser<TKey>` and custom properties through field mappings | Edit of `EmailConfirmed`, `PhoneNumber`, `TwoFactorEnabled`, roles or claims (Q7) |
 | Change email and password reset through Identity tokens and host sender callbacks | Sending email. The host sends every message |
 | Block and unblock through lockout and the security stamp | Revocation of host refresh or bearer tokens (host callback `OnBlockChanged`, section 7) |
-| The session check interval in the block result message (Q11) | Changes to host Identity options (AdminKit only reads them) |
+| The session check interval in the guide (Q11) | Changes to host Identity options (AdminKit only reads them) |
 | Tests against a real Identity store (EF Core + PostgreSQL, Testcontainers) | Pages, permissions, audit (all in #8) |
 | Sample host: one Identity user type | The `release.yml` package-count fix (own PR, before #9) |
 
@@ -357,11 +357,9 @@ nothing. Without `SupportsUserSecurityStamp`, `UpdateSecurityStampAsync` throws
 
 **How sessions end.** The stamp change ends a cookie session at the next stamp check of the host:
 `SecurityStampValidatorOptions.ValidationInterval` (Identity default 30 minutes). AdminKit does
-not change host options. The store reads `IOptions<SecurityStampValidatorOptions>` and puts the
-real interval into the success `Message` of the block (Q11), for example "Sign-in is blocked.
-Open sessions end within 30 minutes (the app's session check interval)." #8 shows the message
-to the admin after the block and does not audit it. The
-guide recommends an interval of 5 minutes or less. It also says that Identity bearer tokens
+not change host options. The block result has no message (Q11): `AdminUserResult.Success()` and
+`AdminActionResult.Success` carry no text in 0.1, and #8 shows its general block text. The
+guide states that open sessions end within the host's interval, recommends an interval of 5 minutes or less. It also says that Identity bearer tokens
 (`AddIdentityApiEndpoints`, `BearerTokenOptions.BearerTokenExpiration`) live 1 hour by default
 and are not checked against the stamp, so a host with bearer or JWT tokens ends them in
 `OnBlockChanged` or in its refresh flow.
@@ -372,7 +370,7 @@ and are not checked against the stamp, so a host with bearer or JWT tokens ends 
 |---|---|
 | ID not in the filter, ID not canonical or does not convert, user deleted | `NotFound()` |
 | No confirmed address for a reset | `Rejected("identity.reset.no_address")` |
-| Block saved | `Success()` with the message key `identity.block.sessions` and the interval in minutes (Q11) |
+| Block saved | `Success()` (Q11) |
 | `IdentityResult` error `ConcurrencyFailure` | `Conflict()` |
 | `DuplicateUserName`, `DuplicateEmail` | `Invalid({ user_name: key })` or `Conflict("email in use")` |
 | `InvalidUserName`, other validator errors | `Invalid` with the field key when the error maps to one, else `Rejected(description)` |
@@ -528,8 +526,6 @@ Store tests (resolve the keyed store in a new scope, as #8 does):
   cookies, `ValidationInterval = TimeSpan.Zero` and one protected endpoint. Sign in the user, get
   200; block through the store; the same cookie now gets 401. Unblock: the old cookie stays
   refused (new stamp), a new sign-in works.
-- **Block message**: the success message has the host's `ValidationInterval` (30 minutes default, and a
-  configured 5 minutes).
 - **Tokens never surface** (finding 1): each callback (`SendEmailChangeConfirmation`,
   `SendPasswordReset`, `NotifyOldEmail`, `OnBlockChanged`) throws an exception whose message,
   inner exception and `Data` contain the token (or, for the two without a token, a marker text).
@@ -545,8 +541,7 @@ Store tests (resolve the keyed store in a new scope, as #8 does):
 Host level, in `tests/AdminKit.IntegrationTests` after #8 PR 2 and PR 3 merge (PR 2 of this plan):
 a `Scenario` `identity-users` in the test host; the #8 cross-type row runs with the Identity store
 (`/users/customer/<partner id>` gives not found, a block of that ID changes nothing); a callback
-that throws with a token gives a log and an audit row without the token; the block result shows
-the interval.
+that throws with a token gives a log and an audit row without the token.
 
 ## 12. Public API
 
@@ -577,7 +572,7 @@ the filter member visitor, `AdminIdentityStrings`.
 |---|---|---|
 | R1 | A filter that is too wide (or `u => true` on a shared table) shows users of another type | Filter is required with no default; guide rule; cross-type tests; the filter is applied to every query and to the result of a custom `Search`; I12 makes the filter independent of every member the store writes |
 | R2 | `LockoutEnd = MaxValue` round-trip (Npgsql `infinity`, other providers round) | `BlockedFrom` threshold, not equality; read-back test on PostgreSQL |
-| R3 | Sessions stay open after a block until the host's stamp check; bearer tokens are not checked against the stamp | Stamp update in the same save; the block result message shows the real interval; guide recommends 5 minutes or less and names the 1-hour bearer default; `OnBlockChanged` hook |
+| R3 | Sessions stay open after a block until the host's stamp check; bearer tokens are not checked against the stamp | Stamp update in the same save; the guide states the interval effect, recommends 5 minutes or less and names the 1-hour bearer default; `OnBlockChanged` hook |
 | R4 | `UserManager` ignores the token; a slow host store runs past the timeout | Cancellation checks before each step and the save; #8 `WaitAsync` and late scope disposal |
 | R5 | A token leaks through a host callback | The store wraps callback exceptions without their text; the package never logs or returns a token; a host callback that logs the token itself is outside AdminKit's control (context docs, guide) |
 | R6 | An admin takes over an account through an address | No admin edit of email, phone or confirmation flags by default (Q7); reset only to confirmed addresses; old-address notice required unless the host opts out |
@@ -600,7 +595,7 @@ the filter member visitor, `AdminIdentityStrings`.
 | Q8 | `PendingEmail` for Identity users | Null in 0.1 (Identity has no pending email) |
 | Q9 | Unblock leaves `LockoutEnabled = true` also for a user that had `false` before | Yes (safer default; Identity's `AllowedForNewUsers` is `true`) |
 | Q10 | `CountTotal` default | `true`; a host with a large user table sets `false` |
-| Q11 | How the admin sees the real session check interval of a block | In the success `Message` of the block (the reviewer's fallback): the store builds it from `IOptions<SecurityStampValidatorOptions>`. No new `AdminKit.Abstractions` interface |
+| Q11 | How the admin sees the real session check interval of a block | Only in the guide (plan review round 3, option (b)): no message on the block result, no public API change. A message path can come later as an additive member |
 
 ## 16. PR split
 
@@ -614,8 +609,7 @@ package-count fix is a separate PR before this work.
    project with the PostgreSQL fixture; cross-type read tests; `PublicAPI.Unshipped.txt`;
    `CHANGELOG.md`.
 2. **PR 2: writes.** Profile edit, change email, password reset, block and unblock; the filter
-   navigation filter write tests; callbacks and `AdminIdentityCallbackException`; the block
-   message with the interval (Q11);
+   navigation filter write tests; callbacks and `AdminIdentityCallbackException`;
    result mapping and strings; the session test host; cross-type write tests; token and callback
    exception tests; the host-level scenario (after #8 PR 2 and PR 3 merge; if they are not merged
    yet, the host-level scenario moves to a PR 3); guide, architecture, README, sample. Closes #9.
@@ -642,3 +636,7 @@ lines.
   type (sections 7, 10); the filter on custom `Search` results stays; test with a role filter
   over a navigation where every write succeeds (section 11). Q11: the interval goes into the
   success message of the block, no new `AdminKit.Abstractions` interface.
+- Round 4 (plan review round 3 CHANGES, 1 🟠): the block result carries no message, because
+  `AdminUserResult.Success()` and `AdminActionResult.Success` have no message member. The
+  interval is stated only in the guide (option (b)); the "Block message" test is removed
+  (sections 1, 7, 8, 11, 15, 16).
