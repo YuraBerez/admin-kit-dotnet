@@ -1,0 +1,14 @@
+@using System.ComponentModel
+@using Microsoft.AspNetCore.Components
+@using Microsoft.Extensions.Localization
+@namespace AdminKit.Shell
+@inherits LayoutComponentBase
+@attribute [EditorBrowsable(EditorBrowsableState.Never)]
+@inject IStringLocalizer<AdminKitStrings> L
+@* The layout of the static sign-in pages: plain HTML, no MudBlazor and no circuit. Not a contract. *@
+<div class="adminkit-signin">
+  <header class="adminkit-signin-header">@L["ProductName"]</header>
+  <main class="adminkit-signin-card">
+    @Body
+  </main>
+</div>

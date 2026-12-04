@@ -88,4 +88,124 @@
     <value>Manage the admin settings</value>
     <comment>Description of the permission settings.manage.</comment>
   </data>
+  <data name="SignInTitle" xml:space="preserve">
+    <value>Sign in</value>
+    <comment>Title of the login page.</comment>
+  </data>
+  <data name="Email" xml:space="preserve">
+    <value>Email</value>
+    <comment>Label of the email field.</comment>
+  </data>
+  <data name="Password" xml:space="preserve">
+    <value>Password</value>
+    <comment>Label of the password field.</comment>
+  </data>
+  <data name="SignInButton" xml:space="preserve">
+    <value>Sign in</value>
+    <comment>Button of the login form.</comment>
+  </data>
+  <data name="SignInFailed" xml:space="preserve">
+    <value>The email or password is not correct, or this account cannot sign in now.</value>
+    <comment>One generic message for every failed password step.</comment>
+  </data>
+  <data name="SignInAgain" xml:space="preserve">
+    <value>Sign in again.</value>
+    <comment>Shown on the login page when a pending sign-in is no longer valid.</comment>
+  </data>
+  <data name="SignInRateLimited" xml:space="preserve">
+    <value>Too many attempts. Wait a minute and try again.</value>
+    <comment>The 429 page of the sign-in forms.</comment>
+  </data>
+  <data name="MfaTitle" xml:space="preserve">
+    <value>Enter the code</value>
+    <comment>Title of the TOTP step.</comment>
+  </data>
+  <data name="MfaText" xml:space="preserve">
+    <value>Enter the 6-digit code from your authenticator app.</value>
+    <comment>Text of the TOTP step.</comment>
+  </data>
+  <data name="Code" xml:space="preserve">
+    <value>Code</value>
+    <comment>Label of a code field.</comment>
+  </data>
+  <data name="Verify" xml:space="preserve">
+    <value>Verify</value>
+    <comment>Button of a code form.</comment>
+  </data>
+  <data name="CodeFailed" xml:space="preserve">
+    <value>The code is not correct.</value>
+    <comment>One generic message for a failed code.</comment>
+  </data>
+  <data name="CodeReplay" xml:space="preserve">
+    <value>The code is not correct. Wait for a new code.</value>
+    <comment>Shown when the code of the current time step was already used.</comment>
+  </data>
+  <data name="UseRecoveryCode" xml:space="preserve">
+    <value>Use a recovery code</value>
+    <comment>Link from the TOTP step to the recovery code step.</comment>
+  </data>
+  <data name="RecoveryTitle" xml:space="preserve">
+    <value>Use a recovery code</value>
+    <comment>Title of the recovery code step.</comment>
+  </data>
+  <data name="RecoveryText" xml:space="preserve">
+    <value>Enter one of your recovery codes. Each code works once.</value>
+    <comment>Text of the recovery code step.</comment>
+  </data>
+  <data name="RecoveryCode" xml:space="preserve">
+    <value>Recovery code</value>
+    <comment>Label of the recovery code field.</comment>
+  </data>
+  <data name="RecoveryCodesLeft" xml:space="preserve">
+    <value>You are signed in. Recovery codes left: {0}.</value>
+    <comment>Shown after a recovery code sign-in. {0} is the number of unused codes.</comment>
+  </data>
+  <data name="Continue" xml:space="preserve">
+    <value>Continue</value>
+    <comment>Link to the admin after a sign-in step that shows a notice.</comment>
+  </data>
+  <data name="EnrollTitle" xml:space="preserve">
+    <value>Set up the authenticator</value>
+    <comment>Title of the MFA enrollment.</comment>
+  </data>
+  <data name="EnrollText" xml:space="preserve">
+    <value>Scan the QR code with an authenticator app, or enter the key by hand. Then enter the 6-digit code that the app shows.</value>
+    <comment>Text of the MFA enrollment.</comment>
+  </data>
+  <data name="EnrollKey" xml:space="preserve">
+    <value>Key</value>
+    <comment>Label of the TOTP secret in groups of four.</comment>
+  </data>
+  <data name="EnrollIssuer" xml:space="preserve">
+    <value>Issuer</value>
+    <comment>Label of the issuer name.</comment>
+  </data>
+  <data name="EnrollAccount" xml:space="preserve">
+    <value>Account</value>
+    <comment>Label of the account name.</comment>
+  </data>
+  <data name="EnrollDoneTitle" xml:space="preserve">
+    <value>Save your recovery codes</value>
+    <comment>Title after the MFA enrollment.</comment>
+  </data>
+  <data name="EnrollDoneText" xml:space="preserve">
+    <value>Each code signs you in once when you cannot use the authenticator app. Store them in a safe place. They are shown only now.</value>
+    <comment>Text above the recovery codes.</comment>
+  </data>
+  <data name="SignOutTitle" xml:space="preserve">
+    <value>Sign out</value>
+    <comment>Title of the sign-out page.</comment>
+  </data>
+  <data name="SignOutText" xml:space="preserve">
+    <value>Sign out of the admin on this browser.</value>
+    <comment>Text of the sign-out page.</comment>
+  </data>
+  <data name="SignOutButton" xml:space="preserve">
+    <value>Sign out</value>
+    <comment>Button of the sign-out page and link in the app bar.</comment>
+  </data>
+  <data name="SignedOutText" xml:space="preserve">
+    <value>You are signed out.</value>
+    <comment>Shown on the sign-out page without a session.</comment>
+  </data>
 </root>

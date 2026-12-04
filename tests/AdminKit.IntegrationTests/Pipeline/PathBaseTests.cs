@@ -53,7 +53,11 @@ public sealed class PathBaseTests
         await using var host = PipelineHost.Create("pathbase");
         var cookie = host.AdminCookie();
         var webSockets = host.Server.CreateWebSocketClient();
-        webSockets.ConfigureRequest = request => request.Headers.Cookie = cookie;
+        webSockets.ConfigureRequest = request =>
+        {
+            request.Headers.Cookie = cookie;
+            request.Headers.Origin = PipelineHost.OwnOrigin;
+        };
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
 
         using var socket = await webSockets.ConnectAsync(new Uri("ws://localhost/app/admin/_blazor"), timeout.Token);

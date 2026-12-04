@@ -7,6 +7,7 @@ using AdminKit.Hosting;
 using AdminKit.Security;
 using AdminKit.Shell;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Components.Server.Circuits;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -66,6 +67,7 @@ public static class AdminKitServiceCollectionExtensions
         services.AddScoped<IAdminAuthorization>(sp => sp.GetRequiredService<AdminAuthorization>());
 
         services.AddAuthentication().AddCookie(AdminKitAuthentication.Scheme, AdminKitAuthentication.ConfigureCookie);
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IConfigureOptions<CookieAuthenticationOptions>, AdminKitCookieSetup>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IPostConfigureOptions<AuthenticationOptions>, AdminKitDefaultScheme>());
         services.AddAuthorization(o => o.AddPolicy(
             AdminKitAuthentication.Policy,
@@ -79,6 +81,10 @@ public static class AdminKitServiceCollectionExtensions
         services.AddScoped<AdminAuthenticationState>();
         services.AddScoped<AdminContext>();
         services.AddScoped<IAdminContext>(sp => sp.GetRequiredService<AdminContext>());
+        services.AddScoped<AdminCircuitSession>();
+        services.AddSingleton<IAdminSessionStore, AdminSessionStore>();
+        services.AddSingleton<AdminSessionValidator>();
+        services.AddSingleton<AdminSignInRateLimiter>();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<CircuitHandler, AdminCircuitHandler>());
 
         services.TryAddSingleton(TimeProvider.System);
@@ -88,6 +94,8 @@ public static class AdminKitServiceCollectionExtensions
         services.AddSingleton<IAdminTotpVerifier, AdminTotp>();
         services.AddSingleton<AdminTotpSecretProtector>();
         services.AddSingleton<AdminCredentialService>();
+        services.AddSingleton<AdminEnrollmentService>();
+        services.AddSingleton<AdminSignInService>();
         services.AddSingleton<AdminAccountCommands>();
 
         // Seams: the permissions (#5) and audit (#6) features replace these registrations.

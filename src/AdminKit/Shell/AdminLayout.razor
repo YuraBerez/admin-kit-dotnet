@@ -13,6 +13,8 @@
    (the 404 page) gets no menu. A denied action (AdminForbiddenException) shows a message and
    keeps the circuit. Not a contract. *@
 <MudThemeProvider />
+@* The keeper is internal: rendered by type, so it is not a public component. *@
+<DynamicComponent Type="typeof(AdminSessionKeeper)" />
 <MudPopoverProvider />
 <MudLayout>
   <MudAppBar Elevation="1">
@@ -23,6 +25,10 @@
     <MudText Typo="Typo.h6" HtmlTag="span" Class="adminkit-product">@L["ProductName"]</MudText>
     <MudSpacer />
     <MudText Typo="Typo.body2" HtmlTag="span" Class="adminkit-user">@_userName</MudText>
+    @if (_signedIn)
+    {
+      <MudButton Href="logout" Color="Color.Inherit" Variant="Variant.Text" Class="adminkit-signout">@L["SignOutButton"]</MudButton>
+    }
   </MudAppBar>
   @if (_signedIn)
   {

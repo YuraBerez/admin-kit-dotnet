@@ -33,8 +33,11 @@ internal static class AdminDenyMatrix
 
             if (rule.Access == AdminPageAccess.Anonymous)
             {
+                // An MFA step without a pending sign-in sends the browser back to the login page.
                 using var anonymousPage = await client.GetAsync(url);
-                Assert.True(anonymousPage.StatusCode is HttpStatusCode.OK or HttpStatusCode.NotFound, $"{because}: anonymous got {(int)anonymousPage.StatusCode}.");
+                var toLogin = anonymousPage.StatusCode == HttpStatusCode.Redirect
+                    && anonymousPage.Headers.Location!.AbsolutePath == prefix + "/login";
+                Assert.True(anonymousPage.StatusCode is HttpStatusCode.OK or HttpStatusCode.NotFound || toLogin, $"{because}: anonymous got {(int)anonymousPage.StatusCode}.");
                 continue;
             }
 
@@ -65,9 +68,7 @@ internal static class AdminDenyMatrix
                 AssertAccessDenied(await client.GetAsync(url, host.AdminCookie(holder, mfa: false)), prefix, url, mfa: true, because + " (no MFA)");
             }
 
-            // Until #4 PR 2 fills IAdminContext.IsMfaSession, the prerender of a sensitive page shows
-            // the access-denied content although the request passed; so only the status is checked.
-            await AssertOpensAsync(client, url, host.AdminCookie(holder, mfa: true), because, checkContent: !permission.Sensitive);
+            await AssertOpensAsync(client, url, host.AdminCookie(holder, mfa: true), because);
         }
     }
 

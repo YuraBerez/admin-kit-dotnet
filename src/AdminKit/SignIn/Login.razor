@@ -1,0 +1,67 @@
+@page "/login"
+@using System.ComponentModel
+@using AdminKit.Auth
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Components
+@using Microsoft.AspNetCore.Components.Forms
+@using Microsoft.AspNetCore.Components.Web
+@using Microsoft.AspNetCore.Http
+@using Microsoft.Extensions.Localization
+@namespace AdminKit.Shell
+@layout SignInLayout
+@attribute [EditorBrowsable(EditorBrowsableState.Never)]
+@attribute [AllowAnonymous]
+@attribute [ExcludeFromInteractiveRouting]
+@inject AdminSignInService SignIn
+@inject NavigationManager Navigation
+@inject IStringLocalizer<AdminKitStrings> L
+@* The password step (static SSR, full POST and 302). Not a contract. *@
+<PageTitle>@L["PageTitle", L["SignInTitle"]]</PageTitle>
+<h1>@L["SignInTitle"]</h1>
+@if (_message is not null)
+{
+  <p class="adminkit-signin-error" role="alert">@_message</p>
+}
+else if (Notice == "again")
+{
+  <p class="adminkit-signin-notice" role="status">@L["SignInAgain"]</p>
+}
+<form method="post" @formname="adminkit-login" @onsubmit="SubmitAsync">
+  <AntiforgeryToken />
+  <label for="adminkit-email">@L["Email"]</label>
+  <input id="adminkit-email" name="Email" type="email" autocomplete="username" required value="@Email" />
+  <label for="adminkit-password">@L["Password"]</label>
+  <input id="adminkit-password" name="Password" type="password" autocomplete="current-password" required />
+  <button type="submit">@L["SignInButton"]</button>
+</form>
+
+@code {
+    private string? _message;
+
+    [CascadingParameter]
+    private HttpContext HttpContext { get; set; } = default!;
+
+    [SupplyParameterFromForm(FormName = "adminkit-login")]
+    private string? Email { get; set; }
+
+    [SupplyParameterFromForm(FormName = "adminkit-login")]
+    private string? Password { get; set; }
+
+    [SupplyParameterFromQuery(Name = "ReturnUrl")]
+    private string? ReturnUrl { get; set; }
+
+    [SupplyParameterFromQuery(Name = "signin")]
+    private string? Notice { get; set; }
+
+    private async Task SubmitAsync()
+    {
+        var result = await SignIn.PasswordAsync(HttpContext, Email ?? string.Empty, Password ?? string.Empty, ReturnUrl, HttpContext.RequestAborted);
+        if (result.Redirect is null)
+        {
+            _message = L["SignInFailed"];
+            return;
+        }
+
+        Navigation.NavigateTo(result.Redirect);
+    }
+}

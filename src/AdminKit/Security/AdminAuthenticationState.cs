@@ -18,5 +18,18 @@ internal sealed class AdminAuthenticationState
         User = user;
     }
 
+    /// <summary>Raised once when <see cref="SignOut"/> ends the session of a circuit.</summary>
+    public event EventHandler? SignedOut;
+
+    /// <summary>
+    /// Ends the session of the scope: the user becomes anonymous, so every admin check fails, and
+    /// <see cref="SignedOut"/> lets the layout navigate to the login page.
+    /// </summary>
+    public void SignOut()
+    {
+        User = new ClaimsPrincipal(new ClaimsIdentity());
+        SignedOut?.Invoke(this, EventArgs.Empty);
+    }
+
     public Task<AuthenticationState> GetAsync() => Task.FromResult(new AuthenticationState(User));
 }

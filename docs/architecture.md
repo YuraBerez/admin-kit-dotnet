@@ -211,6 +211,61 @@ source. In a circuit, the IP is the one captured when the circuit started.
 9. After the commit, the action publishes events (`UserBlocked`, `AccessGranted`) on the
    in-process event bus.
 
+### Sign-in and session (detail)
+
+- **Pages.** `/login`, `/login/mfa`, `/login/recovery`, `/login/enroll` and `/logout` are static
+  SSR pages with their own plain layout (no MudBlazor input). A full POST and a 302, so a new
+  cookie applies to the next request. Every form has an antiforgery token; a POST without a
+  valid token gets 400.
+- **Pending sign-in.** A pending sign-in for the enrollment clears `totp_pending_secret`, so each
+  new enrollment shows a new key. The password step sets only the cookie `__Secure-AdminKit.Pending`
+  (`HttpOnly`, `Secure`, `SameSite=Strict`, path = admin path base, 10 minutes), protected with
+  Data Protection (purpose `AdminKit.PendingSignIn.v1`): admin ID, stamp, nonce, step (`mfa` or
+  `enroll`), return URL, expiry. The SHA-256 of the nonce and the step are on the admin row
+  (`pending_sign_in_hash`, `pending_sign_in_step`); a newer password step replaces them. A page
+  accepts the cookie only for its own step, an active admin, the same stamp and the stored nonce.
+  The step that completes the sign-in clears the nonce in the same statement as its success
+  write, so a pending cookie completes one sign-in.
+- **Return URL.** `ReturnUrl` is kept only as a local path under `{host PathBase}{prefix}` with
+  no `//`, `\`, control character, `.` or `..` segment after one percent-decode; else the
+  dashboard. It goes into the pending cookie, not into a form field.
+- **Cookie.** A browser session cookie. `ExpireTimeSpan = Session.IdleTimeout`, sliding. Claims:
+  admin ID, name, email, `adminkit:stamp`, `adminkit:auth_time` (Unix seconds) and one `amr` per
+  method. A new value at every sign-in.
+- **Validation** (`OnValidatePrincipal`, also when AdminKit is the host's implicit default
+  scheme and the cookie is read before the branch): `auth_time` older than
+  `Session.AbsoluteTimeout`, or `Mfa = Required` without `mfa`, ends the session. Once per
+  `Session.SecurityStampValidationInterval` (the check time is a ticket property) the stamp and
+  `is_active` are read; a difference ends the session and deletes the cookie.
+- **401 rules.** Without a valid session, `/_blazor`, `/_session/keepalive` and every request
+  that is not GET or HEAD get 401 (403 for access denied) without `Location`; a page GET gets the
+  302 to the login page.
+- **Circuits.** The circuit handler checks the session every 30 seconds with the same rules,
+  plus the idle limit from the last user input. A failed check makes the circuit's admin
+  anonymous (every check fails) and the layout loads the login page.
+- **Activity and keep-alive.** User input (pointer, key, wheel, touch) is reported to the
+  circuit by `_content/AdminKit/adminkit-session.js`, at most once per minute. The circuit's
+  inbound activity is not used: in .NET 10 a render acknowledgement from the browser is inbound
+  activity too, so a server push would keep an unused tab signed in. Every `IdleTimeout / 3`,
+  when there was input after the last keep-alive, the layout calls
+  `GET {prefix}/_session/keepalive` (204) with the header `X-AdminKit-Session: keepalive`. That
+  request always renews the cookie; `auth_time` stays, so the absolute limit applies. Without the
+  header, or with a `Sec-Fetch-Site` other than `same-origin`, it gives 400 and does not renew: a
+  page of another origin cannot send the header without a CORS preflight.
+- **Sign-out** (POST) deletes both cookies and renews the security stamp, so the other tabs and
+  circuits of the browser (and other devices) end at their next stamp check.
+- **Cookie path.** The branch sets the authentication feature (`{host PathBase}{prefix}`) in its
+  first step, so a cookie renewal from the host's implicit authentication on a 403 or 429 of an
+  early branch step keeps the admin cookie path.
+- **Hub `Origin` check** (T4), before authentication: a WebSocket upgrade and every non-GET or
+  HEAD request need `Origin` equal to the request's own scheme, host and port; a GET or HEAD with
+  `Origin` must be the own origin; a GET or HEAD without `Origin` is refused only when
+  `Sec-Fetch-Site` is present and not `same-origin` (so long polling works). A proxy that ends
+  TLS needs forwarded headers, else the own origin is `http://...` and the hub gets 403.
+- **Rate limit.** POSTs to the four sign-in forms: a fixed window of one minute,
+  `SignIn.RateLimitPerMinute` per client address (IPv6 as /64), no queue, no global limit. Over
+  the limit: 429 with `Retry-After`, no database work.
+
 ## Admin context
 
 `IAdminContext` is the actor for authorization and audit. Nothing in AdminKit reads

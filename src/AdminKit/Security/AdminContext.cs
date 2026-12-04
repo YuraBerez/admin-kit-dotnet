@@ -14,8 +14,8 @@ internal sealed class AdminContext(AdminAuthenticationState authentication) : IA
 {
     public AdminActor Actor => ActorOf(authentication.User);
 
-    // The amr claim comes with the sign-in (#4).
-    public bool IsMfaSession => false;
+    /// <summary>True when the admin principal of the scope has the <c>amr</c> value <c>mfa</c>.</summary>
+    public bool IsMfaSession => AdminClaims.IsMfa(authentication.User);
 
     public IPAddress? RemoteIp { get; private set; }
 

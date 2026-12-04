@@ -1,0 +1,119 @@
+@page "/login/enroll"
+@using System.ComponentModel
+@using AdminKit.Auth
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Components
+@using Microsoft.AspNetCore.Components.Forms
+@using Microsoft.AspNetCore.Components.Web
+@using Microsoft.AspNetCore.Http
+@using Microsoft.Extensions.Localization
+@namespace AdminKit.Shell
+@layout SignInLayout
+@attribute [EditorBrowsable(EditorBrowsableState.Never)]
+@attribute [AllowAnonymous]
+@attribute [ExcludeFromInteractiveRouting]
+@inject AdminSignInService SignIn
+@inject NavigationManager Navigation
+@inject IStringLocalizer<AdminKitStrings> L
+@* The MFA enrollment of a pending sign-in: QR code (inline SVG, no script or style), key, issuer
+   and account; then the recovery codes, shown once on the response that signs in. Not a contract. *@
+@if (_codes is not null)
+{
+  <PageTitle>@L["PageTitle", L["EnrollDoneTitle"]]</PageTitle>
+  <h1>@L["EnrollDoneTitle"]</h1>
+  <p>@L["EnrollDoneText"]</p>
+  <ul class="adminkit-recovery-codes">
+    @foreach (var recoveryCode in _codes)
+    {
+      <li><code>@recoveryCode</code></li>
+    }
+  </ul>
+  <p><a href="@_continue">@L["Continue"]</a></p>
+}
+else if (_start is not null)
+{
+  <PageTitle>@L["PageTitle", L["EnrollTitle"]]</PageTitle>
+  <h1>@L["EnrollTitle"]</h1>
+  <p>@L["EnrollText"]</p>
+  <div class="adminkit-qr">@_qr</div>
+  <dl class="adminkit-enroll-details">
+    <dt>@L["EnrollKey"]</dt>
+    <dd><code class="adminkit-totp-key">@GroupsOfFour(_start.SecretBase32)</code></dd>
+    <dt>@L["EnrollIssuer"]</dt>
+    <dd>@Issuer</dd>
+  </dl>
+  @if (_message is not null)
+  {
+    <p class="adminkit-signin-error" role="alert">@_message</p>
+  }
+  <form method="post" @formname="adminkit-enroll" @onsubmit="SubmitAsync">
+    <AntiforgeryToken />
+    <label for="adminkit-code">@L["Code"]</label>
+    <input id="adminkit-code" name="Code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="10" required />
+    <button type="submit">@L["Verify"]</button>
+  </form>
+}
+
+@code {
+    private PendingSignIn? _pending;
+    private EnrollmentStart? _start;
+    private MarkupString _qr;
+    private IReadOnlyList<string>? _codes;
+    private string? _continue;
+    private string? _message;
+
+    [CascadingParameter]
+    private HttpContext HttpContext { get; set; } = default!;
+
+    [Inject]
+    private Microsoft.Extensions.Options.IOptions<AdminKitOptions> Options { get; set; } = default!;
+
+    [SupplyParameterFromForm(FormName = "adminkit-enroll")]
+    private string? Code { get; set; }
+
+    private string? Issuer => Options.Value.TotpIssuer;
+
+    /// <inheritdoc />
+    protected override async Task OnInitializedAsync()
+    {
+        // The page shows a secret, and after the confirm the recovery codes.
+        HttpContext.Response.Headers.CacheControl = "no-store";
+        _pending = await SignIn.ReadPendingAsync(HttpContext, PendingStep.Enroll, HttpContext.RequestAborted);
+        if (_pending is null)
+        {
+            Navigation.NavigateTo(AdminSignInService.LoginAgain(HttpContext));
+            return;
+        }
+
+        _start = await SignIn.StartEnrollmentAsync(_pending, HttpContext.RequestAborted);
+
+        // AdminKit makes this SVG (only svg, rect and path elements); no user text is in it.
+        _qr = new MarkupString(_start.QrSvg);
+    }
+
+    private async Task SubmitAsync()
+    {
+        if (_pending is null)
+        {
+            return;
+        }
+
+        var result = await SignIn.ConfirmEnrollmentAsync(HttpContext, _pending, Code ?? string.Empty, HttpContext.RequestAborted);
+        if (result.RecoveryCodes is not null)
+        {
+            _codes = result.RecoveryCodes;
+            _continue = result.Redirect;
+            return;
+        }
+
+        if (result.Redirect is not null)
+        {
+            Navigation.NavigateTo(result.Redirect);
+            return;
+        }
+
+        _message = L["CodeFailed"];
+    }
+
+    private static string GroupsOfFour(string value) => string.Join(' ', value.Chunk(4).Select(c => new string(c)));
+}

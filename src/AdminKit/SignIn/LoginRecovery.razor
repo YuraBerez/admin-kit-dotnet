@@ -1,0 +1,88 @@
+@page "/login/recovery"
+@using System.ComponentModel
+@using AdminKit.Auth
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Components
+@using Microsoft.AspNetCore.Components.Forms
+@using Microsoft.AspNetCore.Components.Web
+@using Microsoft.AspNetCore.Http
+@using Microsoft.Extensions.Localization
+@namespace AdminKit.Shell
+@layout SignInLayout
+@attribute [EditorBrowsable(EditorBrowsableState.Never)]
+@attribute [AllowAnonymous]
+@attribute [ExcludeFromInteractiveRouting]
+@inject AdminSignInService SignIn
+@inject NavigationManager Navigation
+@inject IStringLocalizer<AdminKitStrings> L
+@* The recovery code step of a pending sign-in. Not a contract. *@
+<PageTitle>@L["PageTitle", L["RecoveryTitle"]]</PageTitle>
+<h1>@L["RecoveryTitle"]</h1>
+@if (_codesLeft is { } left && _continue is not null)
+{
+  <p class="adminkit-signin-notice" role="status">@L["RecoveryCodesLeft", left]</p>
+  <p><a href="@_continue">@L["Continue"]</a></p>
+}
+else
+{
+  <p>@L["RecoveryText"]</p>
+  @if (_message is not null)
+  {
+    <p class="adminkit-signin-error" role="alert">@_message</p>
+  }
+  <form method="post" @formname="adminkit-recovery" @onsubmit="SubmitAsync">
+    <AntiforgeryToken />
+    <label for="adminkit-recovery-code">@L["RecoveryCode"]</label>
+    <input id="adminkit-recovery-code" name="Code" type="text" autocomplete="off" maxlength="40" required />
+    <button type="submit">@L["Verify"]</button>
+  </form>
+}
+
+@code {
+    private PendingSignIn? _pending;
+    private string? _message;
+    private int? _codesLeft;
+    private string? _continue;
+
+    [CascadingParameter]
+    private HttpContext HttpContext { get; set; } = default!;
+
+    [SupplyParameterFromForm(FormName = "adminkit-recovery")]
+    private string? Code { get; set; }
+
+    /// <inheritdoc />
+    protected override async Task OnInitializedAsync()
+    {
+        _pending = await SignIn.ReadPendingAsync(HttpContext, PendingStep.Mfa, HttpContext.RequestAborted);
+        if (_pending is null)
+        {
+            Navigation.NavigateTo(AdminSignInService.LoginAgain(HttpContext));
+        }
+    }
+
+    private async Task SubmitAsync()
+    {
+        if (_pending is null)
+        {
+            return;
+        }
+
+        var result = await SignIn.RecoveryCodeAsync(HttpContext, _pending, Code ?? string.Empty, HttpContext.RequestAborted);
+        if (result.Outcome == CredentialOutcome.Succeeded)
+        {
+            // The notice is on this response (no TempData); the link continues to the return URL.
+            HttpContext.Response.Headers.CacheControl = "no-store";
+            _codesLeft = result.RecoveryCodesLeft ?? 0;
+            _continue = result.Redirect;
+            return;
+        }
+
+        if (result.Redirect is not null)
+        {
+            Navigation.NavigateTo(result.Redirect);
+            return;
+        }
+
+        _message = L["CodeFailed"];
+    }
+}

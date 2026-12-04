@@ -1,0 +1,45 @@
+@page "/logout"
+@using System.ComponentModel
+@using AdminKit.Auth
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Components
+@using Microsoft.AspNetCore.Components.Forms
+@using Microsoft.AspNetCore.Components.Web
+@using Microsoft.AspNetCore.Http
+@using Microsoft.Extensions.Localization
+@namespace AdminKit.Shell
+@layout SignInLayout
+@attribute [EditorBrowsable(EditorBrowsableState.Never)]
+@attribute [AllowAnonymous]
+@attribute [ExcludeFromInteractiveRouting]
+@inject AdminSignInService SignIn
+@inject NavigationManager Navigation
+@inject IStringLocalizer<AdminKitStrings> L
+@* Sign-out: a GET shows the button, only the POST (with antiforgery) signs out, so a link from
+   another site cannot sign an admin out. Not a contract. *@
+<PageTitle>@L["PageTitle", L["SignOutTitle"]]</PageTitle>
+<h1>@L["SignOutTitle"]</h1>
+@if (HttpContext.User.Identity?.IsAuthenticated == true)
+{
+  <p>@L["SignOutText"]</p>
+  <form method="post" @formname="adminkit-logout" @onsubmit="SubmitAsync">
+    <AntiforgeryToken />
+    <button type="submit">@L["SignOutButton"]</button>
+  </form>
+}
+else
+{
+  <p>@L["SignedOutText"]</p>
+  <p><a href="login">@L["SignInButton"]</a></p>
+}
+
+@code {
+    [CascadingParameter]
+    private HttpContext HttpContext { get; set; } = default!;
+
+    private async Task SubmitAsync()
+    {
+        await SignIn.SignOutAsync(HttpContext);
+        Navigation.NavigateTo(AdminSignInService.AdminBase(HttpContext) + "/login");
+    }
+}

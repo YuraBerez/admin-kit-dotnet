@@ -38,13 +38,24 @@ internal static class AdminKitBranch
             context.SetEndpoint(null);
             context.Request.RouteValues.Clear();
             MarkAdminRequest(context);
+
+            // What UseAuthentication sets. The cookie handler builds the login redirect and the cookie
+            // path from it: {host PathBase}{prefix}. Set first, so a response of an earlier step (403
+            // from the hub Origin check, 429) that carries a cookie renewal from the host's implicit
+            // authentication gets the admin cookie path too, never the host's path base.
+            SetAuthenticationFeature(context);
             return next(context);
         });
 
         // 2. Own route table, not the host's.
         branch.Properties.Remove(GlobalEndpointRouteBuilderKey);
 
-        // 3. Security headers and the host and IP allowlist come here.
+        // 3. Security headers and the host and IP allowlist come here (#4 PR 3). The hub Origin
+        // check and the sign-in rate limit answer before the status code pages, so a 403 or 429
+        // keeps its own response.
+        branch.Use(AdminHubOriginCheck.InvokeAsync);
+        var rateLimiter = branch.ApplicationServices.GetRequiredService<AdminSignInRateLimiter>();
+        branch.Use(rateLimiter.InvokeAsync);
 
         // The 404 page inside the shell, in a new scope (the steps below run again for it).
         branch.UseStatusCodePagesWithReExecute(NotFoundPath, createScopeForStatusCodePages: true);
@@ -86,6 +97,13 @@ internal static class AdminKitBranch
                     endpoint.Metadata.Add(new AuthorizeAttribute(AdminKitAuthentication.Policy));
                 }
             });
+            endpoints.MapGet(AdminCookieEvents.KeepAlivePath, static (HttpContext context) =>
+                {
+                    context.Response.Headers.CacheControl = "no-store";
+                    return AdminCookieEvents.IsOwnKeepAlive(context.Request) ? Results.NoContent() : Results.BadRequest();
+                })
+                .RequireAuthorization(AdminKitAuthentication.Policy)
+                .ExcludeFromDescription();
             var pageAssemblies = endpoints.ServiceProvider.GetRequiredService<AdminPermissionRegistry>().PageAssemblies.Skip(1).ToArray();
             endpoints.MapRazorComponents<AdminApp>()
                 .AddAdditionalAssemblies(pageAssemblies)
@@ -115,7 +133,7 @@ internal static class AdminKitBranch
 
     // The branch path base has the casing of the request (/ADMIN). The cookie path and the login
     // redirect use the configured prefix, so the cookie path is always the same.
-    private static PathString CanonicalPathBase(HttpContext context)
+    public static PathString CanonicalPathBase(HttpContext context)
     {
         var pathBase = context.Request.PathBase.Value ?? string.Empty;
         var prefix = context.RequestServices.GetRequiredService<AdminKitPath>().Prefix;
@@ -127,17 +145,18 @@ internal static class AdminKitBranch
         return new PathString(pathBase[..^prefix.Length] + prefix);
     }
 
-    // Not UseAuthentication(): it uses the host's default scheme, and a host principal (for example
-    // JWT) must never be the user in the branch.
-    private static async Task AuthenticateAsync(HttpContext context, RequestDelegate next)
-    {
-        // What UseAuthentication sets. The cookie handler builds the login redirect and the cookie path
-        // from it: {host PathBase}{prefix}.
+    private static void SetAuthenticationFeature(HttpContext context) =>
         context.Features.Set<IAuthenticationFeature>(new AuthenticationFeature
         {
             OriginalPath = context.Request.Path,
             OriginalPathBase = CanonicalPathBase(context),
         });
+
+    // Not UseAuthentication(): it uses the host's default scheme, and a host principal (for example
+    // JWT) must never be the user in the branch.
+    private static async Task AuthenticateAsync(HttpContext context, RequestDelegate next)
+    {
+        SetAuthenticationFeature(context);
 
         var result = await context.AuthenticateAsync(AdminKitAuthentication.Scheme).ConfigureAwait(false);
         context.User = result.Succeeded ? result.Principal : new ClaimsPrincipal(new ClaimsIdentity());
