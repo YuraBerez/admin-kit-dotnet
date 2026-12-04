@@ -92,6 +92,38 @@ public sealed class BrowserCspTests(PostgresFixture postgres) : IClassFixture<Po
         await AssertNoViolationAsync(page, "/login/enroll", []);
     }
 
+    [Fact]
+    public async Task A_same_origin_script_without_the_nonce_is_blocked()
+    {
+        // An HTML injection in an admin page that loads a script URL of the own origin (an upload, a
+        // host file). With 'strict-dynamic' the browser ignores 'self', so only the nonce counts.
+        Assert.Equal(0, Install.Value);
+        await using var host = await SignInHost.CreateAsync(postgres, kestrel: true);
+        var origin = Origin(host);
+
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(new BrowserTypeLaunchOptions { Headless = true });
+        var page = await NewPageAsync(browser);
+        await page.RouteAsync("**/admin/login", async route =>
+        {
+            var response = await route.FetchAsync();
+            var html = (await response.TextAsync()).Replace("</body>", "<script src=\"/admin/_content/AdminKit/probe.js\"></script></body>", StringComparison.Ordinal);
+            await route.FulfillAsync(new RouteFulfillOptions { Response = response, Body = html });
+        });
+        await page.RouteAsync("**/probe.js", route => route.FulfillAsync(new RouteFulfillOptions
+        {
+            ContentType = "text/javascript",
+            Body = "window.__probeRan = true;",
+        }));
+
+        await page.GotoAsync(origin + "/admin/login");
+        await page.WaitForLoadStateAsync(LoadState.NetworkIdle);
+
+        Assert.False(await page.EvaluateAsync<bool>("window.__probeRan === true"), "The script without the nonce ran.");
+        var violations = await page.EvaluateAsync<string[]>("window.__cspViolations");
+        Assert.Contains(violations, v => v.Contains("probe.js", StringComparison.Ordinal));
+    }
+
     // "localhost": the __Secure- cookie needs a secure context, and a browser treats http://localhost as one.
     private static string Origin(SignInHost host)
     {

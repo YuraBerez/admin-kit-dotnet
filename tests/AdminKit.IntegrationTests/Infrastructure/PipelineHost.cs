@@ -64,7 +64,7 @@ internal static class PipelineHost
     /// features (the sign-in tests use a real sign-in). It has the claims of a real sign-in; its
     /// stamp check is fresh, so the session validation reads no database for the next minute.
     /// </summary>
-    public static string AdminCookie(this TestHostFactory factory, string adminId = "admin-1", bool mfa = true, DateTimeOffset? authTime = null, DateTimeOffset? checkedAt = null)
+    public static string AdminCookie(this TestHostFactory factory, string adminId = "admin-1", bool mfa = true, DateTimeOffset? authTime = null, DateTimeOffset? checkedAt = null, DateTimeOffset? issuedAt = null)
     {
         var options = factory.Services.GetRequiredService<IOptionsMonitor<CookieAuthenticationOptions>>().Get(AdminKitAuthentication.Scheme);
         var now = factory.Services.GetRequiredService<TimeProvider>().GetUtcNow();
@@ -81,7 +81,8 @@ internal static class PipelineHost
             claims.Add(new Claim(AdminClaims.Amr, AdminClaims.Mfa));
         }
 
-        var properties = new AuthenticationProperties { IssuedUtc = now, ExpiresUtc = now + options.ExpireTimeSpan };
+        var issued = issuedAt ?? now;
+        var properties = new AuthenticationProperties { IssuedUtc = issued, ExpiresUtc = issued + options.ExpireTimeSpan };
         AdminClaims.SetChecked(properties, checkedAt ?? now);
         var ticket = new AuthenticationTicket(new ClaimsPrincipal(new ClaimsIdentity(claims, AdminKitAuthentication.Scheme)), properties, AdminKitAuthentication.Scheme);
         return $"{options.Cookie.Name}={options.TicketDataFormat.Protect(ticket)}";

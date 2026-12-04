@@ -107,6 +107,33 @@ public sealed partial class SecurityHeaderTests(PostgresFixture postgres) : ICla
     }
 
     [Fact]
+    public async Task A_host_header_middleware_that_writes_later_cannot_replace_the_admin_headers()
+    {
+        // The host callback is registered first, so it runs after the admin callback.
+        await using var host = PipelineHost.Create("plain", extra: new Dictionary<string, string?> { ["HostHeaders"] = "true" });
+        using var client = host.Client();
+
+        using var page = await client.GetAsync(new Uri("https://admin.example.com/admin/login"));
+        using var notFound = await client.GetAsync(new Uri("https://admin.example.com/admin/no-such-page"));
+        using var hostEndpoint = await client.GetAsync(new Uri("https://admin.example.com/test/host-user"));
+
+        foreach (var response in new[] { page, notFound })
+        {
+            Assert.True(response.Headers.TryGetValues("Content-Security-Policy", out var policies));
+            Assert.Equal(["default-src *"], policies.Where(p => p == "default-src *"));
+            Assert.Single(policies, p => p.Contains("'nonce-", StringComparison.Ordinal) && p.Contains("frame-ancestors 'none'", StringComparison.Ordinal));
+            Assert.Equal("DENY", Single(response, "X-Frame-Options"));
+            Assert.Equal("no-store", response.Headers.CacheControl?.ToString());
+            Assert.Equal("set", Single(response, "X-Host-Header"));
+            AssertScriptsHaveTheNonce(await response.Content.ReadAsStringAsync(), Nonce(response));
+        }
+
+        // Outside the admin the host headers are as the host set them.
+        Assert.Equal("default-src *", Single(hostEndpoint, "Content-Security-Policy"));
+        Assert.Equal("SAMEORIGIN", Single(hostEndpoint, "X-Frame-Options"));
+    }
+
+    [Fact]
     public async Task Hsts_can_be_turned_off()
     {
         await using var host = PipelineHost.Create("plain", extra: new Dictionary<string, string?> { ["AdminKit:Options:Hsts"] = "false" });
@@ -132,7 +159,8 @@ public sealed partial class SecurityHeaderTests(PostgresFixture postgres) : ICla
 
     internal static string Nonce(HttpResponseMessage response)
     {
-        var policy = Single(response, "Content-Security-Policy");
+        Assert.True(response.Headers.TryGetValues("Content-Security-Policy", out var policies));
+        var policy = policies.Single(p => p.Contains("'nonce-", StringComparison.Ordinal));
         var match = NoncePattern().Match(policy);
         Assert.True(match.Success, policy);
         return match.Groups[1].Value;
@@ -149,7 +177,8 @@ public sealed partial class SecurityHeaderTests(PostgresFixture postgres) : ICla
     private static void AssertHtmlHeaders(HttpResponseMessage page)
     {
         var policy = Single(page, "Content-Security-Policy");
-        Assert.Contains("script-src 'self' 'nonce-", policy, StringComparison.Ordinal);
+        Assert.Contains("script-src 'nonce-", policy, StringComparison.Ordinal);
+        Assert.Contains("'strict-dynamic' 'self';", policy, StringComparison.Ordinal);
         Assert.Contains("style-src 'self' 'unsafe-inline'", policy, StringComparison.Ordinal);
         Assert.Contains("frame-ancestors 'none'", policy, StringComparison.Ordinal);
         Assert.Equal("nosniff", Single(page, "X-Content-Type-Options"));

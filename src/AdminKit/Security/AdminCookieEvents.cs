@@ -36,6 +36,17 @@ internal static class AdminCookieEvents
             return;
         }
 
+        // A request that the branch refuses (allowlist 404, Sec-Fetch-Site 403) gets no session
+        // check and no renewal. When AdminKit is the host's implicit default scheme, the host's
+        // authentication validates the cookie before the branch, so the branch steps would come
+        // too late. The cookie itself stays (it is not deleted).
+        if (http.RequestServices.GetService<AdminAccessFilter>() is { IsActive: true } filter && !filter.IsAllowed(http)
+            || !AdminFetchMetadata.IsAllowed(http.Request))
+        {
+            context.RejectPrincipal();
+            return;
+        }
+
         var validator = http.RequestServices.GetRequiredService<AdminSessionValidator>();
         var check = await validator.ValidateAsync(principal, AdminClaims.GetChecked(context.Properties), http.RequestAborted).ConfigureAwait(false);
         if (!check.IsValid)

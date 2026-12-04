@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Primitives;
 
 namespace AdminKit.Security;
 
@@ -39,7 +40,11 @@ internal static class AdminSecurityHeaders
 
     public static string ContentSecurityPolicy(string nonce) =>
         "default-src 'self'; " +
-        $"script-src 'self' 'nonce-{nonce}'; " +
+        // 'strict-dynamic': only scripts with the nonce, and the scripts that they load (Blazor JS
+        // initializers, the import() of adminkit-session.js). A CSP3 browser then ignores 'self', so
+        // a script URL of the host origin (an upload, a host file) without the nonce is refused
+        // after an HTML injection. An older browser falls back to 'self'.
+        $"script-src 'nonce-{nonce}' 'strict-dynamic' 'self'; " +
         // Blazor and MudBlazor set style attributes and MudThemeProvider renders an inline <style>;
         // a nonce does not cover style attributes.
         "style-src 'self' 'unsafe-inline'; " +
@@ -62,7 +67,9 @@ internal static class AdminSecurityHeaders
 
     /// <summary>
     /// Adds the headers to the response. A value that the host already set stays, except
-    /// <c>X-Frame-Options</c> and <c>Cache-Control</c> of a page; the host CSP stays next to the admin CSP.
+    /// <c>X-Frame-Options</c> and <c>Cache-Control</c> of a page; the host CSP stays next to the admin
+    /// CSP. On a page these three are locked (<see cref="AdminResponseHeaders"/>): a host
+    /// <c>OnStarting</c> callback that runs later cannot replace them.
     /// </summary>
     public static void Apply(HttpContext context, bool hsts)
     {
@@ -83,12 +90,28 @@ internal static class AdminSecurityHeaders
 
         // A host policy stays; both apply, so the stricter result counts.
         headers.Append("Content-Security-Policy", ContentSecurityPolicy(AdminCspNonce.Get(context)));
-        // Always DENY: antiforgery sets SAMEORIGIN on every page with a form.
-        headers.XFrameOptions = "DENY";
         SetIfAbsent(headers, "Permissions-Policy", "camera=(), microphone=(), geolocation=()");
 
+        var guard = headers as AdminResponseHeaders;
+        Set(headers, guard, "Content-Security-Policy", headers.ContentSecurityPolicy);
+
+        // Always DENY: antiforgery sets SAMEORIGIN on every page with a form.
+        Set(headers, guard, "X-Frame-Options", "DENY");
+
         // Admin pages show personal data and one-time secrets.
-        headers.CacheControl = "no-store";
+        Set(headers, guard, "Cache-Control", "no-store");
+    }
+
+    private static void Set(IHeaderDictionary headers, AdminResponseHeaders? guard, string name, StringValues value)
+    {
+        if (guard is null)
+        {
+            headers[name] = value;
+        }
+        else
+        {
+            guard.Lock(name, value);
+        }
     }
 
     private static bool IsHtml(string? contentType) =>

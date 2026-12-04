@@ -1,5 +1,6 @@
 using AdminKit.Security;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Primitives;
 
 namespace AdminKit.Tests.Security;
 
@@ -11,7 +12,7 @@ public sealed class AdminSecurityHeadersTests
         var policy = AdminSecurityHeaders.ContentSecurityPolicy("abc123==");
 
         Assert.Equal(
-            "default-src 'self'; script-src 'self' 'nonce-abc123=='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; font-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
+            "default-src 'self'; script-src 'nonce-abc123==' 'strict-dynamic' 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; font-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
             policy);
         Assert.DoesNotContain("'unsafe-eval'", policy, StringComparison.Ordinal);
         Assert.DoesNotContain("script-src 'self' 'unsafe-inline'", policy, StringComparison.Ordinal);
@@ -140,6 +141,65 @@ public sealed class AdminSecurityHeadersTests
         AdminSecurityHeaders.Apply(context, hsts: true);
 
         Assert.Equal("DENY", context.Response.Headers.XFrameOptions.ToString());
+    }
+
+    [Fact]
+    public void A_later_host_write_cannot_replace_the_locked_page_headers()
+    {
+        var context = Context("https", "admin.example.com", "text/html");
+        AdminResponseFeature.Install(context);
+
+        AdminSecurityHeaders.Apply(context, hsts: true);
+        var policy = context.Response.Headers.ContentSecurityPolicy.ToString();
+
+        // What a host OnStarting callback that runs later does.
+        var headers = context.Response.Headers;
+        headers.ContentSecurityPolicy = "default-src *";
+        headers.XFrameOptions = "SAMEORIGIN";
+        headers.CacheControl = "public";
+        Assert.False(headers.Remove("X-Frame-Options"));
+        headers["X-Other"] = "host";
+
+        Assert.Equal(new StringValues([policy, "default-src *"]), headers.ContentSecurityPolicy);
+        Assert.Equal("DENY", headers.XFrameOptions.ToString());
+        Assert.Equal("no-store", headers.CacheControl.ToString());
+        Assert.Equal("host", headers["X-Other"].ToString());
+        Assert.True(headers.Remove("X-Other"));
+    }
+
+    [Fact]
+    public void A_clear_keeps_the_locked_headers_and_add_follows_the_dictionary_contract()
+    {
+        var context = Context("https", "admin.example.com", "text/html");
+        AdminResponseFeature.Install(context);
+        AdminSecurityHeaders.Apply(context, hsts: true);
+        var headers = context.Response.Headers;
+
+        ICollection<KeyValuePair<string, StringValues>> collection = headers;
+
+        headers.Clear();
+        collection.Add(new("Content-Security-Policy", "img-src *"));
+        collection.Add(new("X-New", "1"));
+
+        Assert.Equal("DENY", headers.XFrameOptions.ToString());
+        Assert.Equal(2, headers.ContentSecurityPolicy.Count);
+        Assert.False(headers.ContainsKey("X-Content-Type-Options"));
+        Assert.Throws<ArgumentException>(() => collection.Add(new("X-New", "2")));
+    }
+
+    [Fact]
+    public void Headers_that_are_not_locked_behave_as_usual()
+    {
+        var context = Context("https", "admin.example.com", "application/json");
+        AdminResponseFeature.Install(context);
+        AdminSecurityHeaders.Apply(context, hsts: true);
+        var headers = context.Response.Headers;
+
+        headers.CacheControl = "public";
+        headers.ContentSecurityPolicy = "default-src *";
+
+        Assert.Equal("public", headers.CacheControl.ToString());
+        Assert.Equal("default-src *", headers.ContentSecurityPolicy.ToString());
     }
 
     private static DefaultHttpContext Context(string scheme, string host, string? contentType)

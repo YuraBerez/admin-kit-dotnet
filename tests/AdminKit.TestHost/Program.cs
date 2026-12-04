@@ -27,6 +27,8 @@ namespace AdminKit.TestHost;
 /// <c>AdminKit:AllowUnpersistedDataProtectionKeys</c>, <c>PersistKeys</c> (default true),
 /// <c>AdminKit:RequireHost</c> and <c>AdminKit:AllowNetworks</c> (comma-separated),
 /// <c>AdminKit:StoreKeysInAdminSchema</c>, <c>HostHsts</c> (<c>UseHsts</c> before the map),
+/// <c>HostHeaders</c> (a host header middleware that overwrites CSP, <c>X-Frame-Options</c> and
+/// <c>Cache-Control</c> in its own <c>OnStarting</c>),
 /// <c>ForwardedHeaders</c> (<c>trust-all</c> or <c>proxy:&lt;address&gt;</c>) and
 /// <c>Scenario</c>, which selects the host pipeline (see <see cref="Scenarios"/>).
 /// </summary>
@@ -199,6 +201,26 @@ public sealed class Program
         if (configuration.GetValue<bool>("HostHsts"))
         {
             app.UseHsts();
+        }
+
+        // A host security-header middleware before the map that writes in its own OnStarting
+        // callback, which runs after the admin callback.
+        if (configuration.GetValue<bool>("HostHeaders"))
+        {
+            app.Use((context, next) =>
+            {
+                context.Response.OnStarting(() =>
+                {
+                    var headers = context.Response.Headers;
+                    headers.ContentSecurityPolicy = "default-src *";
+                    headers.Remove("X-Frame-Options");
+                    headers.XFrameOptions = "SAMEORIGIN";
+                    headers.CacheControl = "public, max-age=600";
+                    headers["X-Host-Header"] = "set";
+                    return Task.CompletedTask;
+                });
+                return next(context);
+            });
         }
 
         if (scenario == "localized")

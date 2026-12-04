@@ -851,6 +851,16 @@ and PR 4.
   `frame-ancestors 'self'` as a second CSP header; `ContentSecurityFrameAncestorsPolicy = null`
   removes it, since the branch policy has `frame-ancestors 'none'` on every HTML response.
 - **`object-src 'none'`** is added to the architecture policy (plugins are not used).
+- **`'strict-dynamic'`** (review of PR 3): with `'self'` alone the nonce added no protection,
+  because every script URL of the host origin was allowed. A browser test injects a same-origin
+  `<script src>` without the nonce and checks that it is blocked.
+- **Admin headers are locked** (review of PR 3). A host `OnStarting` callback registered before the
+  branch runs after the admin one and could replace the CSP, `X-Frame-Options` and
+  `Cache-Control`. The branch wraps `IHttpResponseFeature` so those three keep the admin value (a
+  host CSP is added next to it).
+- **Refused requests skip the session check** (review of PR 3). With AdminKit as the host's only
+  scheme the cookie is validated before the branch; `OnValidatePrincipal` now rejects a request
+  that the allowlist or the `Sec-Fetch-Site` check refuses before the stamp check and renewal.
 - **The nonce is on the `HttpContext`**, not in a scoped `AdminCspNonce` service: the 404 page is
   rendered again in a new scope and must use the nonce of the header.
 - **Key store and a host repository** together stop the start (`InvalidOperationException`)

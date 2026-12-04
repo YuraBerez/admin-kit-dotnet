@@ -183,6 +183,10 @@ the IP is the one captured when the circuit started.
   IPv4. A value that is not CIDR, or has bits set after the prefix (`10.0.0.1/8`), stops the start.
 - Both can be called many times (the names and networks add up); a request must match both
   lists when both are set. Host endpoints outside the prefix do not change.
+- When AdminKit is the host's implicit default scheme, the host's authentication validates the
+  admin cookie before the branch. For a request that the allowlist or the `Sec-Fetch-Site` check
+  refuses, `OnValidatePrincipal` rejects the principal first: no stamp check (no database read),
+  no renewal, and the cookie is not deleted. The cookie handler only decrypts the ticket.
 
 ## Request and auth flow
 
@@ -786,7 +790,7 @@ key that is not in the `.resx` file.
 The admin branch sends this policy:
 
 ```text
-default-src 'self'; script-src 'self' 'nonce-{nonce}'; style-src 'self' 'unsafe-inline';
+default-src 'self'; script-src 'nonce-{nonce}' 'strict-dynamic' 'self'; style-src 'self' 'unsafe-inline';
 img-src 'self' data:; connect-src 'self'; font-src 'self'; object-src 'none';
 frame-ancestors 'none'; base-uri 'self'; form-action 'self'
 ```
@@ -806,6 +810,16 @@ renders has it. The headers are set in `Response.OnStarting`, so pages, errors a
 | `Cache-Control` | `no-store` | HTML |
 | `Permissions-Policy` | `camera=(), microphone=(), geolocation=()` | HTML (a host value stays) |
 
+**Host header middleware.** `OnStarting` callbacks run in reverse order of registration, so a
+host middleware before `MapAdminKit` that writes headers in its own `OnStarting` callback runs
+after the admin one. On an admin request the branch replaces `IHttpResponseFeature` with one whose
+header dictionary locks the admin `Content-Security-Policy`, `X-Frame-Options` and page
+`Cache-Control` once they are set: a later write of a CSP adds the host policy next to the admin
+one (both apply), other writes and removes of the locked headers do nothing. A middleware that
+kept a reference to the header dictionary from before the branch can still replace them, so host
+header middleware should skip the admin prefix (`app.UseWhen(c => !c.Request.Path.StartsWithSegments("/admin"), ...)`)
+or append and not overwrite.
+
 Blazor's own `frame-ancestors 'self'` policy of the interactive server endpoint is turned off
 (`ContentSecurityFrameAncestorsPolicy = null`): the branch policy already has
 `frame-ancestors 'none'` on every HTML response.
@@ -813,7 +827,11 @@ Blazor's own `frame-ancestors 'self'` policy of the interactive server endpoint 
 - `style-src 'unsafe-inline'` is required: Blazor and MudBlazor set `style` attributes, and
   `MudThemeProvider` renders an inline `<style>`. Nonces do not cover style attributes. So the
   XSS protection for styles rests on Razor encoding, not on the CSP.
-- `script-src` has no `'unsafe-inline'`. The inline `<ImportMap/>` script gets the nonce.
+- `script-src` has no `'unsafe-inline'`. With `'strict-dynamic'`, a CSP3 browser runs only
+  scripts with the nonce and the scripts that they load (Blazor JS initializers, the `import()`
+  of `adminkit-session.js`); it ignores `'self'`, so after an HTML injection a script URL of the
+  own origin (an upload, a host file) without the nonce does not run. An older browser falls
+  back to `'self'`.
 - `connect-src 'self'` covers the Blazor hub WebSocket on the same origin.
 - A test renders the sign-in pages, the enrollment page, the interactive shell (with its hub
   connection) and the 404 page in Chromium (Playwright) and fails on a CSP violation.

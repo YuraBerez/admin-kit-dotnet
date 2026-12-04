@@ -133,10 +133,13 @@ All notable changes are listed here. The format follows
   IPv6): over the limit gives 429 with `Retry-After`.
 - Package dependency `Net.Codecrete.QrCodeGenerator` 3.2.1 (ADR-0008).
 - Security headers on admin responses: a Content Security Policy with a nonce per request on
-  every script (`script-src 'self' 'nonce-...'`, `style-src 'self' 'unsafe-inline'` for
-  MudBlazor, `frame-ancestors 'none'`), `X-Content-Type-Options: nosniff`,
+  every script (`script-src 'nonce-...' 'strict-dynamic' 'self'`, `style-src 'self'
+  'unsafe-inline'` for MudBlazor, `frame-ancestors 'none'`), `X-Content-Type-Options: nosniff`,
   `Referrer-Policy: no-referrer`, and on pages `X-Frame-Options: DENY`,
-  `Cache-Control: no-store` and `Permissions-Policy`. A host CSP stays next to the admin one.
+  `Cache-Control: no-store` and `Permissions-Policy`. A host CSP stays next to the admin one. A
+  host header middleware before `MapAdminKit` that writes in its own `OnStarting` callback cannot
+  replace the admin CSP, `X-Frame-Options` or page `Cache-Control`; host header middleware should
+  still skip the admin prefix.
 - `AdminKitOptions.Hsts` (default true): `Strict-Transport-Security: max-age=31536000` on HTTPS
   admin responses, not on `localhost`, `127.0.0.1` or `::1`, without `includeSubDomains`, and
   never in place of a header that the host set (for example with `UseHsts`).
@@ -144,6 +147,8 @@ All notable changes are listed here. The format follows
   host name, or from a client address outside the networks, gets 404 before authentication. A
   network that is not valid stops the start. With `AllowNetworks`, a start warning when the
   forwarded headers options trust `X-Forwarded-For` from every source.
+  When AdminKit is the host's only scheme, a refused request gets no session check and no
+  cookie renewal.
 - `AdminKitOptions.StoreDataProtectionKeysInAdminSchema()`: the application's Data Protection key
   ring in `admin.data_protection_keys`. A start warning when the keys have no encryption at rest
   (`ProtectKeysWith...`); together with a host `PersistKeysTo...` the start fails.

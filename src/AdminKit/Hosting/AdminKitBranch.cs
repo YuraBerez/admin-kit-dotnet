@@ -44,6 +44,9 @@ internal static class AdminKitBranch
             // from the hub Origin check, 429) that carries a cookie renewal from the host's implicit
             // authentication gets the admin cookie path too, never the host's path base.
             SetAuthenticationFeature(context);
+
+            // Admin headers that a host OnStarting callback cannot replace (AdminSecurityHeaders).
+            AdminResponseFeature.Install(context);
             return next(context);
         });
 

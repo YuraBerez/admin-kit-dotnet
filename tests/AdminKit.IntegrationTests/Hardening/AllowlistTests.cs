@@ -111,6 +111,50 @@ public sealed class AllowlistTests
         Assert.Equal(warns, warning);
     }
 
+    [Theory]
+    [InlineData("AdminKit:RequireHost", "admin.example.com", "https://app.example.com", null, HttpStatusCode.NotFound)]
+    [InlineData("AdminKit:AllowNetworks", "10.0.0.0/8", "https://admin.example.com", null, HttpStatusCode.NotFound)]
+    [InlineData(null, null, "https://admin.example.com", "same-site", HttpStatusCode.Forbidden)]
+    public async Task With_AdminKit_as_the_only_scheme_a_refused_request_gets_no_session_check_and_no_renewal(
+        string? key, string? value, string origin, string? fetchSite, HttpStatusCode expected)
+    {
+        // "plain": the host's implicit authentication validates the admin cookie before the branch.
+        // The database of the host is never opened, so a stamp check would throw.
+        await using var host = key is null ? Host() : Host((key, value));
+        using var client = host.Client();
+        var now = DateTimeOffset.UtcNow;
+        var cookie = host.AdminCookie(Guid.NewGuid().ToString(), issuedAt: now.AddMinutes(-20), checkedAt: now.AddMinutes(-10));
+
+        using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(origin + "/admin/"));
+        request.Headers.Add("Cookie", cookie);
+        if (fetchSite is not null)
+        {
+            request.Headers.Add("Sec-Fetch-Site", fetchSite);
+            request.Headers.Add("Sec-Fetch-Mode", "no-cors");
+            request.Headers.Add("Sec-Fetch-Dest", "image");
+        }
+
+        using var response = await client.SendAsync(request);
+
+        Assert.Equal(expected, response.StatusCode);
+        Assert.False(response.Headers.Contains("Set-Cookie"), "The admin cookie was renewed or deleted.");
+    }
+
+    [Fact]
+    public async Task The_same_cookie_on_an_allowed_request_does_check_the_session()
+    {
+        // The control of the test above: an allowed request runs the stamp check (the database fails).
+        await using var host = Host(("AdminKit:RequireHost", "admin.example.com"));
+        using var client = host.Client();
+        var now = DateTimeOffset.UtcNow;
+        var cookie = host.AdminCookie(Guid.NewGuid().ToString(), issuedAt: now.AddMinutes(-20), checkedAt: now.AddMinutes(-10));
+
+        using var request = new HttpRequestMessage(HttpMethod.Get, new Uri("https://admin.example.com/admin/"));
+        request.Headers.Add("Cookie", cookie);
+
+        await Assert.ThrowsAnyAsync<Exception>(() => client.SendAsync(request));
+    }
+
     private static TestHostFactory Host(params (string Key, string? Value)[] settings) =>
         PipelineHost.Create("plain", extra: settings.ToDictionary(s => s.Key, s => s.Value));
 
