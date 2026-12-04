@@ -55,4 +55,21 @@ public sealed class AdminNavMenuTests : ShellTestContext
         Assert.Equal(["t/read"], menu.FindAll("a.mud-nav-link").Select(a => a.GetAttribute("href")));
         Assert.Equal(["Data"], menu.FindAll(".mud-nav-group > button").Select(g => g.TextContent.Trim()));
     }
+
+    [Fact]
+    public void The_roles_entry_shows_for_roles_manage_and_goes_after_a_role_change()
+    {
+        Grants.BuiltIn(_admin, AdminKit.Authorization.AdminBuiltInRoleIds.SuperAdmin);
+        AdminState.Set(Principals.Admin(_admin, mfa: true));
+        var menu = Render<AdminNavMenu>();
+
+        Assert.Equal(["", "roles"], menu.FindAll("a.mud-nav-link").Select(a => a.GetAttribute("href")));
+        Assert.Equal("Administration", menu.Find(".mud-nav-group > button").TextContent.Trim());
+        Assert.Equal("Roles", menu.FindAll("a.mud-nav-link")[1].TextContent.Trim());
+
+        Grants.Clear(_admin);
+        PublishRoleChange();
+
+        menu.WaitForAssertion(() => Assert.Equal([""], menu.FindAll("a.mud-nav-link").Select(a => a.GetAttribute("href"))));
+    }
 }

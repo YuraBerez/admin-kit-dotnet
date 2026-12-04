@@ -55,12 +55,22 @@ All notable changes are listed here. The format follows
   code roles are reserved; an assigned role is not deleted). The last active SuperAdmin keeps the
   role, under a row lock. A change of an admin's roles renews the admin's security stamp, so the
   admin signs in again. Audit actions `roles.create`, `roles.update`, `roles.delete`,
-  `roles.convert`, `roles.sync` and `admins.roles.assign`. The pages come in a later release.
+  `roles.convert`, `roles.sync` and `admins.roles.assign`.
+- Roles pages (#5): `{prefix}/roles` (list with the source of each role, the counts and warnings
+  for a code role conflict and for roles removed from code), `{prefix}/roles/new` and
+  `{prefix}/roles/{id}` (edit and delete a custom role; built-in and code roles are read-only; a
+  role removed from code can be deleted or converted to custom). The permission picker is grouped
+  by module and lists only the permissions that the admin may give. Rule errors show a text. Menu
+  group "Administration" with the entry "Roles". Only a SuperAdmin with a two-factor session opens
+  them in 0.1.
 - One permission check for endpoints, the router, the menu, `AdminAuthorizeView` and services. A
   check inside a unit of work reads the database in its transaction; views use a cache of 10
   seconds that a role change clears after its commit.
 - Access-denied page `{prefix}/access-denied`; the menu hides pages that the admin may not open; a
-  denied action in a page shows a message and keeps the circuit.
+  denied action in a page shows a message, keeps the circuit and checks the page again (a missing
+  two-factor step shows how to sign in again with it). After a committed role change, the menu,
+  `AdminAuthorizeView` and the open page check again, so a page that is no longer allowed shows
+  the access-denied content.
 - Solution `AdminKit.slnx`: the `AdminKit` Razor Class Library (`net10.0`), unit tests (xUnit,
   bUnit), integration tests (`WebApplicationFactory`, Testcontainers PostgreSQL) and a sample host.
 - Build rules: nullable, warnings as errors, `latest-recommended` analyzers, all security rules as

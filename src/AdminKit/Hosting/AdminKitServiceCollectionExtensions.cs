@@ -88,6 +88,7 @@ public static class AdminKitServiceCollectionExtensions
         services.AddMudServices();
         services.AddLocalization();
         services.AddSingleton(AdminMenu.CreateDefault());
+        services.AddScoped<AdminPageCheck>();
         services.AddHttpContextAccessor();
         services.AddScoped<AdminAuthenticationState>();
         services.AddScoped<AdminContext>();

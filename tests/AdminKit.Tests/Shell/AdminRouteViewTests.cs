@@ -82,6 +82,50 @@ public sealed class AdminRouteViewTests : ShellTestContext
         Assert.Equal("Dashboard", view.Find("main h1").TextContent.Trim());
     }
 
+    [Fact]
+    public void A_page_that_is_no_longer_allowed_after_a_role_change_shows_access_denied()
+    {
+        Grants.Custom(_admin, EvaluatorKit.Read);
+        AdminState.Set(Principals.Admin(_admin));
+        var view = RenderRoute(typeof(ReadPage));
+        Assert.Single(view.FindAll(".test-page"));
+
+        Grants.Clear(_admin);
+        PublishRoleChange();
+
+        view.WaitForAssertion(() => Assert.Single(view.FindAll(".adminkit-route-denied")));
+        Assert.Empty(view.FindAll(".test-page"));
+    }
+
+    [Fact]
+    public void A_page_that_is_still_allowed_after_a_role_change_is_not_rendered_again()
+    {
+        Grants.Custom(_admin, EvaluatorKit.Read, EvaluatorKit.Write);
+        AdminState.Set(Principals.Admin(_admin));
+        var view = RenderRoute(typeof(ReadPage));
+        var renders = view.RenderCount;
+
+        PublishRoleChange();
+
+        view.WaitForAssertion(() => Assert.True(Grants.Reads >= 2));
+        Assert.Equal(renders, view.RenderCount);
+        Assert.Single(view.FindAll(".test-page"));
+    }
+
+    [Fact]
+    public void A_check_request_after_a_denied_action_reads_the_database_and_not_the_cache()
+    {
+        Grants.Custom(_admin, EvaluatorKit.Read);
+        AdminState.Set(Principals.Admin(_admin));
+        var view = RenderRoute(typeof(ReadPage));
+
+        // Another instance removed the permission: the cache here still allows the page.
+        Grants.Clear(_admin);
+        Services.GetRequiredService<AdminPageCheck>().Request();
+
+        view.WaitForAssertion(() => Assert.Single(view.FindAll(".adminkit-route-denied")));
+    }
+
     private IRenderedComponent<AdminRouteView> RenderRoute(Type page) =>
         Render<AdminRouteView>(p => p.Add(v => v.RouteData, new RouteData(page, new Dictionary<string, object?>())));
 }
