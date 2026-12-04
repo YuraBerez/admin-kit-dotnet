@@ -33,10 +33,21 @@ internal sealed class SignInHost : IAsyncDisposable
 
     public FakeTimeProvider Time { get; }
 
-    /// <summary>Starts a host. <paramref name="options"/> are <see cref="AdminKitOptions"/> keys, for example <c>Session:IdleTimeout</c>.</summary>
-    public static async Task<SignInHost> CreateAsync(PostgresFixture postgres, IReadOnlyDictionary<string, string>? options = null)
+    /// <summary>
+    /// Starts a host. <paramref name="options"/> are <see cref="AdminKitOptions"/> keys, for example
+    /// <c>Session:IdleTimeout</c>; <paramref name="extra"/> are other host settings; <paramref name="database"/>
+    /// is a database to share with another host (default: a new one); <paramref name="kestrel"/>
+    /// starts a real server for a browser instead of the test server.
+    /// </summary>
+    public static async Task<SignInHost> CreateAsync(
+        PostgresFixture postgres,
+        IReadOnlyDictionary<string, string>? options = null,
+        IReadOnlyDictionary<string, string?>? extra = null,
+        string? database = null,
+        Action<IServiceCollection>? services = null,
+        bool kestrel = false)
     {
-        var database = await postgres.CreateDatabaseAsync();
+        database ??= await postgres.CreateDatabaseAsync();
         var time = new FakeTimeProvider(new DateTimeOffset(2026, 12, 4, 12, 0, 0, TimeSpan.Zero));
         var settings = new Dictionary<string, string?>
         {
@@ -50,8 +61,27 @@ internal sealed class SignInHost : IAsyncDisposable
             settings["AdminKit:Options:" + key] = value;
         }
 
-        var factory = new TestHostFactory(settings, services => services.AddSingleton<TimeProvider>(time));
-        _ = factory.Server;
+        foreach (var (key, value) in extra ?? new Dictionary<string, string?>())
+        {
+            settings[key] = value;
+        }
+
+        var factory = new TestHostFactory(settings, s =>
+        {
+            s.AddSingleton<TimeProvider>(time);
+            services?.Invoke(s);
+        });
+        if (kestrel)
+        {
+            // A real server on a free port, for a browser.
+            factory.UseKestrel(0);
+            factory.StartServer();
+        }
+        else
+        {
+            _ = factory.Server;
+        }
+
         return new SignInHost(factory, database, time);
     }
 

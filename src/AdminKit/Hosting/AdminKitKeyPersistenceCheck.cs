@@ -1,3 +1,4 @@
+using AdminKit.Data;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.DataProtection.KeyManagement;
 using Microsoft.Extensions.Configuration;
@@ -81,6 +82,11 @@ internal sealed partial class AdminKitKeyPersistenceCheck(
                 throw new OptionsValidationException(Options.DefaultName, typeof(AdminKitOptions), [NotPersistedMessage]);
         }
 
+        if (keyManagement.Value.XmlRepository is AdminKitXmlRepository && keyManagement.Value.XmlEncryptor is null)
+        {
+            LogKeysNotEncrypted(logger);
+        }
+
         return Task.CompletedTask;
     }
 
@@ -96,6 +102,9 @@ internal sealed partial class AdminKitKeyPersistenceCheck(
 
     [LoggerMessage(EventId = 20, Level = LogLevel.Warning, Message = NotPersistedMessage)]
     private static partial void LogNotPersisted(ILogger logger);
+
+    [LoggerMessage(EventId = 24, Level = LogLevel.Warning, Message = "AdminKit: Data Protection keys are stored in schema admin without encryption at rest. A copy of the database then holds the keys and the data they protect. Call ProtectKeysWithCertificate, a key management service or another ProtectKeysWith... method.")]
+    private static partial void LogKeysNotEncrypted(ILogger logger);
 
     [LoggerMessage(EventId = 21, Level = LogLevel.Information, Message = "AdminKit: the Data Protection keys use the Azure App Service key directory, which App Service shares between instances.")]
     private static partial void LogAppServiceStorage(ILogger logger);

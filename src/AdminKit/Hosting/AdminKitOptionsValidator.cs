@@ -1,4 +1,5 @@
 using AdminKit.Data;
+using AdminKit.Security;
 using Microsoft.Extensions.Options;
 using Npgsql;
 
@@ -75,6 +76,22 @@ internal sealed class AdminKitOptionsValidator : IValidateOptions<AdminKitOption
 
         Range(failures, "Invitations.Lifetime", options.Invitations.Lifetime, TimeSpan.FromHours(1), TimeSpan.FromDays(14));
         Range(failures, "Invitations.PasswordResetLifetime", options.Invitations.PasswordResetLifetime, TimeSpan.FromMinutes(15), TimeSpan.FromDays(7));
+
+        foreach (var host in options.Hosts)
+        {
+            if (!AdminHostPattern.TryParse(host, out _))
+            {
+                failures.Add($"AdminKitOptions.RequireHost: '{host}' is not a host name. Use a name such as admin.example.com, optionally with :port, :* or a leading *.");
+            }
+        }
+
+        foreach (var network in options.Networks)
+        {
+            if (!AdminAccessFilter.TryParseNetwork(network, out _))
+            {
+                failures.Add($"AdminKitOptions.AllowNetworks: '{network}' is not a network in CIDR notation, for example 10.0.0.0/8 or 2001:db8::/32 (no bits set after the prefix).");
+            }
+        }
     }
 
     private static void Range<T>(List<string> failures, string name, T value, T min, T max, string? minName = null)

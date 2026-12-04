@@ -45,6 +45,15 @@ internal static class AdminCookieEvents
             return;
         }
 
+        // Only a request of the admin itself (or of the user, Sec-Fetch-Site: none) renews the
+        // cookie: else a same-site page on another origin, which gets the SameSite=Strict cookie,
+        // could keep an unused session alive. So the handler's own sliding renewal is off
+        // (AdminKitCookieSetup) and is done here.
+        if (!AdminFetchMetadata.MayRenewSession(http.Request))
+        {
+            return;
+        }
+
         if (check.CheckedAt is { } checkedAt)
         {
             AdminClaims.SetChecked(context.Properties, checkedAt);
@@ -55,6 +64,25 @@ internal static class AdminCookieEvents
         {
             context.ShouldRenew = true;
         }
+
+        if (IsSlidingRenewalDue(context.Properties, context.Options.TimeProvider ?? TimeProvider.System))
+        {
+            context.ShouldRenew = true;
+        }
+    }
+
+    /// <summary>The sliding rule of the cookie handler: renew when less than half of the lifetime is left.</summary>
+    public static bool IsSlidingRenewalDue(AuthenticationProperties properties, TimeProvider time)
+    {
+        ArgumentNullException.ThrowIfNull(properties);
+        ArgumentNullException.ThrowIfNull(time);
+        if (properties.IssuedUtc is not { } issued || properties.ExpiresUtc is not { } expires)
+        {
+            return false;
+        }
+
+        var now = time.GetUtcNow();
+        return now - issued > expires - now;
     }
 
     /// <summary>
@@ -146,7 +174,10 @@ internal sealed class AdminKitCookieSetup(IOptions<AdminKitOptions> options, Tim
 
         // A browser session cookie (no "remember me"): IsPersistent stays false at sign-in.
         cookie.ExpireTimeSpan = options.Value.Session.IdleTimeout;
-        cookie.SlidingExpiration = true;
+
+        // The handler would slide before OnValidatePrincipal for every request, also one of a
+        // same-site page on another origin. AdminCookieEvents slides only for the admin's own requests.
+        cookie.SlidingExpiration = false;
         cookie.TimeProvider = time;
     }
 

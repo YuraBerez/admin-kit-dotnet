@@ -50,9 +50,18 @@ internal static class AdminKitBranch
         // 2. Own route table, not the host's.
         branch.Properties.Remove(GlobalEndpointRouteBuilderKey);
 
-        // 3. Security headers and the host and IP allowlist come here (#4 PR 3). The hub Origin
-        // check and the sign-in rate limit answer before the status code pages, so a 403 or 429
-        // keeps its own response.
+        // 3. Security headers (on every response, also the 404, 403 and 429 below), the host and IP
+        // allowlist (404 before authentication), the Sec-Fetch-Site check (a page of another origin
+        // cannot use the session), the hub Origin check and the sign-in rate limit. They answer
+        // before the status code pages, so a 404, 403 or 429 keeps its own empty response.
+        branch.Use(AdminSecurityHeaders.InvokeAsync);
+        var accessFilter = branch.ApplicationServices.GetRequiredService<AdminAccessFilter>();
+        if (accessFilter.IsActive)
+        {
+            branch.Use(accessFilter.InvokeAsync);
+        }
+
+        branch.Use(AdminFetchMetadata.InvokeAsync);
         branch.Use(AdminHubOriginCheck.InvokeAsync);
         var rateLimiter = branch.ApplicationServices.GetRequiredService<AdminSignInRateLimiter>();
         branch.Use(rateLimiter.InvokeAsync);
@@ -107,7 +116,9 @@ internal static class AdminKitBranch
             var pageAssemblies = endpoints.ServiceProvider.GetRequiredService<AdminPermissionRegistry>().PageAssemblies.Skip(1).ToArray();
             endpoints.MapRazorComponents<AdminApp>()
                 .AddAdditionalAssemblies(pageAssemblies)
-                .AddInteractiveServerRenderMode()
+                // The branch CSP has frame-ancestors 'none' on every HTML response; Blazor's own
+                // frame-ancestors 'self' policy would only add a second, weaker header.
+                .AddInteractiveServerRenderMode(o => o.ContentSecurityFrameAncestorsPolicy = null)
                 .RequireAuthorization(AdminKitAuthentication.Policy);
             endpoints.ServiceProvider.GetService<AdminKitTestEndpoints>()?.Map(endpoints);
         });

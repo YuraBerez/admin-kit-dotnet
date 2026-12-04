@@ -23,7 +23,9 @@ internal static class PipelineHost
     /// <param name="prefix">The admin prefix; the default is <c>/admin</c>.</param>
     /// <param name="connectionString">A migrated database; the default is a database that is never opened.</param>
     /// <param name="testModule">Adds the pages and permissions of <c>AdminKit.TestModule</c>.</param>
-    public static TestHostFactory Create(string scenario, string? prefix = null, string? connectionString = null, bool testModule = false, AdminMfaPolicy? mfa = null)
+    /// <param name="mfa">The MFA policy; the default is the AdminKit default.</param>
+    /// <param name="extra">More host settings, for example <c>AdminKit:RequireHost</c>.</param>
+    public static TestHostFactory Create(string scenario, string? prefix = null, string? connectionString = null, bool testModule = false, AdminMfaPolicy? mfa = null, IReadOnlyDictionary<string, string?>? extra = null)
     {
         var settings = new Dictionary<string, string?>
         {
@@ -40,6 +42,11 @@ internal static class PipelineHost
         if (mfa is not null)
         {
             settings["AdminKit:Options:Mfa"] = mfa.ToString();
+        }
+
+        foreach (var (key, value) in extra ?? new Dictionary<string, string?>())
+        {
+            settings[key] = value;
         }
 
         return new TestHostFactory(settings);

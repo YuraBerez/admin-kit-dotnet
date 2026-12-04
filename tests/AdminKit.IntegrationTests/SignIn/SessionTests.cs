@@ -201,7 +201,8 @@ public sealed class SessionTests(PostgresFixture postgres) : IClassFixture<Postg
             }
         });
 
-        Assert.Equal(HttpStatusCode.BadRequest, keepAlive.StatusCode);
+        // Another origin is refused by the Sec-Fetch-Site check of the branch (403) before the endpoint (400).
+        Assert.Equal(fetchSite is null ? HttpStatusCode.BadRequest : HttpStatusCode.Forbidden, keepAlive.StatusCode);
         Assert.False(keepAlive.Headers.TryGetValues("Set-Cookie", out var cookies) && cookies.Any(c => c.StartsWith(Cookie + "=", StringComparison.Ordinal)));
     }
 

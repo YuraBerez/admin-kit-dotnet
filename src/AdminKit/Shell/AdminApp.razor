@@ -28,14 +28,17 @@
     <p class="adminkit-reconnect-failed">@L["ReconnectFailed"]</p>
     <p class="adminkit-reconnect-rejected">@L["ReconnectRejected"]</p>
   </div>
-  <script src="_framework/blazor.web.js"></script>
-  <script src="@Assets["_content/MudBlazor/MudBlazor.min.js"]"></script>
+  <script nonce="@Nonce" src="_framework/blazor.web.js"></script>
+  <script nonce="@Nonce" src="@Assets["_content/MudBlazor/MudBlazor.min.js"]"></script>
 </body>
 </html>
 
 @code {
     [CascadingParameter]
     private HttpContext HttpContext { get; set; } = default!;
+
+    // The CSP nonce of the request (header and tags must agree; every <script> of the shell gets it).
+    private string Nonce => AdminKit.Security.AdminCspNonce.Get(HttpContext);
 
     // {host PathBase}{prefix}/: links outside it are external, so admin navigation never enters the host router.
     private string BaseHref => HttpContext.Request.PathBase + "/";

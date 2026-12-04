@@ -11,6 +11,7 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.IdentityModel.Tokens;
 using Npgsql;
@@ -22,7 +23,10 @@ namespace AdminKit.TestHost;
 /// <c>ConnectionStrings:AdminKitMigrations</c>, <c>AdminKit:ApplyMigrationsOnStart</c>,
 /// <c>AdminKit:MigrationsGrantTo</c>, <c>AdminKit:Prefix</c>, <c>AdminKit:TestModule</c> (adds the
 /// pages and permissions of <c>AdminKit.TestModule</c>), <c>Jwt:Key</c> (base64),
-/// <c>AdminKit:AllowUnpersistedDataProtectionKeys</c>, <c>PersistKeys</c> (default true) and
+/// <c>AdminKit:AllowUnpersistedDataProtectionKeys</c>, <c>PersistKeys</c> (default true),
+/// <c>AdminKit:RequireHost</c> and <c>AdminKit:AllowNetworks</c> (comma-separated),
+/// <c>AdminKit:StoreKeysInAdminSchema</c>, <c>HostHsts</c> (<c>UseHsts</c> before the map),
+/// <c>ForwardedHeaders</c> (<c>trust-all</c> or <c>proxy:&lt;address&gt;</c>) and
 /// <c>Scenario</c>, which selects the host pipeline (see <see cref="Scenarios"/>).
 /// </summary>
 public sealed class Program
@@ -88,6 +92,22 @@ public sealed class Program
 
             // Sign-in and session options of a test, for example AdminKit:Options:Session:IdleTimeout.
             configuration.GetSection("AdminKit:Options").Bind(o);
+
+            // Hardening: comma-separated lists.
+            if (configuration["AdminKit:RequireHost"] is { Length: > 0 } hosts)
+            {
+                o.RequireHost(hosts.Split(','));
+            }
+
+            if (configuration["AdminKit:AllowNetworks"] is { Length: > 0 } networks)
+            {
+                o.AllowNetworks(networks.Split(','));
+            }
+
+            if (configuration.GetValue<bool>("AdminKit:StoreKeysInAdminSchema"))
+            {
+                o.StoreDataProtectionKeysInAdminSchema();
+            }
         });
         services.AddSingleton(new AdminKitTestEndpoints(MapProbes));
         if (configuration.GetValue<bool>("AdminKit:TestModule"))
@@ -132,6 +152,22 @@ public sealed class Program
                 new DirectoryInfo(Path.Combine(Path.GetTempPath(), "adminkit-testhost-keys")));
         }
 
+        // ForwardedHeaders: "trust-all" (every source) or "proxy:<address>" (one known proxy).
+        var forwarded = configuration["ForwardedHeaders"];
+        if (!string.IsNullOrEmpty(forwarded))
+        {
+            services.Configure<ForwardedHeadersOptions>(o =>
+            {
+                o.ForwardedHeaders = ForwardedHeaders.XForwardedFor;
+                o.KnownProxies.Clear();
+                o.KnownIPNetworks.Clear();
+                if (forwarded.StartsWith("proxy:", StringComparison.Ordinal))
+                {
+                    o.KnownProxies.Add(IPAddress.Parse(forwarded["proxy:".Length..]));
+                }
+            });
+        }
+
         var app = builder.Build();
         if (await app.RunAdminKitCommandsAsync(args))
         {
@@ -149,6 +185,16 @@ public sealed class Program
             context.Connection.RemoteIpAddress ??= TestRemoteIp;
             return next(context);
         });
+
+        if (!string.IsNullOrEmpty(forwarded))
+        {
+            app.UseForwardedHeaders();
+        }
+
+        if (configuration.GetValue<bool>("HostHsts"))
+        {
+            app.UseHsts();
+        }
 
         if (scenario == "localized")
         {
