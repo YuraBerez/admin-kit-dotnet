@@ -14,6 +14,27 @@ AdminKit.AdminActorKind
 AdminKit.AdminActorKind.Admin = 1 -> AdminKit.AdminActorKind
 AdminKit.AdminActorKind.Anonymous = 0 -> AdminKit.AdminActorKind
 AdminKit.AdminActorKind.System = 2 -> AdminKit.AdminActorKind
+AdminKit.AdminAnyAdminAttribute
+AdminKit.AdminAnyAdminAttribute.AdminAnyAdminAttribute() -> void
+AdminKit.AdminBuiltInRoles
+AdminKit.AdminBuiltInRoles.Admin = 1 -> AdminKit.AdminBuiltInRoles
+AdminKit.AdminBuiltInRoles.Manager = 2 -> AdminKit.AdminBuiltInRoles
+AdminKit.AdminBuiltInRoles.None = 0 -> AdminKit.AdminBuiltInRoles
+AdminKit.AdminForbiddenException
+AdminKit.AdminForbiddenException.AdminForbiddenException(string! permission, AdminKit.AdminForbiddenReason reason) -> void
+AdminKit.AdminForbiddenException.Permission.get -> string!
+AdminKit.AdminForbiddenException.Reason.get -> AdminKit.AdminForbiddenReason
+AdminKit.AdminForbiddenReason
+AdminKit.AdminForbiddenReason.MfaRequired = 2 -> AdminKit.AdminForbiddenReason
+AdminKit.AdminForbiddenReason.MissingPermission = 1 -> AdminKit.AdminForbiddenReason
+AdminKit.AdminForbiddenReason.NotSignedIn = 0 -> AdminKit.AdminForbiddenReason
+AdminKit.AdminPermissionAttribute
+AdminKit.AdminPermissionAttribute.AdminPermissionAttribute(string! permission) -> void
+AdminKit.AdminPermissionAttribute.GetRequirements() -> System.Collections.Generic.IEnumerable<Microsoft.AspNetCore.Authorization.IAuthorizationRequirement!>!
+AdminKit.AdminPermissionAttribute.Permission.get -> string!
+AdminKit.IAdminAuthorization
+AdminKit.IAdminAuthorization.EnsurePermissionAsync(string! permission, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+AdminKit.IAdminAuthorization.HasPermissionAsync(string! permission, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
 AdminKit.IAdminContext
 AdminKit.IAdminContext.Actor.get -> AdminKit.AdminActor!
 AdminKit.IAdminContext.CorrelationId.get -> string!

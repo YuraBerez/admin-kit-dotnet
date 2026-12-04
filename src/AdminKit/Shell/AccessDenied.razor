@@ -1,0 +1,26 @@
+@page "/access-denied"
+@using System.ComponentModel
+@using AdminKit.Components
+@using Microsoft.AspNetCore.Components
+@using Microsoft.Extensions.Localization
+@using MudBlazor
+@namespace AdminKit.Shell
+@attribute [EditorBrowsable(EditorBrowsableState.Never)]
+@attribute [AdminAnyAdmin]
+@inject IStringLocalizer<AdminKitStrings> L
+@* The access-denied page: the cookie handler redirects a denied first request here, and the
+   route view shows it for a denied interactive navigation. Not a contract. *@
+<AdminPage Title="@L["AccessDeniedTitle"]">
+  <MudAlert Severity="Severity.Warning" Class="adminkit-access-denied">@(IsMfa ? L["AccessDeniedMfa"] : L["AccessDeniedText"])</MudAlert>
+</AdminPage>
+
+@code {
+    /// <summary>True when the denied page needs a session with two-factor sign-in.</summary>
+    [Parameter]
+    public bool MfaRequired { get; set; }
+
+    [SupplyParameterFromQuery(Name = "reason")]
+    private string? Reason { get; set; }
+
+    private bool IsMfa => MfaRequired || string.Equals(Reason, "mfa", StringComparison.Ordinal);
+}

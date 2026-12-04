@@ -1,4 +1,5 @@
 @using System.ComponentModel
+@using AdminKit.Authorization
 @using AdminKit.Security
 @using Microsoft.AspNetCore.Components
 @using Microsoft.AspNetCore.Components.Authorization
@@ -6,13 +7,16 @@
 @namespace AdminKit.Shell
 @attribute [EditorBrowsable(EditorBrowsableState.Never)]
 @inject AdminAuthenticationState AdminAuthentication
+@inject AdminPermissionRegistry Registry
 @* The interactive root. It cascades the admin state, so the nearest value wins over a host
    AddCascadingAuthenticationState(). A cascading value does not cross the render-mode boundary,
-   so it is here and not in AdminApp. Not a contract. *@
+   so it is here and not in AdminApp. AdminRouteView checks the page's permission with the
+   evaluator: AuthorizeRouteView ignores the requirement of [AdminPermission] (spike P1). Not a
+   contract. *@
 <CascadingValue TValue="Task<AuthenticationState>" Value="_authenticationState" IsFixed="true">
-  <Router AppAssembly="typeof(AdminApp).Assembly" NotFoundPage="typeof(NotFound)">
+  <Router AppAssembly="typeof(AdminApp).Assembly" AdditionalAssemblies="Registry.PageAssemblies.Skip(1)" NotFoundPage="typeof(NotFound)">
     <Found Context="routeData">
-      <RouteView RouteData="routeData" DefaultLayout="typeof(AdminLayout)" />
+      @RouteFor(routeData)
     </Found>
   </Router>
 </CascadingValue>
@@ -22,4 +26,12 @@
 
     /// <inheritdoc />
     protected override void OnInitialized() => _authenticationState = AdminAuthentication.GetAsync();
+
+    // AdminRouteView is internal, so it is not a markup tag.
+    private static RenderFragment RouteFor(RouteData routeData) => builder =>
+    {
+        builder.OpenComponent<AdminRouteView>(0);
+        builder.AddComponentParameter(1, nameof(AdminRouteView.RouteData), routeData);
+        builder.CloseComponent();
+    };
 }

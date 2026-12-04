@@ -47,6 +47,14 @@ AdminKit.AdminSignInOptions.MaxFailedAttempts.get -> int
 AdminKit.AdminSignInOptions.MaxFailedAttempts.set -> void
 AdminKit.AdminSignInOptions.RateLimitPerMinute.get -> int
 AdminKit.AdminSignInOptions.RateLimitPerMinute.set -> void
+AdminKit.Components.AdminAuthorizeView
+AdminKit.Components.AdminAuthorizeView.AdminAuthorizeView() -> void
+AdminKit.Components.AdminAuthorizeView.ChildContent.get -> Microsoft.AspNetCore.Components.RenderFragment?
+AdminKit.Components.AdminAuthorizeView.ChildContent.set -> void
+AdminKit.Components.AdminAuthorizeView.NotAuthorized.get -> Microsoft.AspNetCore.Components.RenderFragment?
+AdminKit.Components.AdminAuthorizeView.NotAuthorized.set -> void
+AdminKit.Components.AdminAuthorizeView.Permission.get -> string!
+AdminKit.Components.AdminAuthorizeView.Permission.set -> void
 AdminKit.Components.AdminPage
 AdminKit.Components.AdminPage.Actions.get -> Microsoft.AspNetCore.Components.RenderFragment?
 AdminKit.Components.AdminPage.Actions.set -> void
@@ -55,6 +63,10 @@ AdminKit.Components.AdminPage.ChildContent.get -> Microsoft.AspNetCore.Component
 AdminKit.Components.AdminPage.ChildContent.set -> void
 AdminKit.Components.AdminPage.Title.get -> string!
 AdminKit.Components.AdminPage.Title.set -> void
+AdminKit.Shell.AccessDenied
+AdminKit.Shell.AccessDenied.AccessDenied() -> void
+AdminKit.Shell.AccessDenied.MfaRequired.get -> bool
+AdminKit.Shell.AccessDenied.MfaRequired.set -> void
 AdminKit.Shell.AdminApp
 AdminKit.Shell.AdminApp.AdminApp() -> void
 AdminKit.Shell.AdminLayout
@@ -70,13 +82,17 @@ AdminKit.Shell.NotFound.NotFound() -> void
 Microsoft.AspNetCore.Builder.AdminKitApplicationBuilderExtensions
 Microsoft.Extensions.DependencyInjection.AdminKitServiceCollectionExtensions
 Microsoft.Extensions.Hosting.AdminKitHostExtensions
+override AdminKit.Components.AdminAuthorizeView.OnParametersSetAsync() -> System.Threading.Tasks.Task!
 override AdminKit.Shell.AdminLayout.OnParametersSetAsync() -> System.Threading.Tasks.Task!
+override AdminKit.Shell.AdminNavMenu.OnInitializedAsync() -> System.Threading.Tasks.Task!
 override AdminKit.Shell.AdminRoutes.OnInitialized() -> void
 override AdminKit.Shell.NotFound.OnInitialized() -> void
 static Microsoft.AspNetCore.Builder.AdminKitApplicationBuilderExtensions.MapAdminKit(this Microsoft.AspNetCore.Builder.IApplicationBuilder! app, string! prefix = "/admin") -> Microsoft.AspNetCore.Builder.IApplicationBuilder!
 static Microsoft.Extensions.DependencyInjection.AdminKitServiceCollectionExtensions.AddAdminKit(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, System.Action<AdminKit.AdminKitOptions!>! configure) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
 static Microsoft.Extensions.Hosting.AdminKitHostExtensions.RunAdminKitCommandsAsync(this Microsoft.Extensions.Hosting.IHost! host, string![]! args) -> System.Threading.Tasks.Task<bool>!
+~override AdminKit.Components.AdminAuthorizeView.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
 ~override AdminKit.Components.AdminPage.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+~override AdminKit.Shell.AccessDenied.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
 ~override AdminKit.Shell.AdminApp.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
 ~override AdminKit.Shell.AdminLayout.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
 ~override AdminKit.Shell.AdminNavMenu.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void

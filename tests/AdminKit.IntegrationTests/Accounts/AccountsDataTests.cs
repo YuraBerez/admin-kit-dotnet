@@ -115,16 +115,20 @@ public sealed class AccountsDataTests(PostgresFixture postgres) : IClassFixture<
     }
 
     [Fact]
-    public async Task Without_the_roles_tables_every_active_admin_counts_as_SuperAdmin()
+    public async Task Only_an_active_admin_with_the_SuperAdmin_role_counts_as_SuperAdmin()
     {
         using var host = await AccountsHost.CreateAsync(postgres);
         var role = host.Host.Services.GetRequiredService<IAdminSuperAdminRole>();
         var unit = host.Host.Services.GetRequiredService<IAdminUnitOfWork>();
 
         Assert.False(await unit.ExecuteAsync(role.AnyActiveAsync));
-        await host.CreateAdminAsync();
+        var adminId = await host.CreateAdminAsync();
         Assert.True(await unit.ExecuteAsync(role.AnyActiveAsync));
+        Assert.Equal(1, await host.ScalarAsync<int>($"SELECT count(*)::int FROM admin.admin_roles WHERE admin_id = '{adminId}' AND role_id = '{AdminKit.Authorization.AdminBuiltInRoleIds.SuperAdmin}'"));
         await host.ScalarAsync<int>("WITH u AS (UPDATE admin.admins SET is_active = false RETURNING 1) SELECT count(*)::int FROM u");
+        Assert.False(await unit.ExecuteAsync(role.AnyActiveAsync));
+        await host.ScalarAsync<int>("WITH u AS (UPDATE admin.admins SET is_active = true RETURNING 1) SELECT count(*)::int FROM u");
+        await host.ScalarAsync<int>("WITH d AS (DELETE FROM admin.admin_roles RETURNING 1) SELECT count(*)::int FROM d");
         Assert.False(await unit.ExecuteAsync(role.AnyActiveAsync));
     }
 }

@@ -1,0 +1,95 @@
+using System.Net;
+using AdminKit.Authorization;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace AdminKit.IntegrationTests.Infrastructure;
+
+/// <summary>A routable admin page and a URL that opens it (relative to the admin prefix).</summary>
+internal sealed record DenyCase(Type Page, string Url);
+
+/// <summary>
+/// Checks every routable admin page against its access rule with real requests. It fails when a
+/// page of the registry has no case, so a new page cannot skip it. #6, #7 and #8 add their cases
+/// (and #7 the admin endpoints). The host must use the <c>jwt</c> scenario on a migrated database.
+/// </summary>
+internal static class AdminDenyMatrix
+{
+    public static async Task RunAsync(TestHostFactory host, string db, IReadOnlyList<DenyCase> cases, string prefix = "/admin")
+    {
+        var registry = host.Services.GetRequiredService<AdminPermissionRegistry>();
+        Assert.Empty(registry.Errors);
+        var missing = registry.Pages.Keys.Except(cases.Select(c => c.Page)).Select(t => t.FullName).ToList();
+        Assert.True(missing.Count == 0, "Pages without a deny-matrix case: " + string.Join(", ", missing));
+
+        using var client = host.Client();
+        var jwt = PipelineHost.Jwt();
+        var noRoles = host.AdminCookie(Guid.NewGuid(), mfa: true);
+
+        foreach (var @case in cases)
+        {
+            var url = prefix + @case.Url;
+            var rule = registry.Pages[@case.Page];
+            var because = $"{@case.Page.Name} {url}";
+
+            if (rule.Access == AdminPageAccess.Anonymous)
+            {
+                using var anonymousPage = await client.GetAsync(url);
+                Assert.True(anonymousPage.StatusCode is HttpStatusCode.OK or HttpStatusCode.NotFound, $"{because}: anonymous got {(int)anonymousPage.StatusCode}.");
+                continue;
+            }
+
+            using (var anonymous = await client.GetAsync(url))
+            {
+                PipelineHost.AssertLoginRedirect(anonymous, prefix + "/login", url);
+            }
+
+            using (var hostUser = await client.GetAsync(url, jwt: jwt))
+            {
+                PipelineHost.AssertLoginRedirect(hostUser, prefix + "/login", url);
+            }
+
+            if (rule.Access == AdminPageAccess.AnyAdmin)
+            {
+                await AssertOpensAsync(client, url, noRoles, because);
+                continue;
+            }
+
+            var permission = registry.Find(rule.Permission!)!;
+            var other = registry.Permissions.Values.First(p => p.Name != permission.Name && !p.SuperAdminOnly).Name;
+            AssertAccessDenied(await client.GetAsync(url, noRoles), prefix, url, mfa: false, because + " (no roles)");
+            AssertAccessDenied(await client.GetAsync(url, host.AdminCookie(await RoleRows.AdminWithAsync(db, other), mfa: true)), prefix, url, mfa: false, because + " (other permission)");
+
+            var holder = permission.SuperAdminOnly ? await RoleRows.SuperAdminAsync(db) : await RoleRows.AdminWithAsync(db, permission.Name);
+            if (permission.Sensitive)
+            {
+                AssertAccessDenied(await client.GetAsync(url, host.AdminCookie(holder, mfa: false)), prefix, url, mfa: true, because + " (no MFA)");
+            }
+
+            // Until #4 PR 2 fills IAdminContext.IsMfaSession, the prerender of a sensitive page shows
+            // the access-denied content although the request passed; so only the status is checked.
+            await AssertOpensAsync(client, url, host.AdminCookie(holder, mfa: true), because, checkContent: !permission.Sensitive);
+        }
+    }
+
+    private static async Task AssertOpensAsync(HttpClient client, string url, string cookie, string because, bool checkContent = true)
+    {
+        using var response = await client.GetAsync(url, cookie);
+        Assert.True(response.StatusCode == HttpStatusCode.OK, $"{because}: expected 200, got {(int)response.StatusCode} {response.Headers.Location}.");
+        if (checkContent)
+        {
+            Assert.DoesNotContain("adminkit-route-denied", await response.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        }
+    }
+
+    private static void AssertAccessDenied(HttpResponseMessage response, string prefix, string url, bool mfa, string because)
+    {
+        using (response)
+        {
+            Assert.True(response.StatusCode == HttpStatusCode.Redirect, $"{because}: expected a redirect, got {(int)response.StatusCode}.");
+            var location = response.Headers.Location!;
+            Assert.Equal(prefix + "/access-denied", location.AbsolutePath);
+            var query = "?ReturnUrl=" + Uri.EscapeDataString(url) + (mfa ? "&reason=mfa" : string.Empty);
+            Assert.Equal(query, location.Query);
+        }
+    }
+}

@@ -1,12 +1,17 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <Description>Contracts of AdminKit for host libraries and modules: admin context, actor and unit of work.</Description>
+    <Description>Contracts of AdminKit for host libraries and modules: admin context, actor, unit of work and permissions.</Description>
     <RootNamespace>AdminKit</RootNamespace>
   </PropertyGroup>
 
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="AdminKit" />
+    <InternalsVisibleTo Include="AdminKit.Tests" />
   </ItemGroup>
 
 </Project>

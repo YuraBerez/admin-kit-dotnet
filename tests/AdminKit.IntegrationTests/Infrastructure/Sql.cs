@@ -5,6 +5,20 @@ namespace AdminKit.IntegrationTests.Infrastructure;
 /// <summary>Runs one constant SQL statement for a check.</summary>
 internal static class Sql
 {
+    /// <summary>Runs a statement with named parameters (<c>@p0</c>, <c>@p1</c>, ...).</summary>
+    public static async Task ExecAsync(string connectionString, string sql, params object[] parameters)
+    {
+        await using var connection = new NpgsqlConnection(connectionString);
+        await connection.OpenAsync();
+        await using var command = new NpgsqlCommand(sql, connection);
+        for (var i = 0; i < parameters.Length; i++)
+        {
+            command.Parameters.AddWithValue("p" + i, parameters[i]);
+        }
+
+        await command.ExecuteNonQueryAsync();
+    }
+
     /// <summary>The number of AdminKit migrations: the rows of the history table after a migration.</summary>
     public static long MigrationCount { get; } = typeof(AdminKit.Data.AdminKitDbContext).Assembly.GetTypes()
         .Count(t => t.IsSubclassOf(typeof(Microsoft.EntityFrameworkCore.Migrations.Migration)));

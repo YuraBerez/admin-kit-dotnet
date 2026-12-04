@@ -8,6 +8,25 @@ All notable changes are listed here. The format follows
 
 ### Added
 
+- Permissions (#5): `IAdminAuthorization` (`HasPermissionAsync`, `EnsurePermissionAsync`),
+  `AdminForbiddenException` with `AdminForbiddenReason`, `[AdminPermission("...")]` (policy and
+  scheme `AdminKit`, so a host default policy is not combined in), `[AdminAnyAdmin]` and
+  `AdminBuiltInRoles` in `AdminKit.Abstractions`; the `AdminAuthorizeView` component.
+- Built-in permissions `roles.manage`, `admins.manage` and `settings.manage` (sensitive,
+  SuperAdmin only). Permission names are public API.
+- Permission registry with name rules, checked on start with the access rule of every admin page
+  (exactly one of `[AdminPermission]`, `[AdminAnyAdmin]`, `[AllowAnonymous]`; the last two only on
+  AdminKit pages).
+- Migration `Roles`: tables `roles`, `role_permissions` and `admin_roles` (foreign keys to
+  `roles` and `admins`), with the built-in roles SuperAdmin, Admin and Manager. A deactivated
+  admin has no permissions. The migration gives the SuperAdmin role to every admin that has no
+  role yet (before it, every admin counted as SuperAdmin). `create-superadmin` now writes the SuperAdmin role assignment, and
+  only an active admin with that role counts as an existing SuperAdmin.
+- One permission check for endpoints, the router, the menu, `AdminAuthorizeView` and services. A
+  check inside a unit of work reads the database in its transaction; views use a cache of 10
+  seconds that a role change clears after its commit.
+- Access-denied page `{prefix}/access-denied`; the menu hides pages that the admin may not open; a
+  denied action in a page shows a message and keeps the circuit.
 - Solution `AdminKit.slnx`: the `AdminKit` Razor Class Library (`net10.0`), unit tests (xUnit,
   bUnit), integration tests (`WebApplicationFactory`, Testcontainers PostgreSQL) and a sample host.
 - Build rules: nullable, warnings as errors, `latest-recommended` analyzers, all security rules as

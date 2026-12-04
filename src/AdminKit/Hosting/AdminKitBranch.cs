@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using AdminKit.Authorization;
 using AdminKit.Security;
 using AdminKit.Shell;
 using Microsoft.AspNetCore.Authentication;
@@ -85,7 +86,9 @@ internal static class AdminKitBranch
                     endpoint.Metadata.Add(new AuthorizeAttribute(AdminKitAuthentication.Policy));
                 }
             });
+            var pageAssemblies = endpoints.ServiceProvider.GetRequiredService<AdminPermissionRegistry>().PageAssemblies.Skip(1).ToArray();
             endpoints.MapRazorComponents<AdminApp>()
+                .AddAdditionalAssemblies(pageAssemblies)
                 .AddInteractiveServerRenderMode()
                 .RequireAuthorization(AdminKitAuthentication.Policy);
             endpoints.ServiceProvider.GetService<AdminKitTestEndpoints>()?.Map(endpoints);

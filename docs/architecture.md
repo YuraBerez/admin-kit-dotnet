@@ -185,11 +185,19 @@ source. In a circuit, the IP is the one captured when the circuit started.
    for every admin by default).
 4. Valid cookie: the principal holds the admin ID, the security stamp and `amr`, not the
    permissions. `IAdminAuthorization` reads the current permission set of the admin from the
-   database (short in-memory cache, cleared on a role change). So a role change takes effect
-   without a restart and without a new sign-in.
-5. The page has `[AdminPermission("users.customer.read")]`. The router checks it before render;
-   the endpoint check covers the first SSR request. The menu shows only items that the admin can
-   open. A hidden menu item is never the only check.
+   database. Views (router, menu, `AdminAuthorizeView`, endpoint authorization) use an in-memory
+   cache of 10 seconds per instance, cleared after the commit of a role change on that instance.
+   A check inside an active `IAdminUnitOfWork` (every write) reads the database in that
+   transaction and never the cache. So a role change takes effect without a restart and without
+   a new sign-in; another instance denies the next write at once and hides pages after at most
+   10 seconds.
+5. The page has `[AdminPermission("users.customer.read")]` (exactly one access attribute per page;
+   `[AdminAnyAdmin]` and `[AllowAnonymous]` only on AdminKit's own pages, checked on start). The
+   endpoint check covers the first SSR request and redirects a denied admin to
+   `{prefix}/access-denied` (with `reason=mfa` for a missing MFA session). The router's own route
+   view calls the same evaluator before render (`AuthorizeRouteView` ignores the requirement of
+   the attribute). The menu shows only items that the admin can open. A hidden menu item is never
+   the only check.
 6. The page starts interactive mode and opens the circuit on `/admin/_blazor` (requires the
    `AdminKit` policy). A `CircuitHandler` fills the `IAdminContext` of the circuit. The circuit
    revalidates the security stamp every few minutes. A deactivated admin or a "sign out
@@ -255,9 +263,9 @@ Table and column names use `snake_case`. All times are `timestamptz` in UTC. IDs
 | `admin_recovery_codes` | MFA recovery codes | `id`, `admin_id` (cascade delete), `code_hash` (unique per admin), `created_at`, `used_at` |
 | `admin_invitations` | Invite links | `id`, `email`, `normalized_email` (one open invite per email: partial unique index), `role_ids` (`uuid[]`), `token_hash` (unique), `created_at`, `expires_at`, `created_by` (set null when the inviter is deleted), `accepted_at`, `accepted_admin_id`, `revoked_at`, `revoked_by` |
 | `admin_tokens` | Single-use setup and password reset tokens | `id`, `purpose` (`setup`, `password_reset`), `admin_id` (null for `setup`; cascade delete), `token_hash` (unique), `created_at`, `created_by`, `expires_at`, `used_at` |
-| `roles` | Built-in and custom roles | `id`, `name` (unique), `description`, `kind` (`built_in`, `code`, `custom`), `updated_at`, `version` |
-| `role_permissions` | Permissions of a custom or code role | `role_id`, `permission` |
-| `admin_roles` | Role assignment | `admin_id`, `role_id` |
+| `roles` | Built-in, code and custom roles | `id`, `name`, `normalized_name` (unique, upper invariant), `description`, `kind` (`built_in`, `code`, `custom`, check constraint), `created_at`, `updated_at`, `updated_by` (`text`), `version` (concurrency token), `code_removed_at` |
+| `role_permissions` | Permissions of a custom or code role | `role_id` (cascade delete), `permission` |
+| `admin_roles` | Role assignment | `admin_id` (cascade delete with the admin), `role_id` (restrict delete), `assigned_at`, `assigned_by` |
 | `audit_entries` | Append-only audit | `id` (`bigint` identity), `occurred_at`, `actor_id`, `actor_name` (copy at write time), `ip`, `action`, `module`, `target_type`, `target_id`, `outcome` (`succeeded`, `failed`, `attempted`), `before` (`jsonb`), `after` (`jsonb`), `reason`, `correlation_id` |
 | `settings` | Admin and module settings | `key` (`text`), `value` (`jsonb`), `updated_at`, `updated_by` (`text`: an admin ID or a system actor such as `system:cli`) |
 | `data_protection_keys` | Opt-in Data Protection key ring (see below) | `id`, `friendly_name`, `xml` |
@@ -265,7 +273,9 @@ Table and column names use `snake_case`. All times are `timestamptz` in UTC. IDs
 Rules:
 
 - Built-in roles have no rows in `role_permissions`. Their permission sets come from code at
-  start, so a new module permission reaches them without a migration.
+  start, so a new module permission reaches them without a migration. Their rows have fixed IDs
+  (`...0001` SuperAdmin, `...0002` Admin, `...0003` Manager).
+- A stored permission counts only while it is registered and is not SuperAdmin-only.
 - Secrets (password hashes, TOTP secrets, token hashes) never go to `audit_entries` or to logs.
 - A TOTP code is accepted only for a time step greater than `totp_last_time_step`, so a code
   cannot be used twice. The success write has the step condition in its `WHERE`, so two parallel
@@ -451,6 +461,13 @@ One naming scheme for every module: lowercase segments with dots, `<module>[.<sc
   `billing.grant`, `billing.catalog`, `users.customer.read`, `users.customer.reset_password`.
 - `users.read` in issue #5 becomes `users.<type>.read`, because #8 sets permissions per user type.
 - Permission names are public API (ADR-0005).
+- Rule: `^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*){1,2}$`, at most 100 characters, first segment equal
+  to the module ID. A bad name, a duplicate, an empty description or a bad page rule stops the
+  start (`OptionsValidationException` with every problem).
+- SuperAdmin has every registered permission. Admin and Manager get the permissions whose
+  module grants them to that role. A SuperAdmin-only permission (`roles.manage`,
+  `admins.manage`, `settings.manage`, internal flag) is never in a custom or code role.
+- A sensitive permission also needs a session with `mfa` in `amr`.
 
 ## Module API
 

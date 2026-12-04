@@ -1,9 +1,11 @@
 using System.Globalization;
 using System.Net;
 using System.Security.Claims;
+using AdminKit.Authorization;
 using AdminKit.Hosting;
 using AdminKit.Security;
 using AdminKit.TestHost.Components;
+using AdminKit.TestModule;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
@@ -18,7 +20,8 @@ namespace AdminKit.TestHost;
 /// <summary>
 /// The host of the integration tests. Settings: <c>ConnectionStrings:AdminKit</c> (runtime),
 /// <c>ConnectionStrings:AdminKitMigrations</c>, <c>AdminKit:ApplyMigrationsOnStart</c>,
-/// <c>AdminKit:MigrationsGrantTo</c>, <c>AdminKit:Prefix</c>, <c>Jwt:Key</c> (base64),
+/// <c>AdminKit:MigrationsGrantTo</c>, <c>AdminKit:Prefix</c>, <c>AdminKit:TestModule</c> (adds the
+/// pages and permissions of <c>AdminKit.TestModule</c>), <c>Jwt:Key</c> (base64),
 /// <c>AdminKit:AllowUnpersistedDataProtectionKeys</c>, <c>PersistKeys</c> (default true) and
 /// <c>Scenario</c>, which selects the host pipeline (see <see cref="Scenarios"/>).
 /// </summary>
@@ -31,8 +34,8 @@ public sealed class Program
     public static readonly IPAddress TestRemoteIp = IPAddress.Parse("192.0.2.10");
 
     /// <summary>
-    /// <c>plain</c>; <c>fallback</c> (catch-all and fallback file); <c>jwt</c> (JWT default, fallback
-    /// policy, explicit auth calls after the map); <c>jwt-single</c> (one JWT scheme, no default);
+    /// <c>plain</c>; <c>fallback</c> (catch-all and fallback file); <c>jwt</c> (JWT default, JWT-only
+    /// default policy that needs a <c>sub</c> claim, fallback policy, explicit auth calls after the map); <c>jwt-single</c> (one JWT scheme, no default);
     /// <c>jwt-implicit</c> (like <c>jwt</c> without explicit auth calls, plus a catch-all);
     /// <c>pathbase</c> (<c>UsePathBase("/app")</c>); <c>auth-before</c> (<c>UseAuthorization</c> before the
     /// map); <c>blazor</c> (own Blazor app at the root); <c>blazor-identity</c> (plus Identity cookies
@@ -81,12 +84,22 @@ public sealed class Program
             o.AllowUnpersistedDataProtectionKeys = configuration.GetValue<bool>("AdminKit:AllowUnpersistedDataProtectionKeys");
         });
         services.AddSingleton(new AdminKitTestEndpoints(MapProbes));
+        if (configuration.GetValue<bool>("AdminKit:TestModule"))
+        {
+            services.AddSingleton(new AdminKitTestModule(typeof(ModuleReadPage).Assembly,
+            [
+                new AdminPermissionDefinition(TestModulePermissions.Read, "module", "Read module data", AdminBuiltInRoles.Admin),
+                new AdminPermissionDefinition(TestModulePermissions.Secret, "module", "Secret module data", Sensitive: true),
+            ]));
+        }
 
         switch (scenario)
         {
             case "jwt" or "jwt-implicit":
                 services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(o => ConfigureJwt(o, configuration));
-                services.AddAuthorizationBuilder().SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());
+                services.AddAuthorizationBuilder()
+                    .SetDefaultPolicy(new AuthorizationPolicyBuilder(JwtBearerDefaults.AuthenticationScheme).RequireAuthenticatedUser().RequireClaim("sub").Build())
+                    .SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());
                 break;
             case "jwt-single":
                 services.AddAuthentication().AddJwtBearer(o => ConfigureJwt(o, configuration));

@@ -1,0 +1,71 @@
+using AdminKit.Shell;
+using AdminKit.Tests.Authorization;
+using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Rendering;
+using Microsoft.AspNetCore.Components.Web;
+
+namespace AdminKit.Tests.Shell;
+
+public sealed class AdminLayoutTests : ShellTestContext
+{
+    public AdminLayoutTests() => AdminState.Set(Principals.Admin(Guid.NewGuid()));
+
+    [Theory]
+    [InlineData(AdminForbiddenReason.MissingPermission, "You do not have the permission for this action.")]
+    [InlineData(AdminForbiddenReason.MfaRequired, "This action needs a session with two-factor sign-in.")]
+    public void A_denied_action_shows_a_message_and_keeps_the_layout(AdminForbiddenReason reason, string text)
+    {
+        var layout = Render<LayoutView>(p => p
+            .Add(l => l.Layout, typeof(AdminLayout))
+            .Add(l => l.ChildContent, (RenderFragment)(b =>
+            {
+                b.OpenComponent<ThrowingButton>(0);
+                b.AddComponentParameter(1, nameof(ThrowingButton.Reason), reason);
+                b.CloseComponent();
+            })));
+
+        layout.Find("button.throw").Click();
+
+        Assert.Equal(text, layout.Find(".adminkit-forbidden").TextContent.Trim());
+        Assert.Equal("AdminKit", layout.Find(".adminkit-product").TextContent.Trim());
+    }
+
+    [Fact]
+    public void Another_error_shows_the_general_error()
+    {
+        var layout = Render<LayoutView>(p => p
+            .Add(l => l.Layout, typeof(AdminLayout))
+            .Add(l => l.ChildContent, (RenderFragment)(b =>
+            {
+                b.OpenComponent<ThrowingButton>(0);
+                b.AddComponentParameter(1, nameof(ThrowingButton.Other), true);
+                b.CloseComponent();
+            })));
+
+        layout.Find("button.throw").Click();
+
+        Assert.Empty(layout.FindAll(".adminkit-forbidden"));
+        Assert.Contains("mud-alert-text-error", layout.Markup, StringComparison.Ordinal);
+    }
+
+    /// <summary>A button whose handler throws, as a page action without a check of its own.</summary>
+    public sealed class ThrowingButton : ComponentBase
+    {
+        [Parameter]
+        public AdminForbiddenReason Reason { get; set; }
+
+        [Parameter]
+        public bool Other { get; set; }
+
+        protected override void BuildRenderTree(RenderTreeBuilder builder)
+        {
+            ArgumentNullException.ThrowIfNull(builder);
+            builder.OpenElement(0, "button");
+            builder.AddAttribute(1, "class", "throw");
+            builder.AddAttribute(2, "onclick", EventCallback.Factory.Create<MouseEventArgs>(this, Throw));
+            builder.CloseElement();
+        }
+
+        private void Throw() => throw (Other ? new InvalidOperationException("other") : new AdminForbiddenException("test.write", Reason));
+    }
+}
