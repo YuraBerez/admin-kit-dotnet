@@ -2,6 +2,7 @@ using System.Data.Common;
 using System.Security.Cryptography;
 using System.Text;
 using AdminKit.Data;
+using AdminKit.Roles;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -51,6 +52,8 @@ internal sealed partial class AdminCodeRoleSync(
     AdminUnitOfWork unitOfWork,
     AdminDbContextFactory factory,
     AdminPermissionCache cache,
+    IAdminRoleAuditHook audit,
+    AdminPermissionsChanged changes,
     TimeProvider time,
     ILogger<AdminCodeRoleSync> logger) : IAdminCodeRoleSync, IDisposable
 {
@@ -240,6 +243,7 @@ internal sealed partial class AdminCodeRoleSync(
             var now = time.GetUtcNow();
             int inserted = 0, updated = 0, removed = 0;
             var conflicts = new List<string>();
+            var audited = new List<(AdminRole Row, AdminRoleSnapshot? Before)>();
             foreach (var role in declared)
             {
                 var permissions = role.Permissions.ToHashSet(StringComparer.Ordinal);
@@ -258,6 +262,7 @@ internal sealed partial class AdminCodeRoleSync(
                     };
                     created.Permissions.AddRange(permissions.Order(StringComparer.Ordinal).Select(p => new AdminRolePermission { Permission = p }));
                     context.Roles.Add(created);
+                    audited.Add((created, null));
                     inserted++;
                     continue;
                 }
@@ -270,6 +275,7 @@ internal sealed partial class AdminCodeRoleSync(
                     continue;
                 }
 
+                var before = AdminRoleSnapshot.Of(row);
                 var changed = SetPermissions(row, permissions);
                 if (row.CodeRemovedAt is not null || !string.Equals(row.Name, role.Name, StringComparison.Ordinal))
                 {
@@ -281,6 +287,7 @@ internal sealed partial class AdminCodeRoleSync(
                 if (changed)
                 {
                     Touch(row, now);
+                    audited.Add((row, before));
                     updated++;
                 }
             }
@@ -289,6 +296,7 @@ internal sealed partial class AdminCodeRoleSync(
             var declaredSet = declaredNames.ToHashSet(StringComparer.Ordinal);
             foreach (var row in rows.Values.Where(r => r.Kind == AdminRoleKinds.Code && r.CodeRemovedAt is null && !declaredSet.Contains(r.NormalizedName)))
             {
+                audited.Add((row, AdminRoleSnapshot.Of(row)));
                 row.Permissions.Clear();
                 row.CodeRemovedAt = now;
                 Touch(row, now);
@@ -307,6 +315,16 @@ internal sealed partial class AdminCodeRoleSync(
             state.SyncedAt = now;
 
             await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+
+            // The audit entries commit with the sync; the events run after the commit.
+            var actor = AdminActor.System("role-sync");
+            foreach (var (row, before) in audited)
+            {
+                await audit.OnRoleChangedAsync(
+                    new AdminRoleChange(AdminRoleAuditActions.Sync, actor, row.Id, row.Name, before, AdminRoleSnapshot.Of(row)),
+                    cancellationToken).ConfigureAwait(false);
+                changes.AfterCommit(unitOfWork, new AdminRoleChanged(row.Id, row.Name, AdminRoleAuditActions.Sync));
+            }
 
             // Sets read before the first sync left out the code roles; drop them after the commit.
             cache.InvalidateAfterCommit(unitOfWork);

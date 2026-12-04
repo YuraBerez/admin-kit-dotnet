@@ -719,6 +719,36 @@ No open questions at the moment.
   E11 (reserved code role names) and call `EnsurePermissionAsync` (which runs the sync) before it
   writes the role, and it must not write a role with a reserved name.
 
+## Deviations in PR 3
+
+- Audit hook: `IAdminRoleAuditHook` has two methods, `OnRoleChangedAsync(AdminRoleChange)` and
+  `OnRolesAssignedAsync(AdminRoleAssignmentChange)`, instead of one record with an optional admin
+  ID. Both records carry the `AdminActor` (the sync passes `system:role-sync`), so the audit hook
+  of #6 needs no `IAdminContext`. The sync now writes `roles.sync` (deferred from PR 2).
+- `SetRolesAsync` takes the SuperAdmin row lock first, before E1, for every change (not only when
+  SuperAdmin is in the change). Assignment changes run one at a time and every check reads the
+  commits before it (also a parallel removal of the caller's own SuperAdmin role). Admin traffic
+  is low, so the serialization costs nothing in practice.
+- Errors: E1 and E4 to E8 throw `AdminForbiddenException` (`MissingPermission`; E4 to E7 name the
+  missing permission, E8 names `admins.manage`). E2, E3, E9, E10, E11, not found and a stale
+  version throw `AdminRoleException` with an `AdminRoleError` code (and the count for E10); PR 4
+  maps the codes to the texts in `AdminKitStrings.resx`.
+- E2 for convert: only a code role with `code_removed_at` can be converted
+  (`NotRemovedFromCode` otherwise). Delete of such a role is allowed (decision Q2) and E10 still
+  applies (its assignments stay until a SuperAdmin removes them).
+- E5 compares the effective set of the role (registered, not SuperAdmin only), so a stored
+  permission of a removed module does not block an edit; the edit removes it.
+- Delete locks the role row (`FOR UPDATE`) before it counts the assignments, so a parallel
+  assignment cannot slip in between the count and the delete.
+- `AdminRoleSummary` and `AdminRoleDetails` also give `CodeRoleConflict` (a custom role with the
+  name of a declared code role) for the warning of the roles page.
+- Review fixes: convert applies E11 against the code role names declared in the process (a role
+  declared in code again but not synced yet is not converted). The lock order for #4 (SuperAdmin
+  row before the admin row) is in the XML docs of `IAdminRoleAssignmentService` and in
+  `docs/architecture.md`.
+- `AdminPermissionsChanged` is a singleton with an `EventHandler<AdminRoleEvent>`; it clears the
+  cache before it notifies. The layout and `AdminAuthorizeView` subscribe in PR 4.
+
 ## Revision log
 
 - Round 2 (plan review CHANGES, no blocking item): two read paths, database in a unit and cache

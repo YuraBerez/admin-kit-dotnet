@@ -32,6 +32,14 @@ All notable changes are listed here. The format follows
   not write, so an old instance in a rolling deploy cannot restore its old roles. After a failed
   lazy sync, checks do not try again for 10 seconds; a check waits at most 2 seconds for a
   running sync.
+- Role management services (#5): create, edit, delete and convert custom roles, and set the roles
+  of an admin, with the escalation rules E1 to E11 checked in the unit of work against the
+  database (only a SuperAdmin manages roles in 0.1; no caller grants a permission it lacks or
+  changes a stronger role or admin; built-in and code roles are read-only; the names of declared
+  code roles are reserved; an assigned role is not deleted). The last active SuperAdmin keeps the
+  role, under a row lock. A change of an admin's roles renews the admin's security stamp, so the
+  admin signs in again. Audit actions `roles.create`, `roles.update`, `roles.delete`,
+  `roles.convert`, `roles.sync` and `admins.roles.assign`. The pages come in a later release.
 - One permission check for endpoints, the router, the menu, `AdminAuthorizeView` and services. A
   check inside a unit of work reads the database in its transaction; views use a cache of 10
   seconds that a role change clears after its commit.

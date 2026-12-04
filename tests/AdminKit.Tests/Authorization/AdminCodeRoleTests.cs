@@ -1,5 +1,6 @@
 using AdminKit.Authorization;
 using AdminKit.Data;
+using AdminKit.Roles;
 using AdminKit.Tests.Data;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -161,6 +162,8 @@ public sealed class AdminCodeRoleTests
             unitOfWork,
             new AdminDbContextFactory(source, unitOfWork, NullLoggerFactory.Instance),
             new AdminPermissionCache(time),
+            new NoOpAdminRoleAuditHook(),
+            new AdminPermissionsChanged(new AdminPermissionCache(time), NullLogger<AdminPermissionsChanged>.Instance),
             time,
             logger);
 
