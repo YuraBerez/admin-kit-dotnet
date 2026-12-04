@@ -1,7 +1,8 @@
 # Implementation plan: audit log (#6)
 
 - Issue: #6 (Audit log)
-- Status: round 1, for plan review. Open questions are in section 13.
+- Status: round 2, after plan review (CHANGES: 4 🟠, 1 🟡, no 🔴). All findings are fixed in
+  this text; no further review round. Q1 to Q11 are decisions (section 13).
 - Fixed decisions: ADR-0001 to ADR-0010, `docs/architecture.md` (sections "Database roles",
   "Audit and transactions", "Admin context", threats T10 and T11), the core plan
   ([core-shell.md](core-shell.md)), the auth plan ([admin-auth.md](admin-auth.md)) and the
@@ -72,10 +73,19 @@ transaction). Tests that need old rows insert them as the database superuser wit
 | `system` | `system:cli`, `system:setup`, `system:role-sync`, `system:audit-retention` | same as ID | `AdminActor.System(job)` |
 | `anonymous` | `anonymous` | `anonymous` | sign-in steps before the session exists; the target is the admin |
 
-The writer stores the actor that it gets. It does not look up names. Note for #4: PR #32 writes
-`auth.sign_out` with the admin ID as the display name and `auth.sign_in` `succeeded` with the
-anonymous actor. The auth plan table says the actor of a successful sign-in is the admin. PR #32
-or #6 PR 1 fixes the two call sites (Q9).
+The writer stores the actor that it gets. It does not look up names. #6 PR 1 fixes the merged
+#4 call sites that differ from the auth plan (decision Q9), before the hook writes rows, while a
+rename costs nothing:
+
+| Call site (`main`) | Now | Fix in #6 PR 1 |
+|---|---|---|
+| `AdminSignInService.cs:106` | `auth.sign_in` `succeeded` with `AdminActor.Anonymous` | Actor = the admin (ID and display name of the admin that signed in) |
+| `AdminSignInService.cs:247` | `auth.sign_out` with the admin ID as the display name | Actor = `IAdminContext.Actor` (display name from the session claims) |
+| `AdminEnrollment.cs:138` | `auth.mfa.enrolled` | `admins.mfa.enroll` `succeeded`, actor = the admin |
+| `AdminEnrollment.cs:180` | `auth.mfa.enroll` (`failed`) | `admins.mfa.enroll` `failed` (reason as now) |
+
+Tests: the integration tests read the four rows and check the action, the actor kind, the actor
+ID and the actor name.
 
 ### Outcome
 
@@ -97,7 +107,8 @@ Rules (T10):
    is written as `"***"`. A contract modifier on the `JsonSerializerOptions` of the writer does
    this, so the getter is not called.
 2. **Name.** A property name or a dictionary key is normalized (lower case; `_`, `-` and spaces
-   removed). It is redacted when it contains one of: `password`, `passwd`, `secret`, `token`,
+   removed). It is redacted when it contains one of: `password`, `passwd`, `passphrase`, `jwt`,
+   `secret`, `token`,
    `apikey`, `privatekey`, `hash`, `salt`, `otp`, `recovery`, `credential`, `connectionstring`,
    `authorization`, `cookie`, `nonce`. The list is an internal constant with a unit test. False
    positives are accepted (more is redacted, never less).
@@ -158,6 +169,9 @@ public enum AdminAuditOutcome { Succeeded = 0, Failed = 1, Attempted = 2 }
 public sealed class AdminAuditRedactAttribute : Attribute;
 ```
 
+- `WriteAsync` rejects `Outcome = Attempted` with `ArgumentException`. Only `WriteAroundAsync`
+  writes an `attempted` entry, because only it writes the result entry. An `attempted` entry from
+  `WriteAsync` would show as unknown forever (review 🟡).
 - `WriteAsync` outside a unit throws (Q11). An entry that commits without its change, or a change
   without its entry, is the failure that the design exists to stop.
 - A failed insert (for example a constraint error) throws, so the unit rolls back the change too.
@@ -259,24 +273,51 @@ no third role, no `SECURITY DEFINER` function and no trigger bypass.
 - One role for both (no `--grant-to`): the triggers stop bugs and the UI, not code with the role.
   This is in the architecture already.
 
+### Grant: reject a role with owner rights
+
+The table owner, a member of the owner role and a superuser can disable the triggers
+(`ALTER TABLE ... DISABLE TRIGGER`, `SET session_replication_role`). A runtime role with such
+rights makes the guard empty. `GrantRoleSql` (`AdminKitMigrator.cs:58`) checks only the exact
+role. #6 adds to that check, for the role given to `--grant-to` and `MigrationsGrantTo`:
+
+- `pg_has_role(@role, <owner of schema admin>, 'USAGE')` or
+  `pg_has_role(@role, <owner of admin.__migrations_history>, 'USAGE')` is true (the role is a
+  member of the migration or owner role), or
+- `rolsuper` of the role is true.
+
+Result: `GrantRoleRejectedException` with "the role '<r>' is a superuser or a member of the
+owner role of schema admin; it can disable the audit triggers. Use a runtime role without these
+rights." Exit code 2 in the CLI; an options error at start for `MigrationsGrantTo`.
+
 ### Start check of the rights
 
 An upgrade that runs `migrate` without `--grant-to` (and without `MigrationsGrantTo`) leaves the
-runtime role with no rights on the new table, and then every audited write fails. A start step
-(in `AdminKitStartupService`, after migrations) runs one query on the runtime connection:
+runtime role with no rights on the new table. Sign-in writes `auth.sign_in` in the same unit as
+the sign-in (`AdminSignInService.cs:96-109`), so then no admin can sign in. A start step (in
+`AdminKitStartupService`, after migrations) runs one query on the runtime connection:
 
 ```sql
-SELECT has_table_privilege('admin.audit_entries', 'INSERT'),
-       has_table_privilege('admin.audit_entries', 'UPDATE'),
-       pg_get_userbyid(c.relowner) = current_user
-FROM pg_class c WHERE c.oid = 'admin.audit_entries'::regclass;
+SELECT to_regclass('admin.audit_entries') IS NOT NULL                   AS table_exists,
+       has_table_privilege('admin.audit_entries', 'INSERT')              AS can_insert,
+       has_table_privilege('admin.audit_entries', 'UPDATE')              AS can_update,
+       pg_has_role(current_user, c.relowner, 'USAGE')                   AS owner_rights,
+       (SELECT rolsuper FROM pg_roles WHERE rolname = current_user)     AS is_superuser
+FROM pg_class c WHERE c.oid = to_regclass('admin.audit_entries');
 ```
 
-- No `INSERT`: log error "AdminKit cannot write audit entries; run `admin-kit migrate --grant-to
-  <runtime-role>`". The start continues (pages that only read still work; writes fail closed).
-- `UPDATE` and not the owner: log warning "the runtime role can update audit entries (the trigger
-  still blocks it); run the grant again".
-- The owner (one-role setup): no message.
+(The real query checks `table_exists` first, because `has_table_privilege` fails on a missing
+table.)
+
+- Table missing (migrations pending, `ApplyMigrationsOnStart` off): **the start fails** with
+  "AdminKit audit table is missing; run `admin-kit migrate`".
+- No `INSERT`: **the start fails** with "AdminKit cannot write audit entries; run
+  `admin-kit migrate --grant-to <runtime-role>`". Fail closed: a host that cannot audit does not
+  serve the admin.
+- `owner_rights` or `is_superuser` true (one-role setup, or a runtime role with owner rights):
+  log warning "the AdminKit database role can disable the audit triggers; use a separate runtime
+  role (see Database roles)". The start continues: the one-role setup is allowed (architecture).
+- `UPDATE` without owner rights: log warning "the runtime role can update audit entries (the
+  trigger still blocks it); run the grant again".
 
 ## 6. Wiring into the existing hooks
 
@@ -292,7 +333,7 @@ the hooks pass them through, #6 adds no names except `audit.retention`):
 | Source | Actions | Actor |
 |---|---|---|
 | Sign-in (#4) | `auth.sign_in` (`failed`: `password`, `locked_out`, `inactive`), `auth.mfa` (`failed`: `totp`, `replay`, `recovery_code`), `auth.recovery_code.used`, `auth.locked_out`, `auth.sign_out`, `auth.step_up` | admin or anonymous |
-| MFA enrollment (#4, PR #32) | `auth.mfa.enroll` (`failed`), `auth.mfa.enrolled`; the auth plan names them `admins.mfa.enroll` (Q9) | anonymous |
+| MFA enrollment (#4) | `admins.mfa.enroll` (`succeeded`, `failed`); renamed from `auth.mfa.enrolled` and `auth.mfa.enroll` in #6 PR 1 (Q9) | admin |
 | Lockout (#4) | `auth.locked_out` (in the same unit as the failure that locks) | anonymous |
 | Admin accounts (#4) | `admins.create` (source `cli`, `setup`, `invite`), `admins.invite.create` / `.revoke` / `.accept`, `admins.deactivate` / `.reactivate` / `.delete` / `.unlock`, `admins.password.change` / `.reset_link` / `.reset`, `admins.mfa.enroll` / `.reset` / `.recovery_codes`, `admins.sign_out_everywhere` | admin, `system:cli`, `system:setup`, anonymous (accept) |
 | Setup (#4) | `setup.token.create`, `setup.complete` | `system:cli`, `system:setup` |
@@ -300,6 +341,12 @@ the hooks pass them through, #6 adds no names except `audit.retention`):
 | Roles (#5 PR 3) | `roles.create`, `roles.update`, `roles.delete`, `roles.convert`, `admins.roles.assign` | admin |
 | Code-role sync (#5 PR 2 and 3) | `roles.sync` (insert, change, mark removed) | `system:role-sync` |
 | Retention (#6) | `audit.retention` | `system:audit-retention` |
+
+Security events survive a rollback of the caller. `AdminCredentialService` refuses to run inside
+an open unit (`AdminCredentialService.cs:326`) and commits its own units: a failed sign-in, a
+failed MFA step and the lockout entry commit in a unit that no caller can roll back. Test: a
+failed sign-in that is called from code that then throws still leaves its `auth.sign_in`
+`failed` row; a call inside an open unit throws and writes nothing.
 
 Not audited (logged only, as the auth and permissions plans say): a failed sign-in for an
 unknown email, a rate-limited request, `TotpSecretUnreadable`, a denied permission check (Q3).
@@ -336,10 +383,12 @@ public sealed class AdminAuditOptions
   ```
 
   until a batch deletes fewer than 5,000 rows. Short transactions, no long lock.
-- After the last batch, when at least one row was deleted, one entry in a new unit:
-  `audit.retention`, `succeeded`, target `audit`, no target ID, `after = {"deleted": n,
-  "olderThanDays": d}`, actor `system:audit-retention`. No entry when nothing was deleted (no
-  daily noise).
+- Each batch that deletes at least one row writes its `audit.retention` entry **in the same
+  unit** as the delete: `succeeded`, target `audit`, no target ID, `after = {"deleted": n,
+  "cutoff": "<timestamptz>", "olderThanDays": d}`, actor `system:audit-retention`. A crash between
+  batches cannot leave a deletion without its entry (review 🟠). A batch that deletes nothing
+  writes no entry (no daily noise). The new entry is younger than the cutoff, so a later batch
+  does not delete it.
 - A guard error (`42501`) in a batch means a clock or configuration problem: log error, stop the
   run, write `audit.retention` `failed` with reason `guard`.
 - The job does not run in a CLI process (`admin-kit ...`); the CLI host does not start hosted
@@ -388,7 +437,7 @@ filtered view, for example from the admin detail page: `/audit?targetType=admin&
   sign-ins of known admins are bounded by the lockout (auth plan R12).
 - Indexes (B-tree):
   - PK `id`: default order and paging.
-  - `(occurred_at)`: time range filter and the retention scan.
+  - `(occurred_at, id)`: time range filter with the keyset paging key, and the retention scan.
   - `(actor_id, id)`, `(target_type, target_id, id)`, `(module, action, id)`: the main filters,
     each with the paging key.
   - `(correlation_id)`.
@@ -411,6 +460,7 @@ filtered view, for example from the admin detail page: `/audit?targetType=admin&
 - Action rule: valid (`auth.sign_in`, `admins.invite.create`, `auth.recovery_code.used`) and not
   valid (one segment, five segments, upper case, `.` at the end, longer than 100).
 - Entry limits: `reason` cut at 1,000; `target_id` longer than 200 rejected.
+- `WriteAsync` with `Outcome = Attempted` throws `ArgumentException`.
 - Hook adapters: outcome string mapping, actor pass-through, module from action.
 - Options validator: `RetentionDays` 89 and 3,651 rejected, 90 and null accepted.
 - Unknown and pending state from `attempted` entries (with a `TimeProvider` fake).
@@ -429,6 +479,8 @@ Tamper attempts. The `PostgresFixture` creates a runtime role; the database is m
 - `INSERT` with an explicit `occurred_at` of last year stores `now()`.
 - `has_table_privilege(<runtime>, 'admin.audit_entries', 'UPDATE')` is false after the grant runs
   twice (a second grant does not give `UPDATE` back).
+- `migrate --grant-to` a role that is a member of the migration role: exit code 2, no grant. The
+  same for a superuser role. `MigrationsGrantTo` with such a role: options error at start.
 - As the owner (one-role setup): `UPDATE`, a new-row `DELETE` and `TRUNCATE` also fail
   (trigger).
 
@@ -448,9 +500,12 @@ Retention (fake `TimeProvider` for the timer; old rows inserted by the superuser
 - Rows 100, 200 and 400 days old, `RetentionDays = 180`: only the 200 and 400 rows go; one
   `audit.retention` entry with `deleted = 2`.
 - `RetentionDays = 90`: a row of 89 days stays.
-- More than one batch (12,000 old rows): all go, one entry.
+- More than one batch (12,000 old rows): all go, one entry per batch (3), and the sum of
+  `deleted` is 12,000.
+- A batch whose entry insert fails (forced by the test): the batch rolls back, no row of it is
+  deleted.
 - Nothing to delete: no entry.
-- Two hosts run the job at once: one deletes, the other skips (advisory lock); one entry.
+- Two hosts run the job at once: one deletes, the other skips (advisory lock).
 
 Wiring:
 
@@ -462,8 +517,12 @@ Wiring:
 - Secrets: the auth plan test with the capturing logger is extended. After the happy path and the
   failure cases, the text of every `before`, `after` and `reason` in `audit_entries` holds no
   password, code, token, nonce or secret.
-- Start check: a runtime role without `INSERT` gives the error line; the one-role setup gives no
-  line.
+- Start check: a runtime role without `INSERT` fails the start with the grant message; a missing
+  table (migrations pending, no start migration) fails the start; the one-role setup and a
+  runtime role that is a member of the owner role start with the warning line.
+- Security events survive a caller rollback (section 6): the failed sign-in row stays after the
+  caller throws; a call inside an open unit throws and writes nothing.
+- The four fixed #4 call sites (section 2): action, actor kind, actor ID and actor name.
 
 Page:
 
@@ -517,10 +576,22 @@ rules, the retention option and job, the start check.
   `WriteAroundAsync`, the module guide; #7's action runner does it right by default.
 - **R9: the order with #5 PR 3.** The role hook is a seam with a no-op default; whichever PR
   merges second wires it.
+- **R10: caller-set IDs break the order.** The page and the retention rely on `id` order. `id`
+  is `GENERATED ALWAYS AS IDENTITY`; the entity maps it as database-generated only, and no code
+  path sets it (`OVERRIDING SYSTEM VALUE` is never used). A test checks that the insert has no
+  `id` value.
+- **R11: the redaction list ages.** New secret names appear (`passphrase` and `jwt` are in the
+  list now). The list is an internal constant with a unit test; a new name is a patch release.
+- **R12: time range plus paging.** A time filter with keyset paging needs `(occurred_at, id)`,
+  not `(occurred_at)` alone; the index in section 9 has both columns. The query plan test in PR 3
+  checks an index scan for a time range page.
 
-## 13. Open questions (with recommendations)
+## 13. Decisions (maintainer answers in the plan review)
 
-| # | Question | Recommendation |
+The review agreed with the recommendations of Q1 to Q8, Q10 and Q11. Q9 changed: #32 merged
+before the review, so #6 PR 1 fixes it.
+
+| # | Question | Decision |
 |---|---|---|
 | Q1 | Default retention | Null (keep everything). The host opts in to deletion; the minimum is 90 days |
 | Q2 | Retention in options or on a settings page | Options only in 0.1. A page setting would let a compromised SuperAdmin session shorten the retention; the trigger floor stays, but the options keep it in deployment control |
@@ -530,7 +601,7 @@ rules, the retention option and job, the start check.
 | Q6 | Audit the reading of the audit page | No in 0.1 |
 | Q7 | Who owns the "attempted + result" helper: #6 or #7 | #6 (`WriteAroundAsync`), so #7 and #8 and third-party modules use one implementation |
 | Q8 | Export (CSV) or a stream to an external log store | Not in 0.1; a later issue. An external copy is the real answer to T11 with one role |
-| Q9 | Action names and actors that differ between the auth plan and PR #32 (`auth.mfa.enroll` / `auth.mfa.enrolled` against `admins.mfa.enroll`; `auth.sign_in` `succeeded` with the anonymous actor; `auth.sign_out` with the ID as the name) | Fix in PR #32 before it merges, to the auth plan table. The names are visible in the page filters |
+| Q9 | Action names and actors that differ between the auth plan and PR #32 (`auth.mfa.enroll` / `auth.mfa.enrolled` against `admins.mfa.enroll`; `auth.sign_in` `succeeded` with the anonymous actor; `auth.sign_out` with the ID as the name) | #6 PR 1 fixes the merged call sites `AdminSignInService.cs:106` and `:247` (actor and display name) and `AdminEnrollment.cs:138` and `:180` (names to `admins.mfa.enroll`), with tests (section 2). Before the hook writes rows, so the rename costs nothing |
 | Q10 | A CLI command for retention (`admin-kit prune-audit`) for hosts that do not run the hosted service | Not in 0.1. Add it when a host asks |
 | Q11 | `WriteAsync` with no active unit: throw, or open its own unit | Throw. A silent own unit would commit the entry without the change |
 
@@ -539,8 +610,10 @@ rules, the retention option and job, the start check.
 1. **PR 1: table and write path.** Migration `Audit` (table, indexes, function, triggers),
    `REVOKE` in the grant, the start check, `IAdminAuditLog.WriteAsync`, `AdminAuditEntry`,
    `AdminAuditOutcome`, `AdminAuditRedactAttribute`, writer and redaction, `AdminAuthAuditHook`
-   (auth and CLI entries go to the table). Tests: tamper set, transactions, redaction, CLI and
-   sign-in rows, secrets test, migrations.
+   (auth and CLI entries go to the table), the grant check for owner members and superusers,
+   the four #4 call-site fixes (Q9), `Attempted` rejected by `WriteAsync`. Tests: tamper set,
+   grant rejection, start check, transactions, rollback survival of security events, redaction,
+   CLI and sign-in rows, secrets test, migrations.
 2. **PR 2: external calls, retention, roles.** `WriteAroundAsync`, `AdminAuditOptions`, the
    validator, the retention service; `AdminRoleAuditHook` if #5 PR 3 merged (else #5 PR 3 wires
    it). Tests: `WriteAroundAsync` cases, retention cases, role rows.
@@ -556,5 +629,14 @@ details in section 11.
 | # | Question | Fallback |
 |---|---|---|
 | S1 | EF Core insert with `occurred_at` set by the `BEFORE INSERT` trigger: `HasDefaultValueSql("now()")` plus `ValueGeneratedOnAdd` reads the value back with `RETURNING`, and the model has no pending change | Raw `INSERT ... RETURNING id, occurred_at` on the unit connection |
-| S2 | The runtime role (not the owner) gets `42501` on `ALTER TABLE ... DISABLE TRIGGER`; `REVOKE UPDATE` after `GRANT ... ON ALL TABLES` holds on the second grant run | Grant per table, `audit_entries` left out of the loop |
+| S2 | The runtime role (not the owner) gets `42501` on `ALTER TABLE ... DISABLE TRIGGER`, and a member of the owner role does not (so the grant check must reject members); `REVOKE UPDATE` after `GRANT ... ON ALL TABLES` holds on the second grant run | Grant per table, `audit_entries` left out of the loop |
 | S3 | `session_replication_role = replica` in the Testcontainers superuser session lets the tests insert old rows | `ALTER TABLE ... DISABLE TRIGGER audit_entries_insert` as the owner in the test, enabled again after |
+
+## Revision log
+
+- Round 2 (plan review CHANGES, 4 🟠, 1 🟡): the grant rejects a member of the owner role and a
+  superuser, and the start check warns on them; the start fails when the table is missing or the
+  runtime role cannot insert; the retention entry is written in each batch's unit; #6 PR 1 fixes
+  the merged #4 call sites (Q9); `WriteAsync` rejects `Attempted`. Also: security events survive
+  a caller rollback (stated and tested); `passphrase` and `jwt` in the redaction list; index
+  `(occurred_at, id)`; risks R10 to R12; Q1 to Q11 recorded as decisions.
