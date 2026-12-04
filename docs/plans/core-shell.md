@@ -1,7 +1,7 @@
 # Implementation plan: core shell (#3)
 
 - Issue: #3 (Core: `AddAdminKit` / `MapAdminKit`, shell and admin database)
-- Status: DRAFT, for plan review. No production code before the plan is approved.
+- Status: DRAFT, round 2 after plan review. No production code before the plan is approved.
 - Fixed decisions: ADR-0001 to ADR-0010 and `docs/architecture.md`. This plan does not change
   them. Where the plan adds a detail that the documents do not give, it says so.
 
@@ -137,6 +137,7 @@ public sealed class AdminKitOptions
     public AdminKitOptions UseNpgsql(string connectionString);   // runtime connection, required
     public string? MigrationsConnectionString { get; set; }      // migration role; default: runtime
     public bool ApplyMigrationsOnStart { get; set; }             // default false
+    public string? MigrationsGrantTo { get; set; }               // startup grants, section 6
 }
 
 /// First wrapper component (ADR-0002, ADR-0010): page title + content. Uses MudBlazor inside;
@@ -153,7 +154,7 @@ public partial class AdminPage : ComponentBase   // AdminPage.razor
   class can use it too. The prefix rules: starts with `/`, has no trailing `/`, is not `/`, has
   no `{`, `}`, `*`, `?` or `#`. It is stored in an internal singleton (`AdminKitPath`).
 - The extension methods use the framework namespaces, so the host needs no extra `using` (the
-  common pattern of ASP.NET Core libraries). Open question Q4.
+  common pattern of ASP.NET Core libraries; decision Q4).
 - The placeholder `AdminKitVersion` (unshipped) is removed. The dashboard shows the version.
 
 ### Not public in #3
@@ -179,20 +180,38 @@ It registers, in this order:
    `UseNpgsql(...)`. It is not registered as `NpgsqlDataSource`, because a host often registers
    its own (the sample does). The internal context factory and the unit of work (section 6).
 3. Auth: `AddAuthentication()` with no default scheme argument, then `AddCookie("AdminKit", ...)`.
-   Cookie: name `__Secure-AdminKit`, `Path` = prefix, `HttpOnly`, `SecurePolicy = Always`,
-   `SameSite = Strict`, `LoginPath` = `{prefix}/login`. The prefix is known only after
-   `MapAdminKit`, so an internal `IConfigureNamedOptions<CookieAuthenticationOptions>` reads
-   `AdminKitPath` when the options are first built (risk R10). Lifetimes and the security stamp
-   come in #4. Policy `AdminKit`: `AddAuthenticationSchemes("AdminKit").RequireAuthenticatedUser()`.
-4. UI: `AddRazorComponents().AddInteractiveServerComponents()`, `AddMudServices()`,
-   `AddLocalization()`, `AddCascadingAuthenticationState()`.
-5. `IAdminContext` (scoped) and an internal `CircuitHandler` (section 5).
-6. The internal menu registry with one built-in entry: Dashboard.
-7. A hosted service: start checks (section 7) and, if `ApplyMigrationsOnStart`, the migration
+   Cookie: name `__Secure-AdminKit`, `HttpOnly`, `SecurePolicy = Always`, `SameSite = Strict`,
+   `LoginPath = "/login"` (relative to the branch path base, see section 5 step 5),
+   `Cookie.Path` not set (the cookie handler then uses the request's original path base, which is
+   `{host PathBase}{prefix}`). So the cookie options do not depend on the prefix, and work under a
+   host `UsePathBase`. Lifetimes and the security stamp come in #4. Policy `AdminKit`:
+   `AddAuthenticationSchemes("AdminKit").RequireAuthenticatedUser()`.
+4. **Host default scheme is kept.** Since .NET 7, a host with exactly one scheme and no default
+   (for example `AddAuthentication().AddJwtBearer()`) gets that scheme as the implicit default.
+   A second scheme (`AdminKit`) removes the implicit default, and the host's API stops
+   authenticating without an error. So AdminKit adds an internal
+   `IPostConfigureOptions<AuthenticationOptions>`: when `DefaultScheme`,
+   `DefaultAuthenticateScheme` and `DefaultChallengeScheme` are all null, and the registered
+   schemes other than `AdminKit` are exactly one, it sets `DefaultScheme` to that scheme. This
+   gives the host the same default it had before `AddAdminKit`. In every other case it changes
+   nothing: a host with an explicit default keeps it; a host with no scheme or with two or more
+   schemes and no default had no implicit default before either. When the app sets the switch
+   `Microsoft.AspNetCore.Authentication.SuppressAutoDefaultScheme`, the post-configure does
+   nothing, because the host had no implicit default. Spike S13 confirms the .NET 10 rule.
+   Alternative rejected: fail the start. It forces every single-scheme host to change its code.
+5. UI: `AddRazorComponents().AddInteractiveServerComponents()`, `AddMudServices()`,
+   `AddLocalization()`. AdminKit does **not** call `AddCascadingAuthenticationState()` and does
+   not register or replace `AuthenticationStateProvider` (section 5, "Admin authentication
+   state").
+6. `IAdminContext` (scoped), the internal scoped `AdminAuthenticationState` and an internal
+   `CircuitHandler` (section 5).
+7. The internal menu registry with one built-in entry: Dashboard.
+8. A hosted service: start checks (section 7) and, if `ApplyMigrationsOnStart`, the migration
    (section 6).
 
-It never sets `DefaultScheme`, `DefaultAuthenticateScheme`, `DefaultChallengeScheme`, the
-default policy or the fallback policy.
+Apart from step 4 (which only restores the host's own implicit default), it never sets
+`DefaultScheme`, `DefaultAuthenticateScheme`, `DefaultChallengeScheme`, the default policy or the
+fallback policy.
 
 ## 5. `MapAdminKit` and the branch
 
@@ -200,7 +219,42 @@ default policy or the fallback policy.
 branch is relative to the prefix. The branch is terminal: a request under the prefix never
 reaches host middleware after `MapAdminKit`.
 
-Branch pipeline:
+### Host middleware that runs before the branch
+
+`WebApplication` adds `UseRouting` at the start of the pipeline, and also adds
+`UseAuthentication` and `UseAuthorization` after it when the host does not call them and the
+auth services are registered. `AddAdminKit` registers the auth services, so every
+`WebApplication` host gets this implicit authorization middleware **before** the branch. With a
+host `FallbackPolicy = RequireAuthenticatedUser`, `/admin/x` then gets 401 (500 when there is no
+default scheme) before the branch runs: no static assets, no redirect to the login page.
+
+Design:
+
+- **Guard endpoint.** `MapAdminKit` also adds one endpoint to the host's global route table
+  (the `IEndpointRouteBuilder` of the `WebApplication`): `{prefix}/{**path}`, all methods,
+  `.AllowAnonymous()`, display name `AdminKit branch guard`. Its route has a literal first
+  segment, so it wins over a host `/{**slug}` catch-all and over `MapFallback*` (order
+  `int.MaxValue`). The global (implicit or explicit) authorization middleware then sees an
+  anonymous endpoint and passes the request on. The guard endpoint never runs: the branch is
+  terminal, and step 1 of the branch clears it. A host route with a more specific literal
+  (for example `/admin/health`) still wins; that is a host route conflict under the prefix, and
+  the guide (#10) says not to map host routes under the prefix.
+- **Explicit `UseAuthorization` before `MapAdminKit`.** `MapAdminKit` throws
+  `InvalidOperationException` when `app.Properties` already contains `__AuthorizationMiddlewareSet`
+  ("call app.MapAdminKit(...) before app.UseAuthorization()"). This is a deterministic check at
+  start, not a run-time heuristic. The implicit middleware is added when the pipeline is built,
+  after `MapAdminKit`, so it does not trigger the check; the guard endpoint covers it.
+- A host `UseAuthentication()` before `MapAdminKit` is allowed: it only sets `HttpContext.User`
+  from the host default scheme, and step 5 replaces it.
+- Hosts with a `Startup` class (`IApplicationBuilder` that is not an `IEndpointRouteBuilder`) get
+  no implicit middleware, so no guard endpoint is needed there.
+- Spike S12 checks the implicit order, the guard precedence against a catch-all and a fallback,
+  and that `/admin/...` works with a host fallback policy. Fallback if the guard fails: an
+  `IStartupFilter` that maps the branch before all host middleware. Its cost: the host's
+  forwarded headers and exception handler no longer run before the admin, so it needs a plan
+  change and a re-review.
+
+### Branch pipeline
 
 | # | Step | Why |
 |---|---|---|
@@ -208,7 +262,7 @@ Branch pipeline:
 | 2 | Remove `__GlobalEndpointRouteBuilder` from `branch.Properties` before `UseRouting` | Without it, `UseRouting` in a branch of a `WebApplication` reuses the host's global endpoint route builder, and the admin endpoints are added to the host's route table (spike S1) |
 | 3 | Hook for #4 (security headers, host and IP allowlist). Empty in #3 | |
 | 4 | `UseRouting()` | Own route table |
-| 5 | Admin authentication middleware: `context.AuthenticateAsync("AdminKit")`; `context.User` = the principal, or an anonymous principal | Not `UseAuthentication()`: that uses the host's default scheme (for example JWT), and a JWT principal must never be `HttpContext.User` in the branch (T2) |
+| 5 | Admin authentication middleware: first sets `IAuthenticationFeature` with `OriginalPath = Request.Path` and `OriginalPathBase = Request.PathBase` (the branch values, `{host PathBase}{prefix}`); then `context.AuthenticateAsync("AdminKit")`; `context.User` = the principal, or an anonymous principal | Not `UseAuthentication()`: that uses the host's default scheme (for example JWT), and a JWT principal must never be `HttpContext.User` in the branch (T2). The feature is what `UseAuthentication` would set; without it the cookie handler builds the redirect from the outer path base and gives `/admin/admin/login`, and the cookie path is wrong under a host `UsePathBase` |
 | 6 | Admin context middleware: fills `IAdminContext` from the request | |
 | 7 | `UseAuthorization()` | Endpoint policy `AdminKit` |
 | 8 | `UseAntiforgery()` | Required by Razor components; #4 uses it for the SSR forms |
@@ -234,19 +288,38 @@ Details:
   policy to the hub endpoints by a convention on endpoint metadata.
 - **Two Blazor apps.** A host with its own `MapRazorComponents<HostApp>()` has a second hub at
   `/_blazor`. The admin router knows only the AdminKit assembly. Spike S2 checks that both work in
-  one process.
-- **Order warning.** If the host calls `UseAuthorization()` before `MapAdminKit`, the host policy
-  has already run for the host endpoint selected in step 1. AdminKit cannot undo that. The branch
-  logs a warning once when `HttpContext.Items` holds the marker of the authorization middleware
-  (spike S11). The getting-started guide (#10) says to call `MapAdminKit` first.
-- **`IAdminContext`.** Scoped. In a request: actor from the `AdminKit` principal
+  one process, also with a host that uses Identity and its revalidating provider.
+- **Redirect and cookie path.** With step 5, the unauthenticated redirect goes to
+  `{host PathBase}{prefix}/login?ReturnUrl=...` (for example `/admin/login`, or `/app/admin/login`
+  under `UsePathBase("/app")`), never `/admin/admin/login`. A cookie that #4 issues gets
+  `Path={host PathBase}{prefix}`.
+- **Admin authentication state.** `AuthenticationStateProvider` is one scoped service for the
+  whole process. A host Blazor app with Identity registers
+  `IdentityRevalidatingAuthenticationStateProvider`, which revalidates every circuit against the
+  host's user store. If the admin read its user from that provider, the host provider would sign
+  admins out of their circuits. So the admin never uses it:
+  - An internal scoped `AdminAuthenticationState` holds the admin principal. In a request (SSR,
+    prerender, endpoints) it comes from `HttpContext.User` that step 5 set. In a circuit the
+    `CircuitHandler` sets it once at circuit start from the hub connection's `HttpContext.User`
+    (the hub endpoint was authorized with the `AdminKit` policy, so this is the admin principal;
+    spike S7).
+  - `AdminApp` wraps the admin tree in its own `CascadingValue` of `Task<AuthenticationState>`
+    from `AdminAuthenticationState`. The nearest cascading value wins, so `AuthorizeView` and
+    `[CascadingParameter] Task<AuthenticationState>` in admin components get the admin state, also
+    when the host calls `AddCascadingAuthenticationState()`.
+  - `IAdminContext` reads `AdminAuthenticationState`, never `AuthenticationStateProvider`.
+  - #4 revalidates the security stamp with its own timer in the AdminKit `CircuitHandler`, not
+    with `RevalidatingServerAuthenticationStateProvider`.
+  - The host provider can still be created in an admin circuit (the hub sets the initial state
+    through `IHostEnvironmentAuthenticationStateProvider`). Its revalidation then finds no host
+    user and changes only its own state, which the admin does not read. Cost: one host user-store
+    query per revalidation interval per admin circuit. Documented in #10.
+- **`IAdminContext`.** Scoped. Actor from `AdminAuthenticationState`
   (`ClaimTypes.NameIdentifier`, `ClaimTypes.Name`; #4 defines the claims), else
-  `AdminActor.Anonymous`; IP from `Connection.RemoteIpAddress`; correlation ID from
-  `Activity.Current?.TraceId` or `TraceIdentifier`. In a circuit (the DI scope is the circuit): the
-  `CircuitHandler` captures the principal from `AuthenticationStateProvider` and the IP on circuit
-  start (spike S7). It never reads `IHttpContextAccessor` later. The CLI uses
-  `AdminActor.System("cli")`. A new correlation ID per action comes with the action runner (#7)
-  through an internal setter.
+  `AdminActor.Anonymous`; IP from `Connection.RemoteIpAddress` (in a circuit: captured at circuit
+  start, spike S7); correlation ID from `Activity.Current?.TraceId` or `TraceIdentifier`. It never
+  reads `IHttpContextAccessor` after circuit start. The CLI uses `AdminActor.System("cli")`. A new
+  correlation ID per action comes with the action runner (#7) through an internal setter.
 
 ## 6. Database
 
@@ -261,7 +334,10 @@ Details:
   (`key text PK`, `value jsonb NOT NULL`, `updated_at timestamptz NOT NULL`,
   `updated_by text NOT NULL`). `settings` is in the data model already; it gives the migration
   real content and proves `jsonb` and `timestamptz` mapping. `updated_by` is `text`, because a
-  system actor (`system:cli`) is not a `uuid`. Open question Q2.
+  system actor (`system:cli`) is not a `uuid` (decision Q2).
+- No migration is shipped before 0.1.0, so the migrations of #3 to #6 are squashed into one
+  `InitialCreate` before the 0.1.0 tag (#11). After 0.1.0 a shipped migration never changes
+  (decision Q2).
 - No retry strategy (`EnableRetryOnFailure` is off). A retrying strategy conflicts with the
   user transactions of the unit of work.
 
@@ -293,13 +369,40 @@ a pooled connection for the whole circuit. So nothing holds a connection between
 - Concurrent starts of several instances: EF Core 9+ takes a database lock during `Migrate`.
   Spike S6 checks the Npgsql provider; if it has no lock, AdminKit takes
   `pg_advisory_lock(<constant key>)` around the migration.
-- `--grant-to <role>` runs after the migration, in its own transaction: `GRANT USAGE ON SCHEMA
-  admin`, `GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA admin`,
-  `GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA admin`. #6 narrows `audit_entries` to
-  `SELECT, INSERT, DELETE`. The SQL text is constant: the role name goes in as a parameter
-  (`set_config('adminkit.grant_to', @role, true)`) and a `DO` block quotes it with
-  `format('%I', ...)`. So there is no string-built SQL (no CA2100, no injection). The role must
-  exist; else the command fails with a clear message.
+
+### Grants to the runtime role
+
+One internal `GrantRuntimeRights(role)` step, used by the CLI and by the startup path. It runs
+after the migration, in its own transaction, on the migration connection:
+
+1. **Validate the role name** (in C#, before any SQL): reject `public` (any case; in a GRANT,
+   `public` means `PUBLIC`, so every role would get the rights) and every name that starts with
+   `pg_` (reserved system roles). Reject an empty name. Error, exit code 2.
+2. **Check that the role exists** with a parameterized query:
+   `SELECT 1 FROM pg_roles WHERE rolname = @role`. No row: error "role does not exist", exit
+   code 1. The check also stops a name that only differs in case from a real role.
+3. **Grant.** GRANT cannot take a bind parameter. The SQL text is constant: the name goes in as a
+   parameter with `set_config('adminkit.grant_to', @role, true)`, and a `DO` block builds each
+   statement with `format('... TO %I', current_setting('adminkit.grant_to'))`. `%I` is
+   `quote_ident`: it doubles embedded quotes and quotes every name that is not a plain lowercase
+   identifier, so the name is always one identifier. The `DO` block also rejects `public` again
+   (defense in depth). Statements: `GRANT USAGE ON SCHEMA admin`, `GRANT SELECT, INSERT, UPDATE,
+   DELETE ON ALL TABLES IN SCHEMA admin`, `GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA admin`.
+   #6 narrows `audit_entries` to `SELECT, INSERT, DELETE`. No string-built SQL in C#, so no
+   CA2100.
+
+| Path | Grants |
+|---|---|
+| CLI `admin-kit migrate --grant-to <role>` | Yes, to `<role>` |
+| CLI `admin-kit migrate` without `--grant-to` | None. One-role setup, or the operator grants by other means |
+| Startup, `MigrationsConnectionString` not set (one role) | None needed: the runtime role owns the tables |
+| Startup, `MigrationsConnectionString` set, `o.MigrationsGrantTo = "<role>"` | Yes, to `<role>`, after every startup migration, so new tables of an upgrade get the rights |
+| Startup, `MigrationsConnectionString` set, `MigrationsGrantTo` not set | None. AdminKit logs a warning at start: the runtime role may lack rights on new tables after an upgrade |
+
+New option: `public string? MigrationsGrantTo { get; set; }` on `AdminKitOptions`. Validation:
+the same name rules as step 1; it is allowed only with `MigrationsConnectionString` (with one
+role, a grant to another role is not needed); it is used only by the startup path (the CLI
+uses `--grant-to`).
 - CLI behavior: `args[0] != "admin-kit"` returns false. Unknown command or bad arguments: usage on
   stderr, exit code 2. Failure: message on stderr, exit code 1. Success: exit code 0. Options are
   validated before the command runs (hosted services do not start, so `ValidateOnStart` does not
@@ -316,6 +419,9 @@ a pooled connection for the whole circuit. So nothing holds a connection between
 | `MapAdminKit` without `AddAdminKit` | at the call | `InvalidOperationException` ("call services.AddAdminKit(...)") |
 | `MapAdminKit` called twice, or prefix not valid | at the call | `InvalidOperationException` / `ArgumentException` |
 | `AddAdminKit` without `MapAdminKit` | start (hosted service) | `InvalidOperationException` ("call app.MapAdminKit(...)") |
+| `MapAdminKit` after an explicit `UseAuthorization()` (`app.Properties` has `__AuthorizationMiddlewareSet`) | at the call | `InvalidOperationException` ("call app.MapAdminKit(...) before app.UseAuthorization()") |
+| `MigrationsGrantTo` is `public`, starts with `pg_`, or is set without `MigrationsConnectionString` | start, CLI | `OptionsValidationException` |
+| `ApplyMigrationsOnStart` with `MigrationsConnectionString` and no `MigrationsGrantTo` | start | warning in the log, start continues |
 
 No database check on start: a host can start before its database is reachable. A missing
 migration shows as a clear Npgsql error on the first admin query.
@@ -383,8 +489,13 @@ PostgreSQL container per test class; a new database per test where the test migr
 |---|---|
 | `plain` | `AddAdminKit`, `MapAdminKit("/admin")` |
 | `fallback` | plus `MapGet("/{**slug}")` catch-all and `MapFallbackToFile("index.html")` |
-| `jwt` | JWT bearer as default scheme (symmetric test key made in the test), `FallbackPolicy = RequireAuthenticatedUser`, `GET /api/me` |
+| `jwt` | JWT bearer as the explicit default scheme (symmetric test key made in the test), `FallbackPolicy = RequireAuthenticatedUser`, explicit `UseAuthentication`/`UseAuthorization` after `MapAdminKit`, `GET /api/me` |
+| `jwt-single` | `AddAuthentication().AddJwtBearer()` with **no** default scheme (the .NET 7+ implicit default), `GET /api/me` with `RequireAuthorization()` |
+| `jwt-implicit` | like `jwt`, but the host never calls `UseAuthentication`/`UseAuthorization` (`WebApplication` adds them before the branch), `FallbackPolicy = RequireAuthenticatedUser`, plus a `/{**slug}` catch-all |
+| `pathbase` | `UsePathBase("/app")` before `MapAdminKit("/admin")` |
+| `auth-before` | explicit `UseAuthorization()` before `MapAdminKit` (start must fail) |
 | `blazor` | the host's own `MapRazorComponents<HostApp>().AddInteractiveServerRenderMode()` and `MapStaticAssets()` at the root |
+| `blazor-identity` | `blazor` plus ASP.NET Core Identity for host users, `AddCascadingAuthenticationState()` and `IdentityRevalidatingAuthenticationStateProvider` (revalidation interval shortened in the test) |
 | `localized` | `AddLocalization(o => o.ResourcesPath = "Translations")`, request culture `uk` |
 
 A test admin cookie: an internal test helper protects an `AuthenticationTicket` with the
@@ -401,13 +512,20 @@ Cases:
   `["--urls","x"]` returns false; `["admin-kit","nope"]` exit code 2 with usage; `--grant-to`
   with an existing role: the role can `SELECT` and `INSERT` on `admin.settings` and cannot
   `DROP TABLE`; a role name with quotes and a semicolon is used as one quoted identifier (the
-  command fails because the role does not exist, and no other statement runs); uses
-  `MigrationsConnectionString` when set. One out-of-process test runs
+  command fails because the role does not exist, and no other statement runs); `--grant-to public`
+  and `--grant-to PUBLIC` are rejected with exit code 2 and no grant is made (check
+  `has_table_privilege('public', ...)` stays false); `--grant-to pg_read_all_data` is rejected; a
+  role that does not exist fails with exit code 1; a role with a mixed-case quoted name
+  (`"Runtime Role"`) gets the rights; uses `MigrationsConnectionString` when set. One out-of-process test runs
   `dotnet AdminKit.TestHost.dll admin-kit migrate` and checks the exit code.
 - **Startup option.** `ApplyMigrationsOnStart = true`: the first request after start finds the
   tables. Two hosts start at the same time on one empty database: both start, one migration.
+  With `MigrationsConnectionString` (migration role) and `MigrationsGrantTo` (runtime role): the
+  runtime role can read and write `admin.settings` after start. Without `MigrationsGrantTo`: the
+  warning is logged.
 - **Start validation.** No `UseNpgsql`; bad connection string; `AddAdminKit` without
-  `MapAdminKit`; `MapAdminKit` twice; bad prefix. Each fails with the expected exception type and
+  `MapAdminKit`; `MapAdminKit` twice; bad prefix; `auth-before` scenario; `MigrationsGrantTo`
+  rules. Each fails with the expected exception type and
   message.
 - **Fallback host (T3).** `GET /admin/` without cookie: 302 to `/admin/login`, not the host
   `index.html`. With cookie: 200, shell HTML with `<base href="/admin/">` and the Dashboard link.
@@ -417,14 +535,31 @@ Cases:
 - **JWT host (T2).** After `AddAdminKit` the default authenticate scheme is still the bearer
   scheme. A valid JWT on `/admin/`: 302 to login (no admin access). A valid JWT on
   `POST /admin/_blazor/negotiate`: denied. The admin cookie on `/api/me`: 401. A JWT on `/api/me`:
-  200. Admin static assets: 200 without any credential, despite the host fallback policy. The
+  200. Admin static assets: 200 without any credential, despite the host fallback policy.
+- **JWT-only host, no default scheme (`jwt-single`).** After `AddAdminKit`, a valid JWT on
+  `/api/me` gives 200 and no JWT gives 401 (the host API still authenticates); the default
+  authenticate scheme is the bearer scheme; `/admin/` without cookie redirects to the login page.
+- **Implicit middleware (`jwt-implicit`).** `/admin/` without credentials: 302 to `/admin/login`
+  (not 401 or 500); `/admin/_framework/blazor.web.js`: 200; with the admin cookie: shell 200;
+  `/api/me` with JWT: 200, without: 401; `/other`: 401 from the host fallback policy (the guard
+  endpoint does not open host routes).
+- **Path base (`pathbase`).** `/app/admin/` without cookie: 302 to `/app/admin/login?ReturnUrl=...`,
+  never `/admin/admin/login` or `/app/admin/admin/login`; in the `plain` scenario the redirect is
+  `/admin/login`. A test-only sign-in endpoint in the branch issues the cookie: `Path=/app/admin`
+  (and `Path=/admin` in `plain`), `HttpOnly`, `Secure`, `SameSite=Strict`. The
   admin cookie on negotiate: 200, and a SignalR handshake on `/admin/_blazor` succeeds
   (TestServer WebSocket client).
 - **Blazor host.** `/` renders the host app; `/admin/` (with cookie) renders the admin shell;
   `/_blazor/negotiate` (host hub) works without a cookie; `/admin/_blazor/negotiate` without
   cookie is denied.
+- **Host Identity provider (`blazor-identity`).** With the admin cookie, the shell renders the
+  admin actor (SSR). A bUnit test renders `AdminApp` content with a host
+  `AuthenticationStateProvider` that returns anonymous, and the admin tree still gets the admin
+  state from `AdminAuthenticationState`. The circuit case (host revalidation does not change the
+  admin state) is spike S2; #4 adds an automated circuit test with the real sign-in.
 - **Localized host.** The shell shows the English strings, not resource keys.
-- **Admin context.** An admin endpoint test probe (test host only) returns `IAdminContext` values:
+- **Admin context.** An admin endpoint test probe (test host only, mapped in the branch through
+  an internal test hook on the options; `InternalsVisibleTo`) returns `IAdminContext` values:
   actor from the cookie, IP, correlation ID; anonymous without cookie.
 - **Unit of work.** Two contexts in one unit share the transaction: a thrown exception after two
   writes leaves no row; a commit keeps both.
@@ -441,16 +576,17 @@ code starts.
 | ID | Point to confirm on .NET 10 | Fallback if it fails |
 |---|---|---|
 | S1 | `UseRouting` in an `app.Map` branch of a `WebApplication` uses the global endpoint route builder; removing `__GlobalEndpointRouteBuilder` from the branch properties gives an own route table | Own `EndpointDataSource` + matcher is not available publicly; then use `MapGroup(prefix)` on the global route table plus a branch for middleware only. Plan change, re-review |
-| S2 | Two `MapRazorComponents` roots with `AddInteractiveServerRenderMode` in one app (host `/_blazor`, admin `/admin/_blazor`) both render and connect | Document "one Blazor app per host" as a limit; ask the maintainer |
+| S2 | Two `MapRazorComponents` roots with `AddInteractiveServerRenderMode` in one app (host `/_blazor`, admin `/admin/_blazor`) both render and connect; with a host that uses Identity and `IdentityRevalidatingAuthenticationStateProvider`, an admin circuit keeps its admin state after the host provider revalidates (short interval in the spike) | Document "one Blazor app per host" as a limit; ask the maintainer |
 | S3 | `MapStaticAssets()` in the branch serves `_framework/blazor.web.js`, `_content/MudBlazor/*` and fingerprinted URLs under the prefix; `@Assets[...]` and `<ImportMap />` resolve under `PathBase`; the manifest is found under `WebApplicationFactory` | `UseStaticFiles` with the static web assets file provider in the branch |
 | S4 | `RequireAuthorization` on `MapRazorComponents` applies to the hub and negotiate endpoints | Convention that adds the policy to endpoints whose metadata is the hub |
 | S5 | The Razor compiler cannot make a `.razor` component `internal` (generated `public partial class`) | See R5 |
 | S6 | EF Core 10 + Npgsql: migration lock; the history table schema is created; the design-time factory in the startup project is found; per-unit connections do not create new internal service providers | Advisory lock; explicit `EnsureSchema`; factory in `AdminKit` (internal) |
-| S7 | A `CircuitHandler` can read the principal and the remote IP at circuit start | Capture the IP in the prerender pass and pass it as persisted component state |
+| S7 | A `CircuitHandler` can read the hub connection's `HttpContext.User` (the admin principal) and the remote IP at circuit start | Capture the IP in the prerender pass and pass it as persisted component state |
 | S8 | `IHostedLifecycleService.StartingAsync` runs before the server accepts requests | Run the migration in `MapAdminKit`'s startup path (`IStartupFilter`) |
 | S9 | `ResourceLocation` + `RootNamespace` assembly attributes override the host's `ResourcesPath` | Own `IStringLocalizerFactory` for AdminKit types only |
-| S10 | Cookie options are first built after `MapAdminKit` sets the prefix | Prefix on `AdminKitOptions` too, with a check that both are equal |
-| S11 | The authorization middleware leaves a marker in `HttpContext.Items` that the branch can read | No warning; only the guide |
+| S12 | `WebApplication` adds `UseAuthentication`/`UseAuthorization` after the global routing and before `MapAdminKit` when the host does not call them; the guard endpoint `{prefix}/{**path}` with `AllowAnonymous` wins over a host catch-all and a fallback, and `/admin/...` (static assets, redirect) works with a host `FallbackPolicy = RequireAuthenticatedUser`, with and without a default scheme; `UseAuthorization()` sets `__AuthorizationMiddlewareSet` in `app.Properties` | `IStartupFilter` that maps the branch before all host middleware (loses host forwarded headers before the admin); plan change and re-review |
+| S13 | A host with `AddAuthentication().AddJwtBearer()` (no default) loses its implicit default when `AdminKit` is added, and the post-configure restores it; the `SuppressAutoDefaultScheme` switch name and behavior on .NET 10 | Start failure with a clear message ("set a default scheme in AddAuthentication(...)") |
+| S14 | Step 5 with `IAuthenticationFeature` gives the redirect `/admin/login` and `/app/admin/login` under `UsePathBase("/app")`, and a cookie with `Path=/app/admin` | Build `LoginPath` from `Request.PathBase` in the cookie events (`OnRedirectToLogin`) |
 
 Other risks:
 
@@ -458,48 +594,66 @@ Other risks:
   the layout, nav menu, dashboard and root become public types and `PublicAPI` lines. ADR-0009
   says page layout is not public API. Options: (a) keep them `.razor`, in namespace
   `AdminKit.Shell` with `[EditorBrowsable(Never)]` and a CHANGELOG note that they are not a
-  contract; (b) write them as internal C# `ComponentBase` classes. Open question Q3.
+  contract; (b) write them as internal C# `ComponentBase` classes. Decision Q3: (a), consistent
+  with ADR-0010.
 - **Host circuit options are global.** `CircuitOptions` and `HubOptions` of the host apply to
   admin circuits too (for example `DetailedErrors`). Documented in #10; no fix in #3.
 - **Sticky sessions.** More than one instance needs sticky sessions for `{prefix}/_blazor` and
   shared Data Protection keys. Documented in #10.
 - **MudBlazor version.** `AddMudServices` uses `TryAdd`; a host with another MudBlazor major
   fails at build (NuGet). ADR-0002 accepts this.
-- **Pre-release migrations.** Until 0.1.0 is tagged no migration is shipped. Open question Q2.
+- **Pre-release migrations.** Until 0.1.0 is tagged no migration is shipped; they are squashed
+  before the tag (decision Q2).
 
 ## 11. PR split
 
-Too large for one reviewable PR. Two PRs, both closing parts of #3 (the second closes it):
+Too large for one reviewable PR. Three code PRs after the spike; the last one closes #3:
 
-1. **Spike** (no PR to `main`): results added to this file in a follow-up commit of this plan PR.
+1. **Spike** (no PR to `main`): S1 to S14. Results go into this file in a follow-up commit of
+   this plan PR, as a "Spike results" section.
 2. **PR 1: options, database and CLI.** `AdminKit.Abstractions` (`IAdminContext`, `AdminActor`,
-   `AdminActorKind`, `IAdminUnitOfWork`), `AddAdminKit` (options, data source, validation, hosted
-   service), `AdminKitDbContext`, snake_case convention, `InitialCreate`, unit of work,
-   `RunAdminKitCommandsAsync` + `migrate --grant-to`, `ApplyMigrationsOnStart`,
-   `tools/AdminKit.DesignHost`, `.config/dotnet-tools.json`, `tests/AdminKit.TestHost` (scenario
-   `plain`), unit tests and the migration, CLI, startup and validation integration tests.
-   `MapAdminKit` is not in this PR, so the "AddAdminKit without MapAdminKit" check comes in PR 2.
-3. **PR 2: pipeline and shell.** `MapAdminKit` and the branch, cookie scheme and policy,
-   `IAdminContext` implementation and circuit handler, MudBlazor, shell components, `AdminPage`,
-   resources, removal of `AdminKitVersion`, sample update, the other test host scenarios and the
-   pipeline, JWT, Blazor host, localization and bUnit tests.
+   `AdminActorKind`, `IAdminUnitOfWork`), `AddAdminKit` (options with `MigrationsGrantTo`, data
+   source, validation, hosted service), `AdminKitDbContext`, snake_case convention,
+   `InitialCreate`, unit of work, `RunAdminKitCommandsAsync` + `migrate --grant-to` with the role
+   checks, `ApplyMigrationsOnStart` with startup grants, `tools/AdminKit.DesignHost`,
+   `.config/dotnet-tools.json`, `tests/AdminKit.TestHost` (scenario `plain`), unit tests and the
+   migration, CLI, grant, startup and validation integration tests. `MapAdminKit` is not in this
+   PR, so the "AddAdminKit without MapAdminKit" check comes in PR 2.
+3. **PR 2: pipeline and auth.** `MapAdminKit`, the guard endpoint, the `__AuthorizationMiddlewareSet`
+   check, the branch steps, the `IAuthenticationFeature` step, the cookie scheme and policy, the
+   default-scheme post-configure, `AdminAuthenticationState`, the `IAdminContext` implementation and
+   circuit handler. A minimal internal root component (no MudBlazor) so the branch has a page to
+   serve. Scenarios `fallback`, `jwt`, `jwt-single`, `jwt-implicit`, `pathbase`, `auth-before`,
+   `blazor`, `blazor-identity` and their tests.
+4. **PR 3: shell and resources.** MudBlazor, `AdminApp`/`AdminRoutes`/`AdminLayout`/`AdminNavMenu`,
+   dashboard, not-found page, `AdminPage` (ADR-0010 check), resources and the `localized`
+   scenario, removal of `AdminKitVersion`, sample update, bUnit tests.
 
 Each PR: `scripts/check.sh` passes, `CHANGELOG.md` `[Unreleased]` entry, `PublicAPI.Unshipped.txt`
 lines, `docs/architecture.md` updated where this plan adds a detail (the `settings.updated_by`
-type, `AdminActorKind`, the `__GlobalEndpointRouteBuilder` step, `AllowAnonymous` on static
-assets, the CLI exit codes).
+type, `AdminActorKind`, `MigrationsGrantTo`, the guard endpoint and the `MapAdminKit` order rule,
+the default-scheme rule, the `__GlobalEndpointRouteBuilder` step, `AllowAnonymous` on static
+assets, the admin authentication state, the CLI exit codes and role checks).
 
-## 12. Open questions for the maintainer
+## 12. Decisions (maintainer answers in the plan review)
 
-- **Q1.** Cookie scheme and `AdminKit` policy in #3 (deny by default, `{prefix}/login` is 404
-  until #4), with sign-in in #4. Is this split correct?
-- **Q2.** First migration with table `settings` (`updated_by text`), so the migration is not
-  empty. And: may unreleased migrations be squashed into one `InitialCreate` before 0.1.0?
-- **Q3.** If `.razor` components cannot be internal (S5): public `AdminKit.Shell` types marked
-  "not a contract" (a), or internal C# classes (b)?
-- **Q4.** Extension methods in the framework namespaces (`Microsoft.Extensions.DependencyInjection`,
-  `Microsoft.AspNetCore.Builder`, `Microsoft.Extensions.Hosting`), or in `AdminKit`?
-- **Q5.** `UseNpgsql(string)` only, or also `UseNpgsql(NpgsqlDataSource)` (a host that builds its
-  data source with its own settings, for example a password provider)?
-- **Q6.** `IAdminContext` has no real consumer in #3 (only tests). Keep it in #3 with the pipeline
-  work, or move it to #4?
+| # | Question | Decision |
+|---|---|---|
+| Q1 | Cookie scheme and `AdminKit` policy in #3, sign-in in #4 | Yes. `{prefix}/login` returns 404 until #4 |
+| Q2 | First migration and pre-release migrations | Table `settings` with `updated_by text`. Squash the unreleased migrations into one `InitialCreate` before 0.1.0 |
+| Q3 | `.razor` components that cannot be internal (S5) | (a): public types in `AdminKit.Shell`, `[EditorBrowsable(Never)]`, documented as not a contract; consistent with ADR-0010 |
+| Q4 | Namespace of the extension methods | Framework namespaces |
+| Q5 | `UseNpgsql(NpgsqlDataSource)` | Not now. Only `UseNpgsql(string)`; the overload comes when a user asks for it |
+| Q6 | `IAdminContext` in #3 | Keep it in #3: the circuit capture belongs with the pipeline work |
+
+No open questions at the moment.
+
+## Revision log
+
+- Round 2 (plan review CHANGES): kept the host's implicit default scheme (section 4 step 4,
+  S13, `jwt-single`); guard endpoint for the implicit authorization middleware and a
+  deterministic `MapAdminKit` order check (section 5, S12, `jwt-implicit`, `auth-before`);
+  `IAuthenticationFeature` in the branch, `LoginPath = "/login"`, no `Cookie.Path` (S14,
+  `pathbase`; R10, S10 and S11 removed); own admin authentication state, independent of the host
+  `AuthenticationStateProvider` (`blazor-identity`, S2); role checks for grants and
+  `MigrationsGrantTo` for the startup path (section 6); PR 2 split in two; decisions Q1 to Q6.
