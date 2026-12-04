@@ -27,15 +27,16 @@ public sealed class KeyStoreTests(PostgresFixture postgres) : IClassFixture<Post
         await using var host = await SignInHost.CreateAsync(postgres, extra: KeyStore);
         var repository = host.Factory.Services.GetRequiredService<IOptions<KeyManagementOptions>>().Value.XmlRepository;
         Assert.IsType<AdminKitXmlRepository>(repository);
-        var before = repository.GetAllElements().Count;
 
         repository.StoreElement(new XElement("key", new XAttribute("id", "k1"), new XElement("value", "a & <b>")), "key-k1");
         repository.StoreElement(new XElement("key", new XAttribute("id", "k2")), "key-k2");
 
-        var elements = repository.GetAllElements();
-        Assert.Equal(before + 2, elements.Count);
+        // The host can write its own key to the table at any time (id is a GUID, the value is
+        // base64 that can contain any text), so only the elements of this test are checked.
+        var elements = repository.GetAllElements().Where(e => (string?)e.Attribute("id") is "k1" or "k2").ToList();
+        Assert.Equal(2, elements.Count);
         Assert.Equal("a & <b>", elements.Single(e => (string?)e.Attribute("id") == "k1").Element("value")!.Value);
-        Assert.Equal("key-k2", await host.ScalarAsync<string>("SELECT friendly_name FROM admin.data_protection_keys WHERE xml LIKE '%k2%'"));
+        Assert.Equal("key-k2", await host.ScalarAsync<string>("SELECT friendly_name FROM admin.data_protection_keys WHERE xml LIKE '%id=\"k2\"%'"));
     }
 
     [Fact]

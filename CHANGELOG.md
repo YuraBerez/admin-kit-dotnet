@@ -291,9 +291,11 @@ All notable changes are listed here. The format follows
 
 - Hosts that apply migrations at the same time no longer fail when more than one migration is
   pending: the migration holds an advisory lock for the whole run.
-- `GET /setup` after the first SuperAdmin exists sometimes failed with "The renderer does not
-  have a component with ID ..." instead of 404 (#54). When the SuperAdmin check completed at
-  once, the page rendered its hidden named form and `NotFound` disposed the page in the same
-  render batch. The hidden form now renders only for a POST.
+- `/setup` sometimes failed with "The renderer does not have a component with ID ..." instead
+  of 404 (#54): on a GET after the first SuperAdmin exists, and on a POST when a SuperAdmin
+  appeared between the page check and the setup. When the check or the setup completed at once,
+  the page added a named form in the same render batch in which `NotFound` disposed the page.
+  The hidden form now renders only for a POST, and after `NotFound` the page does not render
+  again.
 
 [Unreleased]: https://github.com/YuraBerez/admin-kit-dotnet/commits/main

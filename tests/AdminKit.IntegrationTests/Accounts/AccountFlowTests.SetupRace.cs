@@ -53,6 +53,32 @@ public sealed partial class AccountFlowTests
         Assert.Equal(HttpStatusCode.NotFound, post.StatusCode);
     }
 
+    [Fact]
+    public async Task Setup_is_404_when_a_super_admin_appears_and_the_setup_completes_at_once()
+    {
+        // As above, but the setup completes at once (an outer unit and answers that do not wait),
+        // so the submit handler and its NotFound run inside the batch of the event dispatch. The
+        // page render and the NotFound render then share one batch: the page must not add a named
+        // form there, else the renderer throws for the disposed page.
+        await using var host = await SignInHost.CreateAsync(postgres, services: s =>
+        {
+            s.RemoveAll<IAdminSuperAdminRole>();
+            s.AddSingleton<IAdminSuperAdminRole, SuperAdminAfterTheLock>();
+            s.AddSingleton<IStartupFilter, RequestInOneUnit>();
+        });
+        using var browser = host.NewBrowser();
+
+        using var post = await browser.SubmitAsync(
+            "/admin/setup",
+            ("Token", AdminSecrets.CreateToken().Token),
+            ("Email", "first@example.com"),
+            ("DisplayName", "First"),
+            ("Password", NewPassword),
+            ("PasswordAgain", NewPassword));
+
+        Assert.Equal(HttpStatusCode.NotFound, post.StatusCode);
+    }
+
     /// <summary>No active SuperAdmin until the setup locks the role row; then one exists.</summary>
     private sealed class SuperAdminAfterTheLock : IAdminSuperAdminRole
     {
