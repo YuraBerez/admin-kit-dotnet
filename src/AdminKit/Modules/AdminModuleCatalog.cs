@@ -9,9 +9,15 @@ namespace AdminKit.Modules;
 /// <summary>A valid menu entry with its link (the page route without parameters, relative to the admin prefix).</summary>
 internal sealed record AdminMenuEntry(AdminMenuItemDefinition Item, string Href, AdminModuleEntry Module);
 
+/// <summary>A valid tab of the user detail page.</summary>
+internal sealed record AdminUserTabEntry(AdminUserTabDefinition Tab, AdminModuleEntry Module);
+
+/// <summary>A valid widget of the dashboard.</summary>
+internal sealed record AdminWidgetEntry(AdminWidgetDefinition Widget, AdminModuleEntry Module);
+
 /// <summary>
 /// The frozen definitions of every module. It is built once, when the container builds the
-/// singleton, and checks the module rules V1 to V12 (docs/plans/modules.md, section 6).
+/// singleton, and checks the module rules V1 to V12 and V15 to V17 for user tabs and widgets (docs/plans/modules.md, section 6).
 /// <see cref="Errors"/> goes to the options validation with the errors of the permission registry,
 /// so the host sees every problem in one exception.
 /// </summary>
@@ -29,12 +35,16 @@ internal sealed partial class AdminModuleCatalog
         IReadOnlyList<Assembly> pageAssemblies,
         IReadOnlyList<AdminMenuGroupDefinition> menuGroups,
         IReadOnlyList<AdminMenuEntry> menuItems,
+        IReadOnlyList<AdminUserTabEntry> userTabs,
+        IReadOnlyList<AdminWidgetEntry> widgets,
         IReadOnlyList<string> errors)
     {
         Modules = modules;
         PageAssemblies = pageAssemblies;
         MenuGroups = menuGroups;
         MenuItems = menuItems;
+        UserTabs = userTabs;
+        Widgets = widgets;
         Errors = errors;
     }
 
@@ -52,6 +62,12 @@ internal sealed partial class AdminModuleCatalog
 
     /// <summary>The valid menu entries of the modules.</summary>
     public IReadOnlyList<AdminMenuEntry> MenuItems { get; }
+
+    /// <summary>The valid user tabs, sorted by order, title key and module order.</summary>
+    public IReadOnlyList<AdminUserTabEntry> UserTabs { get; }
+
+    /// <summary>The valid dashboard widgets, sorted by order, title key and module order.</summary>
+    public IReadOnlyList<AdminWidgetEntry> Widgets { get; }
 
     public IReadOnlyList<string> Errors { get; }
 
@@ -117,7 +133,8 @@ internal sealed partial class AdminModuleCatalog
         }
 
         var menu = CheckMenuItems(modules, groups, routables, errors);
-        return new AdminModuleCatalog(modules, pageAssemblies, groups, menu, errors);
+        var (tabs, widgets) = CheckSlots(modules, errors);
+        return new AdminModuleCatalog(modules, pageAssemblies, groups, menu, tabs, widgets, errors);
     }
 
     /// <summary>The route template in a form where two templates that the router cannot tell apart are equal.</summary>
@@ -286,6 +303,86 @@ internal sealed partial class AdminModuleCatalog
 
         return entries;
     }
+
+    private static (List<AdminUserTabEntry> Tabs, List<AdminWidgetEntry> Widgets) CheckSlots(IReadOnlyList<AdminModuleEntry> modules, List<string> errors)
+    {
+        var permissions = modules.SelectMany(m => m.Permissions).Select(p => p.Name).ToHashSet(StringComparer.Ordinal);
+        var tabs = new List<AdminUserTabEntry>();
+        var widgets = new List<AdminWidgetEntry>();
+        var tabTypes = new HashSet<Type>();
+        var widgetTypes = new HashSet<Type>();
+        foreach (var module in modules)
+        {
+            foreach (var tab in module.UserTabs)
+            {
+                var count = errors.Count;
+                var part = $"the user tab {tab.Component.FullName}";
+                CheckSlot(module, part, tab.Component, tab.Title, tab.Permission, permissions, tabTypes, errors);
+                if (!HasUserParameter(tab.Component))
+                {
+                    errors.Add($"{module.Name}: {part} has no public [Parameter] property 'User' of type {typeof(AdminUserRef).FullName}.");
+                }
+
+                if (tab.UserType is not null && !IdPattern().IsMatch(tab.UserType))
+                {
+                    errors.Add($"{module.Name}: {part} has the user type '{tab.UserType}', which is not valid. Use ^[a-z][a-z0-9_]*$, or null for every user type.");
+                }
+
+                if (errors.Count == count)
+                {
+                    tabs.Add(new AdminUserTabEntry(tab, module));
+                }
+            }
+
+            foreach (var widget in module.Widgets)
+            {
+                var count = errors.Count;
+                CheckSlot(module, $"the dashboard widget {widget.Component.FullName}", widget.Component, widget.Title, widget.Permission, permissions, widgetTypes, errors);
+                if (errors.Count == count)
+                {
+                    widgets.Add(new AdminWidgetEntry(widget, module));
+                }
+            }
+        }
+
+        return (
+            [.. tabs.OrderBy(t => t.Tab.Order).ThenBy(t => t.Tab.Title, StringComparer.Ordinal).ThenBy(t => t.Module.Order)],
+            [.. widgets.OrderBy(w => w.Widget.Order).ThenBy(w => w.Widget.Title, StringComparer.Ordinal).ThenBy(w => w.Module.Order)]);
+    }
+
+    private static void CheckSlot(AdminModuleEntry module, string part, Type component, string title, string permission, HashSet<string> permissions, HashSet<Type> registered, List<string> errors)
+    {
+        if (string.IsNullOrWhiteSpace(title))
+        {
+            errors.Add($"{module.Name}: {part} has no title.");
+        }
+
+        if (!permissions.Contains(permission))
+        {
+            errors.Add($"{module.Name}: {part} needs the permission '{permission}', which is not registered. Register it with AddPermission in its module.");
+        }
+
+        if (component.IsAbstract)
+        {
+            errors.Add($"{module.Name}: {part} is abstract.");
+        }
+
+        if (component.IsDefined(typeof(RouteAttribute), inherit: false))
+        {
+            errors.Add($"{module.Name}: {part} is routable ([Route]). A tab or a widget is not a page; remove the route.");
+        }
+
+        if (!registered.Add(component))
+        {
+            errors.Add($"{module.Name}: {part} is registered twice. Register a component once in a slot.");
+        }
+    }
+
+    private static bool HasUserParameter(Type component) =>
+        component.GetProperty("User", BindingFlags.Public | BindingFlags.Instance) is { } property
+        && property.PropertyType == typeof(AdminUserRef)
+        && property.SetMethod is { IsPublic: true }
+        && property.IsDefined(typeof(ParameterAttribute), inherit: true);
 
     private static bool IsValidId(string id) => id.Length <= MaxIdLength && IdPattern().IsMatch(id);
 

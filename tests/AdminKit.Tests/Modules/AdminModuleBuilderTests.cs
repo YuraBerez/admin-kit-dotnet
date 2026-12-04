@@ -40,7 +40,9 @@ public sealed class AdminModuleBuilderTests
             .AddPermission("shop.orders.refund", "Refund orders", AdminBuiltInRoles.None, sensitive: true)
             .AddPages(ModuleKit.Pages)
             .AddMenuGroup("shop", "Shop", "icon", 5)
-            .AddMenuItem<ShopHomePage>("Home", "shop", "home-icon", 2));
+            .AddMenuItem<ShopHomePage>("Home", "shop", "home-icon", 2)
+            .AddUserTab<OrdersTab>("Orders", "shop.orders.read", "customer", 3)
+            .AddDashboardWidget<SalesWidget>("Sales", "shop.orders.read", 4));
         var set = new AdminModuleSet(new ServiceCollection());
 
         var entry = set.Add(module);
@@ -56,6 +58,8 @@ public sealed class AdminModuleBuilderTests
         Assert.Equal([ModuleKit.Pages], entry.PageAssemblies);
         Assert.Equal([new AdminMenuGroupDefinition("shop", "Shop", "icon", 5, "shop")], entry.MenuGroups);
         Assert.Equal([new AdminMenuItemDefinition(typeof(ShopHomePage), "Home", "shop", "home-icon", 2, "shop")], entry.MenuItems);
+        Assert.Equal([new AdminUserTabDefinition(typeof(OrdersTab), "Orders", "shop.orders.read", "customer", 3, "shop")], entry.UserTabs);
+        Assert.Equal([new AdminWidgetDefinition(typeof(SalesWidget), "Sales", "shop.orders.read", 4, "shop")], entry.Widgets);
     }
 
     [Fact]
@@ -77,6 +81,8 @@ public sealed class AdminModuleBuilderTests
         Assert.Throws<InvalidOperationException>(() => module.Builder!.AddPages(ModuleKit.Pages));
         Assert.Throws<InvalidOperationException>(() => module.Builder!.Services);
         Assert.Throws<InvalidOperationException>(() => module.Builder!.UseStrings<AdminKitStrings>());
+        Assert.Throws<InvalidOperationException>(() => module.Builder!.AddUserTab<OrdersTab>("Orders", "shop.read"));
+        Assert.Throws<InvalidOperationException>(() => module.Builder!.AddDashboardWidget<SalesWidget>("Sales", "shop.read"));
     }
 
     [Fact]
@@ -90,6 +96,10 @@ public sealed class AdminModuleBuilderTests
         Assert.IsType<ArgumentNullException>(Assert.Throws<InvalidOperationException>(() => AdminKit().AddModule(new LambdaModule("shop", b => b.AddMenuGroup(null!, "x")))).InnerException);
         Assert.IsType<ArgumentNullException>(Assert.Throws<InvalidOperationException>(() => AdminKit().AddModule(new LambdaModule("shop", b => b.AddMenuGroup("shop", null!)))).InnerException);
         Assert.IsType<ArgumentNullException>(Assert.Throws<InvalidOperationException>(() => AdminKit().AddModule(new LambdaModule("shop", b => b.AddMenuItem<ShopHomePage>(null!)))).InnerException);
+        Assert.IsType<ArgumentNullException>(Assert.Throws<InvalidOperationException>(() => AdminKit().AddModule(new LambdaModule("shop", b => b.AddUserTab<OrdersTab>(null!, "shop.read")))).InnerException);
+        Assert.IsType<ArgumentNullException>(Assert.Throws<InvalidOperationException>(() => AdminKit().AddModule(new LambdaModule("shop", b => b.AddUserTab<OrdersTab>("Orders", null!)))).InnerException);
+        Assert.IsType<ArgumentNullException>(Assert.Throws<InvalidOperationException>(() => AdminKit().AddModule(new LambdaModule("shop", b => b.AddDashboardWidget<SalesWidget>(null!, "shop.read")))).InnerException);
+        Assert.IsType<ArgumentNullException>(Assert.Throws<InvalidOperationException>(() => AdminKit().AddModule(new LambdaModule("shop", b => b.AddDashboardWidget<SalesWidget>("Sales", null!)))).InnerException);
     }
 
     [Fact]

@@ -25,7 +25,8 @@ internal static class PipelineHost
     /// <param name="testModule">Adds the pages and permissions of <c>AdminKit.TestModule</c>.</param>
     /// <param name="mfa">The MFA policy; the default is the AdminKit default.</param>
     /// <param name="extra">More host settings, for example <c>AdminKit:RequireHost</c>.</param>
-    public static TestHostFactory Create(string scenario, string? prefix = null, string? connectionString = null, bool testModule = false, AdminMfaPolicy? mfa = null, IReadOnlyDictionary<string, string?>? extra = null)
+    /// <param name="services">More service registrations, for example a module (<c>AddAdminModule</c>).</param>
+    public static TestHostFactory Create(string scenario, string? prefix = null, string? connectionString = null, bool testModule = false, AdminMfaPolicy? mfa = null, IReadOnlyDictionary<string, string?>? extra = null, Action<IServiceCollection>? services = null)
     {
         var settings = new Dictionary<string, string?>
         {
@@ -50,7 +51,7 @@ internal static class PipelineHost
             settings[key] = value;
         }
 
-        return new TestHostFactory(settings);
+        return new TestHostFactory(settings, services);
     }
 
     /// <summary>A client that does not follow redirects and keeps no cookies.</summary>

@@ -3,7 +3,8 @@ namespace AdminKit.TestModule;
 /// <summary>
 /// A real module for the integration tests: ID <c>module</c>, the permissions
 /// <see cref="TestModulePermissions.Read"/> and <see cref="TestModulePermissions.Secret"/>, the pages
-/// of this assembly and a menu group with an item per page.
+/// of this assembly, a menu group with an item per page, a user tab and a dashboard widget (both
+/// need <see cref="TestModulePermissions.Read"/>).
 /// </summary>
 public sealed class TestAdminModule : IAdminModule
 {
@@ -44,6 +45,8 @@ public sealed class TestAdminModule : IAdminModule
             .AddPages(typeof(TestAdminModule).Assembly)
             .AddMenuGroup(ModuleId, "Test module")
             .AddMenuItem<ModuleReadPage>("Read", ModuleId, order: 1)
-            .AddMenuItem<ModuleSecretPage>("Secret", ModuleId, order: 2);
+            .AddMenuItem<ModuleSecretPage>("Secret", ModuleId, order: 2)
+            .AddUserTab<ModuleUserTab>("Module tab", TestModulePermissions.Read)
+            .AddDashboardWidget<ModuleWidget>("Module widget", TestModulePermissions.Read);
     }
 }

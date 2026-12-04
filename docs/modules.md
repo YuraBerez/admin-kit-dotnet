@@ -1,10 +1,11 @@
 # Writing a module
 
-A module adds permissions, admin pages and menu entries to AdminKit. The built-in features
-(roles, admins, settings, audit) use the same API. This guide gives the rules for module authors.
+A module adds permissions, admin pages, menu entries, user tabs and dashboard widgets to
+AdminKit. The built-in features (roles, admins, settings, audit) use the same API. This guide
+gives the rules for module authors.
 Architecture: [architecture.md](architecture.md#module-api). Decision:
-[ADR-0006](adr/0006-module-api.md). User tabs, dashboard widgets and actions come in a later
-part of this guide, with their extension points.
+[ADR-0006](adr/0006-module-api.md). Actions come in a later part of this guide, with their
+extension point.
 
 ## A minimal module
 
@@ -22,7 +23,9 @@ public sealed class SupportModule : IAdminModule
             .AddPermission("support.tickets.close", "PermissionTicketsClose", AdminBuiltInRoles.None, sensitive: true)
             .AddPages(typeof(SupportModule).Assembly)
             .AddMenuGroup("support", "MenuSupport", order: 10)
-            .AddMenuItem<TicketList>("MenuTickets", "support");
+            .AddMenuItem<TicketList>("MenuTickets", "support")
+            .AddUserTab<UserTicketsTab>("TabTickets", "support.tickets.read", userType: "customer")
+            .AddDashboardWidget<OpenTicketsWidget>("WidgetOpenTickets", "support.tickets.read");
 
         builder.Services.TryAddScoped<TicketService>();
     }
@@ -36,6 +39,13 @@ builder.Services.AddAdminKit(o => o.UseNpgsql(connectionString))
 ```razor
 @page "/support/tickets"
 @attribute [AdminPermission("support.tickets.read")]
+```
+
+```razor
+@* UserTicketsTab.razor: a user tab, no @page *@
+@code {
+    [Parameter] public AdminUserRef User { get; set; } = default!;
+}
 ```
 
 ## Rules
@@ -67,8 +77,22 @@ builder.Services.AddAdminKit(o => o.UseNpgsql(connectionString))
 8. **Checks in services.** A page permission protects the page. A Blazor event handler can
    still call any code, so every service method that changes data calls
    `IAdminAuthorization.EnsurePermissionAsync` first.
-9. **Database access.** In a Blazor circuit a scoped `DbContext` lives as long as the browser
-   tab. Inject `IDbContextFactory<T>` and create one context per operation.
+9. **User tabs.** `AddUserTab<TComponent>` adds a tab to the user detail page. The component
+   is not routable and has a public `[Parameter] public AdminUserRef User { get; set; }`. The
+   tab shows only when the admin has its permission and, when you give a `userType`, only for
+   users of that type. AdminKit creates the component only when the admin selects its tab.
+10. **Dashboard widgets.** `AddDashboardWidget<TComponent>` adds a widget to the dashboard. The
+    component is not routable. The widget shows only when the admin has its permission. Load the
+    data after the first render (`OnAfterRenderAsync` with `firstRender`), and show a loading
+    state until then, so a slow widget does not block the page.
+11. **Errors in tabs and widgets.** Each tab and widget renders in its own error boundary. An
+    exception shows a general error text in that part only, and goes to the log with your module
+    ID. The page and the other parts stay.
+12. **Data in tabs and widgets.** The permission of a tab or widget only hides it. If the same
+    component is also used on another page, the permission check is not there. So the service
+    that reads the data calls `IAdminAuthorization.EnsurePermissionAsync` itself.
+13. **Database access.** In a Blazor circuit a scoped `DbContext` lives as long as the browser
+    tab. Inject `IDbContextFactory<T>` and create one context per operation.
 
 All problems that the start finds are reported together in one `OptionsValidationException`,
 with the module ID and type in each line.

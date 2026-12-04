@@ -1,5 +1,6 @@
 using System.Net;
 using AdminKit.Authorization;
+using AdminKit.Modules;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace AdminKit.IntegrationTests.Infrastructure;
@@ -10,7 +11,9 @@ internal sealed record DenyCase(Type Page, string Url);
 /// <summary>
 /// Checks every routable admin page against its access rule with real requests. It fails when a
 /// page of the registry has no case, so a new page cannot skip it. #6, #7 and #8 add their cases
-/// (and #7 the admin endpoints). The host must use the <c>jwt</c> scenario on a migrated database.
+/// (and #7 the admin endpoints). It also checks every dashboard widget of the module catalog on the
+/// dashboard, so a new widget is covered with no new test code. The host must use the <c>jwt</c>
+/// scenario on a migrated database.
 /// </summary>
 internal static class AdminDenyMatrix
 {
@@ -70,6 +73,40 @@ internal static class AdminDenyMatrix
 
             await AssertOpensAsync(client, url, host.AdminCookie(holder, mfa: true), because);
         }
+
+        await RunWidgetsAsync(host, db, client, registry, prefix);
+    }
+
+    /// <summary>Every widget of the catalog: not rendered without its permission (or without MFA for a sensitive one), rendered with it.</summary>
+    private static async Task RunWidgetsAsync(TestHostFactory host, string db, HttpClient client, AdminPermissionRegistry registry, string prefix)
+    {
+        var catalog = host.Services.GetRequiredService<AdminModuleCatalog>();
+        var dashboard = prefix + "/";
+        foreach (var widget in catalog.Widgets)
+        {
+            var marker = $"data-adminkit-widget=\"{widget.Widget.Component.FullName}\"";
+            var because = $"widget {widget.Widget.Component.Name}";
+            var permission = registry.Find(widget.Widget.Permission)!;
+            var other = registry.Permissions.Values.First(p => p.Name != permission.Name && !p.SuperAdminOnly).Name;
+
+            Assert.False(await ShowsAsync(client, dashboard, host.AdminCookie(Guid.NewGuid(), mfa: true), marker), because + " (no roles)");
+            Assert.False(await ShowsAsync(client, dashboard, host.AdminCookie(await RoleRows.AdminWithAsync(db, other), mfa: true), marker), because + " (other permission)");
+
+            var holder = permission.SuperAdminOnly ? await RoleRows.SuperAdminAsync(db) : await RoleRows.AdminWithAsync(db, permission.Name);
+            if (permission.Sensitive)
+            {
+                Assert.False(await ShowsAsync(client, dashboard, host.AdminCookie(holder, mfa: false), marker), because + " (no MFA)");
+            }
+
+            Assert.True(await ShowsAsync(client, dashboard, host.AdminCookie(holder, mfa: true), marker), because + " (with the permission)");
+        }
+    }
+
+    private static async Task<bool> ShowsAsync(HttpClient client, string url, string cookie, string marker)
+    {
+        using var response = await client.GetAsync(url, cookie);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return (await response.Content.ReadAsStringAsync()).Contains(marker, StringComparison.Ordinal);
     }
 
     private static async Task AssertOpensAsync(HttpClient client, string url, string cookie, string because, bool checkContent = true, bool allowAdminRedirect = false)
