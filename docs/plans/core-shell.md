@@ -1,7 +1,7 @@
 # Implementation plan: core shell (#3)
 
 - Issue: #3 (Core: `AddAdminKit` / `MapAdminKit`, shell and admin database)
-- Status: DRAFT, round 2 after plan review. No production code before the plan is approved.
+- Status: APPROVED (plan review round 2). Spike done (section 13). PR 1 in progress.
 - Fixed decisions: ADR-0001 to ADR-0010 and `docs/architecture.md`. This plan does not change
   them. Where the plan adds a detail that the documents do not give, it says so.
 
@@ -65,6 +65,8 @@ tests/AdminKit.IntegrationTests/ WebApplicationFactory + Testcontainers PostgreS
   API analyzers. `AdminKit.Abstractions` needs only its two `PublicAPI` files.
 - Migration command (documented in `CONTRIBUTING.md`):
   `dotnet ef migrations add <Name> --project src/AdminKit --startup-project tools/AdminKit.DesignHost --output-dir Data/Migrations`.
+  EF Core generates `public partial class <Name> : Migration`. Change it to `internal` (EF Core
+  finds internal migrations, spike S6), so it is not public API.
 
 ## 3. Public API
 
@@ -234,7 +236,8 @@ Design:
   (the `IEndpointRouteBuilder` of the `WebApplication`): `{prefix}/{**path}`, all methods,
   `.AllowAnonymous()`, display name `AdminKit branch guard`. Its route has a literal first
   segment, so it wins over a host `/{**slug}` catch-all and over `MapFallback*` (order
-  `int.MaxValue`). The global (implicit or explicit) authorization middleware then sees an
+  `int.MaxValue`). It is mapped with the `RequestDelegate` overload and
+  `.ExcludeFromDescription()`, so it is not in the host's OpenAPI document. The global (implicit or explicit) authorization middleware then sees an
   anonymous endpoint and passes the request on. The guard endpoint never runs: the branch is
   terminal, and step 1 of the branch clears it. A host route with a more specific literal
   (for example `/admin/health`) still wins; that is a host route conflict under the prefix, and
@@ -248,6 +251,17 @@ Design:
   from the host default scheme, and step 5 replaces it.
 - Hosts with a `Startup` class (`IApplicationBuilder` that is not an `IEndpointRouteBuilder`) get
   no implicit middleware, so no guard endpoint is needed there.
+- **Limit: host `UsePathBase` needs explicit auth calls.** `WebApplication` adds the implicit
+  `UseAuthentication`/`UseAuthorization` before all host middleware, so before `UsePathBase` and
+  before an explicit `UseRouting` after it. Then no endpoint is selected when the implicit
+  authorization runs, the guard never matches, and a host fallback policy returns 401 for
+  `/app/admin/*` (spike S12). A host that calls `UsePathBase` must call `UseAuthentication()` and
+  `UseAuthorization()` itself, after `MapAdminKit`. The guide (#10) states this limit.
+- **Admin endpoints and OpenAPI.** `UseEndpoints` in the branch adds the branch's endpoint data
+  sources to the shared `RouteOptions.EndpointDataSources`. Routing stays separate (spike S1), but
+  the global `EndpointDataSource` service, and so the host's OpenAPI document, lists the admin
+  minimal-API endpoints. Every minimal-API endpoint that AdminKit maps in the branch gets
+  `.ExcludeFromDescription()`. Razor component endpoints are not described.
 - Spike S12 checks the implicit order, the guard precedence against a catch-all and a fallback,
   and that `/admin/...` works with a host fallback policy. Fallback if the guard fails: an
   `IStartupFilter` that maps the branch before all host middleware. Its cost: the host's
@@ -303,8 +317,9 @@ Details:
     `CircuitHandler` sets it once at circuit start from the hub connection's `HttpContext.User`
     (the hub endpoint was authorized with the `AdminKit` policy, so this is the admin principal;
     spike S7).
-  - `AdminApp` wraps the admin tree in its own `CascadingValue` of `Task<AuthenticationState>`
-    from `AdminAuthenticationState`. The nearest cascading value wins, so `AuthorizeView` and
+  - `AdminRoutes` (the interactive root, not the static `AdminApp`: a cascading value does not
+    cross a render-mode boundary, spike S2) wraps the admin tree in its own `CascadingValue` of
+    `Task<AuthenticationState>` from `AdminAuthenticationState`. The nearest cascading value wins, so `AuthorizeView` and
     `[CascadingParameter] Task<AuthenticationState>` in admin components get the admin state, also
     when the host calls `AddCascadingAuthenticationState()`.
   - `IAdminContext` reads `AdminAuthenticationState`, never `AuthenticationStateProvider`.
@@ -492,7 +507,7 @@ PostgreSQL container per test class; a new database per test where the test migr
 | `jwt` | JWT bearer as the explicit default scheme (symmetric test key made in the test), `FallbackPolicy = RequireAuthenticatedUser`, explicit `UseAuthentication`/`UseAuthorization` after `MapAdminKit`, `GET /api/me` |
 | `jwt-single` | `AddAuthentication().AddJwtBearer()` with **no** default scheme (the .NET 7+ implicit default), `GET /api/me` with `RequireAuthorization()` |
 | `jwt-implicit` | like `jwt`, but the host never calls `UseAuthentication`/`UseAuthorization` (`WebApplication` adds them before the branch), `FallbackPolicy = RequireAuthenticatedUser`, plus a `/{**slug}` catch-all |
-| `pathbase` | `UsePathBase("/app")` before `MapAdminKit("/admin")` |
+| `pathbase` | JWT bearer as the default scheme, `FallbackPolicy = RequireAuthenticatedUser`; `UsePathBase("/app")`, `UseRouting()`, `MapAdminKit("/admin")`, then explicit `UseAuthentication()` and `UseAuthorization()` (the limit in section 5) |
 | `auth-before` | explicit `UseAuthorization()` before `MapAdminKit` (start must fail) |
 | `blazor` | the host's own `MapRazorComponents<HostApp>().AddInteractiveServerRenderMode()` and `MapStaticAssets()` at the root |
 | `blazor-identity` | `blazor` plus ASP.NET Core Identity for host users, `AddCascadingAuthenticationState()` and `IdentityRevalidatingAuthenticationStateProvider` (revalidation interval shortened in the test) |
@@ -648,6 +663,32 @@ assets, the admin authentication state, the CLI exit codes and role checks).
 
 No open questions at the moment.
 
+## 13. Spike results
+
+Spike on .NET SDK 10.0.403, EF Core 10.0.15, Npgsql EF Core provider 10.0.4, MudBlazor 9.14.0,
+PostgreSQL 18, headless Chromium for the circuit checks. Throwaway projects outside the repo.
+No result breaks the design. Changes to the plan text are marked "changed".
+
+| ID | Result |
+|---|---|
+| S1 | Pass. On .NET 10 the branch has no `__GlobalEndpointRouteBuilder` at `MapAdminKit` time; `UseRouting` in the branch makes its own route table (admin routes give 404 at the root, host routes do not change). Step 2 stays as a guard. Changed: the branch endpoint data sources are added to the shared `RouteOptions.EndpointDataSources`, so the host's OpenAPI document listed the admin minimal-API endpoints; every such endpoint gets `.ExcludeFromDescription()` (section 5) |
+| S2 | Pass. Host app at `/` and admin at `/admin/` are both interactive in one process (hubs `/_blazor` and `/admin/_blazor`). With a host revalidating provider (2 s, returns "not valid"), the host provider became anonymous and the admin circuit kept the admin principal. Changed: the `CascadingValue` goes in `AdminRoutes`, the interactive root (section 5) |
+| S3 | Pass. `MapStaticAssets()` in the branch serves `_framework/blazor.web.js`, `_content/MudBlazor/*` and the fingerprinted URLs under `/admin/`; `@Assets[...]` and `<ImportMap />` resolve under the path base; also under `WebApplicationFactory`. Host assets also answer under the prefix (expected, public) |
+| S4 | Pass. `RequireAuthorization("AdminKit")` on `MapRazorComponents` covers the hub: `POST /admin/_blazor/negotiate` gives 401 without the cookie and with a valid JWT, 200 with the cookie |
+| S5 | Confirmed. A `.razor` component is a public class; an `internal partial` declaration gives CS0262. R5 and Q3 (a) stand |
+| S6 | Pass. Npgsql takes `LOCK TABLE admin.__migrations_history IN ACCESS EXCLUSIVE MODE` in the migration transaction and creates schema `admin` before the history table; three runs of two concurrent migrations on an empty database: both succeed, one history row. No advisory lock needed. An internal `IDesignTimeDbContextFactory` in the startup project is found. 40 units with per-unit connection contexts and data-source contexts: no `ManyServiceProvidersCreatedWarning` (set to throw). An internal migration class is applied. Changed: generated migrations are made `internal` (section 2) |
+| S7 | Pass. In `CircuitHandler.OnCircuitOpenedAsync`, `IHttpContextAccessor.HttpContext` is the hub request: `User` is the admin principal and the remote IP is set. It runs before the first interactive render |
+| S8 | Pass. `IHostedLifecycleService.StartingAsync` (3 s delay) ended before Kestrel listened |
+| S9 | Pass. With `ResourceLocation("Resources")` and `RootNamespace`, a host `ResourcesPath = "Translations"` and culture `uk` still give the neutral string |
+| S12 | Pass without a path base: implicit middleware, fallback policy, catch-all and `MapFallbackToFile`: `/admin/` 302 to login, assets 200, `/other` 401 (JWT host) or the catch-all (open host); `UseAuthorization()` before the map makes `MapAdminKit` throw. The guard is not in the OpenAPI document. With `UsePathBase` and only the implicit middleware: 401 (the limit in section 5, from the plan review) |
+| S13 | Pass. `AddAuthentication().AddJwtBearer()` plus `AdminKit`: without the post-configure the default scheme is null and `/api/me` gives 500; with it, `Bearer` is the default again. The switch name `Microsoft.AspNetCore.Authentication.SuppressAutoDefaultScheme` is right: with it set, the host has no default before and after AdminKit. Note: a host with no scheme of its own gets `AdminKit` as the implicit default (one scheme); only a host endpoint that requires authorization without a scheme sees it (a challenge to the admin login instead of an exception). PR 2 documents it |
+| S14 | Pass. Redirect `/admin/login?ReturnUrl=%2Fadmin%2F`, cookie `path=/admin`; under `UsePathBase("/app")` with explicit auth calls: `/app/admin/login`, `path=/app/admin`. Flags: `secure`, `samesite=strict`, `httponly` |
+
+Grant check (section 6) on the same database: `public`, `PUBLIC` and `pg_read_all_data` stopped by
+the `DO` block; a name with a quote and a semicolon stayed one identifier ("role does not
+exist"); `"Runtime Role"` got the rights; the runtime role could `SELECT` and `INSERT` but not
+`DROP TABLE` ("must be owner").
+
 ## Revision log
 
 - Round 2 (plan review CHANGES): kept the host's implicit default scheme (section 4 step 4,
@@ -657,3 +698,7 @@ No open questions at the moment.
   `pathbase`; R10, S10 and S11 removed); own admin authentication state, independent of the host
   `AuthenticationStateProvider` (`blazor-identity`, S2); role checks for grants and
   `MigrationsGrantTo` for the startup path (section 6); PR 2 split in two; decisions Q1 to Q6.
+- Spike and plan review round 2 notes: spike results (section 13); guard endpoint excluded from
+  OpenAPI, and the same for the branch's minimal-API endpoints; the `UsePathBase` limit and the
+  host shape of the `pathbase` scenario; the admin `CascadingValue` in `AdminRoutes`; generated
+  migrations made `internal`.
