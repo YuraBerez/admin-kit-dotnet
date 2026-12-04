@@ -19,6 +19,9 @@ updates:
       # Npgsql must stay on the major that the EF Core provider supports.
       - dependency-name: "Npgsql"
         update-types: ["version-update:semver-major"]
+      # The dotnet-ef tool must match the EF Core major the packages use.
+      - dependency-name: "dotnet-ef"
+        update-types: ["version-update:semver-major"]
     groups:
       test-tools:
         patterns: ["bunit*", "coverlet.*", "xunit*", "Microsoft.NET.Test.Sdk", "Testcontainers*"]
