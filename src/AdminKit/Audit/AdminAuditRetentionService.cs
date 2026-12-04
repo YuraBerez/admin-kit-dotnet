@@ -37,6 +37,9 @@ internal sealed partial class AdminAuditRetentionService(
 
     public static readonly TimeSpan Interval = TimeSpan.FromHours(24);
 
+    /// <summary>The pause between two batches, so a large backlog does not keep the database busy.</summary>
+    public static readonly TimeSpan BatchPause = TimeSpan.FromMilliseconds(200);
+
     private const string GuardReason = "guard";
 
     private const string TryLockSql = "SELECT pg_try_advisory_lock(@key)";
@@ -138,6 +141,8 @@ internal sealed partial class AdminAuditRetentionService(
                 LogCompleted(logger, total, days);
                 return;
             }
+
+            await Task.Delay(BatchPause, time, cancellationToken).ConfigureAwait(false);
         }
     }
 

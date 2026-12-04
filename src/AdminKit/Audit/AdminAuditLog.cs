@@ -50,18 +50,36 @@ internal sealed partial class AdminAuditLog(
         var attempt = entry with { Outcome = AdminAuditOutcome.Attempted };
         var attemptId = await unitOfWork.ExecuteAsync(ct => writer.WriteAsync(actor, attempt, ip, correlationId, ct), cancellationToken).ConfigureAwait(false);
 
-        // The call ran or may have run from here on: every path writes a result entry.
+        // The call ran or may have run from here on.
         T value;
-        AdminAuditResult mapped;
         try
         {
             value = await operation(cancellationToken).ConfigureAwait(false);
-            mapped = result(value) ?? throw new InvalidOperationException("The result mapper of WriteAroundAsync returned null. Return AdminAuditResult.Succeeded(...) or AdminAuditResult.Failed(...).");
         }
         catch (Exception ex)
         {
             await WriteResultAsync(entry with { Outcome = AdminAuditOutcome.Failed, After = null, Reason = ex.GetType().Name }).ConfigureAwait(false);
             throw;
+        }
+
+        // The call returned, so its side effect is done: a mapper error must not record a failure
+        // or throw (the caller could repeat a call that is not idempotent). The outcome is not
+        // known, so no result entry is written and the page shows the attempt as unknown.
+        AdminAuditResult? mapped;
+        try
+        {
+            mapped = result(value);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            LogMapperFailed(logger, entry.Action, attemptId, ex.GetType().Name, ex);
+            return value;
+        }
+
+        if (mapped is null)
+        {
+            LogMapperFailed(logger, entry.Action, attemptId, "null", exception: null);
+            return value;
         }
 
         await WriteResultAsync(entry with { Outcome = mapped.Outcome, After = mapped.After, Reason = mapped.Reason ?? entry.Reason }).ConfigureAwait(false);
@@ -85,4 +103,7 @@ internal sealed partial class AdminAuditLog(
 
     [LoggerMessage(EventId = 3, Level = LogLevel.Error, Message = "AdminKit could not write the result entry of audit action '{Action}' (attempt {AttemptId}). The attempt shows as unknown.")]
     private static partial void LogResultNotWritten(ILogger logger, string action, long attemptId, Exception exception);
+
+    [LoggerMessage(EventId = 8, Level = LogLevel.Error, Message = "The result mapper of audit action '{Action}' (attempt {AttemptId}) failed ({Failure}) after the call returned. No result entry is written; the attempt shows as unknown.")]
+    private static partial void LogMapperFailed(ILogger logger, string action, long attemptId, string failure, Exception? exception);
 }

@@ -496,7 +496,7 @@ runs with the database role (modules have full trust, T14).
   to 3,650 days, checked on start. The job (a hosted service) runs 5 minutes after start, then
   every 24 hours, as the runtime role: the delete trigger refuses an entry newer than 90 days, and
   the job also uses at least 90 days. One instance runs at a time (session advisory lock). It
-  deletes batches of 5,000 rows, each in its own unit of work with its `audit.retention` entry
+  deletes batches of 5,000 rows with a short pause between them, each in its own unit of work with its `audit.retention` entry
   (actor `system:audit-retention`, target `audit`, `after = {deleted, cutoff, olderThanDays}`),
   so a stop between batches leaves no deletion without its entry. A batch that deletes nothing
   writes no entry. A guard error (`42501`) stops the run and writes `audit.retention` `failed`
@@ -511,7 +511,9 @@ runs with the database role (modules have full trust, T14).
   attempt. With a result mapper (`Func<T, AdminAuditResult>`), the mapper decides `succeeded` or
   `failed` from the returned value and gives `after` and the reason, after the call; without one,
   a return is `succeeded`. An exception or a cancel gives `failed` with the exception type name,
-  and the exception is thrown again. It throws inside a unit. No row is updated. An `attempted`
+  and the exception is thrown again. A mapper that throws or returns null after the call returned
+  writes no result entry (the outcome is unknown; an error is logged), and the call result is
+  returned. It throws inside a unit. No row is updated. An `attempted`
   entry without a result (the result write failed, or the process stopped) shows as "unknown
   outcome" on the audit page.
 

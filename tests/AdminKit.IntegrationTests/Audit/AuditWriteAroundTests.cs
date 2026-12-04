@@ -122,17 +122,33 @@ public sealed class AuditWriteAroundTests(PostgresFixture postgres) : IClassFixt
     }
 
     [Fact]
-    public async Task A_mapper_that_throws_or_returns_null_records_failed_and_throws()
+    public async Task A_mapper_that_throws_after_a_successful_call_writes_no_result_and_returns_the_result()
     {
         var db = await AuditDatabase.CreateAsync(postgres);
         using var host = AdminKitHosts.Build(o => o.UseNpgsql(db.Runtime));
-        var log = LogOf(host);
-        var entry = new AdminAuditEntry("orders.refund", "order", "42");
+        var calls = 0;
 
-        await Assert.ThrowsAsync<FormatException>(() => log.WriteAroundAsync(entry, _ => Task.FromResult(1), _ => throw new FormatException()));
-        await Assert.ThrowsAsync<InvalidOperationException>(() => log.WriteAroundAsync(entry, _ => Task.FromResult(1), _ => null!));
+        var result = await LogOf(host).WriteAroundAsync(
+            new AdminAuditEntry("orders.refund", "order", "42"),
+            _ => Task.FromResult(++calls),
+            _ => throw new FormatException());
 
-        Assert.Equal("attempted:failed:FormatException,attempted:failed:InvalidOperationException", await Sql.ScalarAsync(db.Superuser, Pairs));
+        Assert.Equal((1, 1), (result, calls));
+        Assert.Equal("attempted", await Sql.ScalarAsync(db.Superuser, Pairs));
+        Assert.Equal(1L, await Sql.ScalarAsync(db.Superuser, "SELECT count(*) FROM admin.audit_entries"));
+    }
+
+    [Fact]
+    public async Task A_mapper_that_returns_null_after_a_successful_call_writes_no_result_and_returns_the_result()
+    {
+        var db = await AuditDatabase.CreateAsync(postgres);
+        using var host = AdminKitHosts.Build(o => o.UseNpgsql(db.Runtime));
+
+        var result = await LogOf(host).WriteAroundAsync(new AdminAuditEntry("orders.refund", "order", "42"), _ => Task.FromResult("done"), _ => null!);
+
+        Assert.Equal("done", result);
+        Assert.Equal("attempted", await Sql.ScalarAsync(db.Superuser, Pairs));
+        Assert.Equal(1L, await Sql.ScalarAsync(db.Superuser, "SELECT count(*) FROM admin.audit_entries"));
     }
 
     [Fact]

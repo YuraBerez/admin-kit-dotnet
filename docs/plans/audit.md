@@ -657,7 +657,10 @@ Results (PostgreSQL 18, before PR 1; the PR 1 tests repeat them on the real migr
   canceled call now gets a `failed` result entry (reason = exception type name) instead of no
   result entry; a missing result now means only "the result write failed or the process
   stopped". The overload without a mapper takes a required `CancellationToken` (RS0026/RS0027:
-  only the overload with the most parameters has optional ones).
+  only the overload with the most parameters has optional ones). A mapper that throws or returns
+  null after the call returned writes no result entry and does not throw (review of PR 2: the
+  side effect is done, so `failed` would be false and a retry could repeat it); the attempt shows
+  as unknown. Retention pauses 200 ms between batches.
 
 - Round 2 (plan review CHANGES, 4 🟠, 1 🟡): the grant rejects a member of the owner role and a
   superuser, and the start check warns on them; the start fails when the table is missing or the

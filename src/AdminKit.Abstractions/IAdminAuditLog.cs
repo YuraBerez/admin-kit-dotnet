@@ -49,10 +49,12 @@ public interface IAdminAuditLog
     /// entry in its own unit of work, runs the call, then commits the result entry with the
     /// <c>attempt_id</c> of the attempted entry: the outcome, the <c>after</c> state and the reason
     /// come from <paramref name="result"/>, which runs after the call; <c>before</c> comes from
-    /// <paramref name="entry"/>. A call that throws or is canceled, or a mapper that throws or
-    /// returns null, gets a <see cref="AdminAuditOutcome.Failed"/> entry with the exception type
-    /// name as the reason, and the exception is thrown again. When the result entry cannot be
-    /// written, the error is logged and the call result is returned.
+    /// <paramref name="entry"/>. A call that throws or is canceled gets a
+    /// <see cref="AdminAuditOutcome.Failed"/> entry with the exception type name as the reason, and
+    /// the exception is thrown again. A mapper that throws or returns null after the call returned
+    /// does not change the result: the error is logged, no result entry is written (the outcome is
+    /// unknown), and the call result is returned. When the result entry cannot be written, the
+    /// error is logged and the call result is returned.
     /// </summary>
     /// <typeparam name="T">The result type of the call.</typeparam>
     /// <param name="entry">The entry. Its outcome is ignored; its <see cref="AdminAuditEntry.After"/> goes to the attempted entry only.</param>
