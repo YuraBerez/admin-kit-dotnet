@@ -35,3 +35,22 @@ details, profile update, email change request, password reset request and block.
 - The host keeps its rules, validation and side effects (for example revoking tokens on block).
 - AdminKit stores no app user data, only user IDs in audit entries and in module tables.
 - A store can support only some actions. The UI hides the others, and the runner rejects them.
+
+## Amendment (2026-12-04, #8)
+
+The implementation plan ([users.md](../plans/users.md)) changes two details. The decision stays.
+
+- **Registration on the builder.** The host calls
+  `AddAdminKit(...).AddUserStore<TStore>("customer", t => ...)`, not an option. The key, the
+  display name and the fields come from the call, so no store instance and no DI are needed at
+  registration. The store is a keyed scoped service; AdminKit resolves it in a new scope for
+  each call.
+- **Capability interfaces instead of a flag.** `IAdminUserStore` has only `SearchAsync` and
+  `FindAsync`. Each write is an optional interface: `IAdminUserProfileStore`,
+  `IAdminUserEmailStore`, `IAdminUserPasswordStore`, `IAdminUserBlockStore`. The capabilities are
+  the interfaces that the store type implements; `AdminUserTypeOptions.Capabilities` can only
+  turn one off. A store does not write methods that throw `NotSupportedException`, and a later
+  capability is a new interface, not a break.
+- **Type scope.** A store sees and changes only users of its own type. An ID of another type is
+  "not found". AdminKit also builds every permission from the registered key and reads the user
+  with `FindAsync` of the same store before a write or a tab.

@@ -1,12 +1,14 @@
 using System.Net;
 using AdminKit.Authorization;
 using AdminKit.Modules;
+using AdminKit.Users;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace AdminKit.IntegrationTests.Infrastructure;
 
 /// <summary>A routable admin page and a URL that opens it (relative to the admin prefix).</summary>
-internal sealed record DenyCase(Type Page, string Url);
+/// <param name="UserType">For a per-type page: the <c>type</c> route value of the URL (registered or not).</param>
+internal sealed record DenyCase(Type Page, string Url, string? UserType = null);
 
 /// <summary>
 /// Checks every routable admin page against its access rule with real requests. It fails when a
@@ -23,6 +25,16 @@ internal static class AdminDenyMatrix
         Assert.Empty(registry.Errors);
         var missing = registry.Pages.Keys.Except(cases.Select(c => c.Page)).Select(t => t.FullName).ToList();
         Assert.True(missing.Count == 0, "Pages without a deny-matrix case: " + string.Join(", ", missing));
+
+        // A per-type page needs a case per registered type, an unknown type and a registered key in another case.
+        var userTypes = host.Services.GetRequiredService<AdminUserTypeCatalog>();
+        foreach (var page in registry.Pages.Values.Where(r => r.Access == AdminPageAccess.UserType).Select(r => r.Page))
+        {
+            var types = cases.Where(c => c.Page == page).Select(c => c.UserType).ToList();
+            Assert.True(userTypes.Types.All(t => types.Contains(t.Key)), $"{page.Name}: a deny-matrix case is missing for a registered user type.");
+            Assert.Contains(types, t => t is not null && userTypes.Find(t) is null && userTypes.Find(t.ToLowerInvariant()) is null);
+            Assert.Contains(types, t => t is not null && userTypes.Find(t) is null && userTypes.Find(t.ToLowerInvariant()) is not null);
+        }
 
         using var client = host.Client();
         var jwt = PipelineHost.Jwt();
@@ -52,6 +64,12 @@ internal static class AdminDenyMatrix
             using (var hostUser = await client.GetAsync(url, jwt: jwt))
             {
                 PipelineHost.AssertLoginRedirect(hostUser, prefix + "/login", url);
+            }
+
+            if (rule.Access == AdminPageAccess.UserType)
+            {
+                await UserTypeCaseAsync(host, client, db, prefix, url, @case, rule, userTypes, because);
+                continue;
             }
 
             if (rule.Access == AdminPageAccess.AnyAdmin)
@@ -108,6 +126,39 @@ internal static class AdminDenyMatrix
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         return (await response.Content.ReadAsStringAsync()).Contains(marker, StringComparison.Ordinal);
     }
+
+    // The endpoint needs a signed-in admin; the route view checks users.<type>.<verb> before the page renders
+    // and shows the access-denied or not-found content in the layout (no redirect).
+    private static async Task UserTypeCaseAsync(TestHostFactory host, HttpClient client, string db, string prefix, string url, DenyCase @case, AdminPageRule rule, AdminUserTypeCatalog userTypes, string because)
+    {
+        if (userTypes.Find(@case.UserType) is not { } type)
+        {
+            var body = await BodyAsync(client, url, host.AdminCookie(await RoleRows.SuperAdminAsync(db), mfa: true), because + " (unknown type)");
+            Assert.True(body.Contains("adminkit-route-not-found", StringComparison.Ordinal), $"{because}: an unknown type must show the not-found content.");
+            Assert.DoesNotContain("adminkit-route-denied", body, StringComparison.Ordinal);
+            return;
+        }
+
+        var permission = type.Permission(rule.UserTypeVerb!);
+        var other = userTypes.Types.First(t => t.Key != type.Key).Permission(rule.UserTypeVerb!);
+        AssertDeniedContent(await BodyAsync(client, url, host.AdminCookie(Guid.NewGuid(), mfa: true), because + " (no roles)"), because + " (no roles)");
+        AssertDeniedContent(await BodyAsync(client, url, host.AdminCookie(await RoleRows.AdminWithAsync(db, other), mfa: true), because + " (other type)"), because + " (other type)");
+
+        var holder = await RoleRows.AdminWithAsync(db, permission);
+        var opened = await BodyAsync(client, url, host.AdminCookie(holder, mfa: true), because + " (holder)");
+        Assert.DoesNotContain("adminkit-route-denied", opened, StringComparison.Ordinal);
+        Assert.DoesNotContain("adminkit-route-not-found", opened, StringComparison.Ordinal);
+    }
+
+    private static async Task<string> BodyAsync(HttpClient client, string url, string cookie, string because)
+    {
+        using var response = await client.GetAsync(url, cookie);
+        Assert.True(response.StatusCode is HttpStatusCode.OK or HttpStatusCode.NotFound, $"{because}: got {(int)response.StatusCode} {response.Headers.Location}.");
+        return await response.Content.ReadAsStringAsync();
+    }
+
+    private static void AssertDeniedContent(string body, string because) =>
+        Assert.True(body.Contains("adminkit-route-denied", StringComparison.Ordinal) && !body.Contains("adminkit-user-row", StringComparison.Ordinal), $"{because}: expected the access-denied content and no user.");
 
     private static async Task AssertOpensAsync(HttpClient client, string url, string cookie, string because, bool checkContent = true, bool allowAdminRedirect = false)
     {

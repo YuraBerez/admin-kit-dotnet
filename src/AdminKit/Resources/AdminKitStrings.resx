@@ -989,4 +989,100 @@
     <value>Save</value>
     <comment>Save button.</comment>
   </data>
+  <data name="ModuleUsers" xml:space="preserve">
+    <value>Users</value>
+    <comment>Name of the built-in module users (the app user types).</comment>
+  </data>
+  <data name="MenuUsers" xml:space="preserve">
+    <value>Users</value>
+    <comment>Menu group of the user types.</comment>
+  </data>
+  <data name="PermissionUsersRead" xml:space="preserve">
+    <value>{0}: read the users</value>
+    <comment>Permission description; {0} is the user type name, for example Customers.</comment>
+  </data>
+  <data name="PermissionUsersEdit" xml:space="preserve">
+    <value>{0}: edit the profile</value>
+    <comment>Permission description; {0} is the user type name.</comment>
+  </data>
+  <data name="PermissionUsersChangeEmail" xml:space="preserve">
+    <value>{0}: change the email</value>
+    <comment>Permission description; {0} is the user type name.</comment>
+  </data>
+  <data name="PermissionUsersResetPassword" xml:space="preserve">
+    <value>{0}: send a password reset</value>
+    <comment>Permission description; {0} is the user type name.</comment>
+  </data>
+  <data name="PermissionUsersBlock" xml:space="preserve">
+    <value>{0}: block and unblock</value>
+    <comment>Permission description; {0} is the user type name.</comment>
+  </data>
+  <data name="UsersSearch" xml:space="preserve">
+    <value>Search</value>
+    <comment>Search box of the user list.</comment>
+  </data>
+  <data name="UsersStatus" xml:space="preserve">
+    <value>Status</value>
+    <comment>Status filter and column of the user list.</comment>
+  </data>
+  <data name="UsersAny" xml:space="preserve">
+    <value>Any</value>
+    <comment>Filter value: no filter.</comment>
+  </data>
+  <data name="UsersActive" xml:space="preserve">
+    <value>Active</value>
+    <comment>Status of a user that is not blocked.</comment>
+  </data>
+  <data name="UsersBlocked" xml:space="preserve">
+    <value>Blocked</value>
+    <comment>Status of a blocked user.</comment>
+  </data>
+  <data name="UsersCreated" xml:space="preserve">
+    <value>Created</value>
+    <comment>Column: when the user was created.</comment>
+  </data>
+  <data name="UserValueYes" xml:space="preserve">
+    <value>Yes</value>
+    <comment>A Boolean value or filter.</comment>
+  </data>
+  <data name="UserValueNo" xml:space="preserve">
+    <value>No</value>
+    <comment>A Boolean value or filter.</comment>
+  </data>
+  <data name="UsersEmpty" xml:space="preserve">
+    <value>No users match.</value>
+    <comment>The user list has no rows.</comment>
+  </data>
+  <data name="UsersRetry" xml:space="preserve">
+    <value>Try again</value>
+    <comment>Button that loads the user list again after an error.</comment>
+  </data>
+  <data name="UsersTimeout" xml:space="preserve">
+    <value>The user store did not answer in time.</value>
+    <comment>The store call of the user list timed out.</comment>
+  </data>
+  <data name="UsersFailed" xml:space="preserve">
+    <value>The users could not be loaded. The error is in the server log.</value>
+    <comment>The store call of the user list failed.</comment>
+  </data>
+  <data name="UsersPrevious" xml:space="preserve">
+    <value>Previous</value>
+    <comment>Paging button.</comment>
+  </data>
+  <data name="UsersNext" xml:space="preserve">
+    <value>Next</value>
+    <comment>Paging button.</comment>
+  </data>
+  <data name="UsersPageSize" xml:space="preserve">
+    <value>Per page</value>
+    <comment>Page size of the user list.</comment>
+  </data>
+  <data name="UsersPageOf" xml:space="preserve">
+    <value>Page {0} of {1} ({2} users)</value>
+    <comment>Paging text with a total; {0} page, {1} pages, {2} users.</comment>
+  </data>
+  <data name="UsersPageN" xml:space="preserve">
+    <value>Page {0}</value>
+    <comment>Paging text without a total; {0} page.</comment>
+  </data>
 </root>

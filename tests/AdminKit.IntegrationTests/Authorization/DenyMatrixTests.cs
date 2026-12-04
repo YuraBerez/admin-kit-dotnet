@@ -35,6 +35,10 @@ public sealed class DenyMatrixTests(PostgresFixture postgres) : IClassFixture<Po
         new(typeof(AuditLog), "/audit?outcome=unknown&entry=1"),
         new(typeof(ModuleReadPage), "/module/read"),
         new(typeof(ModuleSecretPage), "/module/secret"),
+        new(typeof(UserList), "/users/customer", "customer"),
+        new(typeof(UserList), "/users/partner?status=blocked&page=2", "partner"),
+        new(typeof(UserList), "/users/vendor", "vendor"),
+        new(typeof(UserList), "/users/Customer", "Customer"),
     ];
 
     [Fact]
@@ -43,10 +47,12 @@ public sealed class DenyMatrixTests(PostgresFixture postgres) : IClassFixture<Po
         // A session without MFA exists only with SensitivePermissionsOnly (Required ends it), so the
         // matrix runs there and checks that a sensitive page needs MFA.
         var db = await MigratedDatabaseAsync();
-        await using var host = PipelineHost.Create("jwt", connectionString: db, testModule: true, mfa: AdminMfaPolicy.SensitivePermissionsOnly);
+        await using var host = PipelineHost.Create("jwt", connectionString: db, testModule: true, mfa: AdminMfaPolicy.SensitivePermissionsOnly, extra: UserStores);
 
         await AdminDenyMatrix.RunAsync(host, db, Cases);
     }
+
+    internal static readonly IReadOnlyDictionary<string, string?> UserStores = new Dictionary<string, string?> { ["AdminKit:UserStores"] = "true" };
 
     [Fact]
     public async Task The_host_default_policy_is_not_combined_into_a_permission_page()

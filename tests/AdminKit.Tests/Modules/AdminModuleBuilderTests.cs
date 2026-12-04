@@ -134,10 +134,10 @@ public sealed class AdminModuleBuilderTests
         using var provider = builder.Services.BuildServiceProvider();
         var modules = provider.GetRequiredService<AdminModuleCatalog>().Modules;
 
-        Assert.Equal(["roles", "admins", "settings", "audit", "zeta", "alpha"], modules.Select(m => m.Id));
-        Assert.Equal([0, 1, 2, 3, 4, 5], modules.Select(m => m.Order));
-        Assert.All(modules.Take(4), m => Assert.True(m.IsBuiltIn));
-        Assert.All(modules.Skip(4), m => Assert.False(m.IsBuiltIn));
+        Assert.Equal(["roles", "admins", "settings", "audit", "users", "zeta", "alpha"], modules.Select(m => m.Id));
+        Assert.Equal([0, 1, 2, 3, 4, 5, 6], modules.Select(m => m.Order));
+        Assert.All(modules.Take(5), m => Assert.True(m.IsBuiltIn));
+        Assert.All(modules.Skip(5), m => Assert.False(m.IsBuiltIn));
     }
 
     [Fact]

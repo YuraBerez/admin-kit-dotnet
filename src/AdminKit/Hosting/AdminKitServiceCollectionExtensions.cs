@@ -10,6 +10,7 @@ using AdminKit.Modules;
 using AdminKit.Roles;
 using AdminKit.Security;
 using AdminKit.Shell;
+using AdminKit.Users;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
@@ -68,8 +69,15 @@ public static class AdminKitServiceCollectionExtensions
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton(sp =>
         {
+            // The module catalog freezes the set, so no user type comes after this.
             var catalog = sp.GetRequiredService<AdminModuleCatalog>();
-            return AdminPermissionRegistry.Build(catalog.Permissions, catalog.PageAssemblies);
+            return AdminUserTypeCatalog.Build(modules.UserTypes, catalog.UserTabs);
+        });
+        services.AddSingleton(sp =>
+        {
+            var catalog = sp.GetRequiredService<AdminModuleCatalog>();
+            var userTypes = sp.GetRequiredService<AdminUserTypeCatalog>();
+            return AdminPermissionRegistry.Build(catalog.Permissions, catalog.PageAssemblies, userTypes.Types.Select(t => t.Key));
         });
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<AdminKitOptions>, AdminPermissionValidator>());
         services.AddSingleton<AdminPermissionCache>();
@@ -129,6 +137,10 @@ public static class AdminKitServiceCollectionExtensions
         services.AddScoped<IAdminManagementService, AdminManagementService>();
         services.AddScoped<AdminLinkService>();
         services.AddScoped<AdminProfileService>();
+
+        // App users (#8): one service per scope; it calls the keyed store of a type in a child scope.
+        services.AddScoped<IAdminUserService, AdminUserService>();
+        services.AddSingleton<AdminUserValues>();
 
         // Audit: the writer, the public log, the hook of the sign-in and account code, and the
         // retention job (it does nothing without AdminAuditOptions.RetentionDays).

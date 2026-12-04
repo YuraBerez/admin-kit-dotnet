@@ -7,11 +7,14 @@ namespace AdminKit.Shell;
 /// <param name="Title">The resource key of the text.</param>
 /// <param name="Href">The link, relative to the admin prefix (<c>""</c> is the prefix root).</param>
 /// <param name="Icon">The icon (SVG path data), or null.</param>
-/// <param name="Page">The page of the link; the menu shows the entry only when the admin may open it.</param>
+/// <param name="Page">The page of the link; the menu shows the entry only when the admin may open it. Null for a link with a <see cref="Permission"/>.</param>
 /// <param name="Group">The group ID (or, without a group definition, its title key); <see langword="null"/> for the top level.</param>
 /// <param name="Order">The position in its group.</param>
-internal sealed record AdminMenuItem(string Title, string Href, string? Icon, Type Page, string? Group = null, int Order = 0)
+internal sealed record AdminMenuItem(string Title, string Href, string? Icon, Type? Page, string? Group = null, int Order = 0)
 {
+    /// <summary>For a link without a page: the permission that shows it.</summary>
+    public string? Permission { get; init; }
+
     /// <summary>The resource type of <see cref="Title"/>; null shows the title as it is.</summary>
     public Type? Strings { get; init; } = typeof(AdminKitStrings);
 
@@ -79,10 +82,16 @@ internal sealed class AdminMenu
             Strings = e.Module.Strings,
             ModuleOrder = e.Module.Order,
         });
+        var links = catalog.MenuLinks.Select(l => new AdminMenuItem(l.Link.Title, l.Link.Href, l.Link.Icon, null, l.Link.Group, l.Link.Order)
+        {
+            Strings = l.Link.Strings,
+            ModuleOrder = l.Module.Order,
+            Permission = l.Link.Permission,
+        });
         var groups = catalog.MenuGroups.Select(g => g.ModuleId is null
             ? (g, (Type?)typeof(AdminKitStrings), -1)
             : (g, catalog.Find(g.ModuleId)?.Strings, catalog.Find(g.ModuleId)?.Order ?? 0));
-        return new AdminMenu([DashboardItem, .. items], groups);
+        return new AdminMenu([DashboardItem, .. items, .. links], groups);
     }
 
     private sealed record SortedGroup(AdminMenuGroup Group, bool Top, int Order, int ModuleOrder);

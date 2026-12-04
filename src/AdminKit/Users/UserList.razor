@@ -1,0 +1,434 @@
+@page "/users/{type}"
+@using System.ComponentModel
+@using AdminKit.Authorization
+@using AdminKit.Components
+@using AdminKit.Users
+@using Microsoft.AspNetCore.Components
+@using Microsoft.AspNetCore.Components.Routing
+@using Microsoft.AspNetCore.Components.Web
+@using Microsoft.Extensions.Localization
+@using MudBlazor
+@namespace AdminKit.Shell
+@attribute [EditorBrowsable(EditorBrowsableState.Never)]
+@attribute [AdminUserTypePermission(AdminUserVerbs.Read)]
+@implements IDisposable
+@inject IAdminUserService Users
+@inject AdminUserTypeCatalog Catalog
+@inject AdminUserValues Values
+@inject NavigationManager Navigation
+@inject IStringLocalizer<AdminKitStrings> L
+@* The users of one type. The route view checked users.<type>.read with the registered key; the
+   service checks it again on every call. The query string holds only the status, the Boolean and
+   Choice filters, the sort and the page: the search text and the Text filters can hold names and
+   emails, and a GET of the page is in request logs, so they stay in component state. Every value
+   is text with Razor encoding (no MarkupString); a Url value is a link only for http, https and
+   mailto. Not a contract. *@
+@if (_type is not null)
+{
+  <AdminPage Title="@Values.Label(_type, _type.DisplayName)">
+    <MudGrid Spacing="2" Class="adminkit-users-filters">
+      <MudItem xs="12" md="4">
+        <MudTextField T="string" Value="_search" ValueChanged="SearchChangedAsync" DebounceInterval="300" MaxLength="AdminUserQuery.MaxSearchLength" Clearable="true" Label="@L["UsersSearch"]" Class="adminkit-users-search" />
+      </MudItem>
+      <MudItem xs="12" sm="6" md="2">
+        <MudSelect T="string" Value="_view.Status" ValueChanged="StatusChangedAsync" Label="@L["UsersStatus"]" Class="adminkit-users-status">
+          <MudSelectItem T="string" Value="@string.Empty">@L["UsersAny"]</MudSelectItem>
+          <MudSelectItem T="string" Value="@StatusActive">@L["UsersActive"]</MudSelectItem>
+          <MudSelectItem T="string" Value="@StatusBlocked">@L["UsersBlocked"]</MudSelectItem>
+        </MudSelect>
+      </MudItem>
+      @foreach (var field in _type.Fields.Where(f => f.Filterable))
+      {
+        <MudItem xs="12" sm="6" md="2">
+          @if (field.Kind == AdminUserFieldKind.Text)
+          {
+            <MudTextField T="string" Value="@_textFilters.GetValueOrDefault(field.Key)" ValueChanged="@(v => TextFilterChangedAsync(field.Key, v))" DebounceInterval="300" MaxLength="AdminUserQuery.MaxSearchLength" Clearable="true" Label="@Values.Label(_type, field.Label)" Class="adminkit-users-filter" data-filter="@field.Key" />
+          }
+          else
+          {
+            <MudSelect T="string" Value="@_view.Filters.GetValueOrDefault(field.Key, string.Empty)" ValueChanged="@(v => FilterChangedAsync(field.Key, v))" Label="@Values.Label(_type, field.Label)" Class="adminkit-users-filter" data-filter="@field.Key">
+              <MudSelectItem T="string" Value="@string.Empty">@L["UsersAny"]</MudSelectItem>
+              @if (field.Kind == AdminUserFieldKind.Boolean)
+              {
+                <MudSelectItem T="string" Value="@BoolTrue">@L["UserValueYes"]</MudSelectItem>
+                <MudSelectItem T="string" Value="@BoolFalse">@L["UserValueNo"]</MudSelectItem>
+              }
+              else
+              {
+                @foreach (var choice in field.Choices)
+                {
+                  <MudSelectItem T="string" Value="@choice.Value">@Values.Label(_type, choice.Label)</MudSelectItem>
+                }
+              }
+            </MudSelect>
+          }
+        </MudItem>
+      }
+    </MudGrid>
+
+    @if (_error is not null)
+    {
+      <MudAlert Severity="Severity.Error" Class="adminkit-users-error mt-4">
+        @_error
+        <MudButton Variant="Variant.Text" Size="Size.Small" OnClick="LoadAsync" Class="adminkit-users-retry">@L["UsersRetry"]</MudButton>
+      </MudAlert>
+    }
+    else if (_list is null)
+    {
+      <MudProgressLinear Indeterminate="true" Class="mt-4" />
+    }
+    else if (_list.Items.Count == 0)
+    {
+      <MudText Typo="Typo.body1" Class="adminkit-users-empty mt-4">@L["UsersEmpty"]</MudText>
+    }
+    else
+    {
+      <MudSimpleTable Dense="true" Hover="true" Class="adminkit-users mt-4">
+        <thead>
+          <tr>
+            <th>@SortHeader("display_name", L["DisplayName"])</th>
+            <th>@SortHeader("email", L["Email"])</th>
+            <th>@L["UsersStatus"]</th>
+            <th>@SortHeader("created_at", L["UsersCreated"])</th>
+            @foreach (var field in _columns)
+            {
+              <th>@ColumnHeader(field)</th>
+            }
+          </tr>
+        </thead>
+        <tbody>
+          @foreach (var user in _list.Items)
+          {
+            <tr class="adminkit-user-row" data-user="@user.Id">
+              <td><MudLink Href="@DetailHref(_type, user.Id)" Class="adminkit-user-link">@user.DisplayName</MudLink></td>
+              <td>@user.Email</td>
+              <td>
+                @if (user.IsBlocked)
+                {
+                  <MudChip T="string" Size="Size.Small" Color="Color.Error" Class="adminkit-user-blocked">@L["UsersBlocked"]</MudChip>
+                }
+                else
+                {
+                  <MudChip T="string" Size="Size.Small" Class="adminkit-user-active">@L["UsersActive"]</MudChip>
+                }
+              </td>
+              <td>@AdminUserValues.Time(user.CreatedAt)</td>
+              @foreach (var field in _columns)
+              {
+                <td data-field="@field.Key">@Value(field, user.Values.GetValueOrDefault(field.Key))</td>
+              }
+            </tr>
+          }
+        </tbody>
+      </MudSimpleTable>
+    }
+
+    @if (_list is not null && _error is null)
+    {
+      <div class="adminkit-users-paging d-flex align-center gap-2 mt-4">
+        <MudButton Variant="Variant.Outlined" Size="Size.Small" Disabled="@(_view.Page <= 1)" OnClick="@(() => PageChangedAsync(_view.Page - 1))" Class="adminkit-users-previous">@L["UsersPrevious"]</MudButton>
+        <MudText Typo="Typo.body2" Class="adminkit-users-page">@PageText()</MudText>
+        <MudButton Variant="Variant.Outlined" Size="Size.Small" Disabled="@(!HasNext())" OnClick="@(() => PageChangedAsync(_view.Page + 1))" Class="adminkit-users-next">@L["UsersNext"]</MudButton>
+        <MudSelect T="int" Value="_view.Size" ValueChanged="SizeChangedAsync" Label="@L["UsersPageSize"]" Dense="true" Class="adminkit-users-size">
+          @foreach (var size in PageSizes)
+          {
+            <MudSelectItem T="int" Value="@size">@size</MudSelectItem>
+          }
+        </MudSelect>
+      </div>
+    }
+  </AdminPage>
+}
+
+@code {
+    internal const string StatusActive = "active";
+    internal const string StatusBlocked = "blocked";
+    internal const string BoolTrue = "true";
+    internal const string BoolFalse = "false";
+
+    /// <summary>The page sizes of the list.</summary>
+    internal static readonly int[] PageSizes = [25, 50, 100];
+
+    private AdminUserType? _type;
+    private IReadOnlyList<AdminUserField> _columns = [];
+    private UrlView _view = UrlView.Default;
+    private string? _search;
+    private Dictionary<string, string> _textFilters = new(StringComparer.Ordinal);
+    private AdminUserList? _list;
+    private string? _error;
+    private CancellationTokenSource? _load;
+    private int _version;
+
+    /// <summary>The user type key from the route.</summary>
+    [Parameter]
+    public string Type { get; set; } = string.Empty;
+
+    /// <summary>The link to the details of a user (spike S2: the ID goes in the query string).</summary>
+    internal static string DetailHref(AdminUserType type, string userId) =>
+        $"{AdminUserTypeCatalog.ModuleId}/{type.Key}/details?id={Uri.EscapeDataString(userId)}";
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        Navigation.LocationChanged -= OnLocationChanged;
+        _load?.Cancel();
+        _load?.Dispose();
+    }
+
+    /// <inheritdoc />
+    protected override void OnInitialized() => Navigation.LocationChanged += OnLocationChanged;
+
+    /// <inheritdoc />
+    protected override async Task OnParametersSetAsync()
+    {
+        var type = Catalog.Find(Type);
+        if (!ReferenceEquals(type, _type))
+        {
+            // Another type: the component state (search, Text filters) belongs to the old one.
+            _type = type;
+            _search = null;
+            _textFilters = new(StringComparer.Ordinal);
+            _columns = type?.Fields.Where(f => f.ShowInList).ToList() ?? [];
+            _list = null;
+        }
+
+        if (_type is null)
+        {
+            return;
+        }
+
+        _view = UrlView.Parse(_type, new Uri(Navigation.Uri).Query);
+        await LoadAsync();
+    }
+
+    // Back and forward change only the query string: the page reads it again.
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e) => _ = InvokeAsync(async () =>
+    {
+        if (_type is null || !IsListOf(_type, e.Location))
+        {
+            return;
+        }
+
+        var view = UrlView.Parse(_type, new Uri(e.Location).Query);
+        if (view != _view)
+        {
+            _view = view;
+            await LoadAsync();
+            StateHasChanged();
+        }
+    });
+
+    private bool IsListOf(AdminUserType type, string location) =>
+        string.Equals(new Uri(location).AbsolutePath, new Uri(Navigation.ToAbsoluteUri(AdminUserTypeCatalog.ModuleId + "/" + type.Key).AbsoluteUri).AbsolutePath, StringComparison.Ordinal);
+
+    /// <summary>The query of the current state.</summary>
+    internal AdminUserQuery BuildQuery()
+    {
+        var filters = new Dictionary<string, object>(StringComparer.Ordinal);
+        foreach (var (key, value) in _view.Filters)
+        {
+            var field = _type!.Field(key)!;
+            filters[key] = field.Kind == AdminUserFieldKind.Boolean ? string.Equals(value, BoolTrue, StringComparison.Ordinal) : value;
+        }
+
+        foreach (var (key, value) in _textFilters)
+        {
+            if (AdminUserQueries.Search(value) is { } text)
+            {
+                filters[key] = text;
+            }
+        }
+
+        return new AdminUserQuery
+        {
+            Search = AdminUserQueries.Search(_search),
+            Filters = filters,
+            Blocked = _view.Status switch { StatusBlocked => true, StatusActive => false, _ => null },
+            SortBy = _view.Sort,
+            SortDescending = _view.Sort is not null && _view.Descending,
+            PageIndex = _view.Page - 1,
+            PageSize = _view.Size,
+        };
+    }
+
+    private async Task LoadAsync()
+    {
+        if (_type is null)
+        {
+            return;
+        }
+
+        var version = ++_version;
+        _load?.Cancel();
+        _load?.Dispose();
+        _load = new CancellationTokenSource();
+        var token = _load.Token;
+        _error = null;
+        _list = null;
+        try
+        {
+            var list = await Users.SearchAsync(_type, BuildQuery(), token);
+            if (version == _version)
+            {
+                _list = list;
+            }
+        }
+        catch (AdminUserStoreException ex) when (version == _version)
+        {
+            _error = ex.TimedOut ? L["UsersTimeout"] : L["UsersFailed"];
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            // A newer load or the end of the page.
+        }
+    }
+
+    private async Task ChangeViewAsync(UrlView view)
+    {
+        _view = view;
+        Navigation.NavigateTo(_view.ToUri(Navigation, _type!));
+        await LoadAsync();
+    }
+
+    private async Task SearchChangedAsync(string? value)
+    {
+        _search = value;
+        await ChangeViewAsync(_view with { Page = 1 });
+    }
+
+    private async Task TextFilterChangedAsync(string key, string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            _textFilters.Remove(key);
+        }
+        else
+        {
+            _textFilters[key] = value;
+        }
+
+        await ChangeViewAsync(_view with { Page = 1 });
+    }
+
+    private Task StatusChangedAsync(string? value) => ChangeViewAsync(_view with { Status = value is StatusActive or StatusBlocked ? value : string.Empty, Page = 1 });
+
+    private Task FilterChangedAsync(string key, string? value)
+    {
+        var filters = new SortedDictionary<string, string>(_view.Filters, StringComparer.Ordinal);
+        if (string.IsNullOrEmpty(value))
+        {
+            filters.Remove(key);
+        }
+        else
+        {
+            filters[key] = value;
+        }
+
+        return ChangeViewAsync(_view with { Filters = filters, Page = 1 });
+    }
+
+    private Task SortChangedAsync(string key) =>
+        ChangeViewAsync(_view with { Sort = key, Descending = string.Equals(_view.Sort, key, StringComparison.Ordinal) && !_view.Descending, Page = 1 });
+
+    private Task PageChangedAsync(int page) => ChangeViewAsync(_view with { Page = Math.Max(1, page) });
+
+    private Task SizeChangedAsync(int size) => ChangeViewAsync(_view with { Size = PageSizes.Contains(size) ? size : PageSizes[0], Page = 1 });
+
+    private bool HasNext() => _list is { } list && (list.TotalCount is { } total ? (long)_view.Page * _view.Size < total : list.HasMore);
+
+    private string PageText() => _list?.TotalCount is { } total
+        ? L["UsersPageOf", _view.Page, Math.Max(1, (total + _view.Size - 1) / _view.Size), total]
+        : L["UsersPageN", _view.Page];
+
+    private RenderFragment ColumnHeader(AdminUserField field)
+    {
+        var title = Values.Label(_type!, field.Label);
+        return field.Sortable ? SortHeader(field.Key, title) : builder => builder.AddContent(0, title);
+    }
+
+    private RenderFragment SortHeader(string key, string title) => __builder =>
+    {
+        var icon = !string.Equals(_view.Sort, key, StringComparison.Ordinal) ? null : _view.Descending ? Icons.Material.Filled.ArrowDownward : Icons.Material.Filled.ArrowUpward;
+        <MudButton Variant="Variant.Text" Size="Size.Small" EndIcon="@icon" OnClick="@(() => SortChangedAsync(key))" Class="adminkit-users-sort" data-sort="@key">@title</MudButton>
+    };
+
+    private RenderFragment Value(AdminUserField field, object? value) => __builder =>
+    {
+        var text = Values.Format(_type!, field, value);
+        if (field.Kind == AdminUserFieldKind.Url && AdminUserValues.SafeLink(value) is { } uri)
+        {
+            <a href="@uri.AbsoluteUri" target="_blank" rel="noopener noreferrer nofollow" class="adminkit-user-url">@text</a>
+        }
+        else
+        {
+            @text
+        }
+    };
+
+    /// <summary>
+    /// The part of the list state that is in the query string: the status, the Boolean and Choice
+    /// filters (<c>f.&lt;key&gt;</c>), the sort (<c>sort</c>, <c>dir=desc</c>), the page (1-based) and
+    /// the page size. A value that does not fit the user type is ignored.
+    /// </summary>
+    internal sealed record UrlView(string Status, SortedDictionary<string, string> Filters, string? Sort, bool Descending, int Page, int Size)
+    {
+        public const string FilterPrefix = "f.";
+
+        public static UrlView Default { get; } = new(string.Empty, new(StringComparer.Ordinal), null, false, 1, PageSizes[0]);
+
+        public static UrlView Parse(AdminUserType type, string query)
+        {
+            var values = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(query);
+            string? One(string key) => values.TryGetValue(key, out var v) && v.Count == 1 ? v[0] : null;
+
+            var status = One("status") is StatusActive or StatusBlocked ? One("status")! : string.Empty;
+            var filters = new SortedDictionary<string, string>(StringComparer.Ordinal);
+            foreach (var field in type.Fields.Where(f => f.Filterable && f.Kind is AdminUserFieldKind.Boolean or AdminUserFieldKind.Choice))
+            {
+                var value = One(FilterPrefix + field.Key);
+                var valid = field.Kind == AdminUserFieldKind.Boolean
+                    ? value is BoolTrue or BoolFalse
+                    : value is not null && AdminUserQueries.IsValidFilter(field, value);
+                if (valid)
+                {
+                    filters[field.Key] = value!;
+                }
+            }
+
+            var sort = One("sort");
+            if (sort is not null && !AdminUserTypeCatalog.BuiltInSortKeys.Contains(sort) && type.Field(sort) is not { Sortable: true })
+            {
+                sort = null;
+            }
+
+            var page = int.TryParse(One("page"), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var p) && p >= 1 ? p : 1;
+            var size = int.TryParse(One("size"), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var s) && PageSizes.Contains(s) ? s : PageSizes[0];
+            return new UrlView(status, filters, sort, sort is not null && One("dir") == "desc", page, size);
+        }
+
+        /// <summary>The list URL of this state; it has no search text and no Text filter.</summary>
+        public string ToUri(NavigationManager navigation, AdminUserType type)
+        {
+            var parameters = new Dictionary<string, object?>(StringComparer.Ordinal)
+            {
+                ["status"] = Status.Length == 0 ? null : Status,
+                ["sort"] = Sort,
+                ["dir"] = Sort is not null && Descending ? "desc" : null,
+                ["page"] = Page > 1 ? Page : null,
+                ["size"] = Size != PageSizes[0] ? Size : null,
+            };
+            foreach (var (key, value) in Filters)
+            {
+                parameters[FilterPrefix + key] = value;
+            }
+
+            return navigation.GetUriWithQueryParameters(navigation.ToAbsoluteUri(AdminUserTypeCatalog.ModuleId + "/" + type.Key).AbsoluteUri, parameters);
+        }
+
+        public bool Equals(UrlView? other) =>
+            other is not null && Status == other.Status && Sort == other.Sort && Descending == other.Descending && Page == other.Page && Size == other.Size
+            && Filters.Count == other.Filters.Count && Filters.All(f => other.Filters.TryGetValue(f.Key, out var v) && v == f.Value);
+
+        public override int GetHashCode() => HashCode.Combine(Status, Sort, Descending, Page, Size, Filters.Count);
+    }
+}

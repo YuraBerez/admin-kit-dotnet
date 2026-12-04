@@ -1,0 +1,139 @@
+using Microsoft.Extensions.DependencyInjection;
+
+namespace AdminKit.TestModule;
+
+/// <summary>
+/// A store with every capability over <see cref="FakeUserData"/>. One class serves several keys: it
+/// reads its key with <c>[ServiceKey]</c> and sees only the users of that key (the type scope rule).
+/// </summary>
+public class FakeUserStore : IAdminUserProfileStore, IAdminUserEmailStore, IAdminUserPasswordStore, IAdminUserBlockStore, IDisposable
+{
+    private readonly string _key;
+    private readonly FakeUserData _data;
+    private readonly IAdminContext _context;
+    private readonly int _instance;
+
+    /// <summary>Creates the store for a key.</summary>
+    public FakeUserStore([ServiceKey] string key, FakeUserData data, IAdminContext context)
+    {
+        ArgumentNullException.ThrowIfNull(data);
+        _key = key;
+        _data = data;
+        _context = context;
+        _instance = data.OnCreated();
+    }
+
+    /// <inheritdoc />
+    public async Task<AdminUserList> SearchAsync(AdminUserQuery query, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        await _data.BeforeCallAsync(_key, "search", _context, _instance, cancellationToken).ConfigureAwait(false);
+        _data.LastQuery = query;
+        var users = Own().Where(u => Matches(u, query));
+        users = (query.SortBy, query.SortDescending) switch
+        {
+            ("email", false) => users.OrderBy(u => u.Email, StringComparer.Ordinal),
+            ("email", true) => users.OrderByDescending(u => u.Email, StringComparer.Ordinal),
+            ("created_at", false) => users.OrderBy(u => u.CreatedAt),
+            ("created_at", true) => users.OrderByDescending(u => u.CreatedAt),
+            (_, true) => users.OrderByDescending(u => u.DisplayName, StringComparer.Ordinal),
+            _ => users.OrderBy(u => u.DisplayName, StringComparer.Ordinal),
+        };
+        var all = users.ToList();
+        var page = all.Skip(query.PageIndex * query.PageSize).Take(query.PageSize).Select(Summary).Concat(_data.ExtraItems).ToList();
+        return new AdminUserList
+        {
+            Items = page,
+            TotalCount = _data.NoTotal ? null : all.Count,
+            HasMore = (query.PageIndex + 1) * query.PageSize < all.Count,
+        };
+    }
+
+    /// <inheritdoc />
+    public async Task<AdminUserDetails?> FindAsync(string userId, CancellationToken cancellationToken)
+    {
+        await _data.BeforeCallAsync(_key, "find", _context, _instance, cancellationToken).ConfigureAwait(false);
+        return Own().FirstOrDefault(u => u.Id == userId) is { } user
+            ? new AdminUserDetails { Id = user.Id, DisplayName = user.DisplayName, Email = user.Email, IsBlocked = user.IsBlocked, CreatedAt = user.CreatedAt, Values = user.Values }
+            : null;
+    }
+
+    /// <inheritdoc />
+    public Task<AdminUserResult> UpdateProfileAsync(AdminUserProfileChange change, CancellationToken cancellationToken) => WriteAsync(change?.UserId, "edit", cancellationToken);
+
+    /// <inheritdoc />
+    public Task<AdminUserResult> RequestEmailChangeAsync(AdminUserEmailChange change, CancellationToken cancellationToken) => WriteAsync(change?.UserId, "change_email", cancellationToken);
+
+    /// <inheritdoc />
+    public Task<AdminUserResult> SendPasswordResetAsync(AdminUserPasswordReset request, CancellationToken cancellationToken) => WriteAsync(request?.UserId, "reset_password", cancellationToken);
+
+    /// <inheritdoc />
+    public Task<AdminUserResult> SetBlockedAsync(AdminUserBlockChange change, CancellationToken cancellationToken) => WriteAsync(change?.UserId, "block", cancellationToken);
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        _data.OnDisposed();
+        GC.SuppressFinalize(this);
+    }
+
+    private IEnumerable<FakeUser> Own() => _data.Users.Where(u => u.Type == _key);
+
+    private async Task<AdminUserResult> WriteAsync(string? userId, string operation, CancellationToken cancellationToken)
+    {
+        await _data.BeforeCallAsync(_key, operation, _context, _instance, cancellationToken).ConfigureAwait(false);
+        if (!Own().Any(u => u.Id == userId))
+        {
+            return AdminUserResult.NotFound();
+        }
+
+        _data.Writes++;
+        return AdminUserResult.Success();
+    }
+
+    private static bool Matches(FakeUser user, AdminUserQuery query)
+    {
+        if (query.Search is { } search && !(user.DisplayName.Contains(search, StringComparison.OrdinalIgnoreCase) || (user.Email?.Contains(search, StringComparison.OrdinalIgnoreCase) ?? false)))
+        {
+            return false;
+        }
+
+        if (query.Blocked is { } blocked && user.IsBlocked != blocked)
+        {
+            return false;
+        }
+
+        return query.Filters.All(f => user.Values.TryGetValue(f.Key, out var value) && (value is string s && f.Value is string t ? s.Contains(t, StringComparison.OrdinalIgnoreCase) : Equals(value, f.Value)));
+    }
+
+    private static AdminUserSummary Summary(FakeUser user) =>
+        new() { Id = user.Id, DisplayName = user.DisplayName, Email = user.Email, IsBlocked = user.IsBlocked, CreatedAt = user.CreatedAt, Values = user.Values };
+}
+
+/// <summary>A read-only store (no capability interface) over <see cref="FakeUserData"/>.</summary>
+public sealed class ReadOnlyUserStore([ServiceKey] string key, FakeUserData data, IAdminContext context) : IAdminUserStore, IDisposable
+{
+    private readonly FakeUserStore _inner = new(key, data, context);
+
+    /// <inheritdoc />
+    public Task<AdminUserList> SearchAsync(AdminUserQuery query, CancellationToken cancellationToken) => _inner.SearchAsync(query, cancellationToken);
+
+    /// <inheritdoc />
+    public Task<AdminUserDetails?> FindAsync(string userId, CancellationToken cancellationToken) => _inner.FindAsync(userId, cancellationToken);
+
+    /// <inheritdoc />
+    public void Dispose() => _inner.Dispose();
+}
+
+/// <summary>The user types of the tests: <c>customer</c> (<see cref="FakeUserStore"/>, every capability, these fields) and <c>partner</c> (<see cref="ReadOnlyUserStore"/>).</summary>
+public static class FakeUserTypes
+{
+    /// <summary>The fields of the customer type.</summary>
+    public static IReadOnlyList<AdminUserField> CustomerFields { get; } =
+    [
+        new() { Key = "plan", Label = "Plan", Kind = AdminUserFieldKind.Choice, ShowInList = true, Filterable = true, Sortable = true, Choices = [new("free", "Free"), new("pro", "Pro")] },
+        new() { Key = "verified", Label = "Verified", Kind = AdminUserFieldKind.Boolean, ShowInList = true, Filterable = true },
+        new() { Key = "website", Label = "Website", Kind = AdminUserFieldKind.Url, ShowInList = true },
+        new() { Key = "note", Label = "Note", Kind = AdminUserFieldKind.Text, Filterable = true },
+    ];
+}

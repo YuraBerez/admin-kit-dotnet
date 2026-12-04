@@ -117,3 +117,185 @@ override AdminKit.AdminUserRef.GetHashCode() -> int
 override AdminKit.AdminUserRef.ToString() -> string!
 static AdminKit.AdminUserRef.operator !=(AdminKit.AdminUserRef? left, AdminKit.AdminUserRef? right) -> bool
 static AdminKit.AdminUserRef.operator ==(AdminKit.AdminUserRef? left, AdminKit.AdminUserRef? right) -> bool
+AdminKit.AdminUserBlockChange
+AdminKit.AdminUserBlockChange.AdminUserBlockChange() -> void
+AdminKit.AdminUserBlockChange.Blocked.get -> bool
+AdminKit.AdminUserBlockChange.Blocked.init -> void
+AdminKit.AdminUserBlockChange.Reason.get -> string!
+AdminKit.AdminUserBlockChange.Reason.init -> void
+AdminKit.AdminUserBlockChange.UserId.get -> string!
+AdminKit.AdminUserBlockChange.UserId.init -> void
+AdminKit.AdminUserCapabilities
+AdminKit.AdminUserCapabilities.Block = 8 -> AdminKit.AdminUserCapabilities
+AdminKit.AdminUserCapabilities.ChangeEmail = 2 -> AdminKit.AdminUserCapabilities
+AdminKit.AdminUserCapabilities.EditProfile = 1 -> AdminKit.AdminUserCapabilities
+AdminKit.AdminUserCapabilities.None = 0 -> AdminKit.AdminUserCapabilities
+AdminKit.AdminUserCapabilities.ResetPassword = 4 -> AdminKit.AdminUserCapabilities
+AdminKit.AdminUserChoice
+AdminKit.AdminUserChoice.<Clone>$() -> AdminKit.AdminUserChoice!
+AdminKit.AdminUserChoice.AdminUserChoice(string! Value, string! Label) -> void
+AdminKit.AdminUserChoice.Deconstruct(out string! Value, out string! Label) -> void
+AdminKit.AdminUserChoice.Equals(AdminKit.AdminUserChoice? other) -> bool
+AdminKit.AdminUserChoice.Label.get -> string!
+AdminKit.AdminUserChoice.Label.init -> void
+AdminKit.AdminUserChoice.Value.get -> string!
+AdminKit.AdminUserChoice.Value.init -> void
+AdminKit.AdminUserDetails
+AdminKit.AdminUserDetails.AdminUserDetails() -> void
+AdminKit.AdminUserDetails.CreatedAt.get -> System.DateTimeOffset?
+AdminKit.AdminUserDetails.CreatedAt.init -> void
+AdminKit.AdminUserDetails.DisplayName.get -> string!
+AdminKit.AdminUserDetails.DisplayName.init -> void
+AdminKit.AdminUserDetails.Email.get -> string?
+AdminKit.AdminUserDetails.Email.init -> void
+AdminKit.AdminUserDetails.EmailConfirmed.get -> bool?
+AdminKit.AdminUserDetails.EmailConfirmed.init -> void
+AdminKit.AdminUserDetails.Id.get -> string!
+AdminKit.AdminUserDetails.Id.init -> void
+AdminKit.AdminUserDetails.IsBlocked.get -> bool
+AdminKit.AdminUserDetails.IsBlocked.init -> void
+AdminKit.AdminUserDetails.LastSignInAt.get -> System.DateTimeOffset?
+AdminKit.AdminUserDetails.LastSignInAt.init -> void
+AdminKit.AdminUserDetails.PendingEmail.get -> string?
+AdminKit.AdminUserDetails.PendingEmail.init -> void
+AdminKit.AdminUserDetails.Values.get -> System.Collections.Generic.IReadOnlyDictionary<string!, object?>!
+AdminKit.AdminUserDetails.Values.init -> void
+AdminKit.AdminUserDetails.Version.get -> string?
+AdminKit.AdminUserDetails.Version.init -> void
+AdminKit.AdminUserEmailChange
+AdminKit.AdminUserEmailChange.AdminUserEmailChange() -> void
+AdminKit.AdminUserEmailChange.NewEmail.get -> string!
+AdminKit.AdminUserEmailChange.NewEmail.init -> void
+AdminKit.AdminUserEmailChange.Reason.get -> string!
+AdminKit.AdminUserEmailChange.Reason.init -> void
+AdminKit.AdminUserEmailChange.UserId.get -> string!
+AdminKit.AdminUserEmailChange.UserId.init -> void
+AdminKit.AdminUserError
+AdminKit.AdminUserError.Conflict = 3 -> AdminKit.AdminUserError
+AdminKit.AdminUserError.Invalid = 2 -> AdminKit.AdminUserError
+AdminKit.AdminUserError.None = 0 -> AdminKit.AdminUserError
+AdminKit.AdminUserError.NotFound = 1 -> AdminKit.AdminUserError
+AdminKit.AdminUserError.Rejected = 4 -> AdminKit.AdminUserError
+AdminKit.AdminUserField
+AdminKit.AdminUserField.AdminUserField() -> void
+AdminKit.AdminUserField.AuditValues.get -> bool
+AdminKit.AdminUserField.AuditValues.init -> void
+AdminKit.AdminUserField.Choices.get -> System.Collections.Generic.IReadOnlyList<AdminKit.AdminUserChoice!>!
+AdminKit.AdminUserField.Choices.init -> void
+AdminKit.AdminUserField.Editable.get -> bool
+AdminKit.AdminUserField.Editable.init -> void
+AdminKit.AdminUserField.Filterable.get -> bool
+AdminKit.AdminUserField.Filterable.init -> void
+AdminKit.AdminUserField.Key.get -> string!
+AdminKit.AdminUserField.Key.init -> void
+AdminKit.AdminUserField.Kind.get -> AdminKit.AdminUserFieldKind
+AdminKit.AdminUserField.Kind.init -> void
+AdminKit.AdminUserField.Label.get -> string!
+AdminKit.AdminUserField.Label.init -> void
+AdminKit.AdminUserField.Max.get -> object?
+AdminKit.AdminUserField.Max.init -> void
+AdminKit.AdminUserField.MaxLength.get -> int?
+AdminKit.AdminUserField.MaxLength.init -> void
+AdminKit.AdminUserField.Min.get -> object?
+AdminKit.AdminUserField.Min.init -> void
+AdminKit.AdminUserField.Pattern.get -> string?
+AdminKit.AdminUserField.Pattern.init -> void
+AdminKit.AdminUserField.Required.get -> bool
+AdminKit.AdminUserField.Required.init -> void
+AdminKit.AdminUserField.ShowInList.get -> bool
+AdminKit.AdminUserField.ShowInList.init -> void
+AdminKit.AdminUserField.Sortable.get -> bool
+AdminKit.AdminUserField.Sortable.init -> void
+AdminKit.AdminUserFieldKind
+AdminKit.AdminUserFieldKind.Boolean = 4 -> AdminKit.AdminUserFieldKind
+AdminKit.AdminUserFieldKind.Choice = 9 -> AdminKit.AdminUserFieldKind
+AdminKit.AdminUserFieldKind.Date = 7 -> AdminKit.AdminUserFieldKind
+AdminKit.AdminUserFieldKind.DateTime = 8 -> AdminKit.AdminUserFieldKind
+AdminKit.AdminUserFieldKind.DecimalNumber = 6 -> AdminKit.AdminUserFieldKind
+AdminKit.AdminUserFieldKind.MultilineText = 1 -> AdminKit.AdminUserFieldKind
+AdminKit.AdminUserFieldKind.Phone = 2 -> AdminKit.AdminUserFieldKind
+AdminKit.AdminUserFieldKind.Text = 0 -> AdminKit.AdminUserFieldKind
+AdminKit.AdminUserFieldKind.Url = 3 -> AdminKit.AdminUserFieldKind
+AdminKit.AdminUserFieldKind.WholeNumber = 5 -> AdminKit.AdminUserFieldKind
+AdminKit.AdminUserList
+AdminKit.AdminUserList.AdminUserList() -> void
+AdminKit.AdminUserList.HasMore.get -> bool
+AdminKit.AdminUserList.HasMore.init -> void
+AdminKit.AdminUserList.Items.get -> System.Collections.Generic.IReadOnlyList<AdminKit.AdminUserSummary!>!
+AdminKit.AdminUserList.Items.init -> void
+AdminKit.AdminUserList.TotalCount.get -> long?
+AdminKit.AdminUserList.TotalCount.init -> void
+AdminKit.AdminUserPasswordReset
+AdminKit.AdminUserPasswordReset.AdminUserPasswordReset() -> void
+AdminKit.AdminUserPasswordReset.Reason.get -> string!
+AdminKit.AdminUserPasswordReset.Reason.init -> void
+AdminKit.AdminUserPasswordReset.UserId.get -> string!
+AdminKit.AdminUserPasswordReset.UserId.init -> void
+AdminKit.AdminUserProfileChange
+AdminKit.AdminUserProfileChange.AdminUserProfileChange() -> void
+AdminKit.AdminUserProfileChange.Changes.get -> System.Collections.Generic.IReadOnlyDictionary<string!, object?>!
+AdminKit.AdminUserProfileChange.Changes.init -> void
+AdminKit.AdminUserProfileChange.Reason.get -> string?
+AdminKit.AdminUserProfileChange.Reason.init -> void
+AdminKit.AdminUserProfileChange.UserId.get -> string!
+AdminKit.AdminUserProfileChange.UserId.init -> void
+AdminKit.AdminUserProfileChange.Version.get -> string?
+AdminKit.AdminUserProfileChange.Version.init -> void
+AdminKit.AdminUserQuery
+AdminKit.AdminUserQuery.AdminUserQuery() -> void
+AdminKit.AdminUserQuery.Blocked.get -> bool?
+AdminKit.AdminUserQuery.Blocked.init -> void
+AdminKit.AdminUserQuery.Filters.get -> System.Collections.Generic.IReadOnlyDictionary<string!, object!>!
+AdminKit.AdminUserQuery.Filters.init -> void
+AdminKit.AdminUserQuery.PageIndex.get -> int
+AdminKit.AdminUserQuery.PageIndex.init -> void
+AdminKit.AdminUserQuery.PageSize.get -> int
+AdminKit.AdminUserQuery.PageSize.init -> void
+AdminKit.AdminUserQuery.Search.get -> string?
+AdminKit.AdminUserQuery.Search.init -> void
+AdminKit.AdminUserQuery.SortBy.get -> string?
+AdminKit.AdminUserQuery.SortBy.init -> void
+AdminKit.AdminUserQuery.SortDescending.get -> bool
+AdminKit.AdminUserQuery.SortDescending.init -> void
+AdminKit.AdminUserResult
+AdminKit.AdminUserResult.Error.get -> AdminKit.AdminUserError
+AdminKit.AdminUserResult.FieldErrors.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
+AdminKit.AdminUserResult.Message.get -> string?
+AdminKit.AdminUserResult.Succeeded.get -> bool
+AdminKit.AdminUserSummary
+AdminKit.AdminUserSummary.AdminUserSummary() -> void
+AdminKit.AdminUserSummary.CreatedAt.get -> System.DateTimeOffset?
+AdminKit.AdminUserSummary.CreatedAt.init -> void
+AdminKit.AdminUserSummary.DisplayName.get -> string!
+AdminKit.AdminUserSummary.DisplayName.init -> void
+AdminKit.AdminUserSummary.Email.get -> string?
+AdminKit.AdminUserSummary.Email.init -> void
+AdminKit.AdminUserSummary.Id.get -> string!
+AdminKit.AdminUserSummary.Id.init -> void
+AdminKit.AdminUserSummary.IsBlocked.get -> bool
+AdminKit.AdminUserSummary.IsBlocked.init -> void
+AdminKit.AdminUserSummary.Values.get -> System.Collections.Generic.IReadOnlyDictionary<string!, object?>!
+AdminKit.AdminUserSummary.Values.init -> void
+AdminKit.IAdminUserBlockStore
+AdminKit.IAdminUserBlockStore.SetBlockedAsync(AdminKit.AdminUserBlockChange! change, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<AdminKit.AdminUserResult!>!
+AdminKit.IAdminUserEmailStore
+AdminKit.IAdminUserEmailStore.RequestEmailChangeAsync(AdminKit.AdminUserEmailChange! change, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<AdminKit.AdminUserResult!>!
+AdminKit.IAdminUserPasswordStore
+AdminKit.IAdminUserPasswordStore.SendPasswordResetAsync(AdminKit.AdminUserPasswordReset! request, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<AdminKit.AdminUserResult!>!
+AdminKit.IAdminUserProfileStore
+AdminKit.IAdminUserProfileStore.UpdateProfileAsync(AdminKit.AdminUserProfileChange! change, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<AdminKit.AdminUserResult!>!
+AdminKit.IAdminUserStore
+AdminKit.IAdminUserStore.FindAsync(string! userId, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<AdminKit.AdminUserDetails?>!
+AdminKit.IAdminUserStore.SearchAsync(AdminKit.AdminUserQuery! query, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<AdminKit.AdminUserList!>!
+const AdminKit.AdminUserQuery.MaxPageSize = 100 -> int
+const AdminKit.AdminUserQuery.MaxSearchLength = 200 -> int
+override AdminKit.AdminUserChoice.Equals(object? obj) -> bool
+override AdminKit.AdminUserChoice.GetHashCode() -> int
+override AdminKit.AdminUserChoice.ToString() -> string!
+static AdminKit.AdminUserChoice.operator !=(AdminKit.AdminUserChoice? left, AdminKit.AdminUserChoice? right) -> bool
+static AdminKit.AdminUserChoice.operator ==(AdminKit.AdminUserChoice? left, AdminKit.AdminUserChoice? right) -> bool
+static AdminKit.AdminUserResult.Conflict(string? message = null) -> AdminKit.AdminUserResult!
+static AdminKit.AdminUserResult.Invalid(System.Collections.Generic.IReadOnlyDictionary<string!, string!>! fieldErrors, string? message = null) -> AdminKit.AdminUserResult!
+static AdminKit.AdminUserResult.NotFound() -> AdminKit.AdminUserResult!
+static AdminKit.AdminUserResult.Rejected(string! message) -> AdminKit.AdminUserResult!
+static AdminKit.AdminUserResult.Success() -> AdminKit.AdminUserResult!

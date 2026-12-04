@@ -51,28 +51,75 @@ internal sealed partial class AdminPermissionEvaluator(
         return definition.Sensitive && !isMfaSession ? AdminForbiddenReason.MfaRequired : null;
     }
 
-    /// <summary>Checks the access rule of a routable page. Returns null when the page may open.</summary>
+    /// <summary>
+    /// Checks the access rule of a routable page. Returns null when the page may open. A per-type
+    /// page (<see cref="AdminPageAccess.UserType"/>) is denied: its check needs the route values
+    /// (the other overload).
+    /// </summary>
     public Task<AdminForbiddenReason?> CheckPageAsync(ClaimsPrincipal? user, bool isMfaSession, Type page, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(page);
-        if (!registry.Pages.TryGetValue(page, out var rule))
+        if (RuleOf(page) is not { } rule)
         {
-            // Not a scanned page (fail closed): its rule is read again and errors deny it.
-            var errors = new List<string>();
-            rule = AdminPageScanner.Read(page, registry.Find, errors);
-            if (rule is null)
-            {
-                LogInvalidPage(logger, page.FullName, string.Join(" ", errors));
-                return Task.FromResult<AdminForbiddenReason?>(AdminForbiddenReason.MissingPermission);
-            }
+            return Task.FromResult<AdminForbiddenReason?>(AdminForbiddenReason.MissingPermission);
         }
 
         return rule.Access switch
         {
             AdminPageAccess.Anonymous => Task.FromResult<AdminForbiddenReason?>(null),
             AdminPageAccess.AnyAdmin => Task.FromResult(AdminSessionClaims.AdminIdentity(user) is null ? AdminForbiddenReason.NotSignedIn : (AdminForbiddenReason?)null),
-            _ => CheckAsync(user, isMfaSession, rule.Permission!, cancellationToken),
+            AdminPageAccess.Permission => CheckAsync(user, isMfaSession, rule.Permission!, cancellationToken),
+
+            // Fail closed: a per-type page without route values, or a rule this method does not know.
+            _ => Task.FromResult<AdminForbiddenReason?>(AdminForbiddenReason.MissingPermission),
         };
+    }
+
+    /// <summary>
+    /// Checks the access rule of a routable page with its route values. A per-type page needs a
+    /// signed-in admin, a route value <c>type</c> that is exactly (ordinal) a registered user type
+    /// key, else it is not found, and the permission <c>users.&lt;key&gt;.&lt;verb&gt;</c> built from
+    /// the registered key.
+    /// </summary>
+    public async Task<AdminPageDecision> CheckPageAsync(ClaimsPrincipal? user, bool isMfaSession, Type page, IReadOnlyDictionary<string, object?> routeValues, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(page);
+        ArgumentNullException.ThrowIfNull(routeValues);
+        if (RuleOf(page) is not { Access: AdminPageAccess.UserType } rule)
+        {
+            return AdminPageDecision.From(await CheckPageAsync(user, isMfaSession, page, cancellationToken).ConfigureAwait(false));
+        }
+
+        if (AdminSessionClaims.AdminIdentity(user) is null)
+        {
+            return AdminPageDecision.From(AdminForbiddenReason.NotSignedIn);
+        }
+
+        if (!routeValues.TryGetValue("type", out var value) || value is not string text || !registry.UserTypes.TryGetValue(text, out var key))
+        {
+            return AdminPageDecision.NotFound;
+        }
+
+        var permission = $"{Users.AdminUserTypeCatalog.ModuleId}.{key}.{rule.UserTypeVerb}";
+        return AdminPageDecision.From(await CheckAsync(user, isMfaSession, permission, cancellationToken).ConfigureAwait(false));
+    }
+
+    // The rule of a scanned page; else the rule is read again and errors deny the page (fail closed).
+    private AdminPageRule? RuleOf(Type page)
+    {
+        if (registry.Pages.TryGetValue(page, out var rule))
+        {
+            return rule;
+        }
+
+        var errors = new List<string>();
+        rule = AdminPageScanner.Read(page, registry.Find, errors);
+        if (rule is null)
+        {
+            LogInvalidPage(logger, page.FullName, string.Join(" ", errors));
+        }
+
+        return rule;
     }
 
     /// <summary>The effective permission set of an admin, by the read path of the current unit of work.</summary>

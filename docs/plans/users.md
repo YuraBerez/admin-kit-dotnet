@@ -1,8 +1,8 @@
 # Implementation plan: users module (#8)
 
 - Issue: #8 (Users module: several app user types via `IAdminUserStore`)
-- Status: plan review round 2 (round 1: CHANGES, 2 🔴, 1 🟠, 1 🟡; all fixed in this text). Q1 to
-  Q12 are decisions (section 16). No code yet.
+- Status: approved (plan review round 2). Q1 to Q12 are decisions (section 16). Spikes S1 to S3
+  done (section 14). PR 1 in progress.
 - Fixed decisions: ADR-0006 (module API), ADR-0007 (one `IAdminUserStore` per user type),
   ADR-0009 and ADR-0010 (public API), `docs/architecture.md` (sections "App users", "Module API",
   "Security model"), the modules plan ([modules.md](modules.md): `AdminKitBuilder.AddUserStore(key,
@@ -59,7 +59,7 @@ AddAdminKit(...).AddUserStore<CustomerStore>("customer", t => { t.DisplayName = 
    ▼
 AdminUserTypeCatalog (frozen with the module catalog)
    ▼
-pages /users/{type}, /users/{type}/{id}  ──►  AdminUserService (internal, scoped)
+pages /users/{type}, /users/{type}/details?id=  ──►  AdminUserService (internal, scoped)
 actions (runner, #7 PR 3)               ──►      │ permission check (database path for writes)
 change email dialog, profile edit form  ──►      │ child DI scope + timeout per store call
                                                   │ IAdminAuditLog.WriteAroundAsync (writes)
@@ -248,7 +248,7 @@ form and the start checks need no store call.
 public enum AdminUserFieldKind
 {
     Text = 0, MultilineText = 1, Phone = 2, Url = 3,
-    Boolean = 4, Integer = 5, Decimal = 6, Date = 7, DateTime = 8, Choice = 9,
+    Boolean = 4, WholeNumber = 5, DecimalNumber = 6, Date = 7, DateTime = 8, Choice = 9,
 }
 
 public sealed class AdminUserField
@@ -272,7 +272,7 @@ public sealed class AdminUserField
     public int? MaxLength { get; init; }
     public string? Pattern { get; init; }
 
-    /// Integer, Decimal, Date, DateTime: inclusive limits, of the value type of the kind.
+    /// WholeNumber, DecimalNumber, Date, DateTime: inclusive limits, of the value type of the kind.
     public object? Min { get; init; }
     public object? Max { get; init; }
 
@@ -361,7 +361,7 @@ public sealed class AdminUserResult
 The contract has no member that can carry a password, a hash or a token back to AdminKit.
 
 **Type scope is a contract rule, and AdminKit checks it too.** AdminKit cannot see the type of a
-user ID, so the store must keep the rule above (otherwise `/users/customer/<partner id>` with
+user ID, so the store must keep the rule above (otherwise `/users/customer/details?id=<partner id>` with
 `users.customer.*` reads or blocks a partner). AdminKit adds what it can:
 
 - The detail page renders the header, the profile, the action bar and the tabs only after
@@ -544,11 +544,11 @@ only built-in modules use; `AdminMenu` filters it by the permission.
   in PR 3.
 - States: loading, empty ("No users match"), error (section 9) with a retry button.
 
-### User detail `/users/{type}/{id}`
+### User detail `/users/{type}/details?id=...`
 
-- The ID is percent-encoded in the link (`Uri.EscapeDataString`) and decoded once. IDs with `/`,
-  `+`, `|`, `@` are tested (spike S2; if a slash ID cannot round-trip, the fallback is
-  `/users/{type}/details?id=...`, Q7).
+- Route `/users/{type}/details?id=...` (spike S2, Q7): the ID is percent-encoded in the query
+  string (`Uri.EscapeDataString`) and decoded once by `[SupplyParameterFromQuery]`. IDs with `/`,
+  `+`, `|`, `@`, `%2F` are tested.
 - Header: display name, email (with "pending: <email>" when `PendingEmail` is set), status chip,
   created and last sign-in, the action bar (row actions, PR 3), the "Change email" button
   (with `change_email` and the capability).
@@ -718,7 +718,7 @@ read-only) in a new `Scenario`.
 
 - Deny matrix over the per-type pages: no roles, other type's permission, holder, unknown type;
   sensitive writes without MFA. Cross-type row: a holder of all `users.customer.*` opens
-  `/users/customer/<partner id>` and gets not found, no tab renders, and a block of that ID
+  `/users/customer/details?id=<partner id>` and gets not found, no tab renders, and a block of that ID
   returns not found with no change to the partner.
 - Prerender of `/users/customer` without the permission renders no user data. A search does not
   change the URL.
@@ -755,6 +755,26 @@ admin page in this code base.
 - S3: `AdminRouteView` can read route values for the per-type check before the page renders, in
   prerender and interactive mode.
 
+Results (2026-12-04, .NET 10, Chromium through Playwright against Kestrel):
+
+- **S1 passes.** A scope from `IServiceScopeFactory` with `AdminContext.CopyFrom(circuitContext)`
+  (new internal method: principal, remote IP, correlation ID) gives a keyed scoped store an
+  `IAdminContext` with the acting admin, the IP and the correlation ID of the circuit. The
+  `AdminUnitOfWork` in the child scope is the same singleton.
+- **S2: the path form fails one case; Q7 takes the query string.** A temporary page
+  `/module/item/{id}` and a page `/module/item?id=` (`[SupplyParameterFromQuery]`) were loaded with
+  `Uri.EscapeDataString(id)` as a prerender GET, as a full browser load (prerender, then the
+  circuit) and as an in-circuit navigation. In the path form, `a/b`, `a+b`, `a|b`,
+  `user@example.com`, `a b`, `ü-ß`, `a?b#c&d=e`, `%`, `100%`, `x%41y`, `x%25y` and leading or
+  trailing spaces round-trip in all three modes. An ID that contains the text `%2F` or `%2f`
+  (for example `x%2Fy`) arrives as `x/y` in all three modes: the server keeps `%2F` encoded in the
+  path, and the router decodes it a second time. That is a different user ID, not an error. The
+  query form round-trips every case above, `x%2Fy` included. So the detail page is
+  `/users/{type}/details?id=<Uri.EscapeDataString(id)>` (section 6, Q7), and the list links to it.
+- **S3 passes.** The route values (`type`) reach the route view and the page in prerender, in the
+  first interactive render and after an in-circuit navigation (shown by the S2 pages, whose
+  parameters come from `RouteData.RouteValues`).
+
 ## 15. Risks
 
 | # | Risk | Mitigation |
@@ -780,7 +800,7 @@ admin page in this code base.
 | Q4 | Profile edit audit: values or field keys only | Field keys only; values only for fields with `AuditValues = true`; never email addresses |
 | Q5 | Audit reads (open a user's details) | Not in 0.1 (volume, and the audit page itself is not audited); an option later if a host needs access logs |
 | Q6 | Paging: offset with optional total, or a cursor | Offset + optional `TotalCount` + `HasMore` in 0.1 |
-| Q7 | User ID in the path or in the query string | Path with percent-encoding only if spike S2 passes; else the query string `/users/{type}/details?id=...` |
+| Q7 | User ID in the path or in the query string | Path with percent-encoding only if spike S2 passes; else the query string `/users/{type}/details?id=...`. Result: query string (S2: an ID with the text `%2F` does not round-trip in the path) |
 | Q8 | Start PR 1 before #7 PR 3 (the modules plan says #8 starts after it) | Yes: PR 1 needs only merged code; PR 2 waits for #45, PR 3 for #7 PR 3 |
 | Q9 | Reason: required for which writes | Required for block, unblock, reset password and change email; optional for a profile edit |
 | Q10 | Store timeout | Per user type, default 30 seconds, 1 second to 5 minutes |
@@ -818,3 +838,10 @@ Each PR: `scripts/check.sh` passes, `CHANGELOG.md` `[Unreleased]` entry,
   key (section 6); the child scope also gets the remote IP (section 9). Also: `Url` values render
   as links only for http, https, mailto; `NotifiesOldEmail` for the email change; timeouts surface
   for a store that ignores cancellation. Q1 to Q12 recorded as decisions.
+- Spikes (PR 1): S1 and S3 pass; S2 moves the detail page to `/users/{type}/details?id=...` (Q7).
+- PR 1 changes: the field kinds `Integer` and `Decimal` are `WholeNumber` and `DecimalNumber`
+  (analyzer CA1720 refuses a member name that is a type name, and no rule is suppressed). The V17
+  extension checks the user tabs of #45 (merged before PR 1); the actions get it with #7 PR 3.
+  An unknown user type shows the not-found content in the layout with status
+  200: a status change in the middle of a page render ends the response. The menu group Users
+  has the order 1100 (after Administration, 1000).

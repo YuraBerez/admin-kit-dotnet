@@ -1,8 +1,10 @@
 using AdminKit.Authorization;
+using AdminKit.Components;
 using AdminKit.Data;
 using AdminKit.Roles;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Rendering;
+using Microsoft.Extensions.Localization;
 
 namespace AdminKit.Shell;
 
@@ -20,7 +22,7 @@ namespace AdminKit.Shell;
 internal sealed class AdminRouteView : ComponentBase, IDisposable
 {
     private RouteData? _shown;
-    private AdminForbiddenReason? _reason;
+    private AdminPageDecision _decision;
 
     [Parameter, EditorRequired]
     public RouteData RouteData { get; set; } = default!;
@@ -40,6 +42,9 @@ internal sealed class AdminRouteView : ComponentBase, IDisposable
     [Inject]
     private AdminUnitOfWork UnitOfWork { get; set; } = default!;
 
+    [Inject]
+    private IStringLocalizer<AdminKitStrings> Strings { get; set; } = default!;
+
     public void Dispose()
     {
         Changes.Changed -= OnPermissionsChanged;
@@ -55,7 +60,8 @@ internal sealed class AdminRouteView : ComponentBase, IDisposable
     protected override async Task OnParametersSetAsync()
     {
         var routeData = RouteData;
-        var reason = await Authorization.CheckPageAsync(routeData.PageType).ConfigureAwait(true);
+        var decision = await Authorization.CheckPageAsync(routeData.PageType, routeData.RouteValues).ConfigureAwait(true);
+        var reason = decision.Reason;
         if (!ReferenceEquals(routeData, RouteData))
         {
             // A newer navigation runs its own check.
@@ -72,7 +78,7 @@ internal sealed class AdminRouteView : ComponentBase, IDisposable
         }
 
         _shown = routeData;
-        _reason = reason;
+        _decision = decision;
     }
 
     // Raised on the thread of the commit, maybe of another circuit: back to this renderer.
@@ -90,13 +96,15 @@ internal sealed class AdminRouteView : ComponentBase, IDisposable
         }
 
         // In a unit the evaluator reads the database (no cache), as a write does.
-        var reason = database
-            ? await UnitOfWork.ExecuteAsync(ct => Authorization.CheckPageAsync(shown.PageType, ct)).ConfigureAwait(true)
-            : await Authorization.CheckPageAsync(shown.PageType).ConfigureAwait(true);
-        if (!ReferenceEquals(shown, _shown) || reason == _reason)
+        var decision = database
+            ? await UnitOfWork.ExecuteAsync(ct => Authorization.CheckPageAsync(shown.PageType, shown.RouteValues, ct)).ConfigureAwait(true)
+            : await Authorization.CheckPageAsync(shown.PageType, shown.RouteValues).ConfigureAwait(true);
+        if (!ReferenceEquals(shown, _shown) || decision == _decision)
         {
             return;
         }
+
+        var reason = decision.Reason;
 
         if (reason == AdminForbiddenReason.NotSignedIn)
         {
@@ -110,7 +118,7 @@ internal sealed class AdminRouteView : ComponentBase, IDisposable
             return;
         }
 
-        _reason = reason;
+        _decision = decision;
         StateHasChanged();
     }
 
@@ -122,7 +130,34 @@ internal sealed class AdminRouteView : ComponentBase, IDisposable
             return;
         }
 
-        if (_reason is null)
+        if (_decision.IsNotFound)
+        {
+            // An unknown user type: the not-found content, before any page content renders. Not the
+            // NotFound page: a status change in the middle of a page render ends the response.
+            var title = Strings["NotFoundTitle"].Value;
+            var text = Strings["NotFoundText"].Value;
+            builder.OpenComponent<LayoutView>(6);
+            builder.AddComponentParameter(7, nameof(LayoutView.Layout), typeof(AdminLayout));
+            builder.AddComponentParameter(8, nameof(LayoutView.ChildContent), (RenderFragment)(content =>
+            {
+                content.OpenElement(0, "div");
+                content.AddAttribute(1, "class", "adminkit-route-not-found");
+                content.OpenComponent<AdminPage>(2);
+                content.AddComponentParameter(3, nameof(AdminPage.Title), title);
+                content.AddComponentParameter(4, nameof(AdminPage.ChildContent), (RenderFragment)(page =>
+                {
+                    page.OpenElement(0, "p");
+                    page.AddContent(1, text);
+                    page.CloseElement();
+                }));
+                content.CloseComponent();
+                content.CloseElement();
+            }));
+            builder.CloseComponent();
+            return;
+        }
+
+        if (_decision.Reason is null)
         {
             builder.OpenComponent<RouteView>(0);
             builder.AddComponentParameter(1, nameof(RouteView.RouteData), _shown);
@@ -131,7 +166,7 @@ internal sealed class AdminRouteView : ComponentBase, IDisposable
             return;
         }
 
-        var mfa = _reason == AdminForbiddenReason.MfaRequired;
+        var mfa = _decision.Reason == AdminForbiddenReason.MfaRequired;
         builder.OpenComponent<LayoutView>(3);
         builder.AddComponentParameter(4, nameof(LayoutView.Layout), typeof(AdminLayout));
         builder.AddComponentParameter(5, nameof(LayoutView.ChildContent), (RenderFragment)(content =>

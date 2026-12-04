@@ -17,6 +17,12 @@ internal sealed record AdminUserTabDefinition(Type Component, string Title, stri
 /// <summary>A widget of the dashboard.</summary>
 internal sealed record AdminWidgetDefinition(Type Component, string Title, string Permission, int Order, string ModuleId);
 
+/// <summary>
+/// A menu link of a built-in module without a page type (for example one link per user type to a
+/// page with a route parameter). The menu shows it when the admin holds <paramref name="Permission"/>.
+/// </summary>
+internal sealed record AdminMenuLinkDefinition(string Href, string Title, Type? Strings, string Group, string? Icon, int Order, string Permission);
+
 /// <summary>What one module recorded in its <see cref="IAdminModule.Configure"/>.</summary>
 internal sealed class AdminModuleEntry(IAdminModule module, string id, string displayName, int order, bool isBuiltIn)
 {
@@ -47,6 +53,9 @@ internal sealed class AdminModuleEntry(IAdminModule module, string id, string di
     public List<AdminUserTabDefinition> UserTabs { get; } = [];
 
     public List<AdminWidgetDefinition> Widgets { get; } = [];
+
+    /// <summary>Menu links without a page type; only built-in modules add them (no public path).</summary>
+    public List<AdminMenuLinkDefinition> MenuLinks { get; } = [];
 
     /// <summary>"Module 'id' (Type)", the start of every error line of this module.</summary>
     public string Name => $"Module '{Id}' ({Type.FullName})";

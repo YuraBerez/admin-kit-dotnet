@@ -15,10 +15,21 @@ internal enum AdminPageAccess
 
     /// <summary><c>[AllowAnonymous]</c>: no sign-in, for example the not-found page (AdminKit pages only).</summary>
     Anonymous = 2,
+
+    /// <summary>
+    /// <c>[AdminUserTypePermission]</c>: the permission <c>users.&lt;type&gt;.&lt;verb&gt;</c> of the user
+    /// type in the route (AdminKit pages only). A check without route values denies.
+    /// </summary>
+    UserType = 3,
 }
 
 /// <summary>The access rule of a routable admin page.</summary>
-internal sealed record AdminPageRule(Type Page, IReadOnlyList<string> Routes, AdminPageAccess Access, string? Permission);
+/// <param name="Page">The page.</param>
+/// <param name="Routes">Its route templates.</param>
+/// <param name="Access">The kind of rule.</param>
+/// <param name="Permission">The permission of <see cref="AdminPageAccess.Permission"/>.</param>
+/// <param name="UserTypeVerb">The verb of <see cref="AdminPageAccess.UserType"/>.</param>
+internal sealed record AdminPageRule(Type Page, IReadOnlyList<string> Routes, AdminPageAccess Access, string? Permission, string? UserTypeVerb = null);
 
 /// <summary>
 /// Reads the access rule of every routable component in the page assemblies. #5 scans the
@@ -48,10 +59,11 @@ internal static class AdminPageScanner
         var where = $"{page.FullName} ({string.Join(", ", routes.Select(r => "'" + r + "'"))})";
         var permission = page.GetCustomAttribute<AdminPermissionAttribute>(inherit: false);
         var anyAdmin = page.IsDefined(typeof(AdminAnyAdminAttribute), inherit: false);
+        var userType = page.GetCustomAttribute<AdminUserTypePermissionAttribute>(inherit: false);
         // Inherited, as the endpoint metadata reads it: [AllowAnonymous] on a base class turns off
         // endpoint authorization for the page.
         var anonymous = page.GetCustomAttributes(inherit: true).OfType<IAllowAnonymous>().Any();
-        var count = (permission is null ? 0 : 1) + (anyAdmin ? 1 : 0) + (anonymous ? 1 : 0);
+        var count = (permission is null ? 0 : 1) + (anyAdmin ? 1 : 0) + (anonymous ? 1 : 0) + (userType is null ? 0 : 1);
         var isAdminKitPage = page.Assembly == typeof(AdminPageScanner).Assembly;
         var errorCount = errors.Count;
 
@@ -64,7 +76,7 @@ internal static class AdminPageScanner
             errors.Add($"The admin page {where} has more than one of [AdminPermission], [AdminAnyAdmin] and [AllowAnonymous]. Use exactly one.");
         }
 
-        if (page.GetCustomAttributes(inherit: true).OfType<IAuthorizeData>().Any(a => a is not AdminPermissionAttribute and not AdminAnyAdminAttribute))
+        if (page.GetCustomAttributes(inherit: true).OfType<IAuthorizeData>().Any(a => a is not AdminPermissionAttribute and not AdminAnyAdminAttribute and not AdminUserTypePermissionAttribute))
         {
             errors.Add($"The admin page {where} has an [Authorize] attribute. Use [AdminPermission(\"...\")] instead.");
         }
@@ -79,6 +91,16 @@ internal static class AdminPageScanner
             errors.Add($"The admin page {where} has [AllowAnonymous]. Only AdminKit's own pages can be anonymous; use [AdminPermission(\"...\")].");
         }
 
+        if (userType is not null && !isAdminKitPage)
+        {
+            errors.Add($"The admin page {where} has [AdminUserTypePermission]. Only AdminKit's own pages can use it.");
+        }
+
+        if (userType is not null && (routes.Count == 0 || !routes.All(r => r.Contains("{type}", StringComparison.Ordinal))))
+        {
+            errors.Add($"The admin page {where} has [AdminUserTypePermission], but a route has no parameter {{type}}.");
+        }
+
         if (permission is not null && findPermission(permission.Permission) is null)
         {
             errors.Add($"The admin page {where} needs the permission '{permission.Permission}', which is not registered.");
@@ -87,6 +109,11 @@ internal static class AdminPageScanner
         if (errors.Count != errorCount)
         {
             return null;
+        }
+
+        if (userType is not null)
+        {
+            return new AdminPageRule(page, routes, AdminPageAccess.UserType, null, userType.Verb);
         }
 
         return permission is not null

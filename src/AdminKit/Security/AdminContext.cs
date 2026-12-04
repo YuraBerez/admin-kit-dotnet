@@ -19,6 +19,9 @@ internal sealed class AdminContext(AdminAuthenticationState authentication) : IA
 
     public IPAddress? RemoteIp { get; private set; }
 
+    /// <summary>The admin principal of the scope.</summary>
+    public ClaimsPrincipal User => authentication.User;
+
     public string CorrelationId { get; internal set; } = Guid.NewGuid().ToString("N");
 
     public void Capture(HttpContext context)
@@ -27,6 +30,18 @@ internal sealed class AdminContext(AdminAuthenticationState authentication) : IA
         authentication.Set(context.User);
         RemoteIp = context.Connection.RemoteIpAddress;
         CorrelationId = Activity.Current is { } activity ? activity.TraceId.ToString() : context.TraceIdentifier;
+    }
+
+    /// <summary>
+    /// Copies the principal, the remote IP and the correlation ID of another scope, for a child
+    /// scope that runs a call for that scope (for example a user store call).
+    /// </summary>
+    public void CopyFrom(AdminContext other)
+    {
+        ArgumentNullException.ThrowIfNull(other);
+        authentication.Set(other.User);
+        RemoteIp = other.RemoteIp;
+        CorrelationId = other.CorrelationId;
     }
 
     /// <summary>The actor of a principal: the admin with the display name of its session claims, or anonymous.</summary>

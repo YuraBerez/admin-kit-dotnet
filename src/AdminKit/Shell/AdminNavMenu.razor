@@ -50,13 +50,16 @@
 
     private async Task FilterAsync()
     {
-        var visible = new List<AdminMenuGroup>();
+        var shown = new List<AdminMenuGroup>();
         foreach (var group in Menu.Groups)
         {
             var items = new List<AdminMenuItem>();
             foreach (var item in group.Items)
             {
-                if (await Access.CheckPageAsync(item.Page) is null)
+                var visible = item.Page is null
+                    ? item.Permission is { } permission && await Access.HasPermissionAsync(permission)
+                    : await Access.CheckPageAsync(item.Page) is null;
+                if (visible)
                 {
                     items.Add(item);
                 }
@@ -64,11 +67,11 @@
 
             if (items.Count > 0)
             {
-                visible.Add(group with { Items = items });
+                shown.Add(group with { Items = items });
             }
         }
 
-        _groups = visible;
+        _groups = shown;
     }
 
     // A title is a key of the module strings; without strings, or without the key, it shows as it is.
