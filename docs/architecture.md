@@ -166,7 +166,27 @@ AdminKit never reads `X-Forwarded-For` itself. Behind a proxy, the host runs
 `UseForwardedHeaders` before `MapAdminKit` and sets `KnownProxies` or `KnownNetworks` to its real
 proxies only. If the host trusts every source, a client can fake its IP and pass the allowlist.
 AdminKit logs a warning on start when the allowlist is on and forwarded headers trust every
-source. In a circuit, the IP is the one captured when the circuit started.
+source (it reads the registered `ForwardedHeadersOptions`; options given inline to
+`UseForwardedHeaders(new ForwardedHeadersOptions { ... })` are not visible to it). In a circuit,
+the IP is the one captured when the circuit started.
+
+### Host and IP allowlist
+
+- `o.RequireHost("admin.example.com", ...)`: an admin request with another `Host` gets 404 (empty,
+  before authentication and before the 404 page). The rules are those of `RequireHost` endpoint
+  metadata: `name` matches every port, `name:port` one port (the default port of the scheme when
+  the header has none), `name:*` every port, `*.example.com` every subdomain (not
+  `example.com`). The `Host` header comes from the client, so this is not access control on its
+  own when clients can reach the application without the proxy that routes by host name.
+- `o.AllowNetworks("10.0.0.0/8", "2001:db8::/32", ...)`: an admin request from a
+  `RemoteIpAddress` outside every network gets 404. An IPv4-mapped IPv6 address is checked as
+  IPv4. A value that is not CIDR, or has bits set after the prefix (`10.0.0.1/8`), stops the start.
+- Both can be called many times (the names and networks add up); a request must match both
+  lists when both are set. Host endpoints outside the prefix do not change.
+- When AdminKit is the host's implicit default scheme, the host's authentication validates the
+  admin cookie before the branch. For a request that the allowlist or the `Sec-Fetch-Site` check
+  refuses, `OnValidatePrincipal` rejects the principal first: no stamp check (no database read),
+  no renewal, and the cookie is not deleted. The cookie handler only decrypts the ticket.
 
 ## Request and auth flow
 
@@ -250,8 +270,15 @@ source. In a circuit, the IP is the one captured when the circuit started.
   when there was input after the last keep-alive, the layout calls
   `GET {prefix}/_session/keepalive` (204) with the header `X-AdminKit-Session: keepalive`. That
   request always renews the cookie; `auth_time` stays, so the absolute limit applies. Without the
-  header, or with a `Sec-Fetch-Site` other than `same-origin`, it gives 400 and does not renew: a
-  page of another origin cannot send the header without a CORS preflight.
+  header it gives 400 and does not renew: a page of another origin cannot send the header without
+  a CORS preflight. With a `Sec-Fetch-Site` of another origin the branch refuses it first (403).
+- **Renewal only for the admin's own requests.** The cookie handler's own sliding renewal is off:
+  it runs before `OnValidatePrincipal` for every request that carries the cookie, and the
+  `SameSite=Strict` cookie also goes with every request of a same-site page on another origin
+  (`app.example.com` against `admin.example.com`). AdminKit renews in `OnValidatePrincipal` with
+  the same rule (less than half of `IdleTimeout` left), and also after a stamp check and on the
+  keep-alive, only when `Sec-Fetch-Site` is absent, `same-origin` or `none`. A navigation from
+  another origin is signed in, but does not extend the session.
 - **Sign-out** (POST) deletes both cookies and renews the security stamp, so the other tabs and
   circuits of the browser (and other devices) end at their next stamp check.
 - **Cookie path.** The branch sets the authentication feature (`{host PathBase}{prefix}`) in its
@@ -262,6 +289,13 @@ source. In a circuit, the IP is the one captured when the circuit started.
   `Origin` must be the own origin; a GET or HEAD without `Origin` is refused only when
   `Sec-Fetch-Site` is present and not `same-origin` (so long polling works). A proxy that ends
   TLS needs forwarded headers, else the own origin is `http://...` and the hub gets 403.
+- **`Sec-Fetch-Site` check**, for every admin request, before authentication: a request with
+  `Sec-Fetch-Site` present and not `same-origin` gets 403 (empty), except a top-level navigation
+  (GET or HEAD with `Sec-Fetch-Mode: navigate` and `Sec-Fetch-Dest: document`), so links and
+  bookmarks to the admin work. A frame, a form post, a script, an image or a fetch of another
+  origin is refused. A request without the header (an old browser, a client that is not a
+  browser) is not refused; the `SameSite=Strict` cookie, antiforgery and the hub `Origin` check
+  stay the controls there.
 - **Rate limit.** POSTs to the four sign-in forms: a fixed window of one minute,
   `SignIn.RateLimitPerMinute` per client address (IPv6 as /64), no queue, no global limit. Over
   the limit: 429 with `Retry-After`, no database work.
@@ -546,7 +580,12 @@ Warning: these keys encrypt the admin cookie and the TOTP secrets in the same da
 the database then gives both the encrypted secrets and the keys. With this option, the host must
 also protect the keys at rest with a key that is not in the database (for example
 `ProtectKeysWithCertificate` or a key management service). AdminKit logs a warning on start when
-the option is on and no key protection is configured.
+the option is on and no key protection is configured (`KeyManagementOptions.XmlEncryptor` is
+null after configuration). The repository is set in a post-configure step; when the host also
+set a repository (`PersistKeysTo...`), the start fails instead of one of them being used
+silently. The keys are read and written on a plain connection of the AdminKit data source,
+outside any unit of work (Data Protection calls the repository synchronously). The table comes
+with the migration `Admins`, so the migrations must run before the first request.
 
 ### Subscriptions data (v0.2)
 
@@ -915,17 +954,51 @@ key that is not in the `.resx` file.
 The admin branch sends this policy:
 
 ```text
-default-src 'self'; script-src 'self' 'nonce-{nonce}'; style-src 'self' 'unsafe-inline';
-img-src 'self' data:; connect-src 'self'; font-src 'self'; frame-ancestors 'none';
-base-uri 'self'; form-action 'self'
+default-src 'self'; script-src 'nonce-{nonce}' 'strict-dynamic' 'self'; style-src 'self' 'unsafe-inline';
+img-src 'self' data:; connect-src 'self'; font-src 'self'; object-src 'none';
+frame-ancestors 'none'; base-uri 'self'; form-action 'self'
 ```
+
+The nonce is 16 random bytes (base64), one per request, kept on the `HttpContext` (not in a
+scoped service: the 404 page renders again in a new scope). Every `<script>` that the shell
+renders has it. The headers are set in `Response.OnStarting`, so pages, errors and the empty
+404, 403 and 429 responses of the branch get them:
+
+| Header | Value | Where |
+|---|---|---|
+| `Content-Security-Policy` | The policy above. A host policy stays: both apply | HTML responses |
+| `Strict-Transport-Security` | `max-age=31536000` (`o.Hsts`, default true) | HTTPS, not `localhost`, `127.0.0.1`, `::1`; never in place of a host header (`UseHsts`) |
+| `X-Content-Type-Options` | `nosniff` | All (a host value stays) |
+| `Referrer-Policy` | `no-referrer` | All (a host value stays) |
+| `X-Frame-Options` | `DENY` (also in place of the `SAMEORIGIN` of antiforgery) | HTML |
+| `Cache-Control` | `no-store` | HTML |
+| `Permissions-Policy` | `camera=(), microphone=(), geolocation=()` | HTML (a host value stays) |
+
+**Host header middleware.** `OnStarting` callbacks run in reverse order of registration, so a
+host middleware before `MapAdminKit` that writes headers in its own `OnStarting` callback runs
+after the admin one. On an admin request the branch replaces `IHttpResponseFeature` with one whose
+header dictionary locks the admin `Content-Security-Policy`, `X-Frame-Options` and page
+`Cache-Control` once they are set: a later write of a CSP adds the host policy next to the admin
+one (both apply), other writes and removes of the locked headers do nothing. A middleware that
+kept a reference to the header dictionary from before the branch can still replace them, so host
+header middleware should skip the admin prefix (`app.UseWhen(c => !c.Request.Path.StartsWithSegments("/admin"), ...)`)
+or append and not overwrite.
+
+Blazor's own `frame-ancestors 'self'` policy of the interactive server endpoint is turned off
+(`ContentSecurityFrameAncestorsPolicy = null`): the branch policy already has
+`frame-ancestors 'none'` on every HTML response.
 
 - `style-src 'unsafe-inline'` is required: Blazor and MudBlazor set `style` attributes, and
   `MudThemeProvider` renders an inline `<style>`. Nonces do not cover style attributes. So the
   XSS protection for styles rests on Razor encoding, not on the CSP.
-- `script-src` has no `'unsafe-inline'`. The inline `<ImportMap/>` script gets the nonce.
+- `script-src` has no `'unsafe-inline'`. With `'strict-dynamic'`, a CSP3 browser runs only
+  scripts with the nonce and the scripts that they load (Blazor JS initializers, the `import()`
+  of `adminkit-session.js`); it ignores `'self'`, so after an HTML injection a script URL of the
+  own origin (an upload, a host file) without the nonce does not run. An older browser falls
+  back to `'self'`.
 - `connect-src 'self'` covers the Blazor hub WebSocket on the same origin.
-- A test renders the shell and the main pages in a browser and fails on a CSP violation.
+- A test renders the sign-in pages, the enrollment page, the interactive shell (with its hub
+  connection) and the 404 page in Chromium (Playwright) and fails on a CSP violation.
 
 ### Threats (admin embedded next to a public API)
 

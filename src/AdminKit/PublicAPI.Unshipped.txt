@@ -17,6 +17,9 @@ AdminKit.AdminKitOptions.AllowUnpersistedDataProtectionKeys.get -> bool
 AdminKit.AdminKitOptions.AllowUnpersistedDataProtectionKeys.set -> void
 AdminKit.AdminKitOptions.ApplyMigrationsOnStart.get -> bool
 AdminKit.AdminKitOptions.ApplyMigrationsOnStart.set -> void
+AdminKit.AdminKitOptions.AllowNetworks(params string![]! cidrs) -> AdminKit.AdminKitOptions!
+AdminKit.AdminKitOptions.Hsts.get -> bool
+AdminKit.AdminKitOptions.Hsts.set -> void
 AdminKit.AdminKitOptions.Invitations.get -> AdminKit.AdminInvitationOptions!
 AdminKit.AdminKitOptions.Mfa.get -> AdminKit.AdminMfaPolicy
 AdminKit.AdminKitOptions.Mfa.set -> void
@@ -26,7 +29,9 @@ AdminKit.AdminKitOptions.MigrationsGrantTo.get -> string?
 AdminKit.AdminKitOptions.MigrationsGrantTo.set -> void
 AdminKit.AdminKitOptions.Password.get -> AdminKit.AdminPasswordOptions!
 AdminKit.AdminKitOptions.Session.get -> AdminKit.AdminSessionOptions!
+AdminKit.AdminKitOptions.RequireHost(params string![]! hosts) -> AdminKit.AdminKitOptions!
 AdminKit.AdminKitOptions.SignIn.get -> AdminKit.AdminSignInOptions!
+AdminKit.AdminKitOptions.StoreDataProtectionKeysInAdminSchema() -> AdminKit.AdminKitOptions!
 AdminKit.AdminKitOptions.TotpIssuer.get -> string?
 AdminKit.AdminKitOptions.TotpIssuer.set -> void
 AdminKit.AdminKitOptions.UseNpgsql(string! connectionString) -> AdminKit.AdminKitOptions!

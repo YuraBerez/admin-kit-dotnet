@@ -829,6 +829,52 @@ and PR 4.
   The interactive long-polling test (a click in a circuit) needs a browser; PR 2 tests the
   long-polling transport over HTTP (negotiate, handshake POST with `Origin`, poll GET without it).
 
+### Spike results and details found in PR 3
+
+| ID | Result |
+|---|---|
+| A3 | Pass. With the CSP of section 9, `blazor.web.js`, MudBlazor and `adminkit-session.js` load, and the circuit connects over the WebSocket, without a violation on `/login`, `/login/mfa`, `/login/enroll` (inline SVG QR code), the interactive dashboard and the 404 page (Chromium, Playwright). The shell has no `<ImportMap>` (core PR 3), so the nonce is only on the two `<script>` tags |
+
+- **`Sec-Fetch-Site` for every admin request** (the gap that the PR 2 review found). The hub had
+  the rule, but the cookie handler slides the cookie for every request that carries it, before
+  `OnValidatePrincipal`, and the `SameSite=Strict` cookie also goes with the requests of a
+  same-site page on another origin. So such a page could keep an unused session alive with an
+  image tag. Now: (1) a branch step refuses (403) a request whose `Sec-Fetch-Site` is present
+  and not `same-origin`, except a top-level navigation (GET or HEAD, `navigate`, `document`);
+  (2) the handler's `SlidingExpiration` is off, and `OnValidatePrincipal` renews (sliding rule,
+  stamp check, keep-alive) only when `Sec-Fetch-Site` is absent, `same-origin` or `none`. Step 2
+  is needed because in a host without its own scheme the cookie is validated before the branch.
+  The keep-alive of another origin gets 403 now (was 400).
+- **`X-Frame-Options` is always `DENY`.** Antiforgery sets `SAMEORIGIN` on every page with a form,
+  so "keep a host value" would have kept it. The other general headers keep a host value.
+- **Blazor's own CSP is off.** The interactive server endpoint of .NET 10 adds
+  `frame-ancestors 'self'` as a second CSP header; `ContentSecurityFrameAncestorsPolicy = null`
+  removes it, since the branch policy has `frame-ancestors 'none'` on every HTML response.
+- **`object-src 'none'`** is added to the architecture policy (plugins are not used).
+- **`'strict-dynamic'`** (review of PR 3): with `'self'` alone the nonce added no protection,
+  because every script URL of the host origin was allowed. A browser test injects a same-origin
+  `<script src>` without the nonce and checks that it is blocked.
+- **Admin headers are locked** (review of PR 3). A host `OnStarting` callback registered before the
+  branch runs after the admin one and could replace the CSP, `X-Frame-Options` and
+  `Cache-Control`. The branch wraps `IHttpResponseFeature` so those three keep the admin value (a
+  host CSP is added next to it).
+- **Refused requests skip the session check** (review of PR 3). With AdminKit as the host's only
+  scheme the cookie is validated before the branch; `OnValidatePrincipal` now rejects a request
+  that the allowlist or the `Sec-Fetch-Site` check refuses before the stamp check and renewal.
+- **The nonce is on the `HttpContext`**, not in a scoped `AdminCspNonce` service: the 404 page is
+  rendered again in a new scope and must use the nonce of the header.
+- **Key store and a host repository** together stop the start (`InvalidOperationException`)
+  instead of one of them being used silently. The table came with the migration `Admins` in
+  PR 1, so PR 3 has no migration.
+- **`AllowNetworks`** refuses a network with bits set after the prefix (`10.0.0.1/8`): .NET 10
+  `IPNetwork.TryParse` accepts it.
+- **Browser test dependency.** The CSP browser test uses `Microsoft.Playwright` in the
+  integration tests only (not packed; ADR-0008 is about package dependencies). The test installs
+  Chromium on the first run.
+- **Not in PR 3, moved to PR 4:** `/setup`, `/step-up` and the own profile page (with
+  re-enrollment). Section 15 does not list them for PR 3; they stay together (section 13, PR 2).
+  The browser test covers `/invite` and `/admins` when PR 4 adds them.
+
 ## 14. Risks
 
 - **R1: lockout as denial of service.** Anybody who knows an admin email can keep it locked
@@ -885,7 +931,8 @@ and PR 4.
    URL, rate limiter, own profile page. Integration tests of section 12 for these.
 4. **PR 3: hardening.** Headers and CSP nonce, HSTS, `RequireHost`, `AllowNetworks` and the
    forwarded headers warning, Data Protection key store and its warning, browser CSP test.
-5. **PR 4: admin management and invitations.** `/admins` pages, invitations and reset links with
+5. **PR 4: admin management and invitations.** `/setup`, `/step-up` and the own profile page
+   (moved from PR 2, section 13), `/admins` pages, invitations and reset links with
    the two-step form, the token script, deactivate/reactivate/delete with the #5 last-SuperAdmin
    check, role picker, FK to `admin_roles` if #5 merged first, events. Closes #4.
 

@@ -66,6 +66,23 @@ public sealed class AdminKitOptions
     /// </summary>
     public bool AllowUnpersistedDataProtectionKeys { get; set; }
 
+    /// <summary>
+    /// Sends <c>Strict-Transport-Security: max-age=31536000</c> on HTTPS responses of the admin,
+    /// without <c>includeSubDomains</c> and <c>preload</c>. Never on <c>localhost</c>,
+    /// <c>127.0.0.1</c> or <c>::1</c>, and never in place of a header that the host already set (for
+    /// example with <c>UseHsts</c>). The default is true.
+    /// </summary>
+    public bool Hsts { get; set; } = true;
+
+    /// <summary>The host names of <see cref="RequireHost"/>.</summary>
+    internal List<string> Hosts { get; } = [];
+
+    /// <summary>The networks of <see cref="AllowNetworks"/>, as given.</summary>
+    internal List<string> Networks { get; } = [];
+
+    /// <summary>True after <see cref="StoreDataProtectionKeysInAdminSchema"/>.</summary>
+    internal bool StoreKeysInAdminSchema { get; private set; }
+
     /// <summary>Sets the PostgreSQL connection string that AdminKit uses at run time. Required.</summary>
     /// <param name="connectionString">An Npgsql connection string to the host's database.</param>
     /// <returns>These options.</returns>
@@ -74,6 +91,68 @@ public sealed class AdminKitOptions
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(connectionString);
         ConnectionString = connectionString;
+        return this;
+    }
+
+    /// <summary>
+    /// Serves the admin only for these host names: a request with another <c>Host</c> gets 404
+    /// before authentication. A name matches on every port; <c>name:port</c> matches one port and
+    /// <c>name:*</c> every port; <c>*.example.com</c> matches every subdomain. Many calls add names.
+    /// The <c>Host</c> header comes from the client, so this is not access control on its own when
+    /// clients can reach the application without the proxy that routes by host name.
+    /// </summary>
+    /// <param name="hosts">Host names, for example <c>"admin.example.com"</c>.</param>
+    /// <returns>These options.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="hosts"/> is null.</exception>
+    /// <exception cref="ArgumentException"><paramref name="hosts"/> is empty.</exception>
+    public AdminKitOptions RequireHost(params string[] hosts)
+    {
+        ArgumentNullException.ThrowIfNull(hosts);
+        if (hosts.Length == 0)
+        {
+            throw new ArgumentException("Give at least one host name.", nameof(hosts));
+        }
+
+        Hosts.AddRange(hosts);
+        return this;
+    }
+
+    /// <summary>
+    /// Serves the admin only for client addresses in these networks: a request from another address
+    /// gets 404 before authentication. The address is <c>HttpContext.Connection.RemoteIpAddress</c>;
+    /// behind a proxy, call <c>UseForwardedHeaders</c> before <c>MapAdminKit</c> and trust only the
+    /// own proxies (<c>KnownProxies</c>, <c>KnownIPNetworks</c>), else a client can fake its address.
+    /// An IPv4 address mapped to IPv6 is checked as IPv4. Many calls add networks. A network that is
+    /// not valid stops the start.
+    /// </summary>
+    /// <param name="cidrs">Networks in CIDR notation, for example <c>"10.0.0.0/8"</c> or <c>"2001:db8::/32"</c>.</param>
+    /// <returns>These options.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="cidrs"/> is null.</exception>
+    /// <exception cref="ArgumentException"><paramref name="cidrs"/> is empty.</exception>
+    public AdminKitOptions AllowNetworks(params string[] cidrs)
+    {
+        ArgumentNullException.ThrowIfNull(cidrs);
+        if (cidrs.Length == 0)
+        {
+            throw new ArgumentException("Give at least one network.", nameof(cidrs));
+        }
+
+        Networks.AddRange(cidrs);
+        return this;
+    }
+
+    /// <summary>
+    /// Stores the application's Data Protection key ring in the table
+    /// <c>admin.data_protection_keys</c>. The host's own cookies and antiforgery tokens use the same
+    /// key ring. The keys then sit in the same database as the data they protect, so also protect
+    /// them at rest with a key outside the database (for example <c>ProtectKeysWithCertificate</c>
+    /// or a key management service); without it, AdminKit logs a warning on start. Do not call
+    /// <c>PersistKeysTo...</c> too: two key repositories stop the start.
+    /// </summary>
+    /// <returns>These options.</returns>
+    public AdminKitOptions StoreDataProtectionKeysInAdminSchema()
+    {
+        StoreKeysInAdminSchema = true;
         return this;
     }
 

@@ -180,6 +180,58 @@ public sealed class AdminKitOptionsValidatorTests
     }
 
     [Theory]
+    [InlineData("10.0.0.0")]
+    [InlineData("10.0.0.0/33")]
+    [InlineData("10.0.0.1/8")]
+    [InlineData("not-a-network")]
+    [InlineData("")]
+    public void A_network_that_is_not_valid_fails(string cidr)
+    {
+        var result = _validator.Validate(null, Auth().AllowNetworks(cidr));
+
+        Assert.True(result.Failed);
+        Assert.Contains("AllowNetworks", result.FailureMessage, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData(" ")]
+    [InlineData("https://admin.example.com")]
+    [InlineData("admin.example.com/admin")]
+    [InlineData("admin.example.com:port")]
+    [InlineData("*")]
+    [InlineData("admin.*.com")]
+    public void A_host_that_is_not_valid_fails(string host)
+    {
+        var result = _validator.Validate(null, Auth().RequireHost(host));
+
+        Assert.True(result.Failed);
+        Assert.Contains("RequireHost", result.FailureMessage, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Valid_hosts_and_networks_pass()
+    {
+        var options = Auth()
+            .RequireHost("admin.example.com", "*.example.com", "admin.example.com:8443", "admin.example.com:*", "10.0.0.5", "[2001:db8::1]:443")
+            .AllowNetworks("10.0.0.0/8", "192.0.2.10/32", "2001:db8::/32");
+
+        Assert.True(_validator.Validate(null, options).Succeeded, _validator.Validate(null, options).FailureMessage);
+    }
+
+    [Fact]
+    public void Empty_or_null_arguments_throw_at_the_call()
+    {
+        Assert.Throws<ArgumentException>(() => Auth().RequireHost());
+        Assert.Throws<ArgumentException>(() => Auth().AllowNetworks());
+        Assert.Throws<ArgumentNullException>(() => Auth().RequireHost(null!));
+        Assert.Throws<ArgumentNullException>(() => Auth().AllowNetworks(null!));
+    }
+
+    [Fact]
+    public void Hsts_is_on_by_default() => Assert.True(new AdminKitOptions().Hsts);
+
+    [Theory]
     [InlineData(null)]
     [InlineData(90)]
     [InlineData(3650)]

@@ -12,6 +12,7 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Components.Server.Circuits;
+using Microsoft.AspNetCore.DataProtection.KeyManagement;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using MudBlazor.Services;
@@ -102,6 +103,9 @@ public static class AdminKitServiceCollectionExtensions
         services.TryAddSingleton(TimeProvider.System);
         services.AddDataProtection();
         services.AddHostedService<AdminKitKeyPersistenceCheck>();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IPostConfigureOptions<KeyManagementOptions>, AdminKitKeyStoreSetup>());
+        services.AddSingleton<AdminAccessFilter>();
+        services.AddHostedService<AdminKitForwardedHeadersCheck>();
         services.AddSingleton<IAdminPasswordHasher, AdminPasswordHasher>();
         services.AddSingleton<IAdminTotpVerifier, AdminTotp>();
         services.AddSingleton<AdminTotpSecretProtector>();

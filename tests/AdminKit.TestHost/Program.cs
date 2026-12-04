@@ -12,6 +12,7 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.IdentityModel.Tokens;
@@ -26,7 +27,12 @@ namespace AdminKit.TestHost;
 /// pages and permissions of <c>AdminKit.TestModule</c>), <c>Jwt:Key</c> (base64),
 /// <c>AdminKit:CodeRoles:&lt;name&gt;</c> (a code role with comma-separated permissions),
 /// <c>AdminKit:AllowUnpersistedDataProtectionKeys</c>, <c>AdminKit:SkipAuditStartCheck</c> (a host
-/// without a database), <c>PersistKeys</c> (default true) and
+/// without a database), <c>PersistKeys</c> (default true),
+/// <c>AdminKit:RequireHost</c> and <c>AdminKit:AllowNetworks</c> (comma-separated),
+/// <c>AdminKit:StoreKeysInAdminSchema</c>, <c>HostHsts</c> (<c>UseHsts</c> before the map),
+/// <c>HostHeaders</c> (a host header middleware that overwrites CSP, <c>X-Frame-Options</c> and
+/// <c>Cache-Control</c> in its own <c>OnStarting</c>),
+/// <c>ForwardedHeaders</c> (<c>trust-all</c> or <c>proxy:&lt;address&gt;</c>) and
 /// <c>Scenario</c>, which selects the host pipeline (see <see cref="Scenarios"/>).
 /// </summary>
 public sealed class Program
@@ -96,6 +102,22 @@ public sealed class Program
 
             // Sign-in and session options of a test, for example AdminKit:Options:Session:IdleTimeout.
             configuration.GetSection("AdminKit:Options").Bind(o);
+
+            // Hardening: comma-separated lists.
+            if (configuration["AdminKit:RequireHost"] is { Length: > 0 } hosts)
+            {
+                o.RequireHost(hosts.Split(','));
+            }
+
+            if (configuration["AdminKit:AllowNetworks"] is { Length: > 0 } networks)
+            {
+                o.AllowNetworks(networks.Split(','));
+            }
+
+            if (configuration.GetValue<bool>("AdminKit:StoreKeysInAdminSchema"))
+            {
+                o.StoreDataProtectionKeysInAdminSchema();
+            }
         });
         services.AddSingleton(new AdminKitTestEndpoints(MapProbes));
 
@@ -146,6 +168,22 @@ public sealed class Program
                 new DirectoryInfo(Path.Combine(Path.GetTempPath(), "adminkit-testhost-keys")));
         }
 
+        // ForwardedHeaders: "trust-all" (every source) or "proxy:<address>" (one known proxy).
+        var forwarded = configuration["ForwardedHeaders"];
+        if (!string.IsNullOrEmpty(forwarded))
+        {
+            services.Configure<ForwardedHeadersOptions>(o =>
+            {
+                o.ForwardedHeaders = ForwardedHeaders.XForwardedFor;
+                o.KnownProxies.Clear();
+                o.KnownIPNetworks.Clear();
+                if (forwarded.StartsWith("proxy:", StringComparison.Ordinal))
+                {
+                    o.KnownProxies.Add(IPAddress.Parse(forwarded["proxy:".Length..]));
+                }
+            });
+        }
+
         var app = builder.Build();
         if (await app.RunAdminKitCommandsAsync(args))
         {
@@ -163,6 +201,36 @@ public sealed class Program
             context.Connection.RemoteIpAddress ??= TestRemoteIp;
             return next(context);
         });
+
+        if (!string.IsNullOrEmpty(forwarded))
+        {
+            app.UseForwardedHeaders();
+        }
+
+        if (configuration.GetValue<bool>("HostHsts"))
+        {
+            app.UseHsts();
+        }
+
+        // A host security-header middleware before the map that writes in its own OnStarting
+        // callback, which runs after the admin callback.
+        if (configuration.GetValue<bool>("HostHeaders"))
+        {
+            app.Use((context, next) =>
+            {
+                context.Response.OnStarting(() =>
+                {
+                    var headers = context.Response.Headers;
+                    headers.ContentSecurityPolicy = "default-src *";
+                    headers.Remove("X-Frame-Options");
+                    headers.XFrameOptions = "SAMEORIGIN";
+                    headers.CacheControl = "public, max-age=600";
+                    headers["X-Host-Header"] = "set";
+                    return Task.CompletedTask;
+                });
+                return next(context);
+            });
+        }
 
         if (scenario == "localized")
         {

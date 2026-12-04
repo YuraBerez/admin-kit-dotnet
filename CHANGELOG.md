@@ -176,6 +176,29 @@ All notable changes are listed here. The format follows
 - Sign-in form posts are limited per client address (`SignIn.RateLimitPerMinute`, a /64 for
   IPv6): over the limit gives 429 with `Retry-After`.
 - Package dependency `Net.Codecrete.QrCodeGenerator` 3.2.1 (ADR-0008).
+- Security headers on admin responses: a Content Security Policy with a nonce per request on
+  every script (`script-src 'nonce-...' 'strict-dynamic' 'self'`, `style-src 'self'
+  'unsafe-inline'` for MudBlazor, `frame-ancestors 'none'`), `X-Content-Type-Options: nosniff`,
+  `Referrer-Policy: no-referrer`, and on pages `X-Frame-Options: DENY`,
+  `Cache-Control: no-store` and `Permissions-Policy`. A host CSP stays next to the admin one. A
+  host header middleware before `MapAdminKit` that writes in its own `OnStarting` callback cannot
+  replace the admin CSP, `X-Frame-Options` or page `Cache-Control`; host header middleware should
+  still skip the admin prefix.
+- `AdminKitOptions.Hsts` (default true): `Strict-Transport-Security: max-age=31536000` on HTTPS
+  admin responses, not on `localhost`, `127.0.0.1` or `::1`, without `includeSubDomains`, and
+  never in place of a header that the host set (for example with `UseHsts`).
+- `AdminKitOptions.RequireHost(...)` and `AllowNetworks(...)`: an admin request with another
+  host name, or from a client address outside the networks, gets 404 before authentication. A
+  network that is not valid stops the start. With `AllowNetworks`, a start warning when the
+  forwarded headers options trust `X-Forwarded-For` from every source.
+  When AdminKit is the host's only scheme, a refused request gets no session check and no
+  cookie renewal.
+- `AdminKitOptions.StoreDataProtectionKeysInAdminSchema()`: the application's Data Protection key
+  ring in `admin.data_protection_keys`. A start warning when the keys have no encryption at rest
+  (`ProtectKeysWith...`); together with a host `PersistKeysTo...` the start fails.
+- Admin requests that `Sec-Fetch-Site` marks as from another origin get 403, except top-level
+  navigations (GET or HEAD, `navigate`, `document`). So a same-site page on another origin, which
+  gets the `SameSite=Strict` cookie, cannot use an admin session in the background.
 
 ### Changed
 
@@ -187,6 +210,9 @@ All notable changes are listed here. The format follows
   the admin (ID and display name) as the actor, and the MFA enrollment action is
   `admins.mfa.enroll` (`succeeded` or `failed`), not `auth.mfa.enrolled` and `auth.mfa.enroll`.
 - `AdminKitOptions.TotpIssuer` is required: a host without it does not start.
+- The admin cookie renews (sliding idle limit, stamp check, keep-alive) only on a request with
+  `Sec-Fetch-Site` absent, `same-origin` or `none`. A navigation from another origin is signed in
+  but does not extend the session. The keep-alive from another origin now gets 403 (was 400).
 
 ### Fixed
 
