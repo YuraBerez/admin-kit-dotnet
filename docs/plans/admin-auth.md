@@ -1,7 +1,8 @@
 # Implementation plan: admin authentication (#4)
 
 - Issue: #4 (Admin authentication: login, MFA, lockout, first SuperAdmin)
-- Status: round 1, for plan review. Spike not done yet (section 13).
+- Status: round 2, after plan review (CHANGES: 1 🔴, 5 🟠). Review fixes and maintainer
+  decisions are in (revision log). Spike not done yet (section 13).
 - Fixed decisions: ADR-0001 to ADR-0010, `docs/architecture.md`, the core plan
   ([core-shell.md](core-shell.md)) and the permissions plan ([permissions.md](permissions.md)).
   This plan builds on the API that core PR 2 ("pipeline and auth") gives: the `AdminKit` cookie
@@ -15,12 +16,12 @@
 | In #4 | Not in #4 (owner) |
 |---|---|
 | Tables `admins`, `admin_recovery_codes`, `admin_invitations`, `admin_tokens`; migration `Admins` | `roles`, `role_permissions`, `admin_roles` (#5). #4 adds the FK `admin_roles.admin_id → admins.id` if it merges after #5 (permissions plan Q7) |
-| Password hashing, password policy, lockout, TOTP with replay protection, recovery codes | `IAdminAuthorization`, `[AdminPermission]`, the MFA rule in the evaluator (#5). #4 fills `IAdminContext.IsMfaSession` from `amr` |
+| Password hashing, password policy, lockout, TOTP with replay protection, recovery codes | `IAdminAuthorization`, `[AdminPermission]`, the MFA rule in the evaluator (#5). #4 PR 2 replaces the hard-coded `AdminContext.IsMfaSession => false` of core PR 2 with a read of `amr` |
 | Static SSR pages: login, TOTP, recovery code, MFA enrollment (SVG QR), step-up, setup token, invitation accept, password reset accept, sign-out, own profile | The access-denied page and the role picker (#5). #4 places the picker on its pages |
-| Session: claims, `amr`, idle and absolute lifetime, security stamp validation of requests and circuits | The cookie scheme registration and the redirect to login (core PR 2) |
+| Session: claims, `amr`, idle and absolute lifetime, security stamp validation of requests and circuits | The cookie scheme registration and the redirect to login (core PR 2). #4 PR 2 adds the 401 (no redirect) for `/_blazor` and non-GET requests |
 | CLI: `create-superadmin`, `setup-token`, `unlock` (and Q3: `reset-password`, `reset-mfa`) | `admin-kit migrate` and the CLI parser (core PR 1) |
 | Admin management: invite, revoke invite, list, detail, deactivate, reactivate, delete, unlock, reset password, reset MFA, sign out everywhere; last-SuperAdmin protection | Role assignment rules E1–E11 and `EnsureNotLastSuperAdminAsync` (#5). #4 calls them |
-| Hardening: CSP with nonce, HSTS, other security headers, `RequireHost`, IP allowlist, forwarded headers warning, rate limit on sign-in | The `Origin` check on the hub (core PR 2 if not done there; else #4 PR 3, see R9) |
+| Hardening: CSP with nonce, HSTS, other security headers, `RequireHost`, IP allowlist, forwarded headers warning, rate limit on sign-in; the hub `Origin` check (#4 PR 2, section 9) | — |
 | Opt-in Data Protection key store in schema `admin` | Audit table and `IAdminAuditLog` (#6). #4 defines its audit actions and calls a hook (section 9) |
 | ADR-0008 update: the QR package name | Public event types (#7). #4 defines the event shape |
 
@@ -65,7 +66,7 @@ Every write runs in `IAdminUnitOfWork.ExecuteAsync`. Time comes from `TimeProvid
 
 | Table | Columns | Notes |
 |---|---|---|
-| `admins` | `id uuid PK` (v7), `email text`, `normalized_email text UNIQUE`, `display_name text`, `password_hash text`, `password_changed_at timestamptz`, `security_stamp text`, `totp_secret bytea NULL`, `totp_last_time_step bigint NULL`, `mfa_enabled bool`, `access_failed_count int`, `lockout_end timestamptz NULL`, `is_active bool`, `deactivated_at timestamptz NULL`, `created_at timestamptz`, `created_by text`, `last_sign_in_at timestamptz NULL`, `version int` (concurrency token) | `normalized_email` = trimmed, upper invariant. `security_stamp` = 32 random bytes, base64url. `created_by` is `text` (`system:cli`, `system:setup` or an admin ID, as `settings.updated_by`) |
+| `admins` | `id uuid PK` (v7), `email text`, `normalized_email text UNIQUE`, `display_name text`, `password_hash text`, `password_changed_at timestamptz`, `security_stamp text`, `totp_secret bytea NULL`, `totp_pending_secret bytea NULL`, `totp_last_time_step bigint NULL`, `mfa_enabled bool`, `pending_sign_in_hash bytea NULL`, `pending_sign_in_step text NULL`, `access_failed_count int`, `lockout_end timestamptz NULL`, `is_active bool`, `deactivated_at timestamptz NULL`, `created_at timestamptz`, `created_by text`, `last_sign_in_at timestamptz NULL`, `version int` (concurrency token) | `normalized_email` = trimmed, upper invariant. `security_stamp` = 32 random bytes, base64url. `created_by` is `text` (`system:cli`, `system:setup` or an admin ID, as `settings.updated_by`). `totp_pending_secret`: a new secret during enrollment, moved to `totp_secret` only on confirm (section 4). `pending_sign_in_*`: the single-use nonce of the current pending sign-in (section 4) |
 | `admin_recovery_codes` | `id uuid PK`, `admin_id uuid FK admins ON DELETE CASCADE`, `code_hash bytea`, `created_at`, `used_at NULL` | Unique (`admin_id`, `code_hash`). 10 rows per set; a new set deletes the old rows |
 | `admin_invitations` | `id uuid PK`, `email text`, `normalized_email text`, `role_ids uuid[]`, `token_hash bytea UNIQUE`, `created_at`, `expires_at`, `created_by uuid NULL FK admins ON DELETE SET NULL`, `accepted_at NULL`, `accepted_admin_id uuid NULL`, `revoked_at NULL`, `revoked_by text NULL` | Partial unique index on `normalized_email` where `accepted_at IS NULL AND revoked_at IS NULL`. A new invite for the same email revokes the open one |
 | `admin_tokens` | `id uuid PK`, `purpose text CHECK (purpose IN ('setup','password_reset'))`, `admin_id uuid NULL FK admins ON DELETE CASCADE`, `token_hash bytea UNIQUE`, `created_at`, `created_by text`, `expires_at`, `used_at NULL` | `admin_id` is null for `setup`, set for `password_reset`. Replaces the `setup_tokens` table of the architecture (one table, one code path for single-use tokens) |
@@ -79,7 +80,8 @@ Secrets at rest:
 | Secret | Form | Stored as |
 |---|---|---|
 | Password | user input | `PasswordHasher` V3 string |
-| TOTP secret | 20 random bytes | `IDataProtector` (purpose `AdminKit.TotpSecret.v1`) output |
+| TOTP secret (live and pending) | 20 random bytes | `IDataProtector` (purpose `AdminKit.TotpSecret.v1`) output |
+| Pending sign-in nonce | 32 random bytes | SHA-256 in `pending_sign_in_hash`; the plain value only in the protected pending cookie |
 | Recovery code | 16 Base32 characters (80 bits), shown as `XXXX-XXXX-XXXX-XXXX` | SHA-256 of the normalized code (upper case, no `-` or spaces). 80 bits of entropy do not need a slow hash |
 | Invitation, setup and reset tokens | 32 random bytes (`RandomNumberGenerator`), base64url | SHA-256 |
 
@@ -101,20 +103,32 @@ cookie. So no request runs with a full admin principal before MFA (detail):
 
 - Name `__Secure-AdminKit.Pending`, `HttpOnly`, `Secure`, `SameSite=Strict`, path = admin path base.
 - Value: `ITimeLimitedDataProtector` (purpose `AdminKit.PendingSignIn.v1`, 10 minutes) over
-  `{adminId, securityStamp, step, returnUrl}`. `step` is `mfa` or `enroll`.
+  `{adminId, securityStamp, nonce, step, returnUrl}`. `step` is `mfa` or `enroll`.
+- **Server-side nonce, single use.** The password step (also `/setup` and `/invite`) makes a
+  32-byte nonce and writes `pending_sign_in_hash = SHA-256(nonce)` and `pending_sign_in_step =
+  step` on the admin row. A newer password step replaces them, so only the latest pending sign-in
+  of an admin is valid.
+- Each MFA page checks: the page's own step equals the cookie `step` **and** the stored
+  `pending_sign_in_step` (an `mfa` cookie cannot open `/login/enroll`, and the reverse); the
+  admin is active; the stamp is equal; `SHA-256(nonce)` equals the stored hash
+  (`FixedTimeEquals`). Else the cookie is deleted and the browser goes to `/login` with the generic
+  message.
+- The step that completes the sign-in clears both columns in the same `UPDATE` as its success
+  write, with `WHERE pending_sign_in_hash = @hash`. Zero rows = the nonce was already used (a
+  replayed cookie or a parallel request): failure. So a pending cookie works for one completed
+  sign-in only, also within its 10 minutes. A failed code does not clear the nonce (the admin can
+  try again, within the lockout).
 - Not a second authentication scheme, so the core default-scheme rule (core plan section 4 step 4)
   does not change.
-- Each MFA page reads it, loads the admin and checks: active, not locked out, stamp equal. Else the
-  cookie is deleted and the browser goes to `/login` with the generic message.
-- Deleted on success, on sign-out and when it is not valid.
+- The cookie is deleted on success, on sign-out and when it is not valid.
 
 ### Pages
 
 | Route | Form | On success | On failure |
 |---|---|---|---|
-| `/login` | email, password | Admin has MFA: pending cookie (`mfa`), 302 `/login/mfa`. No MFA and `o.Mfa == Required`: pending cookie (`enroll`), 302 `/login/enroll`. No MFA and `SensitivePermissionsOnly`: full cookie, `amr=pwd`, 302 return URL | Generic message (see "Uniform errors"); failure counts toward lockout |
+| `/login` | email, password | Admin has MFA: pending cookie (`mfa`), 302 `/login/mfa`. No MFA and `o.Mfa == Required`: pending cookie (`enroll`), 302 `/login/enroll`. No MFA and `SensitivePermissionsOnly`: full cookie, `amr=pwd`, 302 return URL | Generic message (see "Attempt reservation and lockout"); failure counts toward lockout |
 | `/login/mfa` | 6-digit code; link to `/login/recovery` | Full cookie, `amr=pwd mfa`, 302 return URL | Generic code message; counts toward lockout; lockout → back to `/login` |
-| `/login/recovery` | recovery code | Code marked used; full cookie `amr=pwd mfa`; a notice "N codes left" on the next page (TempData-free: a query flag) | As `/login/mfa` |
+| `/login/recovery` | recovery code | Code marked used; full cookie `amr=pwd mfa`; a notice "N codes left" on the next page (TempData-free: a query flag). When the live TOTP secret cannot be decrypted (section 8): no full cookie yet, the pending step becomes `enroll`, 302 `/login/enroll` | As `/login/mfa` |
 | `/login/enroll` | Shows the QR (SVG), the secret in groups of four, the issuer and account; field for the first code | Secret confirmed, `mfa_enabled = true`, stamp renewed, 10 recovery codes shown once on the same response (no redirect, `Cache-Control: no-store`), "Continue" link; full cookie `amr=pwd mfa` is set on this response | Code not valid: the same secret stays (from the row), the page shows again |
 | `/step-up` | 6-digit code (full cookie, `amr=pwd`) | New cookie with `amr=pwd mfa`, same `auth_time` (the absolute limit does not restart), 302 return URL. Admin without MFA → `/profile/mfa` enrollment | As `/login/mfa` |
 | `/setup` | setup token, email, display name, password, password again | SuperAdmin created (section 6), pending cookie (`enroll`), 302 `/login/enroll` | "This setup token is not valid." 404 when an active SuperAdmin exists |
@@ -128,8 +142,15 @@ cookie. So no request runs with a full admin principal before MFA (detail):
 
 ### Enrollment
 
-- `StartEnrollmentAsync` creates a 20-byte secret when the row has none or `mfa_enabled` is false
-  and stores it encrypted (`mfa_enabled` stays false). A page reload shows the same secret.
+- `StartEnrollmentAsync` creates a new 20-byte secret in `totp_pending_secret` when that column is
+  empty, and never touches `totp_secret`. A page reload shows the same pending secret. A
+  re-enrollment always shows a new secret, never the live one (the old device can be
+  compromised).
+- `ConfirmEnrollmentAsync` checks the code against the pending secret, then in one unit of work:
+  `totp_secret = totp_pending_secret`, `totp_pending_secret = NULL`, `totp_last_time_step = the
+  accepted step`, `mfa_enabled = true`, a new recovery code set (old rows deleted), stamp renew.
+  An abandoned enrollment leaves the live secret working; the pending secret is replaced at the
+  next start.
 - URI: `otpauth://totp/{issuer}:{email}?secret={base32}&issuer={issuer}&algorithm=SHA1&digits=6&period=30`,
   with `Uri.EscapeDataString` for issuer and email. `o.TotpIssuer` is required when MFA can be
   used (start check; no default from the host name, so a test issuer never reaches a real app).
@@ -141,33 +162,72 @@ cookie. So no request runs with a full admin principal before MFA (detail):
   `/profile/mfa` with the full cookie; it needs the current password and, when MFA was on, a
   current code. It renews the stamp, so other sessions end.
 
-### TOTP check
+### Attempt reservation and lockout
 
-- Steps accepted: `current − 1`, `current`, `current + 1` (30 s each), and only a step greater than
-  `totp_last_time_step`.
-- The check computes the matching step in memory, then writes:
-  `UPDATE admin.admins SET totp_last_time_step = @step, access_failed_count = 0 WHERE id = @id AND
-  (totp_last_time_step IS NULL OR totp_last_time_step < @step)`. One affected row = accepted.
-  Zero rows = replay (a concurrent request took the step). So two parallel posts of one code give
-  one success, without a lock.
-- Input is normalized (spaces removed); not exactly 6 digits counts as a failure without a crypto
-  check.
+The lockout check and the attempt count are one atomic statement **before** the verify. So a
+parallel burst cannot run more verifies than the lockout allows (T16).
 
-### Lockout and uniform errors
+1. **Reserve.** Every password, TOTP and recovery code attempt for a known admin first runs:
 
-- Defaults: 5 failures → locked for 15 minutes (`o.SignIn.MaxFailedAttempts`,
-  `o.SignIn.LockoutDuration`). Password, TOTP and recovery code failures share one counter
-  (T16). A success resets it. The lockout applies to every admin, the SuperAdmin too (Q6).
-- During a lockout, even the correct password fails with the generic message. The failure does
-  not extend the lockout.
+   ```sql
+   UPDATE admin.admins
+   SET access_failed_count = CASE WHEN lockout_end IS NOT NULL THEN 1
+                                  ELSE access_failed_count + 1 END,
+       lockout_end = CASE WHEN (CASE WHEN lockout_end IS NOT NULL THEN 1
+                                     ELSE access_failed_count + 1 END) >= @max
+                          THEN @now + @duration ELSE NULL END
+   WHERE id = @id AND (lockout_end IS NULL OR lockout_end <= @now)
+   RETURNING password_hash, is_active, totp_secret, totp_last_time_step, security_stamp;
+   ```
+
+   An expired lockout starts a new count at 1. No row = locked: the request fails with the
+   generic message.
+2. **Verify** with the returned values. The password hasher always runs: against the returned
+   hash, or against the fixed dummy hash when no row came back (locked) or the email is unknown.
+   An inactive admin is verified too, then fails. So the time of a failure does not depend on the
+   account state (R11 for what remains).
+3. **Success write** in one statement that also resets the counter:
+   - Password, when an MFA or enrollment step follows: writes the pending nonce (and the rehash
+     when `SuccessRehashNeeded`) and does **not** reset the counter. Else a known password could
+     be entered again and again to get new TOTP guesses. Only the step that completes the sign-in
+     resets it.
+   - Password, when it completes the sign-in (`SensitivePermissionsOnly`, admin without MFA):
+     `access_failed_count = 0, lockout_end = NULL, last_sign_in_at` (and the rehash).
+   - Enrollment confirm: the counter reset and the nonce clear, with the writes of section
+     "Enrollment".
+   - TOTP: `UPDATE admin.admins SET totp_last_time_step = @step, access_failed_count = 0,
+     lockout_end = NULL, pending_sign_in_hash = NULL, pending_sign_in_step = NULL,
+     last_sign_in_at = @now WHERE id = @id AND (totp_last_time_step IS NULL OR
+     totp_last_time_step < @step) AND pending_sign_in_hash = @nonceHash`. One row = accepted.
+     Zero rows = a replay of the step or of the pending cookie (a parallel request took it).
+   - Recovery code: `UPDATE admin.admin_recovery_codes SET used_at = @now WHERE admin_id = @id
+     AND code_hash = @hash AND used_at IS NULL`. One row = accepted; then the counter reset and
+     the nonce clear as for TOTP, in the same unit of work.
+4. A failure leaves the reserved count. The counter of a success resets also the attempts that
+   other parallel requests reserved; at most `MaxFailedAttempts` verifies run per lockout window.
+
+Rules:
+
+- Defaults: 5 attempts → locked for 15 minutes (`o.SignIn.MaxFailedAttempts`,
+  `o.SignIn.LockoutDuration`). Password, TOTP and recovery code share one counter. The lockout
+  applies to every admin, the SuperAdmin too (decision Q6).
+- During a lockout no verify runs against the real values, and the failure does not extend the
+  lockout.
 - Generic messages: login "The email or password is not correct, or this account cannot sign in
   now."; MFA "The code is not correct." The same text for an unknown email, a wrong password, a
   locked or deactivated account.
-- Unknown email: the service still runs one `VerifyHashedPassword` against a fixed dummy hash
-  (made once at start with the same options), so the response time does not show whether the
-  account exists.
-- The update of the counter uses `access_failed_count = access_failed_count + 1` in SQL, not a
-  read-modify-write, so parallel attempts are all counted.
+- The dummy hash is made once at start with the same hasher options.
+
+### TOTP check
+
+- Steps accepted: `current − 1`, `current`, `current + 1` (30 s each), and only a step greater than
+  `totp_last_time_step`. The step is found in memory after the reservation; the success write of
+  step 3 above makes the replay check atomic, so two parallel posts of one code give one success.
+- Input is normalized (spaces removed). Not exactly 6 digits still counts as a reserved attempt,
+  without a crypto check.
+- The secret is decrypted after the reservation. A `CryptographicException` (keys lost, section 8)
+  gives the generic code message with the recovery code link, never a 500, and a log error
+  `TotpSecretUnreadable` with the admin ID. The recovery code page then leads to a new enrollment.
 
 ### Rate limit on sign-in
 
@@ -176,9 +236,12 @@ cookie. So no request runs with a full admin principal before MFA (detail):
   It does not call `AddRateLimiter`, so the host's own rate limiter options do not change.
 - It applies to `POST` of `/login`, `/login/mfa`, `/login/recovery`, `/step-up`, `/setup`,
   `/invite` and `/reset-password`.
-- Partition: `RemoteIpAddress` (an IPv6 address is reduced to its /64). Fixed window, 10 requests
-  per minute per partition (`o.SignIn.RateLimitPerMinute`), no queue. Plus one global limiter
-  of 300 per minute for all partitions (credential stuffing from many addresses).
+- **Per IP:** partition `RemoteIpAddress` (an IPv6 address is reduced to its /64). Fixed window,
+  10 requests per minute per partition (`o.SignIn.RateLimitPerMinute`), no queue.
+- **Per account:** the attempt reservation above (5 per 15 minutes per admin).
+- **No global limit** (decision Q6): a global limit lets a flood from many addresses block every
+  sign-in. Many addresses against one account stop at the per-account lockout; many accounts
+  from many addresses cost one indexed `UPDATE` plus one hash per attempt (R12).
 - Rejected: 429 with the static "Too many attempts. Wait a minute and try again." page and
   `Retry-After`. No database work for a rejected request.
 
@@ -200,9 +263,19 @@ percent-decode. Else the dashboard (`{adminBase}/`). The 302 never goes outside 
   to the server, so the token does not reach access logs, the hosting "Request starting" log
   line, proxies or a `Referer`. A small static script (`_content/AdminKit/adminkit-token.js`,
   allowed by `script-src 'self'`) copies `t` into the hidden field and removes the fragment with
-  `history.replaceState`. Without JavaScript the page shows a field to paste the token. The same
-  for `/reset-password`. `/setup` always uses the field (the CLI prints the token and the URL
-  separately).
+  `history.replaceState`. Without JavaScript the page shows a field to paste the token. `/setup`
+  always uses the field (the CLI prints the token and the URL separately).
+- **Two-step form** (decision Q4). The server does not see the fragment on GET, so it cannot show
+  the invite email at once:
+  1. `GET /invite` renders only the token form (hidden field filled by the script, or the paste
+     field). The script submits it once.
+  2. `POST /invite` with the token only: the service looks the invite up (no write). Not valid →
+     the uniform message. Valid → the response renders the second form: email read-only, display
+     name, password, password again, and the token in a hidden field.
+  3. `POST /invite` with the full form: the accept below. A token that became not valid between
+     step 2 and 3 gives the uniform message.
+  Both POSTs are rate limited and need antiforgery. `/reset-password` works the same way (step 2
+  shows the admin's email read-only).
 - **Accept** in one unit of work:
   1. Find the invite by token hash, with `FOR UPDATE`. Not found, expired, revoked or accepted:
      the uniform message.
@@ -220,8 +293,8 @@ SuperAdmin opens `/admins/{id}` → "Reset password": creates an `admin_tokens` 
 (`password_reset`, 24 hours, `o.Invitations.PasswordResetLifetime`), revokes earlier open reset
 tokens of that admin, renews the stamp (the old sessions end now), and shows the link once. The
 target sets a new password at `/reset-password`; MFA stays. "Reset MFA" is a separate action:
-it clears `totp_secret`, `totp_last_time_step`, `mfa_enabled` and the recovery codes, renews the
-stamp; the next sign-in goes to enrollment.
+it clears `totp_secret`, `totp_pending_secret`, `totp_last_time_step`, `mfa_enabled` and the
+recovery codes, renews the stamp; the next sign-in goes to enrollment.
 
 ## 6. First SuperAdmin and CLI
 
@@ -230,11 +303,11 @@ the system actor `system:cli` for audit.
 
 | Command | Behavior |
 |---|---|
-| `admin-kit create-superadmin --email <e> [--display-name <n>]` | Password from the environment variable `ADMINKIT_SUPERADMIN_PASSWORD` when set; else from standard input: with a terminal, a prompt without echo (`Console.ReadKey(intercept: true)`) twice; with redirected input, one line. Any `--password` argument (or an unknown argument) gives exit code 2 and no database work. Fails with 1 when the email exists or the password fails the policy. Creates an active admin with the SuperAdmin role, `mfa_enabled = false`. MFA enrollment happens at the first sign-in. Allowed when a SuperAdmin already exists (Q7) |
+| `admin-kit create-superadmin --email <e> [--display-name <n>]` | Password from the environment variable `ADMINKIT_SUPERADMIN_PASSWORD` when set; else from standard input: with a terminal, a prompt without echo (`Console.ReadKey(intercept: true)`) twice; with redirected input, one line. Any `--password` argument (or an unknown argument) gives exit code 2 and no database work. Fails with 1 when the email exists or the password fails the policy. Creates an active admin with the SuperAdmin role, `mfa_enabled = false`. MFA enrollment happens at the first sign-in. Allowed when a SuperAdmin already exists (decision Q7); audited as `admins.create` with source `cli` |
 | `admin-kit setup-token [--expires 30m]` | Only when no active SuperAdmin exists (else exit 1). Range 5 minutes to 24 hours. Marks earlier unused setup tokens as used, inserts a new one, prints the token and the `/setup` path on standard output only. Never logged |
 | `admin-kit unlock --email <e>` | Sets `access_failed_count = 0`, `lockout_end = null`. Does not change the stamp |
-| `admin-kit reset-mfa --email <e>` (Q3) | As "Reset MFA" in section 5. The way back in for the only SuperAdmin that lost the authenticator and the recovery codes |
-| `admin-kit reset-password --email <e>` (Q3) | New password from the environment variable or standard input (as `create-superadmin`), renews the stamp |
+| `admin-kit reset-mfa --email <e>` (decision Q3) | As "Reset MFA" in section 5, stamp renew, audit `admins.mfa.reset` by `system:cli`. The way back in for the only SuperAdmin that lost the authenticator and the recovery codes |
+| `admin-kit reset-password --email <e>` (decision Q3) | New password from the environment variable `ADMINKIT_RESET_PASSWORD` or standard input (as `create-superadmin`; never an argument), stamp renew, lockout cleared, audit `admins.password.reset` by `system:cli` |
 
 `/setup` accepts a token only when no active SuperAdmin exists at the moment of the POST (checked
 in the unit of work with the #5 `roles` row lock), then marks the token used in the same
@@ -254,13 +327,16 @@ The core plan registers the `AdminKit` scheme. #4 sets the rest of its options:
 | Absolute limit | `o.Session.AbsoluteTimeout`, default 8 hours (≥ idle, ≤ 7 days). Claim `adminkit:auth_time` (Unix seconds) set at sign-in; `OnValidatePrincipal` rejects the ticket when `now − auth_time` is more. `IssuedUtc` is not used, because sliding renewal changes it |
 | `IsPersistent` | false: a browser session cookie. No "remember me" |
 | `OnValidatePrincipal` | section "Validation" |
-| `OnRedirectToLogin` for `/_blazor` and non-GET | 401 with no redirect (core) |
+| `OnRedirectToLogin`, `OnRedirectToAccessDenied` | #4 PR 2 (core PR 2 at 9dfb875 always redirects): requests under `/_blazor` (hub, negotiate), the keep-alive endpoint and every non-GET/HEAD request get 401 (403 for access denied) with no `Location`. Other requests keep the 302 to login |
 
 Claims: `ClaimTypes.NameIdentifier` (admin ID), `ClaimTypes.Name` (display name),
 `ClaimTypes.Email`, `adminkit:stamp` (security stamp), `adminkit:auth_time`, and one `amr` claim
-per value (`pwd`; `mfa` after a TOTP or recovery code). `IAdminContext.IsMfaSession` = the
-principal has `amr` `mfa` (core `IAdminContext` reads it; #4 only issues it). No permission or
-role claims (architecture, auth flow step 4).
+per value (`pwd`; `mfa` after a TOTP or recovery code). No permission or role claims
+(architecture, auth flow step 4).
+
+`IAdminContext.IsMfaSession`: core PR 2 hard-codes `false` (`AdminContext.IsMfaSession => false`
+at 9dfb875). #4 PR 2 changes it to "the principal of `AdminAuthenticationState` has an `amr`
+claim with value `mfa`", in requests and circuits, with unit tests for both.
 
 ### Validation
 
@@ -284,6 +360,30 @@ Circuits: the AdminKit `CircuitHandler` starts a timer per circuit with the same
 `NotSignedIn`) and raises an internal event. `AdminLayout` then calls
 `NavigationManager.NavigateTo("login", forceLoad: true)`. A circuit without a layout still cannot
 act, because every check now fails. Spike A2.
+
+### Idle limit and renewal in circuits
+
+Sliding renewal of the cookie runs only on HTTP requests, and a circuit sends none. Mechanism:
+
+- **Activity.** The AdminKit `CircuitHandler` overrides `CreateInboundActivityHandler` and
+  stores the time of the last inbound activity (UI event, JS interop call) of the circuit. A
+  render or a server push is not activity.
+- **Idle end in the circuit.** The circuit timer (above) also rejects when
+  `now − lastInboundActivity > IdleTimeout`, with the same sign-out path. So an open tab with no
+  use ends at the idle limit, as a cookie would.
+- **Cookie renewal (keep-alive).** `AdminLayout` loads a small module
+  `_content/AdminKit/adminkit-session.js` (`script-src 'self'`). Every `IdleTimeout / 3` the
+  layout asks the circuit whether there was inbound activity since the last keep-alive; only
+  then it calls the module, which sends a same-origin
+  `fetch("_session/keepalive", { credentials: "same-origin", cache: "no-store" })`. The endpoint
+  `GET {prefix}/_session/keepalive` is mapped in the branch with the `AdminKit` policy and
+  `.ExcludeFromDescription()`, and returns 204. The cookie handler runs `OnValidatePrincipal` and
+  the sliding renewal on it, so the cookie stays valid while the admin works only in interactive
+  pages. A 401 from it makes the layout navigate to login with a full load.
+- No server-side last-activity column: the circuit holds the activity time, the cookie holds the
+  idle limit.
+- The keep-alive is not activity of its own (it is sent only after real activity), so it cannot
+  keep an unused tab signed in.
 
 ### Revocation (security stamp renew)
 
@@ -341,6 +441,32 @@ entries). NIST SP 800-63B style. A host hook for a breached-password service is 
   secrets cannot be decrypted. Admins sign in with the password and a recovery code (hashed, not
   encrypted), then enroll again (R4).
 
+### Key persistence start check (every host)
+
+With the default key ring, a container loses its keys at each redeploy, and with them every TOTP
+secret. So a start check (hosted service, after options) looks at
+`IOptions<KeyManagementOptions>.Value.XmlRepository`:
+
+| State | Development | Other environments |
+|---|---|---|
+| `XmlRepository` set (file system, the admin schema option, a cloud store) | — | — |
+| Not set (the default repository is chosen at run time, can be in memory or in a container layer), or the `IDataProtectionProvider` is `EphemeralDataProtectionProvider` | Warning | Start fails with `OptionsValidationException`: "Data Protection keys are not persisted. TOTP secrets and admin cookies will not survive a restart. Call PersistKeysTo... or StoreDataProtectionKeysInAdminSchema(), or set AllowUnpersistedDataProtectionKeys." |
+
+- `o.AllowUnpersistedDataProtectionKeys = true` (opt-out) turns the error into the warning, for a
+  host that persists keys in a way the check cannot see (for example a mounted default key
+  directory).
+- The check runs in both MFA policies (MFA can be used in both).
+
+**Decrypt failure is never a 500.** Every `Unprotect` of AdminKit (TOTP secret, pending cookie)
+catches `CryptographicException`:
+
+- TOTP secret: section 4 "TOTP check" (generic message, recovery code link, log error), then a
+  new enrollment after the recovery code. The unreadable `totp_secret` is replaced at confirm.
+- Pending cookie: treated as not valid (`/login`).
+- Admin cookie: the cookie handler already treats it as no ticket (redirect to login).
+- No recovery codes left and the secret unreadable: the page tells the admin to ask another
+  SuperAdmin for "Reset MFA", or to run `admin-kit reset-mfa`.
+
 ## 9. Hardening
 
 ### Headers (branch step 3 of core PR 2)
@@ -348,7 +474,7 @@ entries). NIST SP 800-63B style. A host hook for a breached-password service is 
 | Header | Value | Where |
 |---|---|---|
 | `Content-Security-Policy` | The architecture policy, nonce per request (16 random bytes, base64) | Every HTML response of the branch |
-| `Strict-Transport-Security` | `max-age=31536000` (no `includeSubDomains`, no `preload`) | HTTPS requests, not for `localhost`, `127.0.0.1`, `::1`; `o.Hsts = false` turns it off (Q8) |
+| `Strict-Transport-Security` | `max-age=31536000` (no `includeSubDomains`, no `preload`) | HTTPS requests, not for `localhost`, `127.0.0.1`, `::1`; `o.Hsts = false` turns it off. Never replaces a `Strict-Transport-Security` header that the host already set (for example from `UseHsts`); checked in `OnStarting` (decision Q8) |
 | `X-Content-Type-Options` | `nosniff` | All |
 | `Referrer-Policy` | `no-referrer` | All |
 | `X-Frame-Options` | `DENY` (older browsers; `frame-ancestors` covers the rest) | HTML |
@@ -380,7 +506,12 @@ entries). NIST SP 800-63B style. A host hook for a breached-password service is 
 - `UseAntiforgery()` is in the branch (core). Every SSR form has `<AntiforgeryToken/>`, and every
   POST without a valid token gets 400. Sign-out and every profile action are POSTs.
 - The `AdminKit` and the pending cookies are `SameSite=Strict`: a cross-site POST does not send them.
-- The hub `Origin` check (T4) is in core PR 2; if it is not there, #4 PR 3 adds it (R9).
+- **Hub `Origin` check (T4), #4 PR 2.** Core PR 2 (9dfb875) has none, and a real sign-in starts
+  in #4 PR 2. An internal branch middleware before authentication checks every request under
+  `/_blazor` (negotiate, WebSocket upgrade, long polling, server-sent events): an `Origin` header
+  that is missing, `null`, or not equal to the request's own scheme, host and port gets 403.
+  `SameSite=Strict` alone does not stop a same-site page on another origin (for example
+  `https://app.example.com` against `https://admin.example.com`), because it is not cross-site.
 
 ## 10. Audit and events
 
@@ -407,7 +538,10 @@ token row ID only.
 
 - A failed sign-in for an unknown email and a rate-limited request are **logged** (warning, with
   IP), not audited: they have no target, and an attacker controls their volume. Failures for a
-  known admin are audited; the lockout bounds them.
+  known admin are audited; the lockout bounds them. These warnings are rate limited in the log:
+  at most one line per IP per minute plus a counter in the next line (R12).
+- `TotpSecretUnreadable` and a failed `Unprotect` of a pending cookie are logged (error /
+  warning), not audited.
 - Email in a log line is masked (`o***@example.com`).
 - Events for #7 (published after the commit): `AdminCreated(Guid AdminId, string Source)`,
   `AdminDeactivated(Guid AdminId)`, `AdminDeleted(Guid AdminId)`, `AdminLockedOut(Guid AdminId)`.
@@ -416,7 +550,7 @@ token row ID only.
 ## 11. Public API
 
 Every member gets XML docs and a `PublicAPI.Unshipped.txt` line. `AdminKit.Abstractions` gets
-nothing new: `IAdminContext.IsMfaSession` already exists.
+nothing new: `IAdminContext.IsMfaSession` already exists (#4 changes only its implementation).
 
 ```csharp
 namespace AdminKit;
@@ -432,6 +566,7 @@ public sealed class AdminKitOptions   // additions
     public AdminPasswordOptions Password { get; }
     public AdminInvitationOptions Invitations { get; }
     public bool Hsts { get; set; }                                // default true
+    public bool AllowUnpersistedDataProtectionKeys { get; set; }  // default false (section 8)
     public AdminKitOptions RequireHost(params string[] hosts);
     public AdminKitOptions AllowNetworks(params string[] cidrs);
     public AdminKitOptions StoreDataProtectionKeysInAdminSchema();
@@ -447,7 +582,7 @@ public sealed class AdminSignInOptions
 {
     public int MaxFailedAttempts { get; set; }                    // 5 (3–20)
     public TimeSpan LockoutDuration { get; set; }                 // 15 min (1 min–24 h)
-    public int RateLimitPerMinute { get; set; }                   // 10 (3–100)
+    public int RateLimitPerMinute { get; set; }                   // 10 per IP (3–100)
 }
 public sealed class AdminPasswordOptions { public int MinLength { get; set; } }   // 12 (8–64)
 public sealed class AdminInvitationOptions
@@ -459,7 +594,8 @@ public sealed class AdminInvitationOptions
 
 - Ranges are checked by the core options validator (start and CLI).
 - Not public: the pages, services, the hook, claim type names, the CLI command classes, the QR
-  renderer. CLI command names and arguments are documented (guide, #10) but are not .NET API.
+  renderer, the keep-alive endpoint and the two scripts. CLI command names and arguments are
+  documented (guide, #10) but are not .NET API.
 - Every page component is a public type because of the `.razor` rule (core plan Q3 (a)):
   `AdminKit.Shell`, `[EditorBrowsable(Never)]`, not a contract.
 
@@ -467,7 +603,8 @@ public sealed class AdminInvitationOptions
 
 Unit tests use `FakeTimeProvider`. Integration tests use the core test host and a real sign-in
 through `HttpClient` (the form is fetched, the antiforgery token parsed, the POST sent). The
-core test cookie helper stays for tests of other features.
+core test cookie helper stays for tests of other features. Tests that count verifies use an
+internal counting wrapper around the password hasher and the TOTP verifier (test DI only).
 
 ### Unit (`tests/AdminKit.Tests`)
 
@@ -475,65 +612,87 @@ core test cookie helper stays for tests of other features.
   2000000000, 20000000000; last 6 digits); window ±1; step ≤ last accepted is refused; Base32
   round trip and RFC 4648 vectors.
 - `otpauth` URI: issuer and email with `:`, `@`, `+`, space, non-ASCII.
-- QR SVG: decodes as the URI (a test decoder is not added; the test checks the module matrix of a
-  known input from the package and that the SVG has no script, style or event attributes).
-- Recovery codes: format, normalize (`abcd efgh-...`), hash, single use.
-- Tokens: 32 bytes, base64url, hash lookup; comparison through `FixedTimeEquals`.
+- QR SVG: the module matrix of a known input from the package, and the SVG has no script, style
+  or event attributes.
+- Recovery codes: format, normalize (`abcd efgh-...`), hash.
+- Tokens and nonces: 32 bytes, base64url, hash; comparison through `FixedTimeEquals`.
 - Password policy: length 7/8/12/128/129 with the defaults and with `MinLength`; email and name
   equal; common list; Unicode (length in text elements, NFC normalized before hashing).
 - Return URL table: `null`, `/admin`, `/admin/`, `/admin/users?x=1` (kept);
   `//evil.example`, `/\evil.example`, `/admin/..%2F..%2Fx`, `https://evil.example`,
   `javascript:alert(1)`, `/other`, `/administrator`, `/admin%2F%2Fevil`, a control character
   (all → dashboard); with a host path base `/app`.
-- Lockout arithmetic: failures, expiry, reset on success, no extension during lockout.
 - Options validation: every range, `TotpIssuer` missing, a CIDR not valid.
 - Session validation: absolute limit, `Required` without `mfa`, interval skip, stamp change.
+- Circuit session: idle end from the last inbound activity (fake time); the keep-alive decision
+  (activity since the last keep-alive → send; none → do not send).
+- `AdminContext.IsMfaSession`: `amr` `mfa` → true; `pwd` only, no principal, a host principal →
+  false; in a request and in a circuit.
+- HSTS writer: sets the header on HTTPS; keeps a header that is already there; not on localhost.
+- Key persistence check: the table of section 8 for Development and Production, with and without
+  `AllowUnpersistedDataProtectionKeys`.
 
 ### Integration (`tests/AdminKit.IntegrationTests`)
 
 Happy paths: CLI `create-superadmin` → login → enrollment (QR on the page, code from the secret in
 the page) → recovery codes shown → dashboard with `amr=pwd mfa`; second sign-in with TOTP;
-invitation create → accept → enrollment; `SensitivePermissionsOnly` → `amr=pwd`, sensitive page →
-step-up → `amr=pwd mfa`; sign-out.
+invitation create → two-step accept → enrollment; `SensitivePermissionsOnly` → `amr=pwd`,
+sensitive page → step-up → `amr=pwd mfa`; sign-out.
 
 Attack and failure cases:
 
 | Case | Expected |
 |---|---|
-| Wrong password, unknown email, deactivated admin, locked admin with correct password | The same status, page and message; unknown email calls the hasher once (test hasher counter) |
+| Wrong password, unknown email, deactivated admin, locked admin with correct password | The same status, page and message; every case runs the hasher exactly once (counter) |
 | Credential stuffing: 5 wrong passwords | 6th with the correct password fails; after `LockoutDuration` (fake time) it works; `unlock` CLI clears it earlier |
 | Mixed failures: 3 wrong passwords + 2 wrong TOTP codes | Locked |
-| Parallel wrong passwords (20 concurrent) | `access_failed_count` = 20 or lockout set; no lost update |
+| **Parallel burst, TOTP:** 50 concurrent wrong codes with one valid pending cookie (rate limit off in the test) | At most `MaxFailedAttempts` TOTP verifies run (counter); the rest fail without a verify; the account is locked |
+| **Parallel burst, password and recovery code:** the same with 50 wrong passwords, 50 wrong recovery codes | At most `MaxFailedAttempts` verifies each |
+| A known password entered again after 4 wrong TOTP codes | The counter is not reset; the 5th wrong code locks |
 | Rate limit: 11 POSTs to `/login` in a minute from one IP | 11th gets 429 with `Retry-After`; another IP is not limited; GET not limited |
+| Many IPs, one account each, wrong passwords | No 429 for a new IP; sign-in of a real admin from its own IP still works (no global limit) |
 | TOTP replay: the same valid code twice | Second refused, audit `auth.mfa` `replay` |
 | TOTP replay in parallel: two POSTs with one code | One success, one failure |
 | An older step after a newer one was accepted | Refused |
-| Recovery code used twice | Second refused |
-| Pending cookie: tampered, expired (10 min), from before a stamp change, reused after success | `/login` with the generic message |
+| Recovery code used twice, and twice in parallel | One success |
+| Pending cookie: tampered, expired (10 min), from before a stamp change | `/login` with the generic message |
+| Pending cookie reused after a completed sign-in (copy saved before the TOTP POST) | Refused: the stored nonce was cleared |
+| Two pending sign-ins of one admin (two browsers) | Only the later cookie works |
+| Pending cookie of step `mfa` on `/login/enroll`, and of step `enroll` on `/login/mfa` | `/login` with the generic message |
 | Pending cookie alone on an admin page or the hub | 302 to login / 401 (it is not an `AdminKit` cookie) |
-| Invite token reuse, expired, revoked, wrong token, token of another invite | Uniform message, no admin created |
+| Re-enrollment abandoned after the new QR was shown | The old secret still signs in; the new secret is refused |
+| Re-enrollment confirmed | The new secret signs in; the old one is refused; new recovery codes; other sessions end |
+| TOTP secret encrypted with a key that is not in the key ring | MFA page with the generic message and the recovery code link (no 500); recovery code → enrollment → signed in |
+| Invite token reuse, expired, revoked, wrong token, token of another invite (first and second POST) | Uniform message, no admin created |
+| Invite: token valid at the first POST, revoked before the second | Uniform message |
 | Parallel accept of one invite | One admin, one success |
 | Inviter deactivated or lost `admins.manage` before accept (#5 seam) | Uniform message |
 | Invite for an email that is an admin | Error to the SuperAdmin at create; uniform message at accept if the admin was created later |
 | Setup token reuse, expired, when an active SuperAdmin exists (404), two parallel POSTs | At most one SuperAdmin |
 | CSRF: POST to `/login`, `/logout`, `/profile` without a token, with a token from another browser session | 400 |
 | Sign-out by GET | No sign-out |
+| Hub `Origin`: negotiate and WebSocket with a valid cookie and `Origin` missing, `null`, `https://app.example.com` (same site, other origin), another port | 403; with the own origin 200 |
+| 401 without redirect: `/_blazor/negotiate`, the keep-alive and a POST without a cookie | 401, no `Location`; a GET page gives 302 to login |
 | Open redirect: `ReturnUrl=//evil.example` and the unit table cases through the real login | 302 to the dashboard |
 | Session fixation: a client sends an `AdminKit` cookie value from before sign-in, and a pending cookie of another admin | Sign-in issues a new value; the old values are refused; the pending cookie of admin A cannot complete for admin B |
-| Session lifetime: idle 31 min (fake time), absolute 8 h with activity | Redirect to login |
+| Session lifetime over HTTP: idle 31 min (fake time), absolute 8 h with activity | Redirect to login |
+| Circuit idle: a circuit with no inbound activity for `IdleTimeout` | The circuit signs out and navigates to login (circuit test) |
+| Circuit activity: inbound activity every 5 minutes for 40 minutes, no page load | Keep-alive calls renew the cookie; a full page load after 40 minutes is still signed in |
 | Revocation: deactivate admin B, change B's password from another session, change B's roles (#5 seam), sign out everywhere | B's next request after the interval → login; B's open circuit ends (circuit test, spike A2) |
 | `Mfa = Required` and a cookie with `amr=pwd` only | Rejected |
 | Last SuperAdmin: deactivate or delete the only active SuperAdmin; two SuperAdmins deactivate each other in parallel | Refused; exactly one stays active |
 | Self deactivate / delete | Refused |
-| CLI: `create-superadmin --password x` | Exit 2, no row |
+| CLI: `create-superadmin --password x`, `reset-password --password x` | Exit 2, no change |
 | CLI: password from env, from redirected stdin; existing email; policy failure | 0 / 0 / 1 / 1 |
 | CLI: `setup-token` with an active SuperAdmin | Exit 1 |
-| Headers: CSP nonce equals the nonce on the import map script; HSTS on HTTPS and not on localhost; `no-store`, `nosniff`, `no-referrer` | As section 9 |
+| CLI: `reset-mfa`, `reset-password` | Stamp renewed, audit by `system:cli`; `reset-password` clears the lockout |
+| Headers: CSP nonce equals the nonce on the import map script; HSTS on HTTPS and not on localhost; a host HSTS header is kept; `no-store`, `nosniff`, `no-referrer` | As section 9 |
 | `RequireHost`, `AllowNetworks` (test sets `RemoteIpAddress`) | 404 |
 | Allowlist with trust-all forwarded headers | Warning in the log at start |
+| Key persistence: Production host without a key repository; with the opt-out; Development | Start fails; warning; warning |
 | DP key store: two hosts on one database share a cookie; warning without encryptor | Cookie accepted by both; warning |
-| Secrets in logs and audit: run the whole happy path and the failure cases with a capturing logger | No password, code, token or secret text in any log line or audit entry |
-| CSP in a browser on `/login`, `/login/enroll`, `/admins` | No violation (the browser test of the security row) |
+| Secrets in logs and audit: run the whole happy path and the failure cases with a capturing logger | No password, code, token, nonce or secret text in any log line or audit entry |
+| CSP in a browser on `/login`, `/login/enroll`, `/invite`, `/admins` | No violation (the browser test of the security row) |
 
 The #5 deny-matrix helper gets the `/admins*` pages and the profile.
 
@@ -544,26 +703,29 @@ Half a day before PR 2. Results go into this file.
 | ID | Point to confirm on .NET 10 | Fallback |
 |---|---|---|
 | A1 | Static SSR form handler in the branch can call `SignInAsync("AdminKit")` and set the pending cookie before the response starts; a full POST and 302 work with `[ExcludeFromInteractiveRouting]` | Minimal-API POST endpoints in the branch for the form targets, pages render only |
-| A2 | `OnValidatePrincipal` with `ShouldRenew` and a check time in the properties; a circuit timer that ends the session and a forced navigation from the layout | Close the circuit with a JS interop `location.reload()`; the action-time check is the control either way |
-| A3 | With the CSP of section 9, `blazor.web.js`, `<ImportMap>` with nonce and MudBlazor load without a violation on SSR and interactive pages | Hash-based `script-src` for the import map |
+| A2 | `OnValidatePrincipal` with `ShouldRenew` and a check time in the properties; a circuit timer that ends the session and a forced navigation from the layout; `CreateInboundActivityHandler` sees UI events and JS interop calls but not renders | Close the circuit with a JS interop `location.reload()`; the action-time check is the control either way |
+| A3 | With the CSP of section 9, `blazor.web.js`, `<ImportMap>` with nonce, the two AdminKit scripts and MudBlazor load without a violation on SSR and interactive pages | Hash-based `script-src` for the import map |
 | A4 | `PartitionedRateLimiter` in a branch middleware without `AddRateLimiter`, under `WebApplicationFactory` | `AddRateLimiter` with a prefixed policy name |
 | A5 | `Net.Codecrete.QrCodeGenerator` 3.2.x on `net10.0`: no transitive package, SVG renders under the CSP, the package passes NuGetAudit | Own SVG renderer over its module matrix (`GetModule`) |
 | A6 | The hosting "Request starting" log line contains the query string (confirms the fragment choice of Q4) | — |
 | A7 | `Console.ReadKey(intercept: true)` with a terminal, and `Console.In.ReadLine()` with redirected input, in `RunAdminKitCommandsAsync` before the host starts | Only the environment variable and redirected input |
+| A8 | `KeyManagementOptions.XmlRepository` is null for a host without `PersistKeysTo...`, and set after `PersistKeysToFileSystem` and after the admin schema option; the ephemeral provider can be detected from DI | Check only `XmlRepository`; document the ephemeral case |
+| A9 | The hub `Origin` check in the branch sees the `Origin` header of the WebSocket upgrade and of negotiate under `TestServer` and Kestrel | Endpoint filter on the hub endpoints |
+| A10 | The attempt reservation `UPDATE ... RETURNING` through EF Core (`FromSql` or `ExecuteSql`) in the unit of work, with `bytea` columns | Raw `NpgsqlCommand` on the unit's connection |
 
 ## 14. Risks
 
 - **R1: lockout as denial of service.** Anybody who knows an admin email can keep it locked
-  (5 tries per 15 minutes). Mitigations: rate limit, `RequireHost` and IP allowlist, `unlock`.
-  Accepted for 0.1 (Q6). A later option: lockout per (account, IP) in addition.
+  (5 tries per 15 minutes). Mitigations: per-IP rate limit, `RequireHost` and IP allowlist,
+  `unlock`. Accepted for 0.1 (decision Q6). A later option: lockout per (account, IP) in addition.
 - **R2: links shown to the SuperAdmin.** No email in 0.x, so the invite and reset links pass
   through the SuperAdmin's hands and a chat or mail of the team's choice. Single-use, hashed,
   short-lived, revocable. Documented.
 - **R3: a stolen full cookie stays valid until the idle limit, the absolute limit or a stamp
   change.** Cookie flags, HSTS, `__Secure-`, short limits. "Sign out everywhere" is the user
   control.
-- **R4: Data Protection key loss** makes TOTP secrets unreadable (section 8). Recovery codes and
-  `reset-mfa` are the way back.
+- **R4: Data Protection key loss** makes TOTP secrets unreadable (section 8). The start check
+  makes it rare; recovery codes and `reset-mfa` are the way back.
 - **R5: TOTP at the step boundary.** Two codes in the same 30 s window: the second is refused.
   A user who signs in twice within 30 s waits for the next code. The message says "Wait for a new
   code" when the reason is a replay of the current step (it does not tell more to an attacker
@@ -572,54 +734,80 @@ Half a day before PR 2. Results go into this file.
   defaults (`IAdminSecurityStamp` is defined by whoever merges first; the FK by the PR that
   merges second, permissions Q7).
 - **R7: rate limit per IP behind a proxy without forwarded headers.** All clients share the
-  proxy IP and the limit hits everyone. The guide says to configure forwarded headers; the
-  global limit is high enough for a team.
-- **R8: per-request stamp query.** At most one indexed query per cookie per minute per instance.
-  Fine for admin traffic.
-- **R9: hub `Origin` check** is listed in T4 but not in the core plan text. If core PR 2 does not
-  add it, #4 PR 3 adds a check on `/_blazor` requests: `Origin` must equal the request's own
-  scheme and host.
+  proxy IP and the limit hits everyone. The guide says to configure forwarded headers.
+- **R8: per-request stamp query.** At most one indexed query per cookie per minute per instance,
+  plus one keep-alive per active tab per `IdleTimeout / 3`. Fine for admin traffic.
+- **R9: core PR 2 behavior.** At 9dfb875 core PR 2 has no hub `Origin` check, always redirects to
+  login, and hard-codes `IsMfaSession => false`. #4 PR 2 owns all three (sections 7 and 9). If
+  the #24 fix round adds one of them, #4 PR 2 keeps the core version and only adds the tests.
 - **R10: host middleware that reads the form or logs bodies** before `MapAdminKit` could log
   passwords. AdminKit cannot stop it; the guide says to keep body logging off for the admin
   prefix.
+- **R11: timing differences that remain.** Every failure runs one hash, but a known account also
+  runs the reservation `UPDATE` and, for an active admin, the audit insert; an unknown email does
+  not. The difference is a few milliseconds against about 100 ms of hashing, and network jitter
+  hides most of it. Not removed in 0.1: an equal database write for unknown emails would cost a
+  write per attack request. The per-IP limit bounds the number of samples.
+- **R12: log and audit flood.** An attacker controls the number of failed sign-ins. Audit rows
+  are bounded by the per-account lockout (5 per 15 minutes per admin). Log warnings for unknown
+  emails and 429s are rate limited per IP (section 10). Many IPs can still grow the log; the host
+  log pipeline limits apply. Documented.
 
 ## 15. PR split
 
-1. **Spike** A1 to A7 (no PR to `main`); results in this file.
-2. **PR 1: accounts core and CLI.** Migration `Admins` (all tables of section 3), entities,
-   password hasher instance and policy, TOTP and Base32, token and recovery code helpers, lockout,
-   `IAdminSecurityStamp`, options of section 11 with validation, CLI `create-superadmin`,
-   `setup-token`, `unlock` (and `reset-mfa`, `reset-password` per Q3), audit hook (no-op),
-   ADR-0008 update with the QR package, unit tests and CLI integration tests.
-3. **PR 2: sign-in and session.** The pages of section 4 except invite and reset, pending cookie,
-   enrollment with QR, claims and `amr`, cookie options, `OnValidatePrincipal`, circuit
-   revalidation, return URL, rate limiter, own profile page. Integration tests of section 12 for
-   these.
+1. **Spike** A1 to A10 (no PR to `main`); results in this file.
+2. **PR 1: accounts core and CLI.** Migration `Admins` (all tables and columns of section 3),
+   entities, password hasher instance and policy, TOTP and Base32, token, nonce and recovery code
+   helpers, the attempt reservation, `IAdminSecurityStamp`, options of section 11 with
+   validation, the key persistence start check, CLI `create-superadmin`, `setup-token`, `unlock`,
+   `reset-mfa`, `reset-password`, audit hook (no-op), ADR-0008 update with the pinned QR package
+   version, ADR-0004 wording (decision Q1), unit tests and CLI integration tests.
+3. **PR 2: sign-in and session.** The pages of section 4 except invite and reset, pending cookie
+   with the server-side nonce, enrollment with the pending secret and QR, claims and `amr`, the
+   real `IsMfaSession`, cookie options with the 401 rules, `OnValidatePrincipal`, circuit
+   revalidation, idle end and keep-alive, the hub `Origin` check, decrypt failure paths, return
+   URL, rate limiter, own profile page. Integration tests of section 12 for these.
 4. **PR 3: hardening.** Headers and CSP nonce, HSTS, `RequireHost`, `AllowNetworks` and the
-   forwarded headers warning, hub `Origin` check if needed (R9), Data Protection key store and its
-   warning, browser CSP test.
-5. **PR 4: admin management and invitations.** `/admins` pages, invitations, reset links, the
-   token script, deactivate/reactivate/delete with the #5 last-SuperAdmin check, role picker,
-   FK to `admin_roles` if #5 merged first, events. Closes #4.
+   forwarded headers warning, Data Protection key store and its warning, browser CSP test.
+5. **PR 4: admin management and invitations.** `/admins` pages, invitations and reset links with
+   the two-step form, the token script, deactivate/reactivate/delete with the #5 last-SuperAdmin
+   check, role picker, FK to `admin_roles` if #5 merged first, events. Closes #4.
 
 Each PR: `scripts/check.sh` passes, `CHANGELOG.md` `[Unreleased]` entry, `PublicAPI.Unshipped.txt`
-lines, `docs/architecture.md` updated where this plan adds a detail (the pending cookie,
-`admin_tokens`, the new columns, the hash formats, `adminkit:auth_time`, the header list, the
-return URL rule, the token-in-fragment rule, the CLI commands, the audit action names).
+lines, `docs/architecture.md` updated where this plan adds a detail (the pending cookie and its
+nonce, `admin_tokens`, the new columns, the hash formats, the attempt reservation,
+`adminkit:auth_time`, the keep-alive, the key persistence check, the header list, the hub `Origin`
+check, the return URL rule, the token-in-fragment rule, the CLI commands, the audit action names).
 
-## 16. Open questions
+## 16. Decisions (maintainer answers in the plan review)
 
-| # | Question | Proposal |
+| # | Question | Decision |
 |---|---|---|
-| Q1 | Identity core: `UserManager` with own stores, or `PasswordHasher` plus own lockout and TOTP | Own services with `PasswordHasher<AdminAccount>` (section 2). ADR-0004 wording "uses the Identity core services (password hasher, lockout, TOTP)" changes to "uses the Identity password hasher; lockout and TOTP follow the Identity semantics with an own replay-safe implementation" |
-| Q2 | QR package | `Net.Codecrete.QrCodeGenerator` 3.2.x: MIT, no package dependencies (net6.0 and netstandard2.0 groups are empty), SVG output (`ToSvgString`), release 2026-09. `QRCoder` fails ADR-0008: `System.Drawing.Common` on net6.0. Record in ADR-0008 |
-| Q3 | Recovery for the only SuperAdmin without an authenticator, or with a lost password | Add CLI `reset-mfa` and `reset-password` (CLI access already means database access). Else the only way is SQL on schema `admin` |
-| Q4 | Invite and reset token in the URL | Fragment plus a small static script, paste field without JavaScript (section 5). Alternative: query string, simpler, but the token reaches hosting logs and proxy logs until used |
-| Q5 | Session defaults | Idle 30 min sliding, absolute 8 h, stamp check every 1 min |
-| Q6 | Lockout defaults and the SuperAdmin | 5 failures, 15 min; applies to every admin, also the SuperAdmin (R1) |
-| Q7 | `create-superadmin` when a SuperAdmin exists | Allowed (a second SuperAdmin, audited as `system:cli`). The setup token stays blocked |
-| Q8 | HSTS from the admin branch | On by default, no `includeSubDomains`. It applies to the whole host name; a host that serves plain HTTP on the same name sets `o.Hsts = false` (the admin cookie needs HTTPS anyway) |
-| Q9 | Data Protection key store scope | The application key ring (host cookies and antiforgery too). An admin-only key ring would leave antiforgery on the host ring, so it gives no isolation |
-| Q10 | Email for invitations and resets | None in 0.x; the link is shown once. A host hook (`IAdminLinkSender`) can come later |
-| Q11 | Breached-password check | Not in 0.1 (no network call, no dependency). A host hook later |
-| Q12 | Anonymous sign-in pages and the #5 page scanner | The scanner accepts `[AllowAnonymous]` only on `AdminKit` assembly pages, the same rule as `[AdminAnyAdmin]` (permissions R9). #5 PR 1 or #4 PR 2, whichever comes second, adds it |
+| Q1 | Identity core: `UserManager` with own stores, or `PasswordHasher` plus own lockout and TOTP | Own services with `PasswordHasher<AdminAccount>` (section 2). PR 1 changes the ADR-0004 wording to "uses the Identity password hasher; lockout and TOTP follow the Identity semantics with an own replay-safe implementation" |
+| Q2 | QR package | `Net.Codecrete.QrCodeGenerator` 3.2.x (MIT, no package dependencies, SVG output, release 2026-09), if spike A5 passes. The exact version is pinned and recorded in ADR-0008. Fallback: own SVG renderer over its module matrix. `QRCoder` fails ADR-0008 (`System.Drawing.Common` on net6.0) |
+| Q3 | Recovery for the only SuperAdmin without an authenticator, or with a lost password | CLI `reset-mfa` and `reset-password`. Both renew the stamp and are audited as `system:cli`; `reset-password` also clears the lockout |
+| Q4 | Invite and reset token in the URL | URL fragment plus a small static script, paste field without JavaScript, and a two-step form: POST the token, then the form shows the email and carries the token in a hidden field (section 5) |
+| Q5 | Session defaults | Idle 30 min sliding, absolute 8 h, stamp check every 1 min; idle limit and renewal in circuits (section 7) |
+| Q6 | Lockout defaults and the SuperAdmin | 5 attempts, 15 min, every admin also the SuperAdmin, with the atomic reservation (section 4). Limits per account and per IP only; no global limit, so a flood from many addresses cannot block every sign-in |
+| Q7 | `create-superadmin` when a SuperAdmin exists | Allowed, audited (`admins.create`, source `cli`). The setup token stays blocked |
+| Q8 | HSTS from the admin branch | On by default, HTTPS only, no `includeSubDomains`, never replaces a `Strict-Transport-Security` header that the host set; `o.Hsts = false` turns it off |
+| Q9 | Data Protection key store scope | The application key ring. The guide says that host cookies and antiforgery use it too |
+| Q10 | Email for invitations and resets | None in 0.x; the link is shown once. A host hook can come later |
+| Q11 | Breached-password check | Not in 0.1. A host hook later |
+| Q12 | Anonymous sign-in pages and the #5 page scanner | The scanner accepts `[AllowAnonymous]` only on `AdminKit` assembly pages. The PR (#4 PR 2 or #5 PR 1) that merges second adds the rule |
+
+No open questions at the moment.
+
+## Revision log
+
+- Round 2 (plan review CHANGES, 1 🔴 and 5 🟠): atomic attempt reservation before every
+  password, TOTP and recovery code verify, hasher for every failure, recovery code consumed with
+  `used_at IS NULL`, a correct password does not reset the counter before MFA, parallel-burst
+  tests (section 4); server-side single-use nonce and a per-page step check for the pending cookie
+  (sections 3, 4); idle limit in circuits from inbound activity and a keep-alive for cookie
+  renewal (section 7); `totp_pending_secret`, moved to `totp_secret` only on confirm (sections 3,
+  4); key persistence start check and decrypt failure paths without a 500 (section 8); #4 PR 2
+  owns the hub `Origin` check, the 401 for the hub and non-GET requests and the real
+  `IsMfaSession` (sections 1, 7, 9, 15; #24 at 9dfb875 has none of them, and its fix round has no
+  open thread on them); no global rate limit; HSTS never replaces a host header; Q1–Q12 recorded
+  as decisions; risks R11 (timing) and R12 (log flood); spike A8–A10.
