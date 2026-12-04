@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+# The full local gate, the same steps as CI: restore, build (Release, warnings are errors),
+# format check, unit and integration tests, pack, and the content check when
+# FORBIDDEN_PATTERNS is set. Output is quiet; a failed step prints the tail of its log.
+#
+# Usage: scripts/check.sh [--verbose]
+# The integration tests start PostgreSQL in Docker (Testcontainers), so Docker must run.
+set -euo pipefail
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$root"
+
+verbose=false
+[[ "${1:-}" == "--verbose" ]] && verbose=true
+
+# Docker Desktop on macOS can keep its socket out of the default path.
+if [[ -z "${DOCKER_HOST:-}" && ! -S /var/run/docker.sock && -S "$HOME/.docker/run/docker.sock" ]]; then
+  export DOCKER_HOST="unix://$HOME/.docker/run/docker.sock"
+fi
+
+export DOTNET_NOLOGO=true DOTNET_CLI_TELEMETRY_OPTOUT=true
+solution=AdminKit.slnx
+log_dir="$(mktemp -d)"
+trap 'rm -rf "$log_dir"' EXIT
+
+step() {
+  local name="$1"; shift
+  local log="$log_dir/${name// /-}.log"
+  local start=$SECONDS
+  if $verbose; then
+    echo "==> $name"
+    if ! "$@" 2>&1 | tee "$log"; then
+      echo "FAIL: $name"; echo "✘ check failed"; exit 1
+    fi
+  elif ! "$@" >"$log" 2>&1; then
+    echo "✘ $name ($((SECONDS - start)) s)"
+    tail -40 "$log"
+    echo "✘ check failed"
+    exit 1
+  fi
+  echo "✔ $name ($((SECONDS - start)) s)"
+}
+
+step "restore" dotnet restore "$solution"
+step "build" dotnet build "$solution" --no-restore -c Release
+step "format" dotnet format "$solution" --no-restore --verify-no-changes --severity warn
+step "unit tests" dotnet test tests/AdminKit.Tests --no-build -c Release
+step "integration tests" dotnet test tests/AdminKit.IntegrationTests --no-build -c Release
+step "pack" dotnet pack "$solution" --no-build -c Release -o "$log_dir/artifacts"
+
+if [[ -n "${FORBIDDEN_PATTERNS:-}" ]]; then
+  step "content check" scripts/check-content.sh
+else
+  echo "- content check skipped (FORBIDDEN_PATTERNS is not set)"
+fi
+
+echo "✔ check passed"

@@ -1,0 +1,79 @@
+# AGENTS.md — rules for AI coding agents
+
+This file is the single source of truth for AI assistants that work in this repository.
+`CLAUDE.md` imports it.
+
+## Project
+
+AdminKit is a standalone, open-source admin panel for ASP.NET Core backends, shipped as a Blazor
+Razor Class Library on NuGet. A host adds it with `AddAdminKit` and `MapAdminKit`. It targets
+`net10.0` only and supports PostgreSQL only. It has no dependency on, and no knowledge of, any
+application that uses it.
+
+Architecture and decisions: [docs/](docs/README.md).
+
+## Hard rules
+
+- **No external project references.** Code, comments, docs, samples, test fixtures, commit
+  messages, pull request and issue text, and package metadata must not mention any application,
+  company project, private repository, internal ticket, cloud resource name or business detail.
+  Use neutral placeholders (`example.com`, `Customer`, `Order`). CI rejects forbidden content.
+- **No secrets.** Never commit keys, tokens, real connection strings or real user data. The only
+  credentials in the repo are the local development ones in `docker-compose.yml` and the sample's
+  `appsettings.Development.json`. Generate synthetic test data in the tests.
+- **Public API is a contract.** Every public member has XML docs and a line in
+  `PublicAPI.Unshipped.txt`. Breaking changes go in `CHANGELOG.md` and follow SemVer. Keep types
+  `internal` unless a host must use them.
+- **Security rules are never suppressed.** `AnalysisModeSecurity=All` makes every security rule a
+  build error. Fix the code; do not add a `#pragma`, `[SuppressMessage]` or `.editorconfig`
+  severity change for a security rule. Do not suppress other analyzer rules to make the build
+  pass either.
+
+## Workflow
+
+1. Branch from `main`; open a pull request into `main`.
+2. Write tests first for new behavior. Cover the happy path, errors and edge cases. Components
+   get bUnit tests; database and HTTP behavior gets integration tests.
+3. Run the local gate before you push. It must print `✔ check passed`:
+
+   ```bash
+   scripts/check.sh            # quiet; a failed step prints the tail of its log
+   scripts/check.sh --verbose  # full output
+   ```
+
+   Docker must run (the integration tests start PostgreSQL with Testcontainers). Set
+   `FORBIDDEN_PATTERNS` to also run the content check.
+4. Add a `CHANGELOG.md` entry under `[Unreleased]`.
+
+## Layout
+
+```text
+src/AdminKit/                    the package (Razor Class Library)
+tests/AdminKit.Tests/            unit and component tests (xUnit, bUnit)
+tests/AdminKit.IntegrationTests/ host tests (WebApplicationFactory + Testcontainers PostgreSQL)
+samples/AdminKit.Sample/         minimal host; not packed
+docs/                            architecture, ADRs (docs/adr/)
+scripts/check.sh                 the full local gate
+scripts/check-content.sh         forbidden-content check used by CI
+docker-compose.yml               local PostgreSQL for the sample host
+```
+
+Only the projects under `src/` are packed. `Directory.Build.props` gives them the package
+metadata, XML docs and the public API analyzers.
+
+## CI
+
+`.github/workflows/ci.yml` runs on GitHub-hosted Linux runners: `lint` (build with warnings as
+errors, `dotnet format`, pack with package validation), `test` (unit and integration tests with
+coverage), `content-check` and `security` (gitleaks secret scan and vulnerable NuGet packages).
+All four are required on `main`. A `v*` tag runs `release.yml`, which publishes to NuGet; only a
+maintainer tags. All actions are pinned to a commit SHA.
+
+## Security checks
+
+- Build: `AnalysisModeSecurity=All` turns every .NET security rule into a build error; NuGetAudit
+  fails restore on a known-vulnerable package (direct or transitive).
+- CI `security` job: gitleaks scans the history and the pull request for secrets; the
+  vulnerable-package check runs `dotnet list package --vulnerable --include-transitive`.
+- GitHub: secret scanning with push protection, CodeQL code scanning, Dependabot alerts and
+  security updates.

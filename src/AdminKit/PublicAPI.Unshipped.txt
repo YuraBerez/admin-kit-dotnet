@@ -1,0 +1,4 @@
+#nullable enable
+AdminKit.AdminKitVersion
+AdminKit.AdminKitVersion.AdminKitVersion() -> void
+static AdminKit.AdminKitVersion.Version.get -> string!
