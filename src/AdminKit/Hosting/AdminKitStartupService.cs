@@ -11,11 +11,18 @@ namespace AdminKit.Hosting;
 /// </summary>
 internal sealed partial class AdminKitStartupService(
     IOptions<AdminKitOptions> options,
+    AdminKitPath path,
     AdminKitMigrator migrator,
     ILogger<AdminKitStartupService> logger) : IHostedLifecycleService
 {
     public async Task StartingAsync(CancellationToken cancellationToken)
     {
+        if (!path.IsMapped)
+        {
+            throw new InvalidOperationException(
+                "AdminKit is registered but not mapped. Call app.MapAdminKit(...) after builder.Build() and before app.UseAuthorization().");
+        }
+
         var value = options.Value;
         if (!value.ApplyMigrationsOnStart)
         {

@@ -1,3 +1,14 @@
+using System.Net;
+using System.Security.Claims;
+using AdminKit.Hosting;
+using AdminKit.Security;
+using AdminKit.TestHost.Components;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Components.Authorization;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.IdentityModel.Tokens;
 using Npgsql;
 
 namespace AdminKit.TestHost;
@@ -5,10 +16,30 @@ namespace AdminKit.TestHost;
 /// <summary>
 /// The host of the integration tests. Settings: <c>ConnectionStrings:AdminKit</c> (runtime),
 /// <c>ConnectionStrings:AdminKitMigrations</c>, <c>AdminKit:ApplyMigrationsOnStart</c>,
-/// <c>AdminKit:MigrationsGrantTo</c> and <c>Scenario</c> (<c>plain</c> only for now).
+/// <c>AdminKit:MigrationsGrantTo</c>, <c>AdminKit:Prefix</c>, <c>Jwt:Key</c> (base64) and
+/// <c>Scenario</c>, which selects the host pipeline (see <see cref="Scenarios"/>).
 /// </summary>
 public sealed class Program
 {
+    /// <summary>The issuer and audience of the test JWTs.</summary>
+    public const string JwtIssuer = "test-issuer";
+
+    /// <summary>The remote IP of every request (the test server has none).</summary>
+    public static readonly IPAddress TestRemoteIp = IPAddress.Parse("192.0.2.10");
+
+    /// <summary>
+    /// <c>plain</c>; <c>fallback</c> (catch-all and fallback file); <c>jwt</c> (JWT default, fallback
+    /// policy, explicit auth calls after the map); <c>jwt-single</c> (one JWT scheme, no default);
+    /// <c>jwt-implicit</c> (like <c>jwt</c> without explicit auth calls, plus a catch-all);
+    /// <c>pathbase</c> (<c>UsePathBase("/app")</c>); <c>auth-before</c> (<c>UseAuthorization</c> before the
+    /// map); <c>blazor</c> (own Blazor app at the root); <c>blazor-identity</c> (plus Identity cookies
+    /// and a revalidating provider); <c>no-map</c>; <c>map-twice</c>.
+    /// </summary>
+    public static readonly IReadOnlySet<string> Scenarios = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "plain", "fallback", "jwt", "jwt-single", "jwt-implicit", "pathbase", "auth-before", "blazor", "blazor-identity", "no-map", "map-twice",
+    };
+
     private const string CountSettingsSql = "SELECT count(*) FROM admin.settings";
 
     private Program()
@@ -19,15 +50,20 @@ public sealed class Program
     public static async Task Main(string[] args)
     {
         var builder = WebApplication.CreateBuilder(args);
+
+        // The tests run in the environment "Testing": map the static web assets of the build output,
+        // as Development does.
+        builder.WebHost.UseStaticWebAssets();
         var configuration = builder.Configuration;
+        var services = builder.Services;
 
         var scenario = configuration["Scenario"] ?? "plain";
-        if (scenario != "plain")
+        if (!Scenarios.Contains(scenario))
         {
             throw new InvalidOperationException($"Unknown scenario '{scenario}'.");
         }
 
-        builder.Services.AddAdminKit(o =>
+        services.AddAdminKit(o =>
         {
             if (configuration.GetConnectionString("AdminKit") is { } connectionString)
             {
@@ -38,11 +74,65 @@ public sealed class Program
             o.ApplyMigrationsOnStart = configuration.GetValue<bool>("AdminKit:ApplyMigrationsOnStart");
             o.MigrationsGrantTo = configuration["AdminKit:MigrationsGrantTo"];
         });
+        services.AddSingleton(new AdminKitTestEndpoints(MapProbes));
+
+        switch (scenario)
+        {
+            case "jwt" or "jwt-implicit":
+                services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(o => ConfigureJwt(o, configuration));
+                services.AddAuthorizationBuilder().SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());
+                break;
+            case "jwt-single":
+                services.AddAuthentication().AddJwtBearer(o => ConfigureJwt(o, configuration));
+                break;
+            case "blazor":
+                services.AddRazorComponents().AddInteractiveServerComponents();
+                break;
+            case "blazor-identity":
+                services.AddRazorComponents().AddInteractiveServerComponents();
+                services.AddAuthentication(IdentityConstants.ApplicationScheme).AddIdentityCookies();
+                services.AddCascadingAuthenticationState();
+                services.AddScoped<AuthenticationStateProvider, HostRevalidatingProvider>();
+                break;
+        }
 
         var app = builder.Build();
         if (await app.RunAdminKitCommandsAsync(args))
         {
             return;
+        }
+
+        app.Use((context, next) =>
+        {
+            context.Connection.RemoteIpAddress ??= TestRemoteIp;
+            return next(context);
+        });
+
+        if (scenario == "pathbase")
+        {
+            app.UsePathBase("/app");
+            app.UseRouting();
+        }
+
+        if (scenario == "auth-before")
+        {
+            app.UseAuthorization();
+        }
+
+        if (scenario != "no-map")
+        {
+            app.MapAdminKit(configuration["AdminKit:Prefix"] ?? "/admin");
+        }
+
+        if (scenario == "map-twice")
+        {
+            app.MapAdminKit("/other-admin");
+        }
+
+        if (scenario is "jwt" or "pathbase")
+        {
+            app.UseAuthentication();
+            app.UseAuthorization();
         }
 
         // Reads admin.settings with the runtime connection: shows that the tables exist and that
@@ -53,8 +143,64 @@ public sealed class Program
             await connection.OpenAsync(cancellationToken);
             await using var command = new NpgsqlCommand(CountSettingsSql, connection);
             return Results.Ok(await command.ExecuteScalarAsync(cancellationToken));
-        });
+        }).AllowAnonymous();
+
+        if (scenario.StartsWith("jwt", StringComparison.Ordinal))
+        {
+            app.MapGet("/api/me", (ClaimsPrincipal user) => Results.Ok(user.FindFirstValue("sub"))).RequireAuthorization();
+        }
+
+        if (scenario is "fallback" or "jwt-implicit")
+        {
+            app.MapGet("/{**slug}", () => Results.Text("host catch-all"));
+        }
+
+        if (scenario == "fallback")
+        {
+            app.MapFallbackToFile("index.html");
+        }
+
+        if (scenario.StartsWith("blazor", StringComparison.Ordinal))
+        {
+            app.UseAntiforgery();
+            app.MapStaticAssets();
+            app.MapRazorComponents<HostApp>().AddInteractiveServerRenderMode();
+        }
 
         await app.RunAsync();
+    }
+
+    private static void ConfigureJwt(JwtBearerOptions options, ConfigurationManager configuration)
+    {
+        options.MapInboundClaims = false;
+        options.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidIssuer = JwtIssuer,
+            ValidAudience = JwtIssuer,
+            IssuerSigningKey = new SymmetricSecurityKey(Convert.FromBase64String(
+                configuration["Jwt:Key"] ?? throw new InvalidOperationException("Jwt:Key is not set."))),
+        };
+    }
+
+    // Probe endpoints inside the admin branch.
+    private static void MapProbes(IEndpointRouteBuilder endpoints)
+    {
+        endpoints.MapGet("/test/context", (IAdminContext context) => Results.Json(new
+        {
+            id = context.Actor.Id,
+            displayName = context.Actor.DisplayName,
+            kind = context.Actor.Kind.ToString(),
+            remoteIp = context.RemoteIp?.ToString(),
+            correlationId = context.CorrelationId,
+        })).AllowAnonymous().ExcludeFromDescription();
+
+        endpoints.MapGet("/test/sign-in", async (HttpContext context) =>
+        {
+            var identity = new ClaimsIdentity(
+                [new Claim(ClaimTypes.NameIdentifier, "admin-1"), new Claim(ClaimTypes.Name, "Test Admin")],
+                AdminKitAuthentication.Scheme);
+            await context.SignInAsync(AdminKitAuthentication.Scheme, new ClaimsPrincipal(identity));
+            return Results.Ok();
+        }).AllowAnonymous().ExcludeFromDescription();
     }
 }

@@ -19,6 +19,8 @@ if (await app.RunAdminKitCommandsAsync(args))
     return;
 }
 
+app.MapAdminKit();
+
 app.MapGet("/", () => new RazorComponentResult<AdminKitVersion>());
 
 // Returns 200 when the PostgreSQL database answers.

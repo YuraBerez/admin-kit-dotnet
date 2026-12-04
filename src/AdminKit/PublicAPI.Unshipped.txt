@@ -10,8 +10,21 @@ AdminKit.AdminKitOptions.MigrationsGrantTo.set -> void
 AdminKit.AdminKitOptions.UseNpgsql(string! connectionString) -> AdminKit.AdminKitOptions!
 AdminKit.AdminKitVersion
 AdminKit.AdminKitVersion.AdminKitVersion() -> void
+AdminKit.Shell.AdminApp
+AdminKit.Shell.AdminApp.AdminApp() -> void
+AdminKit.Shell.AdminRoutes
+AdminKit.Shell.AdminRoutes.AdminRoutes() -> void
+AdminKit.Shell.Dashboard
+AdminKit.Shell.Dashboard.Dashboard() -> void
+Microsoft.AspNetCore.Builder.AdminKitApplicationBuilderExtensions
 Microsoft.Extensions.DependencyInjection.AdminKitServiceCollectionExtensions
 Microsoft.Extensions.Hosting.AdminKitHostExtensions
+override AdminKit.Shell.AdminRoutes.OnInitialized() -> void
+override AdminKit.Shell.Dashboard.OnInitializedAsync() -> System.Threading.Tasks.Task!
 static AdminKit.AdminKitVersion.Version.get -> string!
+static Microsoft.AspNetCore.Builder.AdminKitApplicationBuilderExtensions.MapAdminKit(this Microsoft.AspNetCore.Builder.IApplicationBuilder! app, string! prefix = "/admin") -> Microsoft.AspNetCore.Builder.IApplicationBuilder!
 static Microsoft.Extensions.DependencyInjection.AdminKitServiceCollectionExtensions.AddAdminKit(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, System.Action<AdminKit.AdminKitOptions!>! configure) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
 static Microsoft.Extensions.Hosting.AdminKitHostExtensions.RunAdminKitCommandsAsync(this Microsoft.Extensions.Hosting.IHost! host, string![]! args) -> System.Threading.Tasks.Task<bool>!
+~override AdminKit.Shell.AdminApp.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+~override AdminKit.Shell.AdminRoutes.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+~override AdminKit.Shell.Dashboard.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void

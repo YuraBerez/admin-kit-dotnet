@@ -2,6 +2,8 @@
 
   <PropertyGroup>
     <Description>Embeddable Blazor admin panel for ASP.NET Core backends.</Description>
+    <!-- ADR-0010: the generated BuildRenderTree of a public .razor component is nullable-oblivious. -->
+    <NoWarn>$(NoWarn);RS0041</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>
@@ -20,6 +22,7 @@
     <InternalsVisibleTo Include="AdminKit.Tests" />
     <InternalsVisibleTo Include="AdminKit.IntegrationTests" />
     <InternalsVisibleTo Include="AdminKit.DesignHost" />
+    <InternalsVisibleTo Include="AdminKit.TestHost" />
   </ItemGroup>
 
 </Project>

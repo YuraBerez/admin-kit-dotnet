@@ -1,6 +1,9 @@
 using AdminKit;
 using AdminKit.Data;
 using AdminKit.Hosting;
+using AdminKit.Security;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Components.Server.Circuits;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 
@@ -10,8 +13,10 @@ namespace Microsoft.Extensions.DependencyInjection;
 public static class AdminKitServiceCollectionExtensions
 {
     /// <summary>
-    /// Registers AdminKit: its options (checked when the host starts), its database access and the
-    /// start tasks. Call it once.
+    /// Registers AdminKit: its options (checked when the host starts), its database access, the
+    /// <c>AdminKit</c> cookie scheme and policy, the Razor components and the start tasks. Call it
+    /// once. It never sets the host's default scheme or policies; a host with exactly one scheme and
+    /// no default keeps that scheme as its default.
     /// </summary>
     /// <param name="services">The host's services.</param>
     /// <param name="configure">Sets the options. It must call <see cref="AdminKitOptions.UseNpgsql"/>.</param>
@@ -37,7 +42,21 @@ public static class AdminKitServiceCollectionExtensions
         services.AddSingleton<IAdminUnitOfWork>(sp => sp.GetRequiredService<AdminUnitOfWork>());
         services.AddSingleton<AdminDbContextFactory>();
         services.AddSingleton<AdminKitMigrator>();
+        services.AddSingleton<AdminKitPath>();
         services.AddHostedService<AdminKitStartupService>();
+
+        services.AddAuthentication().AddCookie(AdminKitAuthentication.Scheme, AdminKitAuthentication.ConfigureCookie);
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IPostConfigureOptions<AuthenticationOptions>, AdminKitDefaultScheme>());
+        services.AddAuthorization(o => o.AddPolicy(
+            AdminKitAuthentication.Policy,
+            p => p.AddAuthenticationSchemes(AdminKitAuthentication.Scheme).RequireAuthenticatedUser()));
+
+        services.AddRazorComponents().AddInteractiveServerComponents();
+        services.AddHttpContextAccessor();
+        services.AddScoped<AdminAuthenticationState>();
+        services.AddScoped<AdminContext>();
+        services.AddScoped<IAdminContext>(sp => sp.GetRequiredService<AdminContext>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<CircuitHandler, AdminCircuitHandler>());
 
         return services;
     }

@@ -105,9 +105,30 @@ A/B tests, see #15; admin SSO) use the same module API.
   antiforgery) applies only inside the branch. The host's own endpoints do not change.
 - `WebApplication` runs routing before the branch. A host fallback (`MapFallbackToFile`) or a
   catch-all route can already be selected for `/admin/users`. So the first step of the branch is
-  `context.SetEndpoint(null)` and `Request.RouteValues.Clear()`. Then the branch runs its own
-  `UseRouting`. A host `UseAuthorization` placed before `MapAdminKit` still sees the host
-  endpoint; the getting-started guide says to call `MapAdminKit` before it.
+  `context.SetEndpoint(null)` and `Request.RouteValues.Clear()`. Then the branch removes
+  `__GlobalEndpointRouteBuilder` from its properties and runs its own `UseRouting`, so the admin
+  routes are in an own route table, not in the host's.
+- **Order rule.** `MapAdminKit` throws when the host already called `UseAuthorization()`
+  (`app.Properties` has `__AuthorizationMiddlewareSet`). A host `UseAuthentication()` before it is
+  allowed: the branch replaces `HttpContext.User`.
+- **Guard endpoint.** When the host does not call `UseAuthentication`/`UseAuthorization`,
+  `WebApplication` adds them before the branch. So `MapAdminKit` also maps one endpoint in the
+  host's route table: `{prefix}/{**path}`, `AllowAnonymous`, display name `AdminKit branch guard`,
+  excluded from the OpenAPI document. Its literal first segment wins over a host `/{**slug}`
+  catch-all and over `MapFallback*`, so a host fallback policy does not block the admin paths. It
+  never runs: the branch is terminal and clears it. A host route with a more specific literal
+  under the prefix (for example `/admin/health`) still wins; do not map host routes under the
+  prefix.
+- The branch authenticates with the `AdminKit` scheme only (not `UseAuthentication()`, which uses
+  the host's default scheme). It first sets `IAuthenticationFeature` to the branch path base, so the
+  login redirect goes to `{host PathBase}{prefix}/login` and the cookie gets
+  `Path={host PathBase}{prefix}`.
+- Static assets (`MapStaticAssets()` in the branch, for `_framework/blazor.web.js` and the package
+  CSS) are `AllowAnonymous`, so a host fallback policy does not block them. The manifest is the
+  host's, so host assets also answer under the prefix; they are public already.
+- The branch endpoint data sources are added to the shared `RouteOptions.EndpointDataSources`, so
+  the host's OpenAPI document can see admin minimal-API endpoints. Every minimal-API endpoint
+  that AdminKit maps gets `.ExcludeFromDescription()`.
 - A host that calls `UsePathBase` must call `UseAuthentication()` and `UseAuthorization()` itself,
   after `MapAdminKit`. The implicit middleware that `WebApplication` adds runs before
   `UsePathBase`, so with a host fallback policy the admin paths get 401.
@@ -115,6 +136,14 @@ A/B tests, see #15; admin SSO) use the same module API.
   Blazor hub (`/admin/_blazor`) require the `AdminKit` policy, which names the `AdminKit` scheme.
   So the circuit's `HttpContext.User` comes from the admin cookie, never from the host's default
   scheme, and a host with JWT bearer as default keeps working (#3).
+- **Default-scheme rule.** A host with exactly one scheme and no default (for example
+  `AddAuthentication().AddJwtBearer()`) uses that scheme as the implicit default. The `AdminKit`
+  scheme would remove it, so AdminKit sets `DefaultScheme` to the one host scheme when the host
+  set no `DefaultScheme`, `DefaultAuthenticateScheme` or `DefaultChallengeScheme`. In every other
+  case, and when the switch `Microsoft.AspNetCore.Authentication.SuppressAutoDefaultScheme` is
+  set, it changes nothing. A host with no scheme of its own gets `AdminKit` as its implicit
+  default (the only scheme): a host endpoint that requires authorization without a scheme then
+  challenges to the admin login page instead of throwing.
 - Blazor Interactive Server keeps a SignalR circuit per browser tab. With more than one instance,
   the host needs sticky sessions (or a SignalR service) for the admin path, and shared Data
   Protection keys for the cookie.
@@ -182,7 +211,7 @@ public interface IAdminContext
 | Where | Source |
 |---|---|
 | Admin endpoints and static SSR pages | `HttpContext` of the request |
-| Interactive components (circuit) | `AuthenticationStateProvider` + a `CircuitHandler`; IP captured at circuit start; a new correlation ID per action |
+| Interactive components (circuit) | `AdminAuthenticationState`, filled by a `CircuitHandler` from the hub request at circuit start (also the IP); a new correlation ID per action |
 | Event handlers | The context of the action that published the event (copied into the dispatch) |
 | Background jobs (retention, data protection key rotation) | System actor `system:<job>`; no IP |
 | Command-line commands | System actor `system:cli`; no IP |
@@ -193,6 +222,16 @@ public interface IAdminContext
 
 `IAdminContext` is scoped. In Blazor Server the DI scope is the circuit, so the context lives as
 long as the circuit and is captured at circuit start.
+
+**Admin authentication state.** `AuthenticationStateProvider` is one scoped service for the whole
+process, and a host Blazor app with Identity registers a provider that revalidates every circuit
+against the host's user store. So the admin never reads it. An internal scoped
+`AdminAuthenticationState` holds the admin principal: in a request it is the `HttpContext.User`
+that the branch set; in a circuit the AdminKit `CircuitHandler` sets it from the hub request (the
+hub requires the `AdminKit` policy). The interactive root `AdminRoutes` cascades its own
+`Task<AuthenticationState>` from it, so the nearest value wins over a host
+`AddCascadingAuthenticationState()`. The host provider can still run in an admin circuit; it
+changes only its own state.
 
 ## Data model (schema `admin`)
 
@@ -540,8 +579,8 @@ base-uri 'self'; form-action 'self'
 | # | Threat | Control |
 |---|---|---|
 | T1 | The admin path is reachable from the internet, so attackers find it and try passwords | Lockout, rate limit on sign-in, MFA for all admins, uniform errors (no account enumeration). Optional `RequireHost` (separate host name) and IP allowlist (trusted forwarded headers only) |
-| T2 | Scheme confusion: an app JWT opens an admin page or the hub, or the admin cookie calls the host API | The admin never sets the default scheme; admin endpoints and the hub require the `AdminKit` policy; the cookie has `Path=/admin`. Integration tests check both directions |
-| T3 | The host's pipeline changes admin behavior: a fallback or catch-all endpoint is selected for an admin path, or a global fallback policy needs JWT | The branch clears the selected endpoint and route values before its own routing; `MapAdminKit` goes before the host's `UseAuthorization`. Integration tests use a host with a fallback endpoint and a catch-all route |
+| T2 | Scheme confusion: an app JWT opens an admin page or the hub, or the admin cookie calls the host API | The admin never sets the default scheme (it only keeps a host's implicit one); admin endpoints and the hub require the `AdminKit` policy; the cookie has `Path=/admin`. Integration tests check both directions |
+| T3 | The host's pipeline changes admin behavior: a fallback or catch-all endpoint is selected for an admin path, or a global fallback policy needs JWT | The branch clears the selected endpoint and route values before its own routing; `MapAdminKit` throws after the host's `UseAuthorization`; an anonymous guard endpoint covers the implicit host authorization; static assets are `AllowAnonymous`. Integration tests use a host with a fallback endpoint and a catch-all route |
 | T4 | Cross-site request forgery, including cross-site WebSocket hijacking of the Blazor hub | `SameSite=Strict`, antiforgery on SSR forms and admin endpoints, `Origin` check on the hub |
 | T5 | Stored XSS: app users control their names and profile text, and the admin renders them | Razor encoding only; no `MarkupString` on data; CSP with script nonces (styles need `'unsafe-inline'`, see above); `frame-ancestors 'none'` |
 | T6 | Privilege escalation through roles (an Admin grants SuperAdmin permissions) | Grant only held permissions; admin and role management only for SuperAdmin; built-in roles read-only; audit of every role change |
@@ -565,7 +604,8 @@ base-uri 'self'; form-action 'self'
   (ADR-0009). Public `.razor` components follow ADR-0010.
 - Public API: the abstractions, the options, `AddAdminKit`, `MapAdminKit`, the wrapper
   components and their parameters, the permission names. Not public API: markup, CSS, page
-  layout, MudBlazor types. No public signature exposes a MudBlazor type (ADR-0002).
+  layout, MudBlazor types, and the shell components in `AdminKit.Shell` (public only because a
+  `.razor` component cannot be internal; `[EditorBrowsable(Never)]`). No public signature exposes a MudBlazor type (ADR-0002).
 - The database schema belongs to AdminKit. Hosts must not write to schema `admin`. A schema
   change is a migration in a minor or major version, never in a patch.
 - A new extension point is added to `IAdminModuleBuilder`, never as a new member on
