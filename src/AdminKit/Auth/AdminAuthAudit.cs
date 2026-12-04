@@ -1,3 +1,6 @@
+using AdminKit.Data;
+using Microsoft.EntityFrameworkCore;
+
 namespace AdminKit.Auth;
 
 /// <summary>
@@ -17,16 +20,24 @@ internal sealed record AdminAuthAuditEntry(string Action, string Outcome, AdminA
 }
 
 /// <summary>
-/// Writes audit entries in the caller's unit of work. The audit feature (#6) replaces the no-op
-/// registration with a write to <c>audit_entries</c>.
+/// Writes audit entries in the caller's unit of work. <c>AdminAuthAuditHook</c> writes them to
+/// <c>admin.audit_entries</c>; tests replace it with a recording hook.
 /// </summary>
 internal interface IAdminAuthAuditHook
 {
     Task WriteAsync(AdminAuthAuditEntry entry, CancellationToken cancellationToken);
 }
 
-/// <summary>The default until the audit table exists: writes nothing.</summary>
-internal sealed class NoOpAdminAuthAuditHook : IAdminAuthAuditHook
+/// <summary>The audit actor of an admin, with the display name of the admin row.</summary>
+internal static class AdminAuditActors
 {
-    public Task WriteAsync(AdminAuthAuditEntry entry, CancellationToken cancellationToken) => Task.CompletedTask;
+    /// <summary>The admin as the actor; the ID is the name when the row is gone.</summary>
+    public static async Task<AdminActor> AdminAsync(AdminKitDbContext context, Guid adminId, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        var name = await context.Admins.AsNoTracking().Where(a => a.Id == adminId).Select(a => a.DisplayName)
+            .SingleOrDefaultAsync(cancellationToken).ConfigureAwait(false);
+        var id = adminId.ToString();
+        return new AdminActor(id, name ?? id, AdminActorKind.Admin);
+    }
 }

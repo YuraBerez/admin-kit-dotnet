@@ -49,3 +49,35 @@ static AdminKit.AdminActor.Anonymous.get -> AdminKit.AdminActor!
 static AdminKit.AdminActor.System(string! job) -> AdminKit.AdminActor!
 static AdminKit.AdminActor.operator !=(AdminKit.AdminActor? left, AdminKit.AdminActor? right) -> bool
 static AdminKit.AdminActor.operator ==(AdminKit.AdminActor? left, AdminKit.AdminActor? right) -> bool
+AdminKit.AdminAuditEntry
+AdminKit.AdminAuditEntry.<Clone>$() -> AdminKit.AdminAuditEntry!
+AdminKit.AdminAuditEntry.Action.get -> string!
+AdminKit.AdminAuditEntry.Action.init -> void
+AdminKit.AdminAuditEntry.AdminAuditEntry(string! Action, string! TargetType, string? TargetId, object? Before = null, object? After = null, string? Reason = null) -> void
+AdminKit.AdminAuditEntry.After.get -> object?
+AdminKit.AdminAuditEntry.After.init -> void
+AdminKit.AdminAuditEntry.Before.get -> object?
+AdminKit.AdminAuditEntry.Before.init -> void
+AdminKit.AdminAuditEntry.Deconstruct(out string! Action, out string! TargetType, out string? TargetId, out object? Before, out object? After, out string? Reason) -> void
+AdminKit.AdminAuditEntry.Equals(AdminKit.AdminAuditEntry? other) -> bool
+AdminKit.AdminAuditEntry.Outcome.get -> AdminKit.AdminAuditOutcome
+AdminKit.AdminAuditEntry.Outcome.init -> void
+AdminKit.AdminAuditEntry.Reason.get -> string?
+AdminKit.AdminAuditEntry.Reason.init -> void
+AdminKit.AdminAuditEntry.TargetId.get -> string?
+AdminKit.AdminAuditEntry.TargetId.init -> void
+AdminKit.AdminAuditEntry.TargetType.get -> string!
+AdminKit.AdminAuditEntry.TargetType.init -> void
+AdminKit.AdminAuditOutcome
+AdminKit.AdminAuditOutcome.Attempted = 2 -> AdminKit.AdminAuditOutcome
+AdminKit.AdminAuditOutcome.Failed = 1 -> AdminKit.AdminAuditOutcome
+AdminKit.AdminAuditOutcome.Succeeded = 0 -> AdminKit.AdminAuditOutcome
+AdminKit.AdminAuditRedactAttribute
+AdminKit.AdminAuditRedactAttribute.AdminAuditRedactAttribute() -> void
+AdminKit.IAdminAuditLog
+AdminKit.IAdminAuditLog.WriteAsync(AdminKit.AdminAuditEntry! entry, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+override AdminKit.AdminAuditEntry.Equals(object? obj) -> bool
+override AdminKit.AdminAuditEntry.GetHashCode() -> int
+override AdminKit.AdminAuditEntry.ToString() -> string!
+static AdminKit.AdminAuditEntry.operator !=(AdminKit.AdminAuditEntry? left, AdminKit.AdminAuditEntry? right) -> bool
+static AdminKit.AdminAuditEntry.operator ==(AdminKit.AdminAuditEntry? left, AdminKit.AdminAuditEntry? right) -> bool

@@ -103,7 +103,8 @@ internal sealed class AdminSignInService(
                     WHERE id = {adminId}
                     """,
                     ct), ct).ConfigureAwait(false);
-                await audit.WriteAsync(new AdminAuthAuditEntry("auth.sign_in", AdminAuthAuditEntry.Succeeded, AdminActor.Anonymous, "admin", adminId.ToString(), "pwd"), ct).ConfigureAwait(false);
+                var actor = await ExecuteAsync(c => AdminAuditActors.AdminAsync(c, adminId, ct), ct).ConfigureAwait(false);
+                await audit.WriteAsync(new AdminAuthAuditEntry("auth.sign_in", AdminAuthAuditEntry.Succeeded, actor, "admin", adminId.ToString(), "pwd"), ct).ConfigureAwait(false);
                 return true;
             },
             cancellationToken).ConfigureAwait(false);
@@ -244,7 +245,7 @@ internal sealed class AdminSignInService(
                 async ct =>
                 {
                     await securityStamp.RenewAsync(adminId, ct).ConfigureAwait(false);
-                    await audit.WriteAsync(new AdminAuthAuditEntry("auth.sign_out", AdminAuthAuditEntry.Succeeded, new AdminActor(adminId.ToString(), adminId.ToString(), AdminActorKind.Admin), "admin", adminId.ToString()), ct).ConfigureAwait(false);
+                    await audit.WriteAsync(new AdminAuthAuditEntry("auth.sign_out", AdminAuthAuditEntry.Succeeded, AdminContext.ActorOf(http.User), "admin", adminId.ToString()), ct).ConfigureAwait(false);
                     return true;
                 },
                 http.RequestAborted).ConfigureAwait(false);

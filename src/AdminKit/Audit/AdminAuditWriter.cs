@@ -1,0 +1,113 @@
+using System.Diagnostics.CodeAnalysis;
+using System.Net;
+using System.Text.RegularExpressions;
+using AdminKit.Data;
+using Microsoft.Extensions.Logging;
+
+namespace AdminKit.Audit;
+
+/// <summary>
+/// Validates, redacts and inserts audit entries in the active unit of work. The entry commits or
+/// rolls back with the change; a failed insert throws, so the unit rolls back the change too.
+/// </summary>
+internal sealed partial class AdminAuditWriter(
+    AdminUnitOfWork unitOfWork,
+    AdminDbContextFactory contexts,
+    ILogger<AdminAuditWriter> logger)
+{
+    private const string Ellipsis = "…";
+
+    /// <summary>Inserts the entry in the current unit and returns its database ID.</summary>
+    /// <exception cref="InvalidOperationException">No unit of work is active.</exception>
+    /// <exception cref="ArgumentException">A value is not valid.</exception>
+    public async Task<long> WriteAsync(AdminActor actor, AdminAuditEntry entry, IPAddress? ip, string correlationId, CancellationToken cancellationToken)
+    {
+        if (unitOfWork.Current is null)
+        {
+            throw new InvalidOperationException(
+                "An audit entry is written in the unit of work of its change. Call it inside IAdminUnitOfWork.ExecuteAsync.");
+        }
+
+        var row = CreateRow(actor, entry, ip, correlationId);
+        var context = await contexts.CreateAsync(cancellationToken).ConfigureAwait(false);
+        await using (context.ConfigureAwait(false))
+        {
+            context.AuditEntries.Add(row);
+            await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        return row.Id;
+    }
+
+    /// <summary>The validated and redacted row, without the database values (ID and time).</summary>
+    /// <exception cref="ArgumentException">A value is not valid.</exception>
+    internal AdminAuditEntryRow CreateRow(AdminActor actor, AdminAuditEntry entry, IPAddress? ip, string correlationId)
+    {
+        ArgumentNullException.ThrowIfNull(actor);
+        ArgumentNullException.ThrowIfNull(entry);
+        ArgumentNullException.ThrowIfNull(correlationId);
+
+        var action = entry.Action;
+        if (action is null || action.Length > AdminAuditEntryRow.ActionMaxLength || !ActionRule().IsMatch(action))
+        {
+            throw new ArgumentException(
+                $"The audit action '{action}' is not valid. Use two to four lower-case segments joined by dots, for example 'orders.refund', at most {AdminAuditEntryRow.ActionMaxLength} characters.",
+                nameof(entry));
+        }
+
+        var module = action[..action.IndexOf('.', StringComparison.Ordinal)];
+        Require(module.Length <= AdminAuditEntryRow.ModuleMaxLength, $"The module (first segment) of '{action}' is longer than {AdminAuditEntryRow.ModuleMaxLength} characters.");
+        Require(!string.IsNullOrWhiteSpace(entry.TargetType) && entry.TargetType.Length <= AdminAuditEntryRow.TargetTypeMaxLength,
+            $"The audit target type must have 1 to {AdminAuditEntryRow.TargetTypeMaxLength} characters.");
+        Require(entry.TargetId is null || entry.TargetId.Length <= AdminAuditEntryRow.TargetIdMaxLength,
+            $"The audit target ID is longer than {AdminAuditEntryRow.TargetIdMaxLength} characters.");
+        Require(!string.IsNullOrEmpty(actor.Id) && actor.Id.Length <= AdminAuditEntryRow.ActorMaxLength,
+            $"The actor ID must have 1 to {AdminAuditEntryRow.ActorMaxLength} characters.");
+
+        return new AdminAuditEntryRow
+        {
+            ActorKind = AdminAuditValues.Of(actor.Kind),
+            ActorId = actor.Id,
+            ActorName = Cut(string.IsNullOrEmpty(actor.DisplayName) ? actor.Id : actor.DisplayName, AdminAuditEntryRow.ActorMaxLength),
+            Ip = ip,
+            Action = action,
+            Module = module,
+            TargetType = entry.TargetType,
+            TargetId = entry.TargetId,
+            Outcome = AdminAuditValues.Of(entry.Outcome),
+            Before = Json(entry.Before, action, "before"),
+            After = Json(entry.After, action, "after"),
+            Reason = entry.Reason is null ? null : Cut(entry.Reason, AdminAuditEntryRow.ReasonMaxLength),
+            CorrelationId = Cut(correlationId, AdminAuditEntryRow.CorrelationIdMaxLength),
+        };
+    }
+
+    // .NET "$" also matches before a final line feed; "\z" does not, as PostgreSQL's "$".
+    [GeneratedRegex(@"^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*){1,3}\z", RegexOptions.CultureInvariant)]
+    private static partial Regex ActionRule();
+
+    private static void Require([DoesNotReturnIf(false)] bool condition, string message)
+    {
+        if (!condition)
+        {
+            throw new ArgumentException(message);
+        }
+    }
+
+    private static string Cut(string value, int maxLength) =>
+        value.Length <= maxLength ? value : string.Concat(value.AsSpan(0, maxLength - Ellipsis.Length), Ellipsis);
+
+    private string? Json(object? value, string action, string field)
+    {
+        var json = AdminAuditRedactor.ToJson(value, out var error);
+        if (error is not null)
+        {
+            LogSerializationFailed(logger, field, action, error.GetType().Name);
+        }
+
+        return json;
+    }
+
+    [LoggerMessage(EventId = 1, Level = LogLevel.Warning, Message = "AdminKit could not serialize the '{Field}' value of audit action '{Action}' ({ExceptionType}). The entry stores the type name only.")]
+    private static partial void LogSerializationFailed(ILogger logger, string field, string action, string exceptionType);
+}

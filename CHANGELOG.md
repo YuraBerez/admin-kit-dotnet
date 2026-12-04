@@ -8,6 +8,20 @@ All notable changes are listed here. The format follows
 
 ### Added
 
+- Audit log, part 1 (#6): `IAdminAuditLog.WriteAsync`, `AdminAuditEntry`, `AdminAuditOutcome`
+  and `[AdminAuditRedact]` in `AdminKit.Abstractions`. `IAdminAuditLog` is scoped; the entry joins
+  the current `IAdminUnitOfWork` and commits or rolls back with the change. It throws outside a
+  unit and for `Outcome = Attempted`. `before` and `after` are redacted (attribute, secret names,
+  bytes, depth 8, 16 KB).
+- Migration `Audit`: table `audit_entries` with `actor_kind` and `attempt_id`, and guard triggers:
+  no `UPDATE`, no `TRUNCATE`, no `DELETE` of an entry younger than 90 days (a constant in the
+  trigger), `occurred_at` and `id` set by the database. Sign-in, account and command-line events
+  now go to this table.
+- The grant (`--grant-to`, `MigrationsGrantTo`) revokes `UPDATE`, `TRUNCATE`, `REFERENCES` and
+  `TRIGGER` on `audit_entries` after the table grant, and rejects a superuser or a member of the
+  migration or owner role (they could disable the audit triggers).
+- Start check of the runtime role on `audit_entries`: a missing table or no `INSERT` right stops
+  the start; owner rights or an `UPDATE` right give a warning.
 - Permissions (#5): `IAdminAuthorization` (`HasPermissionAsync`, `EnsurePermissionAsync`),
   `AdminForbiddenException` with `AdminForbiddenReason`, `[AdminPermission("...")]` (policy and
   scheme `AdminKit`, so a host default policy is not combined in), `[AdminAnyAdmin]` and
@@ -143,6 +157,13 @@ All notable changes are listed here. The format follows
 
 ### Changed
 
+- **Upgrade:** run `admin-kit migrate --grant-to <runtime-role>` (or set `MigrationsGrantTo`)
+  after this version: without `INSERT` on the new `audit_entries` table the host does not start.
+  The start check also runs without `ApplyMigrationsOnStart`, so a host now needs the database at
+  start, and a host without the `Audit` migration does not start.
+- Audit actions and actors of the sign-in code: a successful password sign-in and a sign-out have
+  the admin (ID and display name) as the actor, and the MFA enrollment action is
+  `admins.mfa.enroll` (`succeeded` or `failed`), not `auth.mfa.enrolled` and `auth.mfa.enroll`.
 - `AdminKitOptions.TotpIssuer` is required: a host without it does not start.
 
 ### Fixed

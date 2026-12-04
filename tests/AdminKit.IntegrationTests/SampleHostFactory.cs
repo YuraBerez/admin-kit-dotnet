@@ -1,3 +1,4 @@
+using AdminKit.IntegrationTests.Infrastructure;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Testcontainers.PostgreSql;
@@ -9,7 +10,14 @@ public sealed class SampleHostFactory : WebApplicationFactory<Program>, IAsyncLi
 {
     private readonly PostgreSqlContainer _postgres = new PostgreSqlBuilder("postgres:18-alpine").Build();
 
-    public Task InitializeAsync() => _postgres.StartAsync();
+    // The sample does not migrate on start, and the audit start check needs the tables: migrate
+    // first, as the sample's "admin-kit migrate" command does.
+    public async Task InitializeAsync()
+    {
+        await _postgres.StartAsync();
+        var result = await AdminKitHosts.RunAsync(o => o.UseNpgsql(_postgres.GetConnectionString()), "admin-kit", "migrate");
+        Assert.Equal(0, result.ExitCode);
+    }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
