@@ -45,9 +45,11 @@
     <button type="submit">@L["SetupButton"]</button>
   </form>
 }
-else
+else if (HttpMethods.IsPost(HttpContext.Request.Method))
 {
-  @* The form exists also without the page, so a POST finds its handler, which answers 404. *@
+  @* The form exists also without the page, so a POST finds its handler, which answers 404. Only
+     for a POST: a GET calls NotFound, which can dispose this page in the batch of its first
+     render, and a named form added and disposed in one batch makes the renderer throw. *@
   <form method="post" @formname="adminkit-setup" @onsubmit="SubmitAsync" hidden></form>
 }
 
