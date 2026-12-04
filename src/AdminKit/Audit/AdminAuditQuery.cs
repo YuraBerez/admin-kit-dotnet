@@ -61,6 +61,9 @@ internal sealed record AdminAuditCursor(DateTimeOffset OccurredAt, long Id)
 /// <param name="Prefix">The prefix length of a network; null for one address.</param>
 internal sealed record AdminAuditIpFilter(IPAddress Address, int? Prefix)
 {
+    /// <summary>The prefix length of <c>::ffff:0:0/96</c>, the IPv4-mapped IPv6 range.</summary>
+    public const int MappedPrefix = 96;
+
     /// <summary>Parses <c>203.0.113.7</c> or <c>203.0.113.0/24</c> (also IPv6). Null when the text is not valid.</summary>
     public static AdminAuditIpFilter? Parse(string text)
     {
@@ -75,7 +78,7 @@ internal sealed record AdminAuditIpFilter(IPAddress Address, int? Prefix)
 
         if (IPAddress.TryParse(text, out var address) && !text.Contains('/', StringComparison.Ordinal))
         {
-            return new AdminAuditIpFilter(address, null);
+            return new AdminAuditIpFilter(address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address, null);
         }
 
         // A network with bits after the prefix (10.0.0.1/8) is refused: PostgreSQL cidr rejects it.
@@ -84,7 +87,9 @@ internal sealed record AdminAuditIpFilter(IPAddress Address, int? Prefix)
             && IPNetwork.TryParse(text, out var network)
             && IPAddress.TryParse(text.AsSpan(0, slash), out var given)
             && network.BaseAddress.Equals(given)
-            ? new AdminAuditIpFilter(network.BaseAddress, network.PrefixLength)
+            ? network.BaseAddress.IsIPv4MappedToIPv6 && network.PrefixLength >= MappedPrefix
+                ? new AdminAuditIpFilter(network.BaseAddress.MapToIPv4(), network.PrefixLength - MappedPrefix)
+                : new AdminAuditIpFilter(network.BaseAddress, network.PrefixLength)
             : null;
     }
 }
@@ -97,6 +102,7 @@ internal sealed record AdminAuditFilter
 {
     public DateTimeOffset? From { get; init; }
 
+    /// <summary>The exclusive end: entries before this time. The page passes the end of the unit that the admin typed.</summary>
     public DateTimeOffset? To { get; init; }
 
     /// <summary><c>admin</c>, <c>system</c> or <c>anonymous</c>.</summary>

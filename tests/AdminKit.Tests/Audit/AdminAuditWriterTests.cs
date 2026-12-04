@@ -138,4 +138,11 @@ public sealed class AdminAuditWriterTests
     {
         Assert.Equal(AdminAuditOutcome.Succeeded, new AdminAuditEntry("orders.refund", "order", "1").Outcome);
     }
+
+    [Theory]
+    [InlineData("::ffff:203.0.113.7", "203.0.113.7")]
+    [InlineData("203.0.113.7", "203.0.113.7")]
+    [InlineData("2001:db8::1", "2001:db8::1")]
+    public void An_IPv4_mapped_client_address_is_stored_as_IPv4(string given, string stored) =>
+        Assert.Equal(IPAddress.Parse(stored), _writer.CreateRow(Admin, new AdminAuditEntry("roles.update", "role", "1"), IPAddress.Parse(given), "corr").Ip);
 }

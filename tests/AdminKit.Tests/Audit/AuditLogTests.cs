@@ -30,7 +30,7 @@ public sealed class AuditLogTests : ShellTestContext
             new AdminAuditFilter
             {
                 From = new DateTimeOffset(2026, 12, 1, 8, 0, 0, TimeSpan.Zero),
-                To = new DateTimeOffset(2026, 12, 2, 0, 0, 0, TimeSpan.Zero),
+                To = new DateTimeOffset(2026, 12, 3, 0, 0, 0, TimeSpan.Zero), // a date-only "to" includes the whole day
                 ActorKind = "admin",
                 ActorId = "a-1",
                 Module = "roles",
@@ -44,6 +44,7 @@ public sealed class AuditLogTests : ShellTestContext
             request.Filter);
         Assert.Equal((25, null, AdminAuditDirection.Older), (request.Size, request.Cursor, request.Direction));
         Assert.Equal("2026-12-01T08:00", page.Find(".adminkit-audit-from input").GetAttribute("value"));
+        Assert.Equal("2026-12-02", page.Find(".adminkit-audit-to input").GetAttribute("value"));
         Assert.Equal("roles.update", page.Find(".adminkit-audit-action input").GetAttribute("value"));
         Assert.Equal("203.0.113.0/24", page.Find(".adminkit-audit-ip input").GetAttribute("value"));
         Assert.Empty(page.FindAll(".adminkit-audit-invalid"));
@@ -74,10 +75,43 @@ public sealed class AuditLogTests : ShellTestContext
         var page = Render<AuditLog>();
 
         Assert.Equal(
-            "These filter values are not valid and are not applied: From (UTC), Actor kind, Outcome, IP address or network.",
+            "These filter values are not valid and are not applied: From (UTC), Actor kind, Outcome, IP address or network, Rows per page.",
             page.Find(".adminkit-audit-invalid").TextContent.Trim());
         Assert.Equal(new AdminAuditFilter { Action = "roles.update" }, _reader.Requests[0].Filter);
         Assert.Equal(50, _reader.Requests[0].Size);
+    }
+
+    [Theory]
+    [InlineData("2026-12-02T12:30", "2026-12-02T12:31:00")]
+    [InlineData("2026-12-02T12:30:15", "2026-12-02T12:30:16")]
+    [InlineData("2026-12-02", "2026-12-03T00:00:00")]
+    public void The_to_filter_is_the_exclusive_end_of_the_typed_minute_second_or_day(string to, string end)
+    {
+        Navigation.NavigateTo("audit?from=" + to + "&to=" + to);
+
+        var page = Render<AuditLog>();
+
+        var filter = _reader.Requests[0].Filter;
+        Assert.Equal(DateTimeOffset.Parse(to + (to.Length == 10 ? "T00:00:00" : string.Empty) + "Z", System.Globalization.CultureInfo.InvariantCulture), filter.From);
+        Assert.Equal(DateTimeOffset.Parse(end + "Z", System.Globalization.CultureInfo.InvariantCulture), filter.To);
+        Assert.Equal(to, page.Find(".adminkit-audit-to input").GetAttribute("value"));
+    }
+
+    [Theory]
+    [InlineData("entry=abc", "Entry")]
+    [InlineData("entry=-1", "Entry")]
+    [InlineData("entry=99999999999999999999", "Entry")]
+    [InlineData("size=many", "Rows per page")]
+    [InlineData("size=1.5", "Rows per page")]
+    public void A_size_or_entry_that_is_not_a_number_is_a_warning_and_is_ignored(string query, string name)
+    {
+        Navigation.NavigateTo("audit?" + query);
+
+        var page = Render<AuditLog>();
+
+        Assert.Equal($"These filter values are not valid and are not applied: {name}.", page.Find(".adminkit-audit-invalid").TextContent.Trim());
+        Assert.Equal(50, _reader.Requests[0].Size);
+        Assert.Empty(page.FindAll(".adminkit-audit-detail"));
     }
 
     [Fact]

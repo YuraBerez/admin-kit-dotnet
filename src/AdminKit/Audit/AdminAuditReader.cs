@@ -170,7 +170,7 @@ internal sealed class AdminAuditReader(
         if (filter.To is { } to)
         {
             var value = to.ToUniversalTime();
-            query = query.Where(e => e.OccurredAt <= value);
+            query = query.Where(e => e.OccurredAt < value);
         }
 
         if (filter.ActorKind is { } kind)
@@ -208,15 +208,21 @@ internal sealed class AdminAuditReader(
             query = query.Where(e => e.CorrelationId == correlationId);
         }
 
+        // An IPv4 filter also matches the IPv4-mapped IPv6 form (::ffff:a.b.c.d): rows written before the
+        // writer mapped them to IPv4 keep that form, and PostgreSQL inet does not treat them as equal.
+        var v4 = filter.Ip?.Address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork;
         if (filter.Ip is { Prefix: null } ip)
         {
             var address = ip.Address;
-            query = query.Where(e => e.Ip == address);
+            var mapped = v4 ? address.MapToIPv6() : address;
+            query = query.Where(e => e.Ip == address || e.Ip == mapped);
         }
         else if (filter.Ip is { Prefix: { } prefix } network)
         {
             var cidr = new System.Net.IPNetwork(network.Address, prefix);
-            query = query.Where(e => e.Ip != null && EF.Functions.ContainedByOrEqual(e.Ip, cidr));
+            var mapped = v4 ? new System.Net.IPNetwork(network.Address.MapToIPv6(), prefix + AdminAuditIpFilter.MappedPrefix) : cidr;
+            query = query.Where(e => e.Ip != null
+                && (EF.Functions.ContainedByOrEqual(e.Ip, cidr) || EF.Functions.ContainedByOrEqual(e.Ip, mapped)));
         }
 
         switch (filter.Outcome)

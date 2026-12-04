@@ -415,7 +415,7 @@
   </data>
   <data name="AuditTo" xml:space="preserve">
     <value>To (UTC)</value>
-    <comment>Audit filter: end of the time range, in UTC.</comment>
+    <comment>Audit filter: end of the time range, in UTC. A minute or a day includes the whole minute or day.</comment>
   </data>
   <data name="AuditActorKind" xml:space="preserve">
     <value>Actor kind</value>
@@ -456,6 +456,10 @@
   <data name="AuditAny" xml:space="preserve">
     <value>Any</value>
     <comment>Audit filter: no restriction.</comment>
+  </data>
+  <data name="AuditEntry" xml:space="preserve">
+    <value>Entry</value>
+    <comment>Name of the query value that opens the entry detail; shown in the filter error.</comment>
   </data>
   <data name="AuditApply" xml:space="preserve">
     <value>Apply</value>

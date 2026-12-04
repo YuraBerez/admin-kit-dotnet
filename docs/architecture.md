@@ -560,8 +560,11 @@ runs with the database role (modules have full trust, T14).
 - Filters, all exact and combined with `AND`, in the query string (a link opens a filtered view,
   for example `/audit?targetType=admin&targetId=<id>`): time range (UTC), actor kind, actor ID,
   module, action, target type and ID, outcome (`succeeded`, `failed`, `attempted`, `unknown`),
-  correlation ID, IP address or network (`ip <<= cidr`). A value that is not valid is named in a
-  warning and not applied. No free-text search.
+  correlation ID, IP address or network (`ip <<= cidr`). A typed time stands for its whole unit:
+  "to" ends before the next day, minute or second. An IPv4 filter also matches the IPv4-mapped
+  IPv6 form (`::ffff:a.b.c.d`) of older rows; the writer stores such a client address as IPv4. A
+  value that is not valid (also a `size` or `entry` that is not a number) is named in a warning
+  and not applied. No free-text search.
 - Paging: keyset on (`occurred_at`, `id`), newest first, with a row value comparison
   (`(occurred_at, id) < (@t, @id)`), so a page is one range scan of the index
   `(occurred_at, id)`, also with a time range. Entries of one transaction have the same time; the

@@ -84,11 +84,11 @@
     <MudAlert Severity="Severity.Warning" Class="adminkit-audit-invalid">@InvalidText</MudAlert>
   }
 
-  @if (Entry is not null)
+  @if (_entry is not null)
   {
     <MudPaper Outlined="true" Class="pa-4 my-4 adminkit-audit-detail">
       <div class="d-flex justify-space-between align-center">
-        <MudText Typo="Typo.h6" HtmlTag="h2">@L["AuditDetailTitle", Entry.Value]</MudText>
+        <MudText Typo="Typo.h6" HtmlTag="h2">@L["AuditDetailTitle", _entry.Value]</MudText>
         <MudButton Href="@Link(entry: null)" Variant="Variant.Text" Class="adminkit-audit-close">@L["AuditClose"]</MudButton>
       </div>
       @if (_detail is null)
@@ -198,9 +198,13 @@
 </AdminPage>
 
 @code {
-    private const string TimeInput = "yyyy-MM-ddTHH:mm";
-
-    private static readonly string[] TimeFormats = ["yyyy-MM-ddTHH:mm", "yyyy-MM-ddTHH:mm:ss", "yyyy-MM-dd"];
+    // A typed time stands for its whole unit: "to" ends at the next day, minute or second (exclusive).
+    private static readonly (string Format, TimeSpan Unit)[] TimeFormats =
+    [
+        ("yyyy-MM-ddTHH:mm", TimeSpan.FromMinutes(1)),
+        ("yyyy-MM-ddTHH:mm:ss", TimeSpan.FromSeconds(1)),
+        ("yyyy-MM-dd", TimeSpan.FromDays(1)),
+    ];
 
     private static readonly int[] Sizes = [25, 50, 100];
 
@@ -208,6 +212,7 @@
 
     private readonly FormModel _form = new();
     private readonly List<string> _invalid = [];
+    private long? _entry;
     private AdminAuditPage? _page;
     private AdminAuditDetail? _detail;
 
@@ -244,8 +249,9 @@
     [SupplyParameterFromQuery(Name = "ip")]
     private string? Ip { get; set; }
 
+    // Size and entry are read as text: a value that is not a number is a warning, not an exception.
     [SupplyParameterFromQuery(Name = "size")]
-    private int? PageSize { get; set; }
+    private string? PageSize { get; set; }
 
     [SupplyParameterFromQuery(Name = "before")]
     private string? Before { get; set; }
@@ -254,7 +260,7 @@
     private string? After { get; set; }
 
     [SupplyParameterFromQuery(Name = "entry")]
-    private long? Entry { get; set; }
+    private string? EntryText { get; set; }
 
     /// <inheritdoc />
     protected override async Task OnParametersSetAsync()
@@ -262,8 +268,8 @@
         _invalid.Clear();
         var filter = new AdminAuditFilter
         {
-            From = ParseTime(From, "AuditFrom"),
-            To = ParseTime(To, "AuditTo"),
+            From = ParseTime(From, "AuditFrom", end: false),
+            To = ParseTime(To, "AuditTo", end: true),
             ActorKind = OneOf(ActorKind, ActorKinds, "AuditActorKind"),
             ActorId = Text(ActorId),
             Module = Text(Module),
@@ -274,10 +280,35 @@
             CorrelationId = Text(CorrelationId),
             Ip = ParseIp(Ip),
         };
-        var size = PageSize is { } s && Sizes.Contains(s) ? s : 50;
+        var size = 50;
+        if (Text(PageSize) is { } sizeText)
+        {
+            if (int.TryParse(sizeText, NumberStyles.None, CultureInfo.InvariantCulture, out var s) && Sizes.Contains(s))
+            {
+                size = s;
+            }
+            else
+            {
+                _invalid.Add("AuditPageSize");
+            }
+        }
 
-        _form.From = filter.From?.UtcDateTime.ToString(TimeInput, CultureInfo.InvariantCulture);
-        _form.To = filter.To?.UtcDateTime.ToString(TimeInput, CultureInfo.InvariantCulture);
+        _entry = null;
+        if (Text(EntryText) is { } entryText)
+        {
+            if (long.TryParse(entryText, NumberStyles.None, CultureInfo.InvariantCulture, out var entry))
+            {
+                _entry = entry;
+            }
+            else
+            {
+                _invalid.Add("AuditEntry");
+            }
+        }
+
+        // The form keeps the typed text, so Apply does not change its unit (a day stays a day).
+        _form.From = filter.From is null ? null : Text(From);
+        _form.To = filter.To is null ? null : Text(To);
         _form.ActorKind = filter.ActorKind ?? string.Empty;
         _form.ActorId = filter.ActorId;
         _form.Module = filter.Module;
@@ -293,7 +324,7 @@
             ? new AdminAuditPageRequest(filter, size, after, AdminAuditDirection.Newer)
             : new AdminAuditPageRequest(filter, size, AdminAuditCursor.Parse(Before));
         _page = await Reader.ListAsync(request);
-        _detail = Entry is { } id ? await Reader.GetAsync(id) : null;
+        _detail = _entry is { } id ? await Reader.GetAsync(id) : null;
     }
 
     private void Apply()
@@ -332,16 +363,20 @@
         return Navigation.GetUriWithQueryParameters(query);
     }
 
-    private DateTimeOffset? ParseTime(string? text, string key)
+    private DateTimeOffset? ParseTime(string? text, string key, bool end)
     {
         if (Text(text) is not { } value)
         {
             return null;
         }
 
-        if (DateTime.TryParseExact(value, TimeFormats, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var time))
+        foreach (var (format, unit) in TimeFormats)
         {
-            return new DateTimeOffset(time, TimeSpan.Zero);
+            if (DateTime.TryParseExact(value, format, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var time)
+                && (!end || time <= DateTime.MaxValue - unit))
+            {
+                return new DateTimeOffset(end ? time + unit : time, TimeSpan.Zero);
+            }
         }
 
         _invalid.Add(key);

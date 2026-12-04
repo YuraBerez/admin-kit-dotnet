@@ -43,6 +43,8 @@ public sealed class AdminAuditQueryTests
     [InlineData("203.0.113.0/24", "203.0.113.0", 24)]
     [InlineData("2001:db8::1", "2001:db8::1", null)]
     [InlineData("2001:db8::/32", "2001:db8::", 32)]
+    [InlineData("::ffff:203.0.113.7", "203.0.113.7", null)]
+    [InlineData("::ffff:203.0.113.0/120", "203.0.113.0", 24)]
     public void An_ip_filter_is_an_address_or_a_network(string text, string address, int? prefix)
     {
         var filter = AdminAuditIpFilter.Parse(text);

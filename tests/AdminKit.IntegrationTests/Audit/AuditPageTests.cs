@@ -157,9 +157,43 @@ public sealed class AuditPageTests(PostgresFixture postgres) : IClassFixture<Pos
         Assert.Equal([a, b], await Ids(new AdminAuditFilter { Ip = AdminAuditIpFilter.Parse("203.0.113.0/24") }));
         Assert.Equal([b, c, cli], await Ids(new AdminAuditFilter { From = now.AddHours(-36) }));
         Assert.Equal([a, b], await Ids(new AdminAuditFilter { To = now.AddHours(-12) }));
+        Assert.Empty(await Ids(new AdminAuditFilter { To = DateTimeOffset.Parse("2000-01-01T00:00:00Z", System.Globalization.CultureInfo.InvariantCulture) }));
         Assert.Equal([b], await Ids(new AdminAuditFilter { From = now.AddHours(-36), To = now.AddHours(-12) }));
         Assert.Equal([c], await Ids(new AdminAuditFilter { ActorId = "a-1", Outcome = "failed" }));
         Assert.Empty(await Ids(new AdminAuditFilter { ActorId = "a-" }));
+    }
+
+    [Fact]
+    public async Task An_IPv4_filter_also_finds_rows_stored_in_the_IPv4_mapped_IPv6_form()
+    {
+        using var host = await RoleHost.CreateAsync(postgres, recordAudit: false);
+        var plain = await InsertAsync(host.Db, "now()", "succeeded", ip: "203.0.113.7");
+        var mapped = await InsertAsync(host.Db, "now()", "succeeded", ip: "::ffff:203.0.113.7");
+        var mappedNeighbour = await InsertAsync(host.Db, "now()", "succeeded", ip: "::ffff:203.0.113.200");
+        await InsertAsync(host.Db, "now()", "succeeded", ip: "::ffff:198.51.100.1");
+        await InsertAsync(host.Db, "now()", "succeeded", ip: "2001:db8::7");
+        using var scope = host.As(await AdminWithAuditReadAsync(host.Db));
+
+        async Task<long[]> Ids(string ip) => [.. (await ListAsync(scope, new AdminAuditFilter { Ip = AdminAuditIpFilter.Parse(ip) })).Select(i => i.Id).Order()];
+
+        Assert.Equal([plain, mapped], await Ids("203.0.113.7"));
+        Assert.Equal([plain, mapped], await Ids("::ffff:203.0.113.7"));
+        Assert.Equal([plain, mapped, mappedNeighbour], await Ids("203.0.113.0/24"));
+        Assert.Equal([plain, mapped, mappedNeighbour], await Ids("::ffff:203.0.113.0/120"));
+    }
+
+    [Fact]
+    public async Task The_writer_stores_an_IPv4_mapped_client_address_as_IPv4()
+    {
+        var db = await postgres.CreateDatabaseAsync();
+        Assert.Equal(0, (await AdminKitHosts.RunAsync(o => o.UseNpgsql(db), "admin-kit", "migrate")).ExitCode);
+        using var host = AdminKitHosts.Build(o => o.UseNpgsql(db));
+        var writer = host.Services.GetRequiredService<AdminAuditWriter>();
+
+        await host.Services.GetRequiredService<IAdminUnitOfWork>().ExecuteAsync(async ct => await writer.WriteAsync(
+            AdminActor.System("test"), new AdminAuditEntry("orders.refund", "order", "1"), IPAddress.Parse("::ffff:203.0.113.7"), "c", ct));
+
+        Assert.Equal("203.0.113.7", await Sql.ScalarAsync(db, "SELECT host(ip) FROM admin.audit_entries WHERE action = 'orders.refund'"));
     }
 
     [Fact]

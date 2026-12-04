@@ -63,7 +63,9 @@ All notable changes are listed here. The format follows
   (time range in UTC, actor, module, action, target, outcome, correlation ID, IP or network),
   keyset paging on (`occurred_at`, `id`) with "Newer" and "Older", and a detail panel with the
   redacted `before` and `after` as text. An attempt without a result shows "pending", and after
-  5 minutes "unknown". Reading the page is not audited; no export in 0.1.
+  5 minutes "unknown". Reading the page is not audited; no export in 0.1. The writer now stores an
+  IPv4-mapped client address (`::ffff:a.b.c.d`) as IPv4, and the IP filter also finds older rows
+  in the mapped form.
 - Permissions (#5): `IAdminAuthorization` (`HasPermissionAsync`, `EnsurePermissionAsync`),
   `AdminForbiddenException` with `AdminForbiddenReason`, `[AdminPermission("...")]` (policy and
   scheme `AdminKit`, so a host default policy is not combined in), `[AdminAnyAdmin]` and
