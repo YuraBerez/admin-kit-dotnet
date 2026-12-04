@@ -83,8 +83,14 @@ internal sealed partial class AdminPermissionEvaluator(
             var memo = (Dictionary<Guid, IReadOnlySet<string>>)unit.GetOrAddItem(UnitMemoKey, static () => new Dictionary<Guid, IReadOnlySet<string>>());
             if (!memo.TryGetValue(adminId, out var inUnit))
             {
-                inUnit = await LoadAsync(adminId, await SyncCodeRolesAsync(cancellationToken).ConfigureAwait(false), cancellationToken).ConfigureAwait(false);
-                memo[adminId] = inUnit;
+                var codeRolesSyncedInUnit = await SyncCodeRolesAsync(cancellationToken).ConfigureAwait(false);
+                inUnit = await LoadAsync(adminId, codeRolesSyncedInUnit, cancellationToken).ConfigureAwait(false);
+
+                // A set without the code roles is not kept for the unit: the next check tries again.
+                if (codeRolesSyncedInUnit)
+                {
+                    memo[adminId] = inUnit;
+                }
             }
 
             return inUnit;

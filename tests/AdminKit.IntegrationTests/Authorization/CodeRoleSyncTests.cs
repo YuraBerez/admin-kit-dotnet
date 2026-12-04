@@ -277,6 +277,84 @@ public sealed class CodeRoleSyncTests(PostgresFixture postgres) : IClassFixture<
     }
 
     [Fact]
+    public async Task Checks_wait_for_a_running_sync_outside_and_inside_a_unit()
+    {
+        var db = await MigratedAsync();
+        var adminId = Guid.NewGuid();
+        using (var first = Host(db, o => o.AddRole("Support", Read)))
+        {
+            await SyncAsync(first);
+            await RoleRows.AssignAsync(db, adminId, (await RoleAsync(db, "Support")).Id);
+        }
+
+        using var host = Host(db, o => o.AddRole("Support", Read));
+        using var scope = Scope(host, adminId);
+        var authorization = scope.ServiceProvider.GetRequiredService<IAdminAuthorization>();
+        var unitOfWork = host.Services.GetRequiredService<IAdminUnitOfWork>();
+
+        // Another host holds the sync lock, so this host's first sync waits for it.
+        await using var other = new Npgsql.NpgsqlConnection(db);
+        await other.OpenAsync();
+        await using var transaction = await other.BeginTransactionAsync();
+        await using (var command = new Npgsql.NpgsqlCommand($"SELECT pg_advisory_xact_lock({AdminCodeRoleSync.LockKey})", other, transaction))
+        {
+            await command.ExecuteNonQueryAsync();
+        }
+
+        var view = Task.Run(() => CanAsync(host, adminId, Read));
+        var write = Task.Run(() => unitOfWork.ExecuteAsync(async ct =>
+        {
+            await authorization.EnsurePermissionAsync(Read, ct);
+            return true;
+        }));
+        await Task.Delay(300);
+        Assert.False(view.IsCompleted);
+        Assert.False(write.IsCompleted);
+        await transaction.CommitAsync();
+
+        Assert.True(await view);
+        Assert.True(await write);
+    }
+
+    [Fact]
+    public async Task A_check_in_a_unit_that_blocks_the_sync_goes_on_after_the_wait_limit_without_a_deadlock()
+    {
+        var db = await MigratedAsync();
+        var adminId = await RoleRows.AdminWithAsync(db, Read);
+        using var host = Host(db, o => o.AddRole("Support", Read));
+        using var scope = Scope(host, adminId);
+        var authorization = scope.ServiceProvider.GetRequiredService<IAdminAuthorization>();
+        var unitOfWork = host.Services.GetRequiredService<AdminUnitOfWork>();
+        var factory = host.Services.GetRequiredService<AdminDbContextFactory>();
+
+        // The unit has an open insert of a role with the code role's name; the sync's insert waits on it.
+        var started = DateTime.UtcNow;
+        await Assert.ThrowsAsync<InvalidOperationException>(() => unitOfWork.ExecuteAsync<bool>(async ct =>
+        {
+            await using var context = await factory.CreateAsync(ct);
+            context.Roles.Add(new AdminRole
+            {
+                Id = Guid.NewGuid(),
+                Name = "Support",
+                NormalizedName = "SUPPORT",
+                Kind = AdminRoleKinds.Custom,
+                UpdatedBy = "system:test",
+                Version = 1,
+            });
+            await context.SaveChangesAsync(ct);
+            Assert.True(await authorization.HasPermissionAsync(Read, ct));
+            throw new InvalidOperationException("roll back");
+        }));
+
+        Assert.InRange(DateTime.UtcNow - started, AdminCodeRoleSync.WaitLimit, TimeSpan.FromSeconds(30));
+
+        // The rollback frees the name; the sync that waited completes.
+        var result = await host.Services.GetRequiredService<AdminCodeRoleSync>().SyncAsync(CancellationToken.None);
+        Assert.Empty(result.Conflicts);
+        Assert.Equal(AdminRoleKinds.Code, (await RoleAsync(db, "Support")).Kind);
+    }
+
+    [Fact]
     public async Task A_failed_lazy_sync_is_logged_and_runs_again_on_the_next_check()
     {
         var db = await postgres.CreateDatabaseAsync();

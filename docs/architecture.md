@@ -535,8 +535,8 @@ registered or is SuperAdmin only.
 
 The sync makes the `code` rows of `roles` equal to the code. It runs after `admin-kit migrate`,
 after `ApplyMigrationsOnStart` (a failure stops the start), or else once per process at the first
-permission check (a failure is logged; checks do not wait for a running sync, and after a failure
-they do not try again for 10 seconds). One sync is one
+permission check (a failure is logged; a running sync is shared, a check waits for it at most
+2 seconds, and after a failure no check tries again for 10 seconds). One sync is one
 transaction under `pg_advisory_xact_lock` with a fixed key, actor `system:role-sync`. It always
 opens its own unit of work, also when a check inside another unit starts it. Until a sync of the
 process works, code roles give no permissions (fail closed); built-in and custom roles do.

@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Time.Testing;
 
 namespace AdminKit.Tests.Authorization;
 
@@ -138,9 +139,9 @@ public sealed class AdminCodeRoleTests
     }
 
     [Fact]
-    public async Task A_slow_failing_sync_runs_once_other_checks_do_not_wait_and_the_next_try_waits_for_the_back_off()
+    public async Task Checks_share_a_slow_sync_wait_for_it_with_a_limit_and_the_next_try_waits_for_the_back_off()
     {
-        var time = new ManualTime();
+        var time = new FakeTimeProvider(new DateTimeOffset(2026, 6, 1, 12, 0, 0, TimeSpan.Zero));
         var opens = 0;
         var release = new TaskCompletionSource();
         var dataSource = new FakeDataSource
@@ -163,23 +164,41 @@ public sealed class AdminCodeRoleTests
             time,
             logger);
 
+        // Two checks share one try and wait for it.
         var first = sync.EnsureSyncedAsync(CancellationToken.None);
-
-        // While the first try hangs, another check returns at once and does not start a second try.
-        Assert.False(await sync.EnsureSyncedAsync(CancellationToken.None));
+        var second = sync.EnsureSyncedAsync(CancellationToken.None);
+        await WaitUntilAsync(() => Volatile.Read(ref opens) == 1);
+        time.Advance(AdminCodeRoleSync.WaitLimit - TimeSpan.FromMilliseconds(1));
+        await Task.Delay(50);
         Assert.False(first.IsCompleted);
-        release.SetResult();
+        Assert.False(second.IsCompleted);
+
+        // At the limit they go on without the code roles; the try still runs.
+        time.Advance(TimeSpan.FromMilliseconds(1));
         Assert.False(await first);
-        Assert.Equal(1, opens);
-        Assert.Single(logger.Entries, e => e.Level == LogLevel.Error);
-
-        time.Now += AdminCodeRoleSync.RetryDelay - TimeSpan.FromSeconds(1);
-        Assert.False(await sync.EnsureSyncedAsync(CancellationToken.None));
+        Assert.False(await second);
         Assert.Equal(1, opens);
 
-        time.Now += TimeSpan.FromSeconds(1);
+        // The try fails: no new try in the back-off, and no wait.
+        release.SetResult();
+        await WaitUntilAsync(() => logger.Entries.Count == 3);
+        Assert.Equal([LogLevel.Warning, LogLevel.Warning, LogLevel.Error], logger.Entries.Select(e => e.Level));
+        Assert.True(sync.EnsureSyncedAsync(CancellationToken.None).IsCompletedSuccessfully);
+        Assert.Equal(1, opens);
+
+        time.Advance(AdminCodeRoleSync.RetryDelay);
         Assert.False(await sync.EnsureSyncedAsync(CancellationToken.None));
         Assert.Equal(2, opens);
+    }
+
+    private static async Task WaitUntilAsync(Func<bool> condition)
+    {
+        for (var i = 0; i < 200 && !condition(); i++)
+        {
+            await Task.Delay(10);
+        }
+
+        Assert.True(condition());
     }
 
     [Fact]

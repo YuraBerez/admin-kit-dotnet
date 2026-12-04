@@ -703,12 +703,19 @@ No open questions at the moment.
   the process of the last writing sync and a hash of its set. A sync from a process that started
   before it only reads (warning when the sets differ). This also covers a running old instance
   whose first check comes after the new deploy. A late (re)start of an old instance stays a risk.
-- Review fix (R4): checks do not wait for a running lazy sync (they go on without the code roles),
-  and after a failure no check tries again for 10 seconds. A set read before the sync is not cached.
+- Review fix (R4): one lazy sync try at a time, shared by every check and detached from the
+  caller (own unit, no caller token). A check waits for it at most 2 seconds, then goes on without
+  the code roles; after a failure no check tries again for 10 seconds. A set read without the code
+  roles is not cached and not kept in the unit memo, so the next check tries again.
+- Inside a unit of work the wait has the same limit. The caller holds its transaction while it
+  waits; if the sync waits on a lock of that transaction, the caller goes on after 2 seconds, ends
+  its unit, and the sync completes. So there is no deadlock, only a delay and one denial of the
+  code roles for that check.
 - **Note for PR 3.** A lazy sync started by a check inside a caller's unit runs on a second
   connection. If that unit has an open (uncommitted) insert of a custom role with the name of a
   declared code role, the sync waits on the unique index of `normalized_name` while the caller
-  waits for the sync: a deadlock that only the lock timeout ends. The role service must check
+  waits for the sync until the 2-second wait limit (no deadlock, but a delay and a false denial of
+  the code roles). The role service must check
   E11 (reserved code role names) and call `EnsurePermissionAsync` (which runs the sync) before it
   writes the role, and it must not write a role with a reserved name.
 

@@ -23,9 +23,10 @@ internal sealed record AdminCodeRoleSyncResult(int Inserted, int Updated, int Re
 internal interface IAdminCodeRoleSync
 {
     /// <summary>
-    /// Runs the sync once per process. Returns false when it failed (logged), while another call runs
-    /// it (no wait), and for a short time after a failure; a later call tries again. Until it returns
-    /// true, code roles give no permissions (fail closed).
+    /// Runs the sync once per process. A running sync is shared; a call waits for it at most
+    /// <c>WaitLimit</c>. Returns false when the sync failed (logged), when the wait limit passed, and
+    /// for a short time after a failure; a later call tries again. Until it returns true, code roles
+    /// give no permissions (fail closed).
     /// </summary>
     Task<bool> EnsureSyncedAsync(CancellationToken cancellationToken);
 }
@@ -65,10 +66,15 @@ internal sealed partial class AdminCodeRoleSync(
     /// <summary>After a failed lazy sync, checks do not try again for this time.</summary>
     internal static readonly TimeSpan RetryDelay = TimeSpan.FromSeconds(10);
 
+    /// <summary>A check waits at most this time for a running sync, then goes on without the code roles.</summary>
+    internal static readonly TimeSpan WaitLimit = TimeSpan.FromSeconds(2);
+
     private readonly SemaphoreSlim _gate = new(1, 1);
+    private readonly Lock _attemptLock = new();
     private readonly DateTimeOffset _processStartedAt = time.GetUtcNow();
     private volatile bool _synced;
     private long _retryAtTicks;
+    private Task<bool>? _attempt;
 
     public async Task<bool> EnsureSyncedAsync(CancellationToken cancellationToken)
     {
@@ -77,32 +83,37 @@ internal sealed partial class AdminCodeRoleSync(
             return true;
         }
 
-        // Checks never queue behind a sync: while one runs, or shortly after one failed, the others
-        // go on at once without the code roles. Built-in and custom roles keep working.
-        if (time.GetUtcNow().UtcTicks < Interlocked.Read(ref _retryAtTicks) || !await _gate.WaitAsync(0, cancellationToken).ConfigureAwait(false))
+        // Shortly after a failed sync, checks go on at once without the code roles (plan R4).
+        if (IsInBackOff())
         {
             return false;
         }
 
-        try
+        Task<bool> attempt;
+        lock (_attemptLock)
         {
-            if (_synced)
+            if (_attempt is null || _attempt.IsCompleted)
             {
-                return true;
+                _attempt = StartAttempt();
             }
 
-            await RunAsync(cancellationToken).ConfigureAwait(false);
-            return true;
+            attempt = _attempt;
         }
-        catch (Exception ex) when (ex is DbException or DbUpdateException or InvalidOperationException or TimeoutException)
+
+        // Every check, also the one that started the attempt, waits a short time for it. The attempt
+        // has its own connection and transaction. A check inside a unit of work holds that unit's
+        // transaction while it waits; if the attempt waits on a lock of that transaction (for
+        // example an open insert of a role with the same name), the check goes on after the limit,
+        // the unit ends and frees the lock, and the attempt completes. The wait is never unbounded,
+        // so this cannot deadlock.
+        try
         {
-            Interlocked.Exchange(ref _retryAtTicks, (time.GetUtcNow() + RetryDelay).UtcTicks);
-            LogLazySyncFailed(logger, ex, RetryDelay.TotalSeconds);
+            return await attempt.WaitAsync(WaitLimit, time, cancellationToken).ConfigureAwait(false);
+        }
+        catch (TimeoutException)
+        {
+            LogWaitLimit(logger, WaitLimit.TotalSeconds);
             return false;
-        }
-        finally
-        {
-            _gate.Release();
         }
     }
 
@@ -121,6 +132,54 @@ internal sealed partial class AdminCodeRoleSync(
     }
 
     public void Dispose() => _gate.Dispose();
+
+    // The attempt is shared by every waiting check and can outlive the check that started it, so it
+    // runs without the caller's execution flow (never in the caller's unit of work) and without the
+    // caller's cancellation token.
+    private Task<bool> StartAttempt()
+    {
+        if (ExecutionContext.IsFlowSuppressed())
+        {
+            return Task.Run(AttemptAsync, CancellationToken.None);
+        }
+
+        using (ExecutionContext.SuppressFlow())
+        {
+            return Task.Run(AttemptAsync, CancellationToken.None);
+        }
+    }
+
+    private async Task<bool> AttemptAsync()
+    {
+        await _gate.WaitAsync(CancellationToken.None).ConfigureAwait(false);
+        try
+        {
+            if (_synced)
+            {
+                return true;
+            }
+
+            if (IsInBackOff())
+            {
+                return false;
+            }
+
+            await RunAsync(CancellationToken.None).ConfigureAwait(false);
+            return true;
+        }
+        catch (Exception ex) when (ex is DbException or DbUpdateException or InvalidOperationException or TimeoutException)
+        {
+            Interlocked.Exchange(ref _retryAtTicks, (time.GetUtcNow() + RetryDelay).UtcTicks);
+            LogLazySyncFailed(logger, ex, RetryDelay.TotalSeconds);
+            return false;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    private bool IsInBackOff() => time.GetUtcNow().UtcTicks < Interlocked.Read(ref _retryAtTicks);
 
     private async Task<AdminCodeRoleSyncResult> RunAsync(CancellationToken cancellationToken)
     {
@@ -295,6 +354,9 @@ internal sealed partial class AdminCodeRoleSync(
 
     [LoggerMessage(EventId = 33, Level = LogLevel.Error, Message = "AdminKit could not sync the code roles. They give no permissions until a later check syncs them (next try in {Seconds} seconds).")]
     private static partial void LogLazySyncFailed(ILogger logger, Exception exception, double seconds);
+
+    [LoggerMessage(EventId = 35, Level = LogLevel.Warning, Message = "An AdminKit permission check waited {Seconds} seconds for the code role sync and goes on without the code roles.")]
+    private static partial void LogWaitLimit(ILogger logger, double seconds);
 
     [LoggerMessage(EventId = 34, Level = LogLevel.Warning, Message = "AdminKit did not sync the code roles of this process: a process that started at {SyncedStart} (this one at {ThisStart}) synced a different set. This process uses the stored roles; restart it to use its own code.")]
     private static partial void LogNewerSync(ILogger logger, DateTimeOffset syncedStart, DateTimeOffset thisStart);
