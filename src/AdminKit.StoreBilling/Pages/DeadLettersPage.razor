@@ -174,13 +174,22 @@
                 _page = page;
             }
         }
-        catch (AdminForbiddenException) when (version == _version)
+        // A superseded load can fail with another exception than a cancel while it stops. It is
+        // caught too (an exception out of the handler would end the circuit), but only the newest
+        // load shows its error.
+        catch (AdminForbiddenException)
         {
-            (_error, _canRetry) = (L["BillingForbidden"], false);
+            if (version == _version)
+            {
+                (_error, _canRetry) = (L["BillingForbidden"], false);
+            }
         }
-        catch (BillingException ex) when (version == _version)
+        catch (BillingException ex)
         {
-            (_error, _canRetry) = (ex.TimedOut ? L["BillingReadTimeout"] : L["BillingReadFailed"], true);
+            if (version == _version)
+            {
+                (_error, _canRetry) = (ex.TimedOut ? L["BillingReadTimeout"] : L["BillingReadFailed"], true);
+            }
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
