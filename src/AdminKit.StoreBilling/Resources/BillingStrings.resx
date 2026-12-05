@@ -116,4 +116,120 @@
     <value>You do not have the permission to see the billing data.</value>
     <comment>The read was denied.</comment>
   </data>
+  <data name="BillingAdd" xml:space="preserve">
+    <value>Add</value>
+    <comment>Button above a catalog panel.</comment>
+  </data>
+  <data name="BillingChange" xml:space="preserve">
+    <value>Change</value>
+    <comment>Row button of a catalog row.</comment>
+  </data>
+  <data name="BillingRemove" xml:space="preserve">
+    <value>Remove</value>
+    <comment>Row button of a catalog row, and the confirm button of a remove.</comment>
+  </data>
+  <data name="BillingSave" xml:space="preserve">
+    <value>Save</value>
+    <comment>Save button of a catalog form.</comment>
+  </data>
+  <data name="BillingCancel" xml:space="preserve">
+    <value>Cancel</value>
+    <comment>Cancel button of a catalog form.</comment>
+  </data>
+  <data name="BillingReasonOptional" xml:space="preserve">
+    <value>Reason (optional)</value>
+    <comment>Audit reason field of a catalog change.</comment>
+  </data>
+  <data name="BillingEmptyIsAny" xml:space="preserve">
+    <value>Empty means any.</value>
+    <comment>Helper text of the plan ID and offer ID fields.</comment>
+  </data>
+  <data name="BillingKeyRule" xml:space="preserve">
+    <value>1 to 64 lower-case letters, digits, '.', '_' or '-'. Starts with a letter or a digit.</value>
+    <comment>Helper text of the key field.</comment>
+  </data>
+  <data name="BillingKeyFixed" xml:space="preserve">
+    <value>The key does not change after it is added. To rename it, remove it and add a new key: grants of the old key then stop giving access.</value>
+    <comment>Text in the entitlement and feature forms.</comment>
+  </data>
+  <data name="BillingProductFixed" xml:space="preserve">
+    <value>The store, product ID, plan ID and offer ID do not change. To change them, remove the product and add it again.</value>
+    <comment>Text in the change form of a product.</comment>
+  </data>
+  <data name="BillingChangeWarning" xml:space="preserve">
+    <value>This changes access for every user with a matching purchase.</value>
+    <comment>Warning in every catalog form.</comment>
+  </data>
+  <data name="BillingRemoveConfirm" xml:space="preserve">
+    <value>Remove {0}?</value>
+    <comment>Remove confirmation. {0}: the key or the product ID.</comment>
+  </data>
+  <data name="BillingRemoveEntitlementWarning" xml:space="preserve">
+    <value>Manual grants and purchases of this entitlement stop giving access.</value>
+    <comment>Warning when an entitlement is removed.</comment>
+  </data>
+  <data name="BillingFeatureInUse" xml:space="preserve">
+    <value>Used by entitlement {0}. Remove the feature from it first.</value>
+    <comment>A feature remove is refused. {0}: the keys of the entitlements.</comment>
+  </data>
+  <data name="BillingEntitlementInUse" xml:space="preserve">
+    <value>Used by product {0}. Remove the entitlement from it first.</value>
+    <comment>An entitlement remove is refused. {0}: the product IDs.</comment>
+  </data>
+  <data name="BillingInvalidProductId" xml:space="preserve">
+    <value>Enter a product ID of 1 to 200 characters.</value>
+    <comment>Field error.</comment>
+  </data>
+  <data name="BillingInvalidLength" xml:space="preserve">
+    <value>Use at most 200 characters.</value>
+    <comment>Field error.</comment>
+  </data>
+  <data name="BillingInvalidKey" xml:space="preserve">
+    <value>Use 1 to 64 lower-case letters, digits, '.', '_' or '-'. Start with a letter or a digit.</value>
+    <comment>Field error.</comment>
+  </data>
+  <data name="BillingInvalidReason" xml:space="preserve">
+    <value>Use at most 500 characters.</value>
+    <comment>Field error.</comment>
+  </data>
+  <data name="BillingDuplicateProduct" xml:space="preserve">
+    <value>This store, product ID, plan ID and offer ID are already in the catalog.</value>
+    <comment>Save error.</comment>
+  </data>
+  <data name="BillingDuplicateKey" xml:space="preserve">
+    <value>This key is already in the catalog.</value>
+    <comment>Save error.</comment>
+  </data>
+  <data name="BillingUnknownReference" xml:space="preserve">
+    <value>{0} is no longer in the catalog. Cancel and load the catalog again.</value>
+    <comment>Save error. {0}: the key.</comment>
+  </data>
+  <data name="BillingCatalogInvalid" xml:space="preserve">
+    <value>The catalog refused the change: {0}</value>
+    <comment>Save error. {0}: the text of StoreBilling.</comment>
+  </data>
+  <data name="BillingItemGone" xml:space="preserve">
+    <value>The item is no longer in the catalog. The catalog was loaded again.</value>
+    <comment>Notice after a change of a removed row.</comment>
+  </data>
+  <data name="BillingCatalogStale" xml:space="preserve">
+    <value>The catalog changed. It was loaded again; make your change again.</value>
+    <comment>Notice after a stale save.</comment>
+  </data>
+  <data name="BillingCatalogSaved" xml:space="preserve">
+    <value>Saved. Other application instances use the change within the catalog cache time (EntitlementOptions.CatalogCacheDuration, default 30 seconds).</value>
+    <comment>Notice after a save.</comment>
+  </data>
+  <data name="BillingWriteTimeout" xml:space="preserve">
+    <value>The change did not finish in time. It may have happened; load the data again to check.</value>
+    <comment>Notice after a write timeout.</comment>
+  </data>
+  <data name="BillingWriteFailed" xml:space="preserve">
+    <value>The change failed. Try again.</value>
+    <comment>Save error.</comment>
+  </data>
+  <data name="BillingWriteForbidden" xml:space="preserve">
+    <value>You do not have the permission to change the catalog.</value>
+    <comment>Save error.</comment>
+  </data>
 </root>

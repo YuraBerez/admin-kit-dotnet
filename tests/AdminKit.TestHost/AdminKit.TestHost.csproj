@@ -6,6 +6,8 @@
 
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.15" />
+    <!-- Test only: the EF Core catalog store on PostgreSQL (AdminKit:Billing = ef). AdminKit never references it. -->
+    <PackageReference Include="StoreBilling.Entitlements.EntityFrameworkCore" Version="0.2.0" />
   </ItemGroup>
 
   <ItemGroup>

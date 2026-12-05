@@ -329,6 +329,15 @@ All notable changes are listed here. The format follows
   comes from the application code). Every StoreBilling call runs in its own scope with the
   timeout. The start fails without `IEntitlementService` and `IEntitlementStore`. Catalog edits,
   the subscriptions tab and the dead-letter view come in the next parts.
+- Subscriptions (#12, part 2): catalog edits. With an `IEntitlementCatalogStore` and
+  `billing.catalog` (MFA), the catalog page has inline forms to add, change and remove a product
+  (store, product ID, optional plan and offer ID, display name, entitlements), an entitlement
+  (key, display name, features) or a feature, with an optional reason. A key and a product tuple
+  do not change after the add. A remove is refused while a reference exists. One change is one
+  save through `SaveCatalogAsync` with the version that the page showed: a stale version saves
+  nothing, loads the catalog again and asks for the change again. Every change is audited as
+  `billing.catalog.update` (target `billing_catalog`) with the row before and after, and the
+  results `succeeded`, or `failed` with `conflict`, `not_found` or `invalid`.
 
 ### Changed
 

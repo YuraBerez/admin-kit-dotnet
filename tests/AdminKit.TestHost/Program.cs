@@ -14,11 +14,13 @@ using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.IdentityModel.Tokens;
 using Npgsql;
 using StoreBilling;
 using StoreBilling.Entitlements;
+using StoreBilling.Entitlements.EntityFrameworkCore;
 
 namespace AdminKit.TestHost;
 
@@ -29,7 +31,8 @@ namespace AdminKit.TestHost;
 /// module <c>TestAdminModule</c>), <c>AdminKit:UserStores</c> (adds the user types <c>customer</c> and
 /// <c>partner</c> over the seeded <c>FakeUserData</c>; <c>AdminKit:UserStoreTimeoutSeconds</c> sets the
 /// customer store timeout), <c>AdminKit:Billing</c> (the billing module with the user type <c>customer</c>
-/// mapped: <c>true</c> with the in-memory StoreBilling store and its editable catalog, <c>in-code</c>
+/// mapped: <c>true</c> with the in-memory StoreBilling store and its editable catalog, <c>ef</c> with the
+/// EF Core store over <see cref="TestBillingDbContext"/> (the test creates its tables), <c>in-code</c>
 /// with only the in-code catalog, <c>module-only</c> without StoreBilling), <c>Jwt:Key</c> (base64),
 /// <c>AdminKit:CodeRoles:&lt;name&gt;</c> (a code role with comma-separated permissions),
 /// <c>AdminKit:AllowUnpersistedDataProtectionKeys</c>, <c>AdminKit:SkipAuditStartCheck</c> (a host
@@ -167,6 +170,11 @@ public sealed class Program
                     if (billing == "in-code")
                     {
                         e.Services.AddSingleton<IEntitlementStore, InMemoryEntitlementStore>();
+                    }
+                    else if (billing == "ef")
+                    {
+                        services.AddDbContext<TestBillingDbContext>(o => o.UseNpgsql(configuration.GetConnectionString("AdminKit")));
+                        e.UseEntityFrameworkCoreStore<TestBillingDbContext>();
                     }
                     else
                     {

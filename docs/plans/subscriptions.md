@@ -224,11 +224,12 @@ Start checks:
 | B3 | Two user types map to one subject type: refused (one subject space would show the grants of one user type on the tab of another) | at the call |
 | B4 | `OperationTimeout` out of range | at the call |
 | V17 | The `userType` of each tab is a registered user type (existing check, no new code) | AdminKit start |
-| B5 | `IEntitlementService` and `IEntitlementStore` are registered (`IServiceProviderIsService`) | host start (`ValidateOnStart` of `AdminStoreBillingOptions`) |
+| B5 | `IEntitlementService` and `IEntitlementStore` are registered (`IServiceProviderIsService`) | host start (an `IValidateOptions<AdminKitOptions>`, with the AdminKit start checks) |
 | B6 | No `IEntitlementCatalogStore`: no failure; an Information log "catalog is read-only in the admin" | host start |
 
 B5 tells the host to call `services.AddStoreBilling().AddEntitlements(...)` with a store. The
-check needs the built container, so it is an options validator, not a module definition check.
+check needs the built container, so it is an options validator, not a module definition check. It
+validates `AdminKitOptions`, so its error goes into the one start exception of AdminKit.
 
 ## 5. Permissions
 
@@ -476,8 +477,13 @@ SDK with `UseInMemoryStore()` and a small catalog. A second scenario uses
 (`MapUserType`, `UseDeadLetters<TStore>`, `OperationTimeout`), `IAdminBillingDeadLetterStore`,
 `AdminBillingDeadLetterQuery`, `AdminBillingDeadLetterList`, `AdminBillingDeadLetter`.
 
-Internal: `BillingModule`, `BillingService`, the pages, the tab, the view models, the mappers,
-`BillingStrings`. Public `.razor` components: none.
+Public `.razor` components: the pages (`CatalogPage`, later the dead-letter page). The Blazor
+router finds pages only among exported types, so they are public with `[EditorBrowsable(Never)]`
+and their lines in `PublicAPI.Unshipped.txt`; they are not a contract (ADR-0010, amended for this
+package).
+
+Internal: `BillingModule`, `BillingService`, the tab, the view models, the mappers,
+`BillingStrings`.
 
 No change to the public API of `AdminKit` or `AdminKit.Abstractions`.
 
@@ -574,3 +580,21 @@ PR 2 and PR 3 only need PR 1, so they can be reviewed in parallel.
   (section 12). (4) `UseDeadLetters<TStore>()` comes with PR 4 and the user tab with PR 3, so
   `MapUserType` only records the mapping in PR 1 (no V17 check yet). (5) The options constructor
   is internal: only `AddStoreBilling` creates the options.
+- PR 2 (implementation): sections 4 (B5 row) and 13 now state the PR 1 decisions. Deviations and
+  details: (1) A change of a product keeps its tuple (store, product, plan, offer), as a key of an
+  entitlement or a feature: the change form edits the display name and the entitlements; another
+  tuple is a remove and an add (section 6). (2) The service reads the stored catalog
+  (`IEntitlementCatalogStore.GetCatalogAsync`) after the permission check and before the audit
+  entry: that read gives the audit `before` row. A version that is not the page's version is a
+  `conflict` in the audited operation, without an SDK save (section 7). (3) Only the form checks
+  (lengths, key rule, reason) are input checks without an audit entry. The checks that need the
+  catalog (row not found, key or tuple already there, remove while referenced, unknown reference,
+  `EntitlementCatalog.Create` refusal) run in the audited operation and give `failed` with
+  `not_found` or `invalid` (sections 7, 8). (4) A failed result entry has the mapper code as its
+  reason (`conflict`, `not_found`, `invalid`); the attempted entry keeps the admin reason (merged
+  `WriteAroundAsync` behavior). (5) After a write timeout the page closes the form and loads the
+  catalog again, with the "may have happened" text (section 9). (6) The EF Core scenario is the
+  test host setting `AdminKit:Billing` = `ef` with a `TestBillingDbContext` (tables prefix
+  `billing_`, created by the test); the package `StoreBilling.Entitlements.EntityFrameworkCore`
+  is in the test host only (section 12). (7) `AdminKit.IntegrationTests` gets
+  `InternalsVisibleTo` to call `BillingService` in a circuit scope, as the users tests do.

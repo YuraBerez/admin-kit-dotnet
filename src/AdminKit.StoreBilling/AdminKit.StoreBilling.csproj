@@ -23,6 +23,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="AdminKit.StoreBilling.Tests" />
+    <InternalsVisibleTo Include="AdminKit.IntegrationTests" />
   </ItemGroup>
 
 </Project>

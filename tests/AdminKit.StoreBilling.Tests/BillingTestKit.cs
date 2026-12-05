@@ -142,6 +142,49 @@ internal sealed class FakeCatalogSource
     public int NextNumber() => Interlocked.Increment(ref _next);
 }
 
+/// <summary>A unit of work that runs the work.</summary>
+internal sealed class FakeUnitOfWork : IAdminUnitOfWork
+{
+    public int Runs { get; private set; }
+
+    public Task<T> ExecuteAsync<T>(Func<CancellationToken, Task<T>> work, CancellationToken cancellationToken = default)
+    {
+        Runs++;
+        return work(cancellationToken);
+    }
+}
+
+/// <summary>An audit log that keeps the entries of <c>WriteAroundAsync</c>: the attempted entry, then the result.</summary>
+internal sealed class FakeAuditLog : IAdminAuditLog
+{
+    public List<(AdminAuditEntry Entry, AdminAuditOutcome Outcome, string? Reason, object? After)> Entries { get; } = [];
+
+    public Task WriteAsync(AdminAuditEntry entry, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException("The billing module writes only around a call.");
+
+    public Task<T> WriteAroundAsync<T>(AdminAuditEntry entry, Func<CancellationToken, Task<T>> operation, CancellationToken cancellationToken) =>
+        WriteAroundAsync(entry, operation, _ => AdminAuditResult.Succeeded(entry.After), cancellationToken);
+
+    public async Task<T> WriteAroundAsync<T>(AdminAuditEntry entry, Func<CancellationToken, Task<T>> operation, Func<T, AdminAuditResult> result, CancellationToken cancellationToken = default)
+    {
+        Entries.Add((entry, AdminAuditOutcome.Attempted, entry.Reason, entry.After));
+        T value;
+        try
+        {
+            value = await operation(cancellationToken);
+        }
+        catch (Exception ex)
+        {
+            Entries.Add((entry, AdminAuditOutcome.Failed, ex.GetType().Name, null));
+            throw;
+        }
+
+        var mapped = result(value);
+        Entries.Add((entry, mapped.Outcome, mapped.Reason ?? entry.Reason, mapped.After));
+        return value;
+    }
+}
+
 /// <summary>A logger that keeps the entries.</summary>
 internal sealed class ListLogger<T> : ILogger<T>
 {

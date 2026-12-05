@@ -8,7 +8,7 @@ using StoreBilling.Entitlements;
 
 namespace AdminKit.StoreBilling.Tests;
 
-/// <summary>The read-only catalog page (plan section 6, PR 1).</summary>
+/// <summary>The catalog page: panels, read-only state, loading and errors (plan section 6).</summary>
 public sealed class CatalogPageTests : BunitContext, IAsyncLifetime
 {
     private readonly FakeCatalogSource _source = new();
@@ -27,6 +27,8 @@ public sealed class CatalogPageTests : BunitContext, IAsyncLifetime
         Services.AddSingleton<IAdminAuthorization>(_access);
         Services.AddSingleton<TimeProvider>(_time);
         Services.AddSingleton(BillingTestKit.Settings(TimeSpan.FromSeconds(5)));
+        Services.AddSingleton<IAdminUnitOfWork>(new FakeUnitOfWork());
+        Services.AddSingleton<IAdminAuditLog>(new FakeAuditLog());
         Services.AddScoped<BillingService>();
     }
 
@@ -69,7 +71,7 @@ public sealed class CatalogPageTests : BunitContext, IAsyncLifetime
     }
 
     [Fact]
-    public void Without_a_catalog_store_the_page_says_that_the_catalog_comes_from_the_code()
+    public void Without_a_catalog_store_the_page_says_that_the_catalog_comes_from_the_code_and_has_no_edit_control_even_with_billing_catalog()
     {
         var page = Render<CatalogPage>();
 
@@ -77,11 +79,13 @@ public sealed class CatalogPageTests : BunitContext, IAsyncLifetime
             "The catalog comes from the application code. Change it there.",
             page.Find(".adminkit-billing-readonly").TextContent,
             StringComparison.Ordinal));
+        Assert.Empty(page.FindAll("button:not(.adminkit-billing-retry)"));
     }
 
     [Fact]
-    public void With_a_catalog_store_there_is_no_read_only_text_and_no_edit_control_in_this_release_step()
+    public void With_a_catalog_store_but_without_billing_catalog_there_is_no_read_only_text_and_no_edit_control()
     {
+        _access.Granted.Remove("billing.catalog");
         Services.AddSingleton<IEntitlementCatalogStore>(new InMemoryEntitlementCatalogStore());
 
         var page = Render<CatalogPage>();

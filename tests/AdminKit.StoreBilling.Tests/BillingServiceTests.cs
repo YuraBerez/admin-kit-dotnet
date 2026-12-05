@@ -157,6 +157,8 @@ public sealed class BillingServiceTests : IAsyncDisposable
             _access,
             BillingTestKit.Settings(timeout),
             _provider.GetRequiredService<IServiceProviderIsService>(),
+            new FakeUnitOfWork(),
+            new FakeAuditLog(),
             _time,
             _logger);
     }
