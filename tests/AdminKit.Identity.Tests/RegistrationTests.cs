@@ -258,7 +258,7 @@ public sealed class RegistrationTests
     }
 
     [Fact]
-    public void The_store_offers_no_capability_until_it_implements_the_writes()
+    public void Without_the_senders_the_type_offers_edit_profile_and_block()
     {
         AdminUserTypeOptions? type = null;
         using var host = Ef(b => b.AddIdentityUsers("customer", IsCustomer, o =>
@@ -266,8 +266,37 @@ public sealed class RegistrationTests
             type = o.Type;
             o.Type.DisplayName = "Customers";
         }));
-        Assert.Equal(AdminUserCapabilities.None, type!.Capabilities);
+        Assert.Equal(AdminUserCapabilities.EditProfile | AdminUserCapabilities.Block, type!.Capabilities);
         Assert.Empty(host.StartErrors());
+    }
+
+    [Fact]
+    public void With_every_sender_the_type_offers_every_capability()
+    {
+        AdminUserTypeOptions? type = null;
+        using var host = Ef(b => b.AddIdentityUsers("customer", IsCustomer, o =>
+        {
+            type = o.Type;
+            o.Type.DisplayName = "Customers";
+            o.SendEmailChangeConfirmation = (_, _) => Task.CompletedTask;
+            o.NotifyOldEmail = (_, _) => Task.CompletedTask;
+            o.SendPasswordReset = (_, _) => Task.CompletedTask;
+        }));
+        Assert.Equal(AdminUserCapabilities.EditProfile | AdminUserCapabilities.ChangeEmail | AdminUserCapabilities.ResetPassword | AdminUserCapabilities.Block, type!.Capabilities);
+        Assert.Empty(host.StartErrors());
+    }
+
+    [Fact]
+    public void The_registration_sets_the_identity_strings_before_configure()
+    {
+        AdminUserTypeOptions? type = null;
+        using var host = Ef(b => b.AddIdentityUsers("customer", IsCustomer, o =>
+        {
+            type = o.Type;
+            o.Type.DisplayName = "Customers";
+        }));
+        Assert.Equal(typeof(AdminIdentityStrings), typeof(AdminUserTypeOptions).GetProperty("Strings", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(type));
+        Assert.Equal("identity.field.user_name", type!.Fields.Single(f => f.Key == "user_name").Label);
     }
 
     [Fact]
@@ -283,6 +312,103 @@ public sealed class RegistrationTests
     {
         using var host = Memory<LockoutOnlyUserStore>(b => b.AddIdentityUsers("customer", IsCustomer, o => o.Type.DisplayName = "Customers"));
         Assert.Contains(host.StartErrors(), e => e.Contains("Block needs an Identity user store", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("Email")]
+    [InlineData("EmailConfirmed")]
+    [InlineData("NormalizedEmail")]
+    [InlineData("PhoneNumberConfirmed")]
+    [InlineData("PasswordHash")]
+    [InlineData("SecurityStamp")]
+    [InlineData("ConcurrencyStamp")]
+    [InlineData("TwoFactorEnabled")]
+    [InlineData("LockoutEnabled")]
+    [InlineData("LockoutEnd")]
+    [InlineData("AccessFailedCount")]
+    [InlineData("NormalizedUserName")]
+    [InlineData("Id")]
+    public void I4_an_editable_field_on_an_account_security_member_fails(string member)
+    {
+        var user = System.Linq.Expressions.Expression.Parameter(typeof(TestAppUser), "u");
+        var property = typeof(TestAppUser).GetProperty(member)!;
+        var mapping = System.Linq.Expressions.Expression.Lambda(System.Linq.Expressions.Expression.Property(user, property), user);
+        var kind = property.PropertyType == typeof(bool) ? AdminUserFieldKind.Boolean
+            : property.PropertyType == typeof(int) ? AdminUserFieldKind.WholeNumber
+            : property.PropertyType == typeof(DateTimeOffset?) ? AdminUserFieldKind.DateTime
+            : AdminUserFieldKind.Text;
+
+        var ex = Fails(o =>
+        {
+            o.Type.Fields.Add(new AdminUserField { Key = "security", Label = "Security", Kind = kind, Editable = true });
+            typeof(AdminIdentityUserOptions<TestAppUser>).GetMethod(nameof(o.MapField))!.MakeGenericMethod(property.PropertyType).Invoke(o, ["security", mapping]);
+        });
+
+        Assert.Contains($"The field 'security' is editable, but {member} is an account-security member", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("phone_number_confirmed")]
+    [InlineData("two_factor_enabled")]
+    [InlineData("lockout_end")]
+    [InlineData("access_failed_count")]
+    public void I4_an_editable_replacement_of_a_built_in_security_field_fails(string key)
+    {
+        var ex = Fails(o =>
+        {
+            var field = o.Type.Fields.Single(f => f.Key == key);
+            o.Type.Fields[o.Type.Fields.IndexOf(field)] = new AdminUserField { Key = key, Label = field.Label, Kind = field.Kind, Editable = true };
+        });
+
+        Assert.Contains($"The field '{key}' is editable, but", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void An_editable_user_name_and_phone_number_start()
+    {
+        using var host = Ef(b => b.AddIdentityUsers("customer", IsCustomer, o =>
+        {
+            o.Type.DisplayName = "Customers";
+            var phone = o.Type.Fields.Single(f => f.Key == "phone_number");
+            o.Type.Fields[o.Type.Fields.IndexOf(phone)] = new AdminUserField { Key = phone.Key, Label = phone.Label, Kind = phone.Kind, Editable = true };
+        }));
+        Assert.Empty(host.StartErrors());
+    }
+
+    [Fact]
+    public void The_start_checks_do_not_build_user_manager_or_data_protection()
+    {
+        // UserManager builds the token providers, and AdminKit's Data Protection setup reads
+        // AdminKitOptions, which the start checks validate: building it there recursed until the
+        // process crashed. A Data Protection provider that throws shows that the checks never reach it.
+        using var host = IdentityHost.Create(
+            Cs,
+            s => s.AddIdentityCore<TestAppUser>().AddRoles<IdentityRole>().AddEntityFrameworkStores<AppDbContext>().AddDefaultTokenProviders().Services.AddDbContext<AppDbContext>(o => o.UseNpgsql(Cs)),
+            b => b.AddIdentityUsers("customer", IsCustomer, o =>
+            {
+                o.Type.DisplayName = "Customers";
+                o.SendPasswordReset = (_, _) => Task.CompletedTask;
+            }),
+            last: s => s.AddSingleton<Microsoft.AspNetCore.DataProtection.IDataProtectionProvider>(_ => throw new InvalidOperationException("Data Protection was resolved.")));
+
+        Assert.Empty(host.StartErrors());
+    }
+
+    [Fact]
+    public async Task A_user_name_edit_on_a_store_without_security_stamps_uses_update_and_does_not_throw()
+    {
+        await using var host = IdentityHost.Create(
+            Cs,
+            s => s.AddSingleton<MemoryUsers>().AddIdentityCore<TestAppUser>().AddUserStore<LockoutOnlyUserStore>(),
+            b => b.AddIdentityUsers("customer", IsCustomer, Blockless));
+        host.Services.GetRequiredService<MemoryUsers>().Users.Add(Seed.User("c1", "alice", "alice@example.com"));
+
+        var result = await host.WriteAsync<IAdminUserProfileStore>("customer", s => s.UpdateProfileAsync(
+            new AdminUserProfileChange { UserId = "c1", Changes = new Dictionary<string, object?> { ["user_name"] = "alice2" } }, default));
+
+        Assert.True(result.Succeeded);
+        var user = host.Services.GetRequiredService<MemoryUsers>().Users.Single();
+        Assert.Equal(("alice2", "ALICE2"), (user.UserName, user.NormalizedUserName));
     }
 
     [Theory]

@@ -6,14 +6,71 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- New package `AdminKit.StoreBilling` (#12, part 1): the subscriptions module, the admin UI
+  over `StoreBilling.Entitlements` (version range `[0.2.0, 0.3.0)`). The host registers
+  StoreBilling itself (`services.AddStoreBilling().AddEntitlements(...)` with a store) and adds
+  the module with `AdminKitBuilder.AddStoreBilling(b => b.MapUserType("customer"))`.
+  `AdminStoreBillingOptions`: `MapUserType(userType, subjectType)` (the subject ID is the AdminKit
+  user ID; two user types cannot share a subject type) and `OperationTimeout` (1 second to 5
+  minutes, default 30 seconds). The module `billing` adds the permissions `billing.read` (Admin,
+  Manager), `billing.grant` (Admin, needs MFA) and `billing.catalog` (no default role, needs MFA),
+  the menu group Billing and the read-only catalog page `/billing/catalog` (products, entitlements
+  and features of the host catalog; without an `IEntitlementCatalogStore` it says that the catalog
+  comes from the application code). Every StoreBilling call runs in its own scope with the
+  timeout. The start fails without `IEntitlementService` and `IEntitlementStore`.
+- Subscriptions (#12, part 2): catalog edits. With an `IEntitlementCatalogStore` and
+  `billing.catalog` (MFA), the catalog page has inline forms to add, change and remove a product
+  (store, product ID, optional plan and offer ID, display name, entitlements), an entitlement
+  (key, display name, features) or a feature, with an optional reason. A key and a product tuple
+  do not change after the add. A remove is refused while a reference exists. One change is one
+  save through `SaveCatalogAsync` with the version that the page showed: a stale version saves
+  nothing, loads the catalog again and asks for the change again. Every change is audited as
+  `billing.catalog.update` (target `billing_catalog`) with the row before and after, and the
+  results `succeeded`, or `failed` with `conflict`, `not_found` or `invalid`.
+- Subscriptions (#12, part 3): the "Subscriptions" tab on the user detail page of each mapped
+  user type (`billing.read`). Three cards load after the first render, each with its own
+  loading, empty and error state: access now (active entitlements with end and source, features,
+  a warning for entitlements that are not in the catalog), store purchases (store, environment,
+  kind, products, state, expiry, grace period, "gives access", "replaced", times and the store
+  key; a Google Play purchase token shows only its last 4 characters, and the account token is
+  never shown, logged or audited) and manual grants (state active, scheduled, ended or revoked),
+  25 rows a page. With `billing.grant` (MFA), inline forms grant an entitlement (start now or
+  later, end after 7, 30, 90 or 365 days, on a date, or no end with a confirmation; required
+  reason of 1 to 500 characters) and revoke an active or scheduled grant (required reason).
+  `GrantedBy` and `RevokedBy` are `admin:<admin ID>`. A revoke first finds the grant among the
+  user's own grants, so the grant of another user is `not_found`. The writes are audited on the
+  user as `billing.grants.create` and `billing.grants.revoke`. The submit button is disabled
+  while a write runs, and after a write timeout the grants load again before the next submit.
+  `MapUserType` now needs a registered user type (the start fails otherwise).
+- Subscriptions (#12, part 4): the dead-letter view. The host implements
+  `IAdminBillingDeadLetterStore` (`ListAsync` with `AdminBillingDeadLetterQuery`: store filter,
+  zero-based page, page size 1 to 100; returns `AdminBillingDeadLetterList` with
+  `AdminBillingDeadLetter` items, which have no payload member) over its own notification inbox
+  and registers it with `AdminStoreBillingOptions.UseDeadLetters<TStore>()` (scoped, once). The
+  menu group Billing then gets "Dead letters": the page `/billing/dead-letters` (`billing.read`)
+  shows received at, store, environment, kind, notification ID (first 200 characters), attempts,
+  dead lettered at and the last error (first 2,000 characters, plain text), with a store filter
+  and paging (25, 50, 100; `HasMore` when the store gives no total count). View only: no requeue or discard. Items
+  with an empty or too long ID are skipped and extra items are dropped, with a warning. Without a
+  dead-letter store the page says that dead letters are not set up. New host guide
+  `docs/store-billing.md`; the sample host registers StoreBilling with the in-memory store and a
+  sample dead-letter store, and maps its `customer` user type (the "Subscriptions" tab).
+
 ### Changed
 
-- **Breaking (unshipped API):** `AddAdminKit(...)` returns `AdminKitBuilder` instead of
-  `IServiceCollection`. Code that chained on the result (`services.AddAdminKit(...).AddX()`)
-  uses `.Services` (`services.AddAdminKit(...).Services.AddX()`).
 - `AddUserTab<TComponent>`: a component is a tab once per user type (start check V16). A module
   can register one tab component for several user types; a registration for every user type
   (`userType: null`) stays the only registration of that component.
+
+## [0.1.0] - 2026-12-05
+
+First release. Packages: `AdminKit`, `AdminKit.Abstractions`, `AdminKit.Identity`.
+Embedded admin panel for ASP.NET Core (net10.0, PostgreSQL): admin sign-in with MFA, lockout
+and step-up; permission-based roles; audit log; module API (pages, menu, permissions, user tabs,
+dashboard widgets, actions); app user management through `IAdminUserStore`, with a ready store
+for ASP.NET Core Identity. Getting started: [docs/getting-started.md](docs/getting-started.md).
 
 ### Added
 
@@ -27,14 +84,28 @@ All notable changes are listed here. The format follows
   example `026` or a `Guid` in upper case is "not found"); prefix search on the normalized user
   name and email or the exact ID; filters, sort and paging; a user is blocked when its lockout
   ends in the year 9999 or later. Start checks for the mappings, the filter (it must not read a
-  member that the store writes), the senders, the token providers and lockout support. The
-  store is read-only in this release step; the writes come in part 2.
+  member that the store writes), the senders, the token providers and lockout support.
+- `AdminKit.Identity` (#9, part 2: writes): the store implements every capability. Profile
+  edit in one save (a new security stamp when the user name changes; a duplicate or invalid user
+  name shows on the field; a stale version is a conflict). Change email: a token to the host's
+  `SendEmailChangeConfirmation` and a notice without a token to `NotifyOldEmail`; nothing is
+  saved until the user confirms. Password reset: a token to `SendPasswordReset`, only to a
+  confirmed email or phone number. Block and unblock through lockout and a new security stamp,
+  then the optional `OnBlockChanged`. New `AdminIdentityCallbackException`: a host callback that
+  throws gives this exception without the original text, inner exception or data (they can hold
+  the token). The built-in field labels and the store messages are in the package strings
+  (`identity.*` keys). An editable field on an account-security member (`Email`,
+  `EmailConfirmed`, `PhoneNumberConfirmed`, `PasswordHash`, the stamps, the lockout members,
+  `TwoFactorEnabled`, `Id`, the normalized names) fails the registration. Guide: `docs/identity.md`.
+
 - Sample host and getting-started guide (#10): `samples/AdminKit.Sample` is a runnable host on
   the docker-compose PostgreSQL with one custom module (`samples/AdminKit.Sample.Module`: page,
   menu item, permissions, user tab, dashboard widget, action) and two user types (`customer` on an
   EF Core table with edit, email change, password reset and block; `partner` in memory, block
   only), seeded in Development. New `docs/getting-started.md`; `docs/modules.md` gets a section on
-  the module project.
+  the module project. The sample also has a third user type, `member`, over ASP.NET Core
+  Identity (`AdminKit.Identity`, own tables in the schema `members`), and the getting-started
+  guide has an "ASP.NET Core Identity" section (#9).
 - App users (#8, part 1): the user store contract in `AdminKit.Abstractions`
   (`IAdminUserStore` with `SearchAsync` and `FindAsync`, the optional capability interfaces
   `IAdminUserProfileStore`, `IAdminUserEmailStore`, `IAdminUserPasswordStore`,
@@ -325,79 +396,6 @@ All notable changes are listed here. The format follows
 - Admin requests that `Sec-Fetch-Site` marks as from another origin get 403, except top-level
   navigations (GET or HEAD, `navigate`, `document`). So a same-site page on another origin, which
   gets the `SameSite=Strict` cookie, cannot use an admin session in the background.
-- New package `AdminKit.StoreBilling` (#12, part 1): the subscriptions module, the admin UI
-  over `StoreBilling.Entitlements` (version range `[0.2.0, 0.3.0)`). The host registers
-  StoreBilling itself (`services.AddStoreBilling().AddEntitlements(...)` with a store) and adds
-  the module with `AdminKitBuilder.AddStoreBilling(b => b.MapUserType("customer"))`.
-  `AdminStoreBillingOptions`: `MapUserType(userType, subjectType)` (the subject ID is the AdminKit
-  user ID; two user types cannot share a subject type) and `OperationTimeout` (1 second to 5
-  minutes, default 30 seconds). The module `billing` adds the permissions `billing.read` (Admin,
-  Manager), `billing.grant` (Admin, needs MFA) and `billing.catalog` (no default role, needs MFA),
-  the menu group Billing and the read-only catalog page `/billing/catalog` (products, entitlements
-  and features of the host catalog; without an `IEntitlementCatalogStore` it says that the catalog
-  comes from the application code). Every StoreBilling call runs in its own scope with the
-  timeout. The start fails without `IEntitlementService` and `IEntitlementStore`.
-- Subscriptions (#12, part 2): catalog edits. With an `IEntitlementCatalogStore` and
-  `billing.catalog` (MFA), the catalog page has inline forms to add, change and remove a product
-  (store, product ID, optional plan and offer ID, display name, entitlements), an entitlement
-  (key, display name, features) or a feature, with an optional reason. A key and a product tuple
-  do not change after the add. A remove is refused while a reference exists. One change is one
-  save through `SaveCatalogAsync` with the version that the page showed: a stale version saves
-  nothing, loads the catalog again and asks for the change again. Every change is audited as
-  `billing.catalog.update` (target `billing_catalog`) with the row before and after, and the
-  results `succeeded`, or `failed` with `conflict`, `not_found` or `invalid`.
-- Subscriptions (#12, part 3): the "Subscriptions" tab on the user detail page of each mapped
-  user type (`billing.read`). Three cards load after the first render, each with its own
-  loading, empty and error state: access now (active entitlements with end and source, features,
-  a warning for entitlements that are not in the catalog), store purchases (store, environment,
-  kind, products, state, expiry, grace period, "gives access", "replaced", times and the store
-  key; a Google Play purchase token shows only its last 4 characters, and the account token is
-  never shown, logged or audited) and manual grants (state active, scheduled, ended or revoked),
-  25 rows a page. With `billing.grant` (MFA), inline forms grant an entitlement (start now or
-  later, end after 7, 30, 90 or 365 days, on a date, or no end with a confirmation; required
-  reason of 1 to 500 characters) and revoke an active or scheduled grant (required reason).
-  `GrantedBy` and `RevokedBy` are `admin:<admin ID>`. A revoke first finds the grant among the
-  user's own grants, so the grant of another user is `not_found`. The writes are audited on the
-  user as `billing.grants.create` and `billing.grants.revoke`. The submit button is disabled
-  while a write runs, and after a write timeout the grants load again before the next submit.
-  `MapUserType` now needs a registered user type (the start fails otherwise).
-- Subscriptions (#12, part 4): the dead-letter view. The host implements
-  `IAdminBillingDeadLetterStore` (`ListAsync` with `AdminBillingDeadLetterQuery`: store filter,
-  zero-based page, page size 1 to 100; returns `AdminBillingDeadLetterList` with
-  `AdminBillingDeadLetter` items, which have no payload member) over its own notification inbox
-  and registers it with `AdminStoreBillingOptions.UseDeadLetters<TStore>()` (scoped, once). The
-  menu group Billing then gets "Dead letters": the page `/billing/dead-letters` (`billing.read`)
-  shows received at, store, environment, kind, notification ID (first 200 characters), attempts,
-  dead lettered at and the last error (first 2,000 characters, plain text), with a store filter
-  and paging (25, 50, 100; `HasMore` when the store gives no total count). View only: no requeue or discard. Items
-  with an empty or too long ID are skipped and extra items are dropped, with a warning. Without a
-  dead-letter store the page says that dead letters are not set up. New host guide
-  `docs/store-billing.md`; the sample host registers StoreBilling with the in-memory store and a
-  sample dead-letter store, and maps its `customer` user type (the "Subscriptions" tab).
 
-### Changed
-
-- **Upgrade:** run `admin-kit migrate --grant-to <runtime-role>` (or set `MigrationsGrantTo`)
-  after this version: without `INSERT` on the new `audit_entries` table the host does not start.
-  The start check also runs without `ApplyMigrationsOnStart`, so a host now needs the database at
-  start, and a host without the `Audit` migration does not start.
-- Audit actions and actors of the sign-in code: a successful password sign-in and a sign-out have
-  the admin (ID and display name) as the actor, and the MFA enrollment action is
-  `admins.mfa.enroll` (`succeeded` or `failed`), not `auth.mfa.enrolled` and `auth.mfa.enroll`.
-- `AdminKitOptions.TotpIssuer` is required: a host without it does not start.
-- The admin cookie renews (sliding idle limit, stamp check, keep-alive) only on a request with
-  `Sec-Fetch-Site` absent, `same-origin` or `none`. A navigation from another origin is signed in
-  but does not extend the session. The keep-alive from another origin now gets 403 (was 400).
-
-### Fixed
-
-- Hosts that apply migrations at the same time no longer fail when more than one migration is
-  pending: the migration holds an advisory lock for the whole run.
-- `/setup` sometimes failed with "The renderer does not have a component with ID ..." instead
-  of 404 (#54): on a GET after the first SuperAdmin exists, and on a POST when a SuperAdmin
-  appeared between the page check and the setup. When the check or the setup completed at once,
-  the page added a named form in the same render batch in which `NotFound` disposed the page.
-  The hidden form now renders only for a POST, and after `NotFound` the page does not render
-  again.
-
-[Unreleased]: https://github.com/YuraBerez/admin-kit-dotnet/commits/main
+[Unreleased]: https://github.com/YuraBerez/admin-kit-dotnet/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/YuraBerez/admin-kit-dotnet/releases/tag/v0.1.0

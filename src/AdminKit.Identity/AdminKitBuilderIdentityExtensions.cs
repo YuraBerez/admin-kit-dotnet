@@ -57,6 +57,8 @@ public static class AdminKitBuilderIdentityExtensions
         AdminIdentityTypeSettings<TUser>? settings = null;
         builder.AddUserStore<AdminIdentityUserStore<TUser, TKey>>(key, type =>
         {
+            // Before configure: a host that sets its own strings replaces these (and copies the keys).
+            type.UseStrings<AdminIdentityStrings>();
             foreach (var field in AdminIdentitySetup<TUser, TKey>.BuiltInFields())
             {
                 type.Fields.Add(field);

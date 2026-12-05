@@ -22,6 +22,20 @@ internal static class AdminIdentitySetup<TUser, TKey>
         nameof(IdentityUser.ConcurrencyStamp),
     ];
 
+    /// <summary>
+    /// The account-security members that no editable field may write (I4): an admin who sets one
+    /// could point a reset to an address of their own, or undo a block or a confirmation (Q7).
+    /// <c>UserName</c> and <c>PhoneNumber</c> may be editable: the store sets a new stamp, and a new
+    /// phone number is not confirmed.
+    /// </summary>
+    private static readonly HashSet<string> ProtectedMembers = new(StringComparer.Ordinal)
+    {
+        nameof(IdentityUser.Id), nameof(IdentityUser.Email), nameof(IdentityUser.NormalizedEmail), nameof(IdentityUser.EmailConfirmed),
+        nameof(IdentityUser.PhoneNumberConfirmed), nameof(IdentityUser.PasswordHash), nameof(IdentityUser.SecurityStamp),
+        nameof(IdentityUser.ConcurrencyStamp), nameof(IdentityUser.TwoFactorEnabled), nameof(IdentityUser.LockoutEnabled),
+        nameof(IdentityUser.LockoutEnd), nameof(IdentityUser.AccessFailedCount), nameof(IdentityUser.NormalizedUserName),
+    };
+
     /// <summary>The built-in field keys and their members.</summary>
     private static readonly Dictionary<string, string> BuiltInMembers = new(StringComparer.Ordinal)
     {
@@ -36,12 +50,12 @@ internal static class AdminIdentitySetup<TUser, TKey>
     /// <summary>The built-in Identity fields, added to the type before the configure callback runs (section 6).</summary>
     public static IEnumerable<AdminUserField> BuiltInFields() =>
     [
-        new() { Key = "user_name", Label = "User name", Kind = AdminUserFieldKind.Text, MaxLength = 256, Required = true, Editable = true, ShowInList = true },
-        new() { Key = "phone_number", Label = "Phone number", Kind = AdminUserFieldKind.Phone, MaxLength = 256 },
-        new() { Key = "phone_number_confirmed", Label = "Phone number confirmed", Kind = AdminUserFieldKind.Boolean, Filterable = true, AuditValues = true },
-        new() { Key = "two_factor_enabled", Label = "Two-factor authentication", Kind = AdminUserFieldKind.Boolean, Filterable = true, AuditValues = true },
-        new() { Key = "lockout_end", Label = "Lockout end", Kind = AdminUserFieldKind.DateTime, AuditValues = true },
-        new() { Key = "access_failed_count", Label = "Failed sign-in attempts", Kind = AdminUserFieldKind.WholeNumber, AuditValues = true },
+        new() { Key = "user_name", Label = AdminIdentityStrings.FieldLabel("user_name"), Kind = AdminUserFieldKind.Text, MaxLength = 256, Required = true, Editable = true, ShowInList = true },
+        new() { Key = "phone_number", Label = AdminIdentityStrings.FieldLabel("phone_number"), Kind = AdminUserFieldKind.Phone, MaxLength = 256 },
+        new() { Key = "phone_number_confirmed", Label = AdminIdentityStrings.FieldLabel("phone_number_confirmed"), Kind = AdminUserFieldKind.Boolean, Filterable = true, AuditValues = true },
+        new() { Key = "two_factor_enabled", Label = AdminIdentityStrings.FieldLabel("two_factor_enabled"), Kind = AdminUserFieldKind.Boolean, Filterable = true, AuditValues = true },
+        new() { Key = "lockout_end", Label = AdminIdentityStrings.FieldLabel("lockout_end"), Kind = AdminUserFieldKind.DateTime, AuditValues = true },
+        new() { Key = "access_failed_count", Label = AdminIdentityStrings.FieldLabel("access_failed_count"), Kind = AdminUserFieldKind.WholeNumber, AuditValues = true },
     ];
 
     /// <summary>Compiles the options; the check errors go to <paramref name="errors"/>.</summary>
@@ -73,6 +87,11 @@ internal static class AdminIdentitySetup<TUser, TKey>
             Fields = fields,
             Search = options.Search,
             CountTotal = options.CountTotal,
+            SendEmailChangeConfirmation = options.SendEmailChangeConfirmation,
+            NotifyOldEmail = options.NotifyOldEmail,
+            SkipOldEmailNotice = options.SkipOldEmailNotice,
+            SendPasswordReset = options.SendPasswordReset,
+            OnBlockChanged = options.OnBlockChanged,
             Wanted = wanted,
         };
     }
@@ -115,6 +134,12 @@ internal static class AdminIdentitySetup<TUser, TKey>
             if (AdminIdentityExpressions.PlainMember(lambda) is not { } member)
             {
                 errors.Add($"The field '{field.Key}': the mapping must be a plain member access on the user (u => u.Property).");
+                continue;
+            }
+
+            if (field.Editable && ProtectedMembers.Contains(member.Member.Name))
+            {
+                errors.Add($"The field '{field.Key}' is editable, but {member.Member.Name} is an account-security member that an admin must not set. Make the field read-only.");
                 continue;
             }
 
