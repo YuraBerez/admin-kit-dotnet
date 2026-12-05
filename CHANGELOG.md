@@ -13,6 +13,11 @@ All notable changes are listed here. The format follows
   too little contrast. Another format stops the start.
 - `AdminPage.Subtitle`: an optional line under the page title.
 
+- Subscriptions module: Stripe in the catalog form. The product ID is the Stripe product
+  (`prod_...`) and the plan ID is the Stripe price (`price_...`); the offer field is hidden. An add
+  with a `price_...` product ID or with an offer ID is refused. Stripe purchases show in the
+  purchases card and give access by the same rules as the other stores (#13).
+
 ### Changed
 
 - The admin shell and the pages after sign-in have a new design instead of the MudBlazor

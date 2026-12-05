@@ -33,9 +33,9 @@ public sealed class AdminThemeTests
     {
         var theme = new AdminTheme(color);
 
-        Assert.True(AdminTheme.Contrast(theme.LightPrimary, "#FFFFFF") >= 3.0, theme.LightPrimary);
+        Assert.True(AdminTheme.Contrast(theme.LightPrimary, "#FFFFFF") >= 4.5, theme.LightPrimary);
         Assert.True(AdminTheme.Contrast(theme.DarkPrimary, "#18181B") >= 4.5, theme.DarkPrimary);
-        Assert.True(AdminTheme.Contrast(theme.LightPrimary, theme.LightOnPrimary) >= 3.0, theme.LightPrimary + " / " + theme.LightOnPrimary);
+        Assert.True(AdminTheme.Contrast(theme.LightPrimary, theme.LightOnPrimary) >= 4.5, theme.LightPrimary + " / " + theme.LightOnPrimary);
         Assert.True(AdminTheme.Contrast(theme.DarkPrimary, theme.DarkOnPrimary) >= 4.5, theme.DarkPrimary + " / " + theme.DarkOnPrimary);
     }
 

@@ -24,7 +24,7 @@ internal sealed class AdminTheme
     public AdminTheme(string? primaryColor)
     {
         var brand = Parse(primaryColor ?? DefaultPrimary);
-        LightPrimary = Readable(brand, Parse(LightSurface), 3.0, toward: Black);
+        LightPrimary = Readable(brand, Parse(LightSurface), 4.5, toward: Black);
         DarkPrimary = Readable(brand, Parse(DarkSurface), 4.5, toward: White);
         LightHover = Hex(Mix(Parse(LightPrimary), Black, 0.12));
         DarkHover = Hex(Mix(Parse(DarkPrimary), White, 0.15));

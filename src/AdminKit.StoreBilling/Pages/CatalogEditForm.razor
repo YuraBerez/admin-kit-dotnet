@@ -56,15 +56,23 @@
           @if (form.Kind == CatalogItemKind.Product)
           {
             var fixedTuple = form.Op == CatalogChangeOp.Change;
-            <MudSelect T="Store" Value="form.Store" ValueChanged="@(v => form.Store = v)" Disabled="fixedTuple" Label="@L["BillingStore"]" Class="adminkit-billing-input-store">
+            var stripe = form.Store == Store.Stripe;
+            <MudSelect T="Store" Value="form.Store" ValueChanged="@(v => SetStore(form, v))" Disabled="fixedTuple" Label="@L["BillingStore"]" Class="adminkit-billing-input-store">
               @foreach (var store in Enum.GetValues<Store>())
               {
                 <MudSelectItem T="Store" Value="store">@store</MudSelectItem>
               }
             </MudSelect>
-            <MudTextField T="string" Value="form.ProductId" ValueChanged="@(v => form.ProductId = v)" Immediate="true" Disabled="fixedTuple" MaxLength="CatalogChanges.MaxTextLength" Label="@L["BillingProductId"]" Error="@(form.InputError == CatalogInputError.ProductId)" ErrorText="@L["BillingInvalidProductId"]" Class="adminkit-billing-input-product" />
-            <MudTextField T="string" Value="form.PlanId" ValueChanged="@(v => form.PlanId = v)" Immediate="true" Disabled="fixedTuple" MaxLength="CatalogChanges.MaxTextLength" Label="@L["BillingPlanId"]" HelperText="@L["BillingEmptyIsAny"]" Error="@(form.InputError == CatalogInputError.PlanId)" ErrorText="@L["BillingInvalidLength"]" Class="adminkit-billing-input-plan" />
+            <MudTextField T="string" Value="form.ProductId" ValueChanged="@(v => form.ProductId = v)" Immediate="true" Disabled="fixedTuple" MaxLength="CatalogChanges.MaxTextLength" Label="@L[stripe ? "BillingStripeProductId" : "BillingProductId"]" Error="@(form.InputError is CatalogInputError.ProductId or CatalogInputError.StripePriceAsProduct)" ErrorText="@L[form.InputError == CatalogInputError.StripePriceAsProduct ? "BillingInvalidStripeProductId" : "BillingInvalidProductId"]" Class="adminkit-billing-input-product" />
+            <MudTextField T="string" Value="form.PlanId" ValueChanged="@(v => form.PlanId = v)" Immediate="true" Disabled="fixedTuple" MaxLength="CatalogChanges.MaxTextLength" Label="@L[stripe ? "BillingStripePriceId" : "BillingPlanId"]" HelperText="@L[stripe ? "BillingStripePriceHelp" : "BillingEmptyIsAny"]" Error="@(form.InputError == CatalogInputError.PlanId)" ErrorText="@L["BillingInvalidLength"]" Class="adminkit-billing-input-plan" />
+            @if (!stripe)
+            {
             <MudTextField T="string" Value="form.OfferId" ValueChanged="@(v => form.OfferId = v)" Immediate="true" Disabled="fixedTuple" MaxLength="CatalogChanges.MaxTextLength" Label="@L["BillingOfferId"]" HelperText="@L["BillingEmptyIsAny"]" Error="@(form.InputError == CatalogInputError.OfferId)" ErrorText="@L["BillingInvalidLength"]" Class="adminkit-billing-input-offer" />
+            }
+            else if (form.InputError == CatalogInputError.StripeOffer)
+            {
+              <MudAlert Severity="Severity.Error" Class="adminkit-billing-stripe-offer mt-2">@L["BillingInvalidStripeOffer"]</MudAlert>
+            }
             @if (fixedTuple)
             {
               <MudText Typo="Typo.body2" Class="adminkit-billing-fixed mt-2">@L["BillingProductFixed"]</MudText>
@@ -119,6 +127,16 @@
             <MudButton Variant="Variant.Text" OnClick="Close" Disabled="_busy" Class="adminkit-billing-cancel">@L["BillingCancel"]</MudButton>
           </div>
         </div>;
+
+    // Stripe has no offers: a switch to Stripe drops an offer ID that the admin typed before.
+    private static void SetStore(CatalogForm form, Store store)
+    {
+        form.Store = store;
+        if (store == Store.Stripe)
+        {
+            form.OfferId = null;
+        }
+    }
 
     private static void Toggle(CatalogForm form, string key, bool selected)
     {

@@ -108,6 +108,12 @@ Rules of an edit:
 - A product is a reference by ID. AdminKit never calls a store and does not create products in App
   Store Connect, Google Play Console or Stripe. You type the product ID.
 - An empty plan ID or offer ID means "any".
+- **Stripe.** The product ID is the Stripe product (`prod_...`), and the plan ID is the Stripe price
+  (`price_...`; empty means any price of the product). Stripe has no offers, so the form hides the
+  offer field. An add with a `price_...` product ID, or with an offer ID, is refused. A change or a
+  remove of an older row is not checked this way. Stripe purchases and subscriptions show in the
+  purchases card with the full store key (`sub_...`, `pi_...`), and give access by the same
+  rules as the other stores.
 - A key and a product tuple (store, product, plan, offer) do not change after the add. A rename is a
   remove and an add; grants of the old key then stop giving access.
 - A row that another row uses cannot be removed.
@@ -242,5 +248,5 @@ These come from the StoreBilling 0.2 API. AdminKit works around them now.
 | The reason limit (500) is not public | AdminKit repeats the limit | [store-billing-dotnet#53](https://github.com/YuraBerez/store-billing-dotnet/issues/53) |
 | The EF Core store logs event 6011 after an admin edit | One warning per process (see "Catalog") | none yet |
 
-Not in this version: Stripe-only views (Stripe rows show as plain rows), requeue of a dead letter,
+Not in this version: Stripe customer and invoice views and links to the Stripe Dashboard, requeue of a dead letter,
 bulk grants, a list of all grants, and changes of a store purchase (refund, cancel, extend).
