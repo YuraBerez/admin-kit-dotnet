@@ -13,4 +13,11 @@ internal sealed record AdminPermissionDefinition(
     string Description,
     AdminBuiltInRoles GrantTo = AdminBuiltInRoles.None,
     bool Sensitive = false,
-    bool SuperAdminOnly = false);
+    bool SuperAdminOnly = false)
+{
+    /// <summary>A text for <c>{0}</c> in the description (for example the user type name), or null.</summary>
+    public string? DescriptionArgument { get; init; }
+
+    /// <summary>The resource type of <see cref="DescriptionArgument"/>; null shows it as it is.</summary>
+    public Type? DescriptionArgumentStrings { get; init; }
+}

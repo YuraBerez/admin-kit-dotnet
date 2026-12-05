@@ -13,7 +13,7 @@ namespace AdminKit.Modules;
 internal static class AdminBuiltInModules
 {
     /// <summary>The built-in modules, in their fixed order.</summary>
-    public static IReadOnlyList<IAdminModule> Create() => [new RolesModule(), new AdminsModule(), new SettingsModule(), new AuditModule()];
+    public static IReadOnlyList<IAdminModule> Create() => [new RolesModule(), new AdminsModule(), new SettingsModule(), new AuditModule(), new UsersModule()];
 
     /// <summary>The permissions of the built-in modules (a throwaway set; for tests and seams).</summary>
     public static IReadOnlyList<AdminPermissionDefinition> Permissions { get; } = BuildPermissions();
@@ -73,6 +73,19 @@ internal static class AdminBuiltInModules
             module.UseStrings<AdminKitStrings>();
             Internal(module).AddSuperAdminPermission(AdminKitPermissions.SettingsManage, "PermissionSettingsManage");
         }
+    }
+
+    /// <summary>
+    /// Users: the app user types. It records nothing itself; every <c>AddUserStore</c> call adds the
+    /// permissions, the menu group and the menu link of a type (<see cref="AdminModuleSet.AddUserType"/>).
+    /// </summary>
+    private sealed class UsersModule : IAdminModule
+    {
+        public string Id => Users.AdminUserTypeCatalog.ModuleId;
+
+        public string DisplayName => "ModuleUsers";
+
+        public void Configure(IAdminModuleBuilder module) => module.UseStrings<AdminKitStrings>();
     }
 
     /// <summary>Audit: the read-only audit log page.</summary>

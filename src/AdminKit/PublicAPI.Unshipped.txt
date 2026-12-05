@@ -193,3 +193,28 @@ static Microsoft.Extensions.Hosting.AdminKitHostExtensions.RunAdminKitCommandsAs
 ~override AdminKit.Shell.SignInLayout.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
 ~override AdminKit.Shell.StepUp.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
 const AdminKit.AdminAuditOptions.MinimumRetentionDays = 90 -> int
+AdminKit.AdminKitBuilder.AddUserStore<TStore>(string! key, System.Action<AdminKit.AdminUserTypeOptions!>! configure) -> AdminKit.AdminKitBuilder!
+AdminKit.AdminUserTypeOptions
+AdminKit.AdminUserTypeOptions.AdminUserTypeOptions() -> void
+AdminKit.AdminUserTypeOptions.Capabilities.get -> AdminKit.AdminUserCapabilities?
+AdminKit.AdminUserTypeOptions.Capabilities.set -> void
+AdminKit.AdminUserTypeOptions.DisplayName.get -> string!
+AdminKit.AdminUserTypeOptions.DisplayName.set -> void
+AdminKit.AdminUserTypeOptions.Fields.get -> System.Collections.Generic.IList<AdminKit.AdminUserField!>!
+AdminKit.AdminUserTypeOptions.Icon.get -> string?
+AdminKit.AdminUserTypeOptions.Icon.set -> void
+AdminKit.AdminUserTypeOptions.NotifiesOldEmail.get -> bool
+AdminKit.AdminUserTypeOptions.NotifiesOldEmail.set -> void
+AdminKit.AdminUserTypeOptions.Order.get -> int
+AdminKit.AdminUserTypeOptions.Order.set -> void
+AdminKit.AdminUserTypeOptions.StoreTimeout.get -> System.TimeSpan
+AdminKit.AdminUserTypeOptions.StoreTimeout.set -> void
+AdminKit.AdminUserTypeOptions.UseStrings<TResources>() -> AdminKit.AdminUserTypeOptions!
+AdminKit.Shell.UserList
+AdminKit.Shell.UserList.Dispose() -> void
+AdminKit.Shell.UserList.Type.get -> string!
+AdminKit.Shell.UserList.Type.set -> void
+AdminKit.Shell.UserList.UserList() -> void
+override AdminKit.Shell.UserList.OnInitialized() -> void
+override AdminKit.Shell.UserList.OnParametersSetAsync() -> System.Threading.Tasks.Task!
+~override AdminKit.Shell.UserList.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void

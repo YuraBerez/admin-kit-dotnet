@@ -14,6 +14,16 @@ All notable changes are listed here. The format follows
 
 ### Added
 
+- App users (#8, part 1): the user store contract in `AdminKit.Abstractions`
+  (`IAdminUserStore` with `SearchAsync` and `FindAsync`, the optional capability interfaces
+  `IAdminUserProfileStore`, `IAdminUserEmailStore`, `IAdminUserPasswordStore`,
+  `IAdminUserBlockStore`, and their data types), and
+  `AdminKitBuilder.AddUserStore<TStore>(key, configure)` with `AdminUserTypeOptions`. Each type
+  gets the permissions `users.<key>.read` and one per capability (`.edit`, `.change_email`,
+  `.reset_password`, `.block`; the last three need MFA), a menu link in the group Users and the
+  list page `/users/<key>` (search, filters, sort, paging; the search text never goes into the
+  URL). Store calls run in a new scope with the acting admin, with a timeout per type. Start
+  checks for keys, fields, capabilities and the timeout.
 - Admin management (#4): `/admins` (admins with roles, MFA, status and last sign-in; open
   invitations with revoke), `/admins/invite` (email and roles; the one-time link is shown once)
   and `/admins/{id}` (roles, deactivate, reactivate, delete, unlock, password reset link, MFA reset,

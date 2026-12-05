@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Globalization;
 using AdminKit.Authorization;
 using Microsoft.Extensions.Localization;
 
@@ -21,7 +22,10 @@ internal sealed class AdminModuleStrings(AdminModuleCatalog catalog, IStringLoca
     public string Description(AdminPermissionDefinition permission)
     {
         ArgumentNullException.ThrowIfNull(permission);
-        return Text(permission.Description, catalog.Find(permission.ModuleId)?.Strings);
+        var text = Text(permission.Description, catalog.Find(permission.ModuleId)?.Strings);
+        return permission.DescriptionArgument is { } argument
+            ? string.Format(CultureInfo.CurrentCulture, text, Text(argument, permission.DescriptionArgumentStrings))
+            : text;
     }
 
     /// <summary>The display name of a module; the ID when no module has it.</summary>

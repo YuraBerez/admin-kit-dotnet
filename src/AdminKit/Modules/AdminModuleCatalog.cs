@@ -86,6 +86,10 @@ internal sealed partial class AdminModuleCatalog
     /// <summary>The valid dashboard widgets, sorted by order, title key and module order.</summary>
     public IReadOnlyList<AdminWidgetEntry> Widgets { get; }
 
+    /// <summary>The menu links without a page type of the built-in modules, with their module.</summary>
+    public IEnumerable<(AdminMenuLinkDefinition Link, AdminModuleEntry Module)> MenuLinks =>
+        Modules.Where(m => m.IsBuiltIn).SelectMany(m => m.MenuLinks.Select(l => (l, m)));
+
     /// <summary>The valid actions, sorted by order, title key and module order.</summary>
     public IReadOnlyList<AdminActionEntry> Actions { get; }
 

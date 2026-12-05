@@ -24,7 +24,8 @@ namespace AdminKit.TestHost;
 /// The host of the integration tests. Settings: <c>ConnectionStrings:AdminKit</c> (runtime),
 /// <c>ConnectionStrings:AdminKitMigrations</c>, <c>AdminKit:ApplyMigrationsOnStart</c>,
 /// <c>AdminKit:MigrationsGrantTo</c>, <c>AdminKit:Prefix</c>, <c>AdminKit:TestModule</c> (adds the
-/// module <c>TestAdminModule</c>), <c>Jwt:Key</c> (base64),
+/// module <c>TestAdminModule</c>), <c>AdminKit:UserStores</c> (adds the user types <c>customer</c> and
+/// <c>partner</c> over the seeded <c>FakeUserData</c>), <c>Jwt:Key</c> (base64),
 /// <c>AdminKit:CodeRoles:&lt;name&gt;</c> (a code role with comma-separated permissions),
 /// <c>AdminKit:AllowUnpersistedDataProtectionKeys</c>, <c>AdminKit:SkipAuditStartCheck</c> (a host
 /// without a database), <c>PersistKeys</c> (default true),
@@ -129,6 +130,21 @@ public sealed class Program
         if (configuration.GetValue<bool>("AdminKit:TestModule"))
         {
             adminKit.AddModule<TestAdminModule>();
+        }
+
+        if (configuration.GetValue<bool>("AdminKit:UserStores"))
+        {
+            services.AddSingleton(FakeUserData.Seeded());
+            adminKit
+                .AddUserStore<FakeUserStore>("customer", t =>
+                {
+                    t.DisplayName = "Customers";
+                    foreach (var field in FakeUserTypes.CustomerFields)
+                    {
+                        t.Fields.Add(field);
+                    }
+                })
+                .AddUserStore<ReadOnlyUserStore>("partner", t => t.DisplayName = "Partners");
         }
 
         switch (scenario)

@@ -35,6 +35,10 @@ internal sealed partial class AdminAuthorization(
     public Task<AdminForbiddenReason?> CheckPageAsync(Type page, CancellationToken cancellationToken = default) =>
         evaluator.CheckPageAsync(authentication.User, context.IsMfaSession, page, cancellationToken);
 
+    /// <summary>Checks the access rule of a page with its route values (per-type pages need them).</summary>
+    public Task<AdminPageDecision> CheckPageAsync(Type page, IReadOnlyDictionary<string, object?> routeValues, CancellationToken cancellationToken = default) =>
+        evaluator.CheckPageAsync(authentication.User, context.IsMfaSession, page, routeValues, cancellationToken);
+
     [LoggerMessage(EventId = 23, Level = LogLevel.Warning, Message = "AdminKit denied the permission '{Permission}' to the actor {Actor}: {Reason}.")]
     private static partial void LogDenied(ILogger logger, string actor, string permission, AdminForbiddenReason reason);
 }

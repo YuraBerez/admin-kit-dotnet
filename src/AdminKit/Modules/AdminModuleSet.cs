@@ -1,4 +1,7 @@
+using AdminKit.Authorization;
+using AdminKit.Users;
 using Microsoft.Extensions.DependencyInjection;
+using MudBlazor;
 
 namespace AdminKit.Modules;
 
@@ -9,11 +12,18 @@ namespace AdminKit.Modules;
 /// </summary>
 internal sealed class AdminModuleSet(IServiceCollection services)
 {
+    /// <summary>The order of the menu group Users: after the core group Administration.</summary>
+    public const int UsersGroupOrder = 1100;
+
     private readonly List<AdminModuleEntry> _entries = [];
+    private readonly List<AdminUserType> _userTypes = [];
 
     public bool IsFrozen { get; private set; }
 
     public IReadOnlyList<AdminModuleEntry> Entries => _entries;
+
+    /// <summary>The user types of <c>AddUserStore</c>, in call order (also the ones that break a rule).</summary>
+    public IReadOnlyList<AdminUserType> UserTypes => _userTypes;
 
     public AdminModuleEntry Add(IAdminModule module, bool isBuiltIn = false)
     {
@@ -42,6 +52,75 @@ internal sealed class AdminModuleSet(IServiceCollection services)
         _entries.Add(entry);
         return entry;
     }
+
+    /// <summary>
+    /// Records a user type and adds its definitions to the built-in module <c>users</c> after that
+    /// module's <c>Configure</c> returned: the permissions of its capabilities, the menu group
+    /// Users (first type) and the menu link of the type. A type with a key that is not valid or
+    /// already used adds no definition; the user type catalog reports it on start.
+    /// </summary>
+    public void AddUserType(AdminUserType type)
+    {
+        ArgumentNullException.ThrowIfNull(type);
+        if (IsFrozen)
+        {
+            throw new InvalidOperationException(
+                $"AddUserStore(\"{type.Key}\") was called after the service provider was built. Add every user store before builder.Build().");
+        }
+
+        var users = _entries.FirstOrDefault(e => e.IsBuiltIn && string.Equals(e.Id, AdminUserTypeCatalog.ModuleId, StringComparison.Ordinal))
+            ?? throw new InvalidOperationException("The built-in module 'users' is not registered.");
+        var usable = AdminUserTypeCatalog.IsValidKey(type.Key)
+            && !AdminUserTypeCatalog.ReservedKeys.Contains(type.Key)
+            && !_userTypes.Any(t => string.Equals(t.Key, type.Key, StringComparison.Ordinal));
+        _userTypes.Add(type);
+        if (!usable)
+        {
+            return;
+        }
+
+        if (users.MenuGroups.Count == 0)
+        {
+            users.MenuGroups.Add(new AdminMenuGroupDefinition(AdminUserTypeCatalog.ModuleId, "MenuUsers", Icons.Material.Outlined.Group, UsersGroupOrder, users.Id));
+        }
+
+        AddPermission(users, type, AdminUserVerbs.Read, "PermissionUsersRead", AdminBuiltInRoles.Admin | AdminBuiltInRoles.Manager, sensitive: false);
+        if (type.Has(AdminUserCapabilities.EditProfile))
+        {
+            AddPermission(users, type, AdminUserVerbs.Edit, "PermissionUsersEdit", AdminBuiltInRoles.Admin, sensitive: false);
+        }
+
+        if (type.Has(AdminUserCapabilities.ChangeEmail))
+        {
+            AddPermission(users, type, AdminUserVerbs.ChangeEmail, "PermissionUsersChangeEmail", AdminBuiltInRoles.Admin, sensitive: true);
+        }
+
+        if (type.Has(AdminUserCapabilities.ResetPassword))
+        {
+            AddPermission(users, type, AdminUserVerbs.ResetPassword, "PermissionUsersResetPassword", AdminBuiltInRoles.Admin, sensitive: true);
+        }
+
+        if (type.Has(AdminUserCapabilities.Block))
+        {
+            AddPermission(users, type, AdminUserVerbs.Block, "PermissionUsersBlock", AdminBuiltInRoles.Admin, sensitive: true);
+        }
+
+        users.MenuLinks.Add(new AdminMenuLinkDefinition(
+            AdminUserTypeCatalog.ModuleId + "/" + type.Key,
+            type.DisplayName,
+            type.Strings,
+            AdminUserTypeCatalog.ModuleId,
+            type.Icon ?? Icons.Material.Outlined.Person,
+            type.Order,
+            type.Permission(AdminUserVerbs.Read)));
+    }
+
+    private static void AddPermission(AdminModuleEntry users, AdminUserType type, string verb, string description, AdminBuiltInRoles grantTo, bool sensitive) =>
+        users.Permissions.Add(new AdminPermissionDefinition(type.Permission(verb), users.Id, description, grantTo, sensitive)
+        {
+            DescriptionArgument = type.DisplayName,
+            DescriptionArgumentStrings = type.Strings,
+        });
 
     /// <summary>Freezes the set and returns its entries.</summary>
     public IReadOnlyList<AdminModuleEntry> Freeze()

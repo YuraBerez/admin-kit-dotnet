@@ -1,8 +1,8 @@
 # Writing a module
 
 A module adds permissions, admin pages, menu entries, user tabs, dashboard widgets and actions
-on app users to AdminKit. The built-in features (roles, admins, settings, audit) use the same API. This guide
-gives the rules for module authors.
+on app users to AdminKit. The built-in features (roles, admins, settings, audit, users) use the
+same API. This guide gives the rules for module authors.
 Architecture: [architecture.md](architecture.md#module-api). Decision:
 [ADR-0006](adr/0006-module-api.md).
 
@@ -134,6 +134,46 @@ builder.Services.AddAdminKit(o => o.UseNpgsql(connectionString))
 
 All problems that the start finds are reported together in one `OptionsValidationException`,
 with the module ID and type in each line.
+
+## User stores
+
+The host adds its app user types with `AddUserStore` (architecture:
+[App users](architecture.md#app-users), decision: [ADR-0007](adr/0007-user-stores-per-type.md)).
+
+```csharp
+builder.Services.AddAdminKit(o => o.UseNpgsql(connectionString))
+    .AddUserStore<CustomerStore>("customer", t => t.DisplayName = "Customers");
+
+public sealed class CustomerStore(ShopDbContext db) : IAdminUserStore, IAdminUserBlockStore
+{
+    public Task<AdminUserList> SearchAsync(AdminUserQuery query, CancellationToken ct) { /* ... */ }
+    public Task<AdminUserDetails?> FindAsync(string userId, CancellationToken ct) { /* ... */ }
+    public Task<AdminUserResult> SetBlockedAsync(AdminUserBlockChange change, CancellationToken ct) { /* ... */ }
+}
+```
+
+1. **Type scope.** The store sees and changes only users of its own type. An ID of another
+   type is "not found": `FindAsync` returns null, a write returns `AdminUserResult.NotFound()`,
+   and `SearchAsync` never returns it. If one class serves several keys (for example one users
+   table with a type column), read the key with `[ServiceKey] string key` and filter by it in
+   every method. Otherwise an admin with the permissions of one type can read or change users of
+   another type.
+2. **Capabilities.** Implement only the capability interfaces that the store supports. Do not
+   write a method that throws `NotSupportedException`. `Capabilities` in the options can turn a
+   capability off.
+3. **No secrets.** Return no password, password hash, token or other secret. The contract has no
+   member that carries one back to AdminKit.
+4. **Cancellation.** Honor every `CancellationToken`. AdminKit cancels it at `StoreTimeout`
+   (default 30 seconds) and stops waiting in any case; a store that ignores the token keeps its
+   scope until it ends, and AdminKit logs a warning.
+5. **Scope.** AdminKit resolves the store in a new DI scope for each call, so a scoped
+   `DbContext` in the store lives for one call. Inject `IAdminContext` to know the acting admin,
+   the remote IP and the correlation ID.
+6. **Search and filters.** The store applies `Search`, `Filters`, `Blocked`, `SortBy` and the
+   page. AdminKit checks the query against the fields first. `TotalCount` is optional; without
+   it, the list pages with `HasMore`.
+7. **Personal data.** AdminKit never logs the search text, filter values or field values, and
+   never puts the search text or a Text filter value in a URL. Do the same in the store.
 
 ## Trust model
 

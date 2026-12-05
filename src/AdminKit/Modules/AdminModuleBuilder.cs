@@ -18,6 +18,12 @@ internal sealed record AdminUserTabDefinition(Type Component, string Title, stri
 internal sealed record AdminWidgetDefinition(Type Component, string Title, string Permission, int Order, string ModuleId);
 
 /// <summary>
+/// A menu link of a built-in module without a page type (for example one link per user type to a
+/// page with a route parameter). The menu shows it when the admin holds <paramref name="Permission"/>.
+/// </summary>
+internal sealed record AdminMenuLinkDefinition(string Href, string Title, Type? Strings, string Group, string? Icon, int Order, string Permission);
+
+/// <summary>
 /// An action as the module recorded it. The values are copied from the definition, so the catalog
 /// checks every target type the same way; <see cref="Definition"/> is the original
 /// <see cref="AdminActionDefinition{TTarget}"/> of <see cref="TargetType"/>.
@@ -66,6 +72,9 @@ internal sealed class AdminModuleEntry(IAdminModule module, string id, string di
     public List<AdminUserTabDefinition> UserTabs { get; } = [];
 
     public List<AdminWidgetDefinition> Widgets { get; } = [];
+
+    /// <summary>Menu links without a page type; only built-in modules add them (no public path).</summary>
+    public List<AdminMenuLinkDefinition> MenuLinks { get; } = [];
 
     public List<AdminActionRegistration> Actions { get; } = [];
 

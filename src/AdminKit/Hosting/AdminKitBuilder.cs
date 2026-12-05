@@ -1,4 +1,5 @@
 using AdminKit.Modules;
+using AdminKit.Users;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace AdminKit;
@@ -41,6 +42,46 @@ public sealed class AdminKitBuilder
     {
         ArgumentNullException.ThrowIfNull(module);
         _modules.Add(module);
+        return this;
+    }
+
+    /// <summary>
+    /// Registers an app user type and its store. It records at once, in the built-in module
+    /// <c>users</c>: the permissions <c>users.&lt;key&gt;.read</c> and one per capability
+    /// (<c>.edit</c>, <c>.change_email</c>, <c>.reset_password</c>, <c>.block</c>), the menu entry of
+    /// the type in the group Users, and the pages <c>/users/&lt;key&gt;</c>. It registers
+    /// <typeparamref name="TStore"/> as a keyed scoped <see cref="IAdminUserStore"/> with the key.
+    /// The capabilities are the capability interfaces that <typeparamref name="TStore"/> implements.
+    /// The rules are checked when the host starts.
+    /// </summary>
+    /// <typeparam name="TStore">The store; it must keep the type scope rule of <see cref="IAdminUserStore"/>.</typeparam>
+    /// <param name="key">The user type key: <c>^[a-z][a-z0-9_]*$</c>, 1 to 40 characters, unique; not <c>admin</c>, <c>role</c>, <c>token</c>, <c>invitation</c> or <c>audit</c>.</param>
+    /// <param name="configure">Sets the display name, the fields and the other options. It runs at once.</param>
+    /// <returns>This builder.</returns>
+    /// <exception cref="InvalidOperationException">Configure threw (the inner exception), or the service provider is already built.</exception>
+    public AdminKitBuilder AddUserStore<TStore>(string key, Action<AdminUserTypeOptions> configure)
+        where TStore : class, IAdminUserStore
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        ArgumentNullException.ThrowIfNull(configure);
+        if (_modules.IsFrozen)
+        {
+            throw new InvalidOperationException(
+                $"AddUserStore(\"{key}\") was called after the service provider was built. Add every user store before builder.Build().");
+        }
+
+        var options = new AdminUserTypeOptions();
+        try
+        {
+            configure(options);
+        }
+        catch (Exception ex)
+        {
+            throw new InvalidOperationException($"AddUserStore(\"{key}\"): configure threw an exception. See the inner exception.", ex);
+        }
+
+        _modules.AddUserType(AdminUserType.Create(key, typeof(TStore), options));
+        Services.AddKeyedScoped<IAdminUserStore, TStore>(key);
         return this;
     }
 }

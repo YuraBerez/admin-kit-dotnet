@@ -1061,32 +1061,70 @@ The host implements one store per user type (ADR-0007). The admin never sees pas
 tokens. The host creates and sends every confirmation and reset message.
 
 ```csharp
-public interface IAdminUserStore
+public interface IAdminUserStore                       // required
 {
-    AdminUserType Type { get; } // Key ("customer"), DisplayName, Fields, Capabilities
-
-    Task<AdminPage<AdminUserSummary>> SearchAsync(AdminUserQuery query, CancellationToken ct);
+    Task<AdminUserList> SearchAsync(AdminUserQuery query, CancellationToken ct);
     Task<AdminUserDetails?> FindAsync(string userId, CancellationToken ct);
-    Task<AdminResult> UpdateProfileAsync(string userId, IReadOnlyDictionary<string, object?> changes,
-        CancellationToken ct);
-    Task<AdminResult> RequestEmailChangeAsync(string userId, string newEmail, CancellationToken ct);
-    Task<AdminResult> SendPasswordResetAsync(string userId, CancellationToken ct);
-    Task<AdminResult> SetBlockedAsync(string userId, bool blocked, string reason, CancellationToken ct);
 }
+
+// Optional capability interfaces (each extends IAdminUserStore):
+// IAdminUserProfileStore.UpdateProfileAsync(AdminUserProfileChange, ct)
+// IAdminUserEmailStore.RequestEmailChangeAsync(AdminUserEmailChange, ct)
+// IAdminUserPasswordStore.SendPasswordResetAsync(AdminUserPasswordReset, ct)
+// IAdminUserBlockStore.SetBlockedAsync(AdminUserBlockChange, ct)      -> AdminUserResult
 ```
 
-The host registers a store on the builder: `AddAdminKit(...).AddUserStore<CustomerStore>("customer",
-...)` (#8 sets the other parameters, such as the display name and the capabilities). The built-in
-`users` module is configured inside `AddAdminKit`, and the `configure` delegate of the options runs
-only later, in the lazy options pipeline, so the store cannot be an option. The call records that
-user type in the `users` module at once (permissions `users.<key>.*`, the menu item of the type,
-the actions that the capabilities allow) and registers the store type in `Services`. The key and
-the capabilities come from the call, not from the store instance, so no DI is needed.
+The host registers a store on the builder:
 
-`Capabilities` says which actions the store supports. The UI hides the others, and the action
-runner rejects them. The users module declares permissions per type: `users.<type>.read`,
-`.edit`, `.change_email`, `.reset_password`, `.block`. `AdminKit.Identity` gives a ready store
-over `UserManager<TUser>` for any `TUser`.
+```csharp
+builder.Services.AddAdminKit(o => o.UseNpgsql(cs))
+    .AddUserStore<CustomerStore>("customer", t =>
+    {
+        t.DisplayName = "Customers";
+        t.Fields.Add(new AdminUserField { Key = "plan", Label = "Plan", Kind = AdminUserFieldKind.Choice,
+            ShowInList = true, Filterable = true, Choices = [new("free", "Free"), new("pro", "Pro")] });
+    })
+    .AddUserStore<PartnerStore>("partner", t => t.DisplayName = "Partners");
+```
+
+- The built-in `users` module is configured inside `AddAdminKit` with no user type. Each
+  `AddUserStore` call adds to it at once: the permission `users.<key>.read` and one permission
+  per capability, the menu group Users (first type) and a menu link `users/<key>` that shows
+  with `users.<key>.read`. The store is a keyed scoped `IAdminUserStore`; AdminKit never resolves
+  it unkeyed. A call after the container is built throws.
+- The capabilities are the capability interfaces of the store type.
+  `AdminUserTypeOptions.Capabilities` can turn one off; a flag that the type does not implement
+  stops the start.
+- Permissions per type: `users.<key>.read` (Admin and Manager), `.edit` (Admin), and the
+  sensitive `.change_email`, `.reset_password` and `.block` (Admin, MFA session). Only the
+  capabilities in use get a permission.
+- Start checks (with the module checks, in one `OptionsValidationException`): the key rule
+  (`^[a-z][a-z0-9_]*$`, 1 to 40 characters, unique, not an AdminKit audit target type), the
+  display name, the capabilities, the field rules (key, label, kind, filter kinds, choices,
+  `MaxLength`, `Pattern`, `Min` and `Max`) and `StoreTimeout` (1 second to 5 minutes).
+- **Pages.** `/users/{type}` lists the users of a type; `/users/{type}/details?id=...` shows one
+  user (#8 PR 2). The ID is in the query string because the router decodes a path segment two
+  times: an ID with the text `%2F` would arrive as another ID (spike S2). The pages have the
+  internal rule `AdminPageAccess.UserType`: the endpoint needs a signed-in admin, and the route
+  view checks `users.<key>.<verb>` before the page renders. The key comes from the catalog
+  (exact ordinal match of the route value), not from the route text. A type that is not
+  registered (also another case, for example `Customer`) shows the not-found content. A check
+  without route values denies.
+- **List state.** The query string holds the status, the Boolean and Choice filters
+  (`f.<key>`), the sort and the page. The search text and the Text filters stay in component
+  state: they can hold names and emails, and a GET of the page is in request logs.
+- **Store calls.** `AdminUserService` (internal) is the only path from the pages to a store. It
+  checks the permission first, then calls the store in a new DI scope with the admin principal,
+  the remote IP and the correlation ID of the circuit, and with a token linked to the caller's
+  token and `StoreTimeout` (default 30 seconds). It stops waiting at the timeout also when the
+  store ignores the token; the scope of that call is disposed when the call ends. A store
+  exception is logged (user type, operation, user ID; never search text or field values) and
+  the page shows a general error. Items without an ID or display name are skipped.
+- **Type scope.** A store sees and changes only users of its own type. One store class that
+  serves several keys reads its key with `[ServiceKey]` and filters by it.
+- A `Url` field value renders as a link only for an absolute `http`, `https` or `mailto` URI.
+
+`AdminKit.Identity` (#9) gives a ready store over `UserManager<TUser>` for any `TUser`.
 
 ## UI text
 

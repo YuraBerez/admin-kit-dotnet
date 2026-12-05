@@ -14,8 +14,10 @@ internal sealed class AdminPermissionRegistry
         FrozenDictionary<string, AdminPermissionDefinition> permissions,
         IReadOnlyList<Assembly> pageAssemblies,
         FrozenDictionary<Type, AdminPageRule> pages,
+        FrozenSet<string> userTypes,
         IReadOnlyList<string> errors)
     {
+        UserTypes = userTypes;
         Permissions = permissions;
         PageAssemblies = pageAssemblies;
         Pages = pages;
@@ -32,13 +34,17 @@ internal sealed class AdminPermissionRegistry
 
     public IReadOnlyList<string> Errors { get; }
 
+    /// <summary>The keys of the registered user types (ordinal). A per-type page check builds the permission from these keys.</summary>
+    public FrozenSet<string> UserTypes { get; }
+
     public AdminPermissionDefinition? Find(string name) =>
         name is not null && Permissions.TryGetValue(name, out var definition) ? definition : null;
 
     /// <summary>Builds and checks the registry.</summary>
     /// <param name="definitions">Every declared permission, built-in ones included.</param>
     /// <param name="pageAssemblies">The page assemblies other than the <c>AdminKit</c> assembly.</param>
-    public static AdminPermissionRegistry Build(IEnumerable<AdminPermissionDefinition> definitions, IEnumerable<Assembly> pageAssemblies)
+    /// <param name="userTypes">The keys of the registered user types.</param>
+    public static AdminPermissionRegistry Build(IEnumerable<AdminPermissionDefinition> definitions, IEnumerable<Assembly> pageAssemblies, IEnumerable<string>? userTypes = null)
     {
         ArgumentNullException.ThrowIfNull(definitions);
         ArgumentNullException.ThrowIfNull(pageAssemblies);
@@ -66,7 +72,7 @@ internal sealed class AdminPermissionRegistry
             }
         }
 
-        return new AdminPermissionRegistry(frozen, assemblies, pages.ToFrozenDictionary(), errors);
+        return new AdminPermissionRegistry(frozen, assemblies, pages.ToFrozenDictionary(), (userTypes ?? []).ToFrozenSet(StringComparer.Ordinal), errors);
     }
 
     private static bool Check(AdminPermissionDefinition definition, List<string> errors)

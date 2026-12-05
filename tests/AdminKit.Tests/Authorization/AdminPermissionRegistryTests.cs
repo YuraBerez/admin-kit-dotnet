@@ -139,10 +139,10 @@ public sealed class AdminPermissionRegistryTests
     {
         var registry = AdminPermissionRegistry.Build([.. AdminBuiltInModules.Permissions, new("Bad", "bad", "x"), new("reports.read", "reports", "")], []);
 
-        var result = new AdminPermissionValidator(AdminModuleCatalog.Build([], null), registry).Validate(null, new AdminKitOptions());
+        var result = new AdminPermissionValidator(AdminModuleCatalog.Build([], null), registry, AdminKit.Users.AdminUserTypeCatalog.Build([])).Validate(null, new AdminKitOptions());
 
         Assert.True(result.Failed);
         Assert.Equal(2, result.Failures!.Count());
-        Assert.True(new AdminPermissionValidator(AdminModuleCatalog.Build([], null), AdminPermissionRegistry.Build(AdminBuiltInModules.Permissions, [])).Validate(null, new AdminKitOptions()).Succeeded);
+        Assert.True(new AdminPermissionValidator(AdminModuleCatalog.Build([], null), AdminPermissionRegistry.Build(AdminBuiltInModules.Permissions, []), AdminKit.Users.AdminUserTypeCatalog.Build([])).Validate(null, new AdminKitOptions()).Succeeded);
     }
 }
