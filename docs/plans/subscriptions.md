@@ -36,7 +36,7 @@
 |---|---|
 | Create or edit products in App Store Connect, Google Play Console or Stripe | Non-goal (architecture "Goals and non-goals") |
 | Read-only import of products | The SDK has no list of observed products (gap G1). Manual entry covers the issue ("manual or a read-only import"). Import comes after G1 |
-| Stripe-only views (customer, invoices, Stripe links) | #13 (0.3). Stripe rows of the SDK model show as generic data now (Q1) |
+| Stripe-only views (customer, invoices, Stripe links) | #13 (0.3) adds the Stripe catalog mapping only (see [stripe.md](stripe.md)). Customer and invoice views and Dashboard links are not planned |
 | Requeue or discard a dead letter | No write in 0.2 (decision D7). A later optional capability interface, with its own permission |
 | Change a store purchase (refund, cancel, extend, move to another user) | A store operation, not an admin mapping. The SDK has no such API |
 | Bulk grants, a grant list over all users, reports, dashboard widgets | No 0.2 user. The SDK lists grants per subject only |

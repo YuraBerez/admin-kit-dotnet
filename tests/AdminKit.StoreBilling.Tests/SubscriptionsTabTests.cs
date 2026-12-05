@@ -33,7 +33,8 @@ public sealed class SubscriptionsTabTests : BunitContext, IAsyncLifetime
         {
             e.AddFeature("no_ads").AddFeature("offline_maps")
                 .AddEntitlement("premium", "no_ads", "offline_maps")
-                .AddEntitlement("basic", "no_ads");
+                .AddEntitlement("basic", "no_ads")
+                .MapProduct(Store.Stripe, "prod_basic", "basic");
             e.UseInMemoryStore();
         });
         Services.AddSingleton<IEntitlementStore>(_switch);
@@ -82,6 +83,36 @@ public sealed class SubscriptionsTabTests : BunitContext, IAsyncLifetime
         Assert.Contains("premium / yearly", purchase.TextContent, StringComparison.Ordinal);
 
         Assert.Equal(2, tab.FindAll(".adminkit-billing-grant").Count);
+    }
+
+    [Fact]
+    public async Task Stripe_subscription_and_one_time_purchase_show_product_price_state_and_the_full_key()
+    {
+        var items = new[] { new LineItem { ProductId = "prod_basic", PlanId = "price_basic_monthly" } };
+        await _store.UpsertStoreGrantAsync(StoreGrant("sub_1Nabc123XYZ789", StoreEnvironment.Production) with { Store = Store.Stripe, Items = items });
+        await _store.UpsertStoreGrantAsync(StoreGrant("pi_3Nxyz456ABC123", StoreEnvironment.Production) with
+        {
+            Store = Store.Stripe,
+            Kind = GrantKind.Purchase,
+            Items = items,
+            SubscriptionStatus = null,
+            PurchaseState = PurchaseState.Purchased,
+            ExpiresAt = null,
+            ObservedAt = Now.AddMinutes(-1),
+        });
+
+        var tab = Render();
+
+        tab.WaitForAssertion(() => Assert.Equal(2, tab.FindAll(".adminkit-billing-purchase").Count));
+        var rows = tab.FindAll(".adminkit-billing-purchase");
+        Assert.Equal(["sub_1Nabc123XYZ789", "pi_3Nxyz456ABC123"], rows.Select(r => r.QuerySelector(".adminkit-billing-store-key")!.TextContent.Trim()));
+        Assert.All(rows, r => Assert.Contains("Stripe", r.TextContent, StringComparison.Ordinal));
+        Assert.All(rows, r => Assert.Contains("prod_basic / price_basic_monthly", r.TextContent, StringComparison.Ordinal));
+        Assert.Contains("Subscription", rows[0].TextContent, StringComparison.Ordinal);
+        Assert.Contains("Purchase", rows[1].TextContent, StringComparison.Ordinal);
+        Assert.Contains("Purchased", rows[1].TextContent, StringComparison.Ordinal);
+        Assert.DoesNotContain("…", tab.Find(".adminkit-billing-purchases").TextContent, StringComparison.Ordinal);
+        Assert.Equal("basic", tab.Find(".adminkit-billing-access-row").GetAttribute("data-key"));
     }
 
     [Fact]

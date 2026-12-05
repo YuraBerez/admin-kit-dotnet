@@ -242,6 +242,37 @@ public sealed class SubscriptionServiceTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task Stripe_and_App_Store_grants_follow_the_same_access_rules()
+    {
+        var service = Service();
+        var store = _provider!.GetRequiredService<IEntitlementStore>();
+        var items = new[] { new LineItem { ProductId = "prod_premium", PlanId = "price_m" } };
+        var stripePurchase = StoreGrant(Store.Stripe, "pi_1", Now.AddMinutes(-1)) with
+        {
+            Kind = GrantKind.Purchase,
+            Items = items,
+            SubscriptionStatus = null,
+            PurchaseState = PurchaseState.Refunded,
+            ExpiresAt = null,
+        };
+        await store.UpsertStoreGrantAsync(stripePurchase);
+
+        Assert.Empty((await service.GetAccessAsync(Ada, default))!.Entitlements);
+        var refunded = (await service.ListStoreGrantsAsync(Ada, 0, default))!.Items.Single();
+        Assert.Equal(("pi_1", false, false), (refunded.StoreKey, refunded.StoreKeyMasked, refunded.GivesAccess));
+
+        await store.UpsertStoreGrantAsync(stripePurchase with { PurchaseState = PurchaseState.Purchased, ObservedAt = Now, UpdatedAt = Now });
+        Assert.Equal("premium", Assert.Single((await service.GetAccessAsync(Ada, default))!.Entitlements).Key);
+
+        await store.UpsertStoreGrantAsync(StoreGrant(Store.Stripe, "sub_1", Now.AddMinutes(-2)) with { Items = items });
+        await store.UpsertStoreGrantAsync(StoreGrant(Store.AppStore, "2000000123456789", Now.AddMinutes(-3)) with { Items = [new LineItem { ProductId = "com.example.premium" }] });
+        var rows = (await service.ListStoreGrantsAsync(Ada, 0, default))!.Items;
+        Assert.Equal(3, rows.Count);
+        Assert.All(rows, r => Assert.True(r.GivesAccess));
+        Assert.Equal("premium", Assert.Single((await service.GetAccessAsync(Ada, default))!.Entitlements).Key);
+    }
+
+    [Fact]
     public async Task Lists_have_pages_of_25_and_tell_if_a_next_page_exists()
     {
         var service = Service();
@@ -359,7 +390,9 @@ public sealed class SubscriptionServiceTests : IAsyncDisposable
         {
             e.AddFeature("no_ads").AddFeature("offline_maps")
                 .AddEntitlement("premium", "no_ads", "offline_maps")
-                .MapProduct(Store.GooglePlay, "premium", "premium");
+                .MapProduct(Store.GooglePlay, "premium", "premium")
+                .MapProduct(Store.AppStore, "com.example.premium", "premium")
+                .MapProduct(Store.Stripe, "prod_premium", "premium");
             e.UseInMemoryStore();
         });
         if (failingStore || slowStore is not null)

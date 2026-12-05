@@ -227,7 +227,7 @@ internal static class BillingTestKit
         [
             new ProductMapping(new ProductRef { Store = Store.AppStore, ProductId = "com.example.premium.monthly" }) { DisplayName = "Premium monthly", EntitlementKeys = ["premium"] },
             new ProductMapping(new ProductRef { Store = Store.GooglePlay, ProductId = "premium", PlanId = "yearly", OfferId = "trial" }) { EntitlementKeys = ["premium"] },
-            new ProductMapping(new ProductRef { Store = Store.Stripe, ProductId = "price_basic" }) { EntitlementKeys = ["basic"] },
+            new ProductMapping(new ProductRef { Store = Store.Stripe, ProductId = "prod_basic", PlanId = "price_basic_monthly" }) { EntitlementKeys = ["basic"] },
         ],
         version: "v-7");
 
