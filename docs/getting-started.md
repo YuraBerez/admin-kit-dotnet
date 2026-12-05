@@ -20,7 +20,8 @@ dotnet add package AdminKit
 ```
 
 A module or a host library that only implements AdminKit contracts (modules, user stores) needs
-only `AdminKit.Abstractions`.
+only `AdminKit.Abstractions`. For app users in ASP.NET Core Identity, also add
+`AdminKit.Identity` (see [ASP.NET Core Identity](#aspnet-core-identity)).
 
 ## 2. Register and map
 
@@ -70,8 +71,10 @@ builder.Services.AddAdminKit(/* as in step 2 */)
 A store always implements `IAdminUserStore` (search and find). It adds one interface for each
 capability it supports: `IAdminUserProfileStore` (edit), `IAdminUserEmailStore` (email change),
 `IAdminUserPasswordStore` (password reset) and `IAdminUserBlockStore` (block). The sample has two
-types: `customer` (an EF Core table, all four capabilities) and `partner` (an in-memory list,
-block only). The rules for stores are in [modules.md](modules.md#user-stores).
+types with own stores: `customer` (an EF Core table, all four capabilities) and `partner` (an
+in-memory list, block only), and a third type `member` over ASP.NET Core Identity (see
+[ASP.NET Core Identity](#aspnet-core-identity)). The rules for stores are in
+[modules.md](modules.md#user-stores).
 
 To add your own pages, tabs, widgets and actions, write a module and register it with
 `.AddModule<T>()`. See [modules.md](modules.md). The sample has one module in
@@ -132,8 +135,8 @@ dotnet run --project samples/AdminKit.Sample -- admin-kit setup-token
 ```
 
 Open `http://localhost:5080/admin` and finish the setup with the token. In Development the sample
-migrates the admin database at start and seeds three customers (`customer` type). The partners are
-in memory. If port 5432 is in use, set `ADMINKIT_PG_PORT` for `docker compose` and the same port in
+migrates the admin database at start and seeds three customers (`customer` type) and two members
+(`member` type, in ASP.NET Core Identity). The partners are in memory. If port 5432 is in use, set `ADMINKIT_PG_PORT` for `docker compose` and the same port in
 `ConnectionStrings__AdminKit`.
 
 The sample module adds the menu group "Sample" with the page "Orders", the tab "Orders" on a
@@ -169,4 +172,40 @@ The full model: [Security model](architecture.md#security-model).
 
 ## ASP.NET Core Identity
 
-The adapter for ASP.NET Core Identity users has its own guide. It is not part of this guide yet.
+If your app users are in ASP.NET Core Identity, you do not write a store. Add the package
+`AdminKit.Identity` and register a type over `UserManager<TUser>`:
+
+```csharp
+builder.Services.AddIdentityCore<Member>()
+    .AddEntityFrameworkStores<MemberDbContext>()
+    .AddDefaultTokenProviders();
+
+builder.Services.AddAdminKit(/* as in step 2 */)
+    .AddIdentityUsers<Member>("member", filter: u => true, configure: o =>
+    {
+        o.Type.DisplayName = "Members";
+        o.SendEmailChangeConfirmation = (c, ct) => c.Services
+            .GetRequiredService<SampleMailer>().SendEmailChangeAsync(c.User, c.NewEmail, c.Token, ct);
+        o.NotifyOldEmail = (c, ct) => c.Services
+            .GetRequiredService<SampleMailer>().SendEmailChangeNoticeAsync(c.User, ct);
+        o.SendPasswordReset = (c, ct) => c.Services
+            .GetRequiredService<SampleMailer>().SendPasswordResetAsync(c.User, c.Token, ct);
+    });
+```
+
+- **The filter is required.** It selects the users of the type, and the store applies it to every
+  read and write. Use `u => true` only when all users of `TUser` are of this one type; for one
+  table with several types, filter on a read-only column (`u => u.Kind == "customer"`) and do not
+  let the filters overlap.
+- **Capabilities.** Profile edit and block are on. Change email needs
+  `SendEmailChangeConfirmation` and `NotifyOldEmail` (or `SkipOldEmailNotice = true`); password
+  reset needs `SendPasswordReset`. You send the messages; the store gives you the token for the
+  link. Never log the token.
+- **Sessions.** A block sets a new security stamp. Open cookie sessions end at your next stamp
+  check (`SecurityStampValidatorOptions.ValidationInterval`, 30 minutes by default; set 5 minutes
+  or less). Bearer tokens and JWTs are not checked against the stamp: end them in
+  `OnBlockChanged`.
+
+The sample has a `member` type over Identity, with its own tables in the schema `members`
+([`Members.cs`](../samples/AdminKit.Sample/Members.cs)). The full guide:
+[ASP.NET Core Identity users](identity.md).

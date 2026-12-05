@@ -696,6 +696,11 @@ lines.
   - The session test host is a minimal `WebApplication` on `TestServer`
     (`Microsoft.AspNetCore.TestHost`, test only), not `WebApplicationFactory`; the block goes
     through the AdminKit store of a separate container on the same database.
+  - Sample (after #10 merged): the type `member` over its own `MemberDbContext` (schema
+    `members`) with `u => true`, an editable mapped `country` field and a sample mailer that logs
+    no token; `docs/getting-started.md` fills its "ASP.NET Core Identity" section. A sample host
+    test lists the seeded members; it also starts a host with token providers and persisted Data
+    Protection keys, the setup of the start crash above.
   - `CheckPasswordSignInAsync` in the store block test is `UserManager.IsLockedOutAsync` (the
     check that `SignInManager` makes); the session test does a real `PasswordSignInAsync` that is
     refused while the user is blocked.

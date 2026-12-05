@@ -1,6 +1,7 @@
 using AdminKit;
 using AdminKit.Sample;
 using AdminKit.Sample.Orders;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
@@ -14,6 +15,13 @@ builder.Services.AddSingleton(_ => NpgsqlDataSource.Create(ConnectionString()));
 // The sample application's own data: a DbContext in its own schema, separate from the admin schema.
 builder.Services.AddDbContext<SampleDbContext>(o => o.UseNpgsql(ConnectionString()));
 builder.Services.AddSingleton<PartnerDirectory>();
+
+// The members: app users in ASP.NET Core Identity, with their own tables (schema "members").
+builder.Services.AddDbContext<MemberDbContext>(o => o.UseNpgsql(ConnectionString()));
+builder.Services.AddIdentityCore<Member>()
+    .AddEntityFrameworkStores<MemberDbContext>()
+    .AddDefaultTokenProviders();
+builder.Services.AddSingleton<SampleMailer>();
 
 builder.Services.AddAdminKit(o =>
 {
@@ -43,7 +51,29 @@ builder.Services.AddAdminKit(o =>
             t.Fields.Add(field);
         }
     })
-    .AddUserStore<PartnerStore>("partner", t => t.DisplayName = "Partners");
+    .AddUserStore<PartnerStore>("partner", t => t.DisplayName = "Partners")
+    // A third type over ASP.NET Core Identity (package AdminKit.Identity, guide docs/identity.md).
+    // All members are of this one type, so the filter is u => true. The senders get the token
+    // for the link; the mailer never logs it.
+    .AddIdentityUsers<Member>("member", filter: u => true, configure: o =>
+    {
+        o.Type.DisplayName = "Members";
+        o.CreatedAt = u => u.CreatedAt;
+        o.Type.Fields.Add(new AdminUserField
+        {
+            Key = "country",
+            Label = "Country",
+            Kind = AdminUserFieldKind.Choice,
+            Editable = true,
+            ShowInList = true,
+            Filterable = true,
+            Choices = [new("de", "Germany"), new("fr", "France")],
+        });
+        o.MapField("country", u => u.Country);
+        o.SendEmailChangeConfirmation = (c, ct) => c.Services.GetRequiredService<SampleMailer>().SendEmailChangeAsync(c.User, c.NewEmail, c.Token, ct);
+        o.NotifyOldEmail = (c, ct) => c.Services.GetRequiredService<SampleMailer>().SendEmailChangeNoticeAsync(c.User, ct);
+        o.SendPasswordReset = (c, ct) => c.Services.GetRequiredService<SampleMailer>().SendPasswordResetAsync(c.User, c.Token, ct);
+    });
 
 var app = builder.Build();
 
@@ -55,6 +85,7 @@ if (await app.RunAdminKitCommandsAsync(args))
 
 // The sample tables, and sample data in Development.
 await SampleData.InitializeAsync(app.Services, seed: app.Environment.IsDevelopment(), app.Lifetime.ApplicationStopping);
+await MemberData.InitializeAsync(app.Services, seed: app.Environment.IsDevelopment(), app.Lifetime.ApplicationStopping);
 
 app.MapAdminKit();
 

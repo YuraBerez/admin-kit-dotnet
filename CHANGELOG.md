@@ -41,7 +41,9 @@ All notable changes are listed here. The format follows
   menu item, permissions, user tab, dashboard widget, action) and two user types (`customer` on an
   EF Core table with edit, email change, password reset and block; `partner` in memory, block
   only), seeded in Development. New `docs/getting-started.md`; `docs/modules.md` gets a section on
-  the module project.
+  the module project. The sample also has a third user type, `member`, over ASP.NET Core
+  Identity (`AdminKit.Identity`, own tables in the schema `members`), and the getting-started
+  guide has an "ASP.NET Core Identity" section (#9).
 - App users (#8, part 1): the user store contract in `AdminKit.Abstractions`
   (`IAdminUserStore` with `SearchAsync` and `FindAsync`, the optional capability interfaces
   `IAdminUserProfileStore`, `IAdminUserEmailStore`, `IAdminUserPasswordStore`,
