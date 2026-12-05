@@ -100,7 +100,7 @@ public class FakeUserStore : IAdminUserProfileStore, IAdminUserEmailStore, IAdmi
 
         _data.Writes++;
         _data.Requests.Enqueue(request!);
-        return _data.WriteResult ?? AdminUserResult.Success();
+        return _data.ResultFor.TryGetValue(userId!, out var result) ? result : _data.WriteResult ?? AdminUserResult.Success();
     }
 
     private static bool Matches(FakeUser user, AdminUserQuery query)

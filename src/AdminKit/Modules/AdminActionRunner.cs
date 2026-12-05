@@ -186,7 +186,7 @@ internal sealed partial class AdminActionRunner(
                 new AdminAuditEntry(definition.Id, target.UserType, target.UserId, Reason: reason),
                 async ct => await definition.RunAsync(actionContext, ct).ConfigureAwait(false)
                     ?? throw new InvalidOperationException($"The action '{definition.Id}' returned null. Return AdminActionResult.Success or Failure."),
-                r => r.Succeeded ? AdminAuditResult.Succeeded(r.After) : AdminAuditResult.Failed(r.Message, r.After),
+                r => r.Succeeded ? AdminAuditResult.Succeeded(r.After) : AdminAuditResult.Failed(r.AuditReason ?? r.Message, r.After),
                 cancellationToken).ConfigureAwait(false);
 
             return new AdminActionRun(target, result.Succeeded ? AdminActionStatus.Succeeded : AdminActionStatus.Failed, Message: result.Message);

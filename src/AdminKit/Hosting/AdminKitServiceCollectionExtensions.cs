@@ -71,7 +71,7 @@ public static class AdminKitServiceCollectionExtensions
         {
             // The module catalog freezes the set, so no user type comes after this.
             var catalog = sp.GetRequiredService<AdminModuleCatalog>();
-            return AdminUserTypeCatalog.Build(modules.UserTypes, catalog.UserTabs);
+            return AdminUserTypeCatalog.Build(modules.UserTypes, catalog.UserTabs, catalog.Actions);
         });
         services.AddSingleton(sp =>
         {

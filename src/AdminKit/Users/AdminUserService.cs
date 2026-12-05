@@ -62,6 +62,40 @@ internal interface IAdminUserService
     /// <exception cref="AdminForbiddenException">The admin may not change the email (also: no MFA session).</exception>
     /// <exception cref="AdminUserStoreException">The store failed or did not answer in time.</exception>
     Task<AdminUserResult> RequestEmailChangeAsync(AdminUserType type, AdminUserDetails loaded, string newEmail, string reason, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Blocks or unblocks a user: the call of the actions <c>users.&lt;key&gt;.block</c> and
+    /// <c>.unblock</c>. Needs <c>users.&lt;key&gt;.read</c> and the sensitive <c>users.&lt;key&gt;.block</c>
+    /// (checked on the database path). Not audited here: the action runner audits the run.
+    /// </summary>
+    /// <param name="type">The user type.</param>
+    /// <param name="userId">The user ID (1 to 200 characters).</param>
+    /// <param name="blocked">True to block, false to unblock.</param>
+    /// <param name="reason">The reason of the admin (required).</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>The store result; <see cref="AdminUserError.NotFound"/> when the store does not know the user.</returns>
+    /// <exception cref="ArgumentException">The user ID or the reason breaks a rule (before any permission check or store call).</exception>
+    /// <exception cref="InvalidOperationException">The type does not use the capability Block.</exception>
+    /// <exception cref="AdminForbiddenException">The admin may not block (also: no MFA session).</exception>
+    /// <exception cref="AdminUserStoreException">The store failed or did not answer in time.</exception>
+    Task<AdminUserResult> SetBlockedAsync(AdminUserType type, string userId, bool blocked, string reason, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Asks the store to send a password reset message: the call of the action
+    /// <c>users.&lt;key&gt;.reset_password</c>. Needs <c>users.&lt;key&gt;.read</c> and the sensitive
+    /// <c>users.&lt;key&gt;.reset_password</c> (checked on the database path). Not audited here: the
+    /// action runner audits the run.
+    /// </summary>
+    /// <param name="type">The user type.</param>
+    /// <param name="userId">The user ID (1 to 200 characters).</param>
+    /// <param name="reason">The reason of the admin (required).</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>The store result; <see cref="AdminUserError.NotFound"/> when the store does not know the user.</returns>
+    /// <exception cref="ArgumentException">The user ID or the reason breaks a rule (before any permission check or store call).</exception>
+    /// <exception cref="InvalidOperationException">The type does not use the capability ResetPassword.</exception>
+    /// <exception cref="AdminForbiddenException">The admin may not reset passwords (also: no MFA session).</exception>
+    /// <exception cref="AdminUserStoreException">The store failed or did not answer in time.</exception>
+    Task<AdminUserResult> SendPasswordResetAsync(AdminUserType type, string userId, string reason, CancellationToken cancellationToken = default);
 }
 
 /// <summary>
@@ -77,6 +111,8 @@ internal interface IAdminUserService
 /// of that scope around a <see cref="IAdminUserStore.FindAsync"/> guard and the store write. When the
 /// guard does not find the user (type scope), the write returns not found and the write method is
 /// not called. A store exception or a cancel (also the timeout) is audited as failed with its type name.
+/// The action writes (block, unblock, reset password) do the same steps without the audit: the
+/// action runner already writes the audit entries of the run around them.
 /// </para>
 /// </summary>
 internal sealed partial class AdminUserService(
@@ -103,9 +139,12 @@ internal sealed partial class AdminUserService(
         }
 
         var items = new List<AdminUserSummary>(Math.Min(list.Items.Count, query.PageSize));
+
+        // A repeated ID (for example a join with offset paging) shows once: the rows are keyed by ID.
+        var ids = new HashSet<string>(StringComparer.Ordinal);
         foreach (var item in list.Items)
         {
-            if (item is null || item.Id is not { Length: > 0 and <= MaxUserIdLength } || string.IsNullOrWhiteSpace(item.DisplayName))
+            if (item is null || item.Id is not { Length: > 0 and <= MaxUserIdLength } || string.IsNullOrWhiteSpace(item.DisplayName) || ids.Contains(item.Id))
             {
                 LogBadData(logger, type.Key, "search");
                 continue;
@@ -117,6 +156,7 @@ internal sealed partial class AdminUserService(
                 break;
             }
 
+            ids.Add(item.Id);
             items.Add(item);
         }
 
@@ -208,12 +248,46 @@ internal sealed partial class AdminUserService(
         return WriteAsync(type, AdminUserVerbs.ChangeEmail, "change_email", loaded.Id, entry, AdminUserAudit.EmailChange(type), (store, ct) => ((IAdminUserEmailStore)store).RequestEmailChangeAsync(change, ct), cancellationToken);
     }
 
+    public Task<AdminUserResult> SetBlockedAsync(AdminUserType type, string userId, bool blocked, string reason, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(type);
+        var trimmed = CheckAction(userId, reason);
+        RequireCapability(type, AdminUserCapabilities.Block);
+        var change = new AdminUserBlockChange { UserId = userId, Blocked = blocked, Reason = trimmed };
+        return WriteAsync(type, AdminUserVerbs.Block, blocked ? "block" : "unblock", userId, null, null, (store, ct) => ((IAdminUserBlockStore)store).SetBlockedAsync(change, ct), cancellationToken);
+    }
+
+    public Task<AdminUserResult> SendPasswordResetAsync(AdminUserType type, string userId, string reason, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(type);
+        var trimmed = CheckAction(userId, reason);
+        RequireCapability(type, AdminUserCapabilities.ResetPassword);
+        var request = new AdminUserPasswordReset { UserId = userId, Reason = trimmed };
+        return WriteAsync(type, AdminUserVerbs.ResetPassword, "reset_password", userId, null, null, (store, ct) => ((IAdminUserPasswordStore)store).SendPasswordResetAsync(request, ct), cancellationToken);
+    }
+
     private static void CheckUser(AdminUserDetails loaded)
     {
         if (loaded.Id is not { Length: > 0 and <= MaxUserIdLength })
         {
             throw new ArgumentException("The user ID must be 1 to 200 characters.", nameof(loaded));
         }
+    }
+
+    /// <summary>Checks the user ID and the required reason of an action write; returns the trimmed reason.</summary>
+    private static string CheckAction(string userId, string reason)
+    {
+        if (userId is not { Length: > 0 and <= MaxUserIdLength })
+        {
+            throw new ArgumentException("The user ID must be 1 to 200 characters.", nameof(userId));
+        }
+
+        if (AdminUserEdits.CheckReason(reason, required: true, out var trimmed) is not null)
+        {
+            throw new ArgumentException("The reason is required and must be at most 1,000 characters.", nameof(reason));
+        }
+
+        return trimmed!;
     }
 
     private static void RequireCapability(AdminUserType type, AdminUserCapabilities capability)
@@ -229,7 +303,7 @@ internal sealed partial class AdminUserService(
         string verb,
         string operation,
         string userId,
-        AdminAuditEntry entry,
+        AdminAuditEntry? entry,
         object? after,
         Func<IAdminUserStore, CancellationToken, Task<AdminUserResult>> write,
         CancellationToken cancellationToken)
@@ -249,23 +323,23 @@ internal sealed partial class AdminUserService(
             type,
             operation,
             userId,
-            (store, services, ct) => services.GetRequiredService<IAdminAuditLog>().WriteAroundAsync(
-                entry,
-                async c =>
-                {
-                    // Type scope guard: a user that the store of this type does not find is not changed.
-                    var found = await store.FindAsync(userId, c).ConfigureAwait(false);
-                    if (found is null || !string.Equals(found.Id, userId, StringComparison.Ordinal))
-                    {
-                        return AdminUserResult.NotFound();
-                    }
-
-                    return await write(store, c).ConfigureAwait(false)
-                        ?? throw new InvalidOperationException($"The user store of type '{type.Key}' returned null from {operation}. Return an AdminUserResult.");
-                },
-                r => AdminUserAudit.Result(type, r, after),
-                ct),
+            (store, services, ct) => entry is null
+                ? GuardedWriteAsync(store, ct)
+                : services.GetRequiredService<IAdminAuditLog>().WriteAroundAsync(entry, c => GuardedWriteAsync(store, c), r => AdminUserAudit.Result(type, r, after), ct),
             cancellationToken).ConfigureAwait(false);
+
+        async Task<AdminUserResult> GuardedWriteAsync(IAdminUserStore store, CancellationToken c)
+        {
+            // Type scope guard: a user that the store of this type does not find is not changed.
+            var found = await store.FindAsync(userId, c).ConfigureAwait(false);
+            if (found is null || !string.Equals(found.Id, userId, StringComparison.Ordinal))
+            {
+                return AdminUserResult.NotFound();
+            }
+
+            return await write(store, c).ConfigureAwait(false)
+                ?? throw new InvalidOperationException($"The user store of type '{type.Key}' returned null from {operation}. Return an AdminUserResult.");
+        }
     }
 
     private static readonly TimeSpan CancellationGrace = TimeSpan.FromSeconds(5);
@@ -342,7 +416,7 @@ internal sealed partial class AdminUserService(
     [LoggerMessage(EventId = 122, Level = LogLevel.Warning, Message = "The user store of type '{UserType}' did not honor cancellation in {Operation}. Its scope is disposed when the call ends.")]
     private static partial void LogNotCancelled(ILogger logger, string userType, string operation);
 
-    [LoggerMessage(EventId = 123, Level = LogLevel.Warning, Message = "The user store of type '{UserType}' returned a user without a valid ID or display name, or another user, in {Operation}. It is skipped.")]
+    [LoggerMessage(EventId = 123, Level = LogLevel.Warning, Message = "The user store of type '{UserType}' returned a user without a valid ID or display name, a repeated ID, or another user, in {Operation}. It is skipped.")]
     private static partial void LogBadData(ILogger logger, string userType, string operation);
 
     [LoggerMessage(EventId = 124, Level = LogLevel.Warning, Message = "The user store of type '{UserType}' returned {Count} users for a page of {PageSize}. The extra users are dropped.")]

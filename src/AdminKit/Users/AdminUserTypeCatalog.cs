@@ -6,7 +6,7 @@ namespace AdminKit.Users;
 
 /// <summary>
 /// The registered app user types, frozen with the module catalog. It checks the start rules V20 to
-/// V26 and the V17 extension (the user type of a user tab is registered; docs/plans/users.md,
+/// V26 and the V17 extension (the user type of a user tab or an action is registered; docs/plans/users.md,
 /// section 4); <see cref="Errors"/> goes to the options validation.
 /// </summary>
 internal sealed partial class AdminUserTypeCatalog
@@ -59,7 +59,8 @@ internal sealed partial class AdminUserTypeCatalog
 
     /// <param name="registered">The user types of the <c>AddUserStore</c> calls.</param>
     /// <param name="tabs">The user tabs of the module catalog (V17: a tab for one user type names a registered type).</param>
-    public static AdminUserTypeCatalog Build(IEnumerable<AdminUserType> registered, IEnumerable<AdminUserTabEntry>? tabs = null)
+    /// <param name="actions">The actions of the module catalog (V17: an action for one user type names a registered type).</param>
+    public static AdminUserTypeCatalog Build(IEnumerable<AdminUserType> registered, IEnumerable<AdminUserTabEntry>? tabs = null, IEnumerable<AdminActionEntry>? actions = null)
     {
         ArgumentNullException.ThrowIfNull(registered);
         var errors = new List<string>();
@@ -112,6 +113,14 @@ internal sealed partial class AdminUserTypeCatalog
             if (tab.Tab.UserType is { } key && IdPattern().IsMatch(key) && !keys.Contains(key))
             {
                 errors.Add($"{tab.Module.Name}: the user tab {tab.Tab.Component.FullName} has the user type '{key}', which is not registered. Register it with AddUserStore, or use null for every user type.");
+            }
+        }
+
+        foreach (var action in actions ?? [])
+        {
+            if (action.Action.UserType is { } key && IdPattern().IsMatch(key) && !keys.Contains(key))
+            {
+                errors.Add($"{action.Module.Name}: the action '{action.Action.Id}' has the user type '{key}', which is not registered. Register it with AddUserStore, or use null for every user type.");
             }
         }
 

@@ -2,6 +2,7 @@
 @using System.ComponentModel
 @using AdminKit.Authorization
 @using AdminKit.Components
+@using AdminKit.Modules
 @using AdminKit.Users
 @using Microsoft.AspNetCore.Components
 @using Microsoft.AspNetCore.Components.Routing
@@ -14,6 +15,8 @@
 @implements IDisposable
 @inject IAdminUserService Users
 @inject AdminUserTypeCatalog Catalog
+@inject AdminModuleCatalog Modules
+@inject IAdminAuthorization Access
 @inject AdminUserValues Values
 @inject NavigationManager Navigation
 @inject IStringLocalizer<AdminKitStrings> L
@@ -22,7 +25,10 @@
    Choice filters, the sort and the page: the search text and the Text filters can hold names and
    emails, and a GET of the page is in request logs, so they stay in component state. Every value
    is text with Razor encoding (no MarkupString); a Url value is a link only for http, https and
-   mailto. Not a contract. *@
+   mailto. The selection column and the bulk action bar show when the admin may run a bulk action
+   of the type, the actions column when a row action; the selection is the checked users of the
+   page (at most 100, the bulk limit). The bars and the runner check everything again. Not a
+   contract. *@
 @if (_type is not null)
 {
   <AdminPage Title="@Values.Label(_type, _type.DisplayName)">
@@ -66,6 +72,11 @@
       }
     </MudGrid>
 
+    @if (_canBulk)
+    {
+      <div class="adminkit-users-bulk mt-4">@BulkBar</div>
+    }
+
     @if (_error is not null)
     {
       <MudAlert Severity="Severity.Error" Class="adminkit-users-error mt-4">
@@ -86,6 +97,10 @@
       <MudSimpleTable Dense="true" Hover="true" Class="adminkit-users mt-4">
         <thead>
           <tr>
+            @if (_canBulk)
+            {
+              <th><MudCheckBox T="bool" Value="AllSelected()" ValueChanged="SelectAll" aria-label="@L["UsersSelectAll"]" Class="adminkit-users-select-all" /></th>
+            }
             <th>@SortHeader("display_name", L["DisplayName"])</th>
             <th>@SortHeader("email", L["Email"])</th>
             <th>@L["UsersStatus"]</th>
@@ -94,12 +109,20 @@
             {
               <th>@ColumnHeader(field)</th>
             }
+            @if (_canRow)
+            {
+              <th>@L["UsersActions"]</th>
+            }
           </tr>
         </thead>
         <tbody>
           @foreach (var user in _list.Items)
           {
-            <tr class="adminkit-user-row" data-user="@user.Id">
+            <tr @key="user.Id" class="adminkit-user-row" data-user="@user.Id">
+              @if (_canBulk)
+              {
+                <td><MudCheckBox T="bool" Value="@_selected.Contains(user.Id)" ValueChanged="@(v => Select(user.Id, v))" aria-label="@L["UsersSelect"]" Class="adminkit-user-select" /></td>
+              }
               <td><MudLink Href="@DetailHref(_type, user.Id)" Class="adminkit-user-link">@user.DisplayName</MudLink></td>
               <td>@user.Email</td>
               <td>
@@ -116,6 +139,10 @@
               @foreach (var field in _columns)
               {
                 <td data-field="@field.Key">@Value(field, user.Values.GetValueOrDefault(field.Key))</td>
+              }
+              @if (_canRow)
+              {
+                <td class="adminkit-user-actions">@RowBar(user.Id)</td>
               }
             </tr>
           }
@@ -159,6 +186,12 @@
     private CancellationTokenSource? _load;
     private int _version;
 
+    // The actions: shown when the admin may run one of the type; the checked users of the page.
+    private bool _canBulk;
+    private bool _canRow;
+    private HashSet<string> _selected = new(StringComparer.Ordinal);
+    private IReadOnlyList<AdminUserRef> _selection = [];
+
     /// <summary>The user type key from the route.</summary>
     [Parameter]
     public string Type { get; set; } = string.Empty;
@@ -190,6 +223,9 @@
             _textFilters = new(StringComparer.Ordinal);
             _columns = type?.Fields.Where(f => f.ShowInList).ToList() ?? [];
             _list = null;
+            SetSelection([]);
+            _canBulk = type is not null && await CanRunAsync(type, AdminActionScope.Bulk);
+            _canRow = type is not null && await CanRunAsync(type, AdminActionScope.Row);
         }
 
         if (_type is null)
@@ -251,7 +287,10 @@
         };
     }
 
-    private async Task LoadAsync()
+    private Task LoadAsync() => LoadAsync(keep: false);
+
+    /// <summary>Loads the page. <paramref name="keep"/>: the old rows stay until the new ones arrive (after an action, so the row bars and their results stay).</summary>
+    private async Task LoadAsync(bool keep)
     {
         if (_type is null)
         {
@@ -264,13 +303,20 @@
         _load = new CancellationTokenSource();
         var token = _load.Token;
         _error = null;
-        _list = null;
+        if (!keep)
+        {
+            _list = null;
+        }
+
         try
         {
             var list = await Users.SearchAsync(_type, BuildQuery(), token);
             if (version == _version)
             {
                 _list = list;
+
+                // The selection keeps only the users of the new page.
+                SetSelection(_selected.Where(id => list.Items.Any(u => string.Equals(u.Id, id, StringComparison.Ordinal))));
             }
         }
         catch (AdminUserStoreException ex) when (version == _version)
@@ -282,6 +328,59 @@
             // A newer load or the end of the page.
         }
     }
+
+    // After a run: the status of users can have changed.
+    private Task AfterActionAsync() => LoadAsync(keep: true);
+
+    /// <summary>True when the catalog has an action of the scope for this type (or every type) whose permission the admin has.</summary>
+    private async Task<bool> CanRunAsync(AdminUserType type, AdminActionScope scope)
+    {
+        foreach (var action in Modules.Actions)
+        {
+            if (action.Action.Scope.HasFlag(scope)
+                && (action.Action.UserType is null || string.Equals(action.Action.UserType, type.Key, StringComparison.Ordinal))
+                && await Access.HasPermissionAsync(action.Action.Permission))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private void SetSelection(IEnumerable<string> ids)
+    {
+        _selected = new HashSet<string>(ids, StringComparer.Ordinal);
+        _selection = _type is null || _list is null
+            ? []
+            : _list.Items.Where(u => _selected.Contains(u.Id)).Select(u => new AdminUserRef(_type.Key, u.Id)).ToList();
+    }
+
+    private void Select(string id, bool selected) => SetSelection(selected ? _selected.Append(id) : _selected.Where(s => !string.Equals(s, id, StringComparison.Ordinal)));
+
+    private bool AllSelected() => _list is { Items.Count: > 0 } list && list.Items.All(u => _selected.Contains(u.Id));
+
+    private void SelectAll(bool selected) => SetSelection(selected && _list is not null ? _list.Items.Select(u => u.Id) : []);
+
+    // AdminActionBar is internal, so it is not a markup tag.
+    private RenderFragment BulkBar => builder =>
+    {
+        builder.OpenComponent<AdminActionBar>(0);
+        builder.AddComponentParameter(1, nameof(AdminActionBar.Targets), _selection);
+        builder.AddComponentParameter(2, nameof(AdminActionBar.Bulk), true);
+        builder.AddComponentParameter(3, nameof(AdminActionBar.OnCompleted), EventCallback.Factory.Create(this, AfterActionAsync));
+        builder.CloseComponent();
+    };
+
+    private RenderFragment RowBar(string userId) => builder =>
+    {
+        var target = new AdminUserRef(_type!.Key, userId);
+        builder.OpenComponent<AdminActionBar>(0);
+        builder.SetKey(target);
+        builder.AddComponentParameter(1, nameof(AdminActionBar.Targets), (IReadOnlyList<AdminUserRef>)[target]);
+        builder.AddComponentParameter(2, nameof(AdminActionBar.OnCompleted), EventCallback.Factory.Create(this, AfterActionAsync));
+        builder.CloseComponent();
+    };
 
     private async Task ChangeViewAsync(UrlView view)
     {
