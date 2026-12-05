@@ -1,5 +1,1 @@
 #nullable enable
-AdminKit.AdminKitOptions.LogoUrl.get -> string?
-AdminKit.AdminKitOptions.LogoUrl.set -> void
-AdminKit.AdminKitOptions.ProductName.get -> string!
-AdminKit.AdminKitOptions.ProductName.set -> void

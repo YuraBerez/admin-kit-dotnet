@@ -227,3 +227,7 @@ override AdminKit.Shell.UserList.OnParametersSetAsync() -> System.Threading.Task
 static Microsoft.AspNetCore.Builder.AdminKitApplicationBuilderExtensions.MapAdminKit(this Microsoft.AspNetCore.Builder.IApplicationBuilder! app, string! prefix = "/admin") -> Microsoft.AspNetCore.Builder.IApplicationBuilder!
 static Microsoft.Extensions.DependencyInjection.AdminKitServiceCollectionExtensions.AddAdminKit(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, System.Action<AdminKit.AdminKitOptions!>! configure) -> AdminKit.AdminKitBuilder!
 static Microsoft.Extensions.Hosting.AdminKitHostExtensions.RunAdminKitCommandsAsync(this Microsoft.Extensions.Hosting.IHost! host, string![]! args) -> System.Threading.Tasks.Task<bool>!
+AdminKit.AdminKitOptions.LogoUrl.get -> string?
+AdminKit.AdminKitOptions.LogoUrl.set -> void
+AdminKit.AdminKitOptions.ProductName.get -> string!
+AdminKit.AdminKitOptions.ProductName.set -> void
