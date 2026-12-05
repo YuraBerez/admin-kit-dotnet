@@ -6,7 +6,7 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
-Planned as 0.2.1.
+## [0.2.1] - 2026-12-05
 
 ### Fixed
 
@@ -423,6 +423,7 @@ for ASP.NET Core Identity. Getting started: [docs/getting-started.md](docs/getti
   navigations (GET or HEAD, `navigate`, `document`). So a same-site page on another origin, which
   gets the `SameSite=Strict` cookie, cannot use an admin session in the background.
 
-[Unreleased]: https://github.com/YuraBerez/admin-kit-dotnet/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/YuraBerez/admin-kit-dotnet/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/YuraBerez/admin-kit-dotnet/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/YuraBerez/admin-kit-dotnet/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/YuraBerez/admin-kit-dotnet/releases/tag/v0.1.0
