@@ -648,3 +648,8 @@ PR 2 and PR 3 only need PR 1, so they can be reviewed in parallel.
   yet (the sample host PR for #10 adds `customer`). A comment shows `.MapUserType("customer")`;
   the line is added when both are merged. (8) The host guide is `docs/store-billing.md`
   (section 15). Gap G5 has no SDK issue yet; the guide lists it as a known limit.
+- PR 4 review round: (1) The page catches a failure of a superseded load (not only a cancel), so
+  it does not end the circuit; only the newest load shows its error. (2) The service cuts
+  `NotificationId` to `AdminBillingDeadLetter.MaxIdLength` (200) characters, as it cuts
+  `LastError`. (3) The sample host PR (#10) is merged, so the sample maps `customer`
+  (`.MapUserType("customer")`); this closes PR 4 deviation 7.

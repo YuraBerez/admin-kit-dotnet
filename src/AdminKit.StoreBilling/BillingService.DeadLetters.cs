@@ -4,7 +4,11 @@ using StoreBilling;
 
 namespace AdminKit.StoreBilling;
 
-/// <summary>One dead letter as the page shows it: <see cref="LastError"/> is cut to <see cref="BillingService.MaxErrorLength"/> characters.</summary>
+/// <summary>
+/// One dead letter as the page shows it: <see cref="NotificationId"/> is cut to
+/// <see cref="AdminBillingDeadLetter.MaxIdLength"/> characters and <see cref="LastError"/> to
+/// <see cref="BillingService.MaxErrorLength"/> characters.
+/// </summary>
 internal sealed record DeadLetterRow(
     string Id,
     Store Store,
@@ -69,7 +73,8 @@ internal sealed partial class BillingService
             }
 
             var error = item.LastError is { Length: > MaxErrorLength } text ? text[..MaxErrorLength] : item.LastError;
-            rows.Add(new DeadLetterRow(item.Id, item.Store, item.Environment, item.NotificationId, item.Kind, item.ReceivedAt, item.DeadLetteredAt, item.Attempts, error));
+            var notificationId = item.NotificationId is { Length: > AdminBillingDeadLetter.MaxIdLength } id ? id[..AdminBillingDeadLetter.MaxIdLength] : item.NotificationId;
+            rows.Add(new DeadLetterRow(item.Id, item.Store, item.Environment, notificationId, item.Kind, item.ReceivedAt, item.DeadLetteredAt, item.Attempts, error));
         }
 
         if (skipped > 0)

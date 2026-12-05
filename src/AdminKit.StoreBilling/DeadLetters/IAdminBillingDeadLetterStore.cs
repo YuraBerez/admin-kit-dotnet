@@ -57,7 +57,7 @@ public sealed class AdminBillingDeadLetterList
 /// </summary>
 public sealed class AdminBillingDeadLetter
 {
-    /// <summary>The largest length of <see cref="Id"/>.</summary>
+    /// <summary>The largest length of <see cref="Id"/>, and the most characters of <see cref="NotificationId"/> that the page shows.</summary>
     public const int MaxIdLength = 200;
 
     /// <summary>The host's row ID: 1 to 200 characters.</summary>
@@ -69,7 +69,7 @@ public sealed class AdminBillingDeadLetter
     /// <summary>The store environment, when the host knows it.</summary>
     public StoreEnvironment? Environment { get; init; }
 
-    /// <summary>The notification ID of the store (<c>StoreNotification.NotificationId</c>), when the host knows it.</summary>
+    /// <summary>The notification ID of the store (<c>StoreNotification.NotificationId</c>), when the host knows it. The page shows the first <see cref="MaxIdLength"/> characters.</summary>
     public string? NotificationId { get; init; }
 
     /// <summary>The notification kind, when the host parsed it.</summary>

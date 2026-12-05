@@ -367,9 +367,9 @@ All notable changes are listed here. The format follows
   `AdminBillingDeadLetter` items, which have no payload member) over its own notification inbox
   and registers it with `AdminStoreBillingOptions.UseDeadLetters<TStore>()` (scoped, once). The
   menu group Billing then gets "Dead letters": the page `/billing/dead-letters` (`billing.read`)
-  shows received at, store, environment, kind, notification ID, attempts, dead lettered at and
-  the last error (first 2,000 characters, plain text), with a store filter and paging (25, 50,
-  100; `HasMore` when the store gives no total count). View only: no requeue or discard. Items
+  shows received at, store, environment, kind, notification ID (first 200 characters), attempts,
+  dead lettered at and the last error (first 2,000 characters, plain text), with a store filter
+  and paging (25, 50, 100; `HasMore` when the store gives no total count). View only: no requeue or discard. Items
   with an empty or too long ID are skipped and extra items are dropped, with a warning. Without a
   dead-letter store the page says that dead letters are not set up. New host guide
   `docs/store-billing.md`; the sample host registers StoreBilling with the in-memory store and a

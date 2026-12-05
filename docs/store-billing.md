@@ -193,8 +193,8 @@ Contract:
 - The store is resolved in a new scope for each call and cancelled after `OperationTimeout`.
 
 The page (`/billing/dead-letters`, `billing.read`) shows: received at, store, environment, kind,
-notification ID, attempts, dead lettered at and the last error (the first 2,000 characters, as
-plain text). It has a store filter and paging. **It is view only**: there is no requeue or discard
+notification ID (the first 200 characters), attempts, dead lettered at and the last error (the
+first 2,000 characters, as plain text). It has a store filter and paging. **It is view only**: there is no requeue or discard
 in this version. Fix the cause, then requeue the notification with your own tools.
 
 Without `UseDeadLetters`, the menu has no "Dead letters" item, and the page says that dead letters

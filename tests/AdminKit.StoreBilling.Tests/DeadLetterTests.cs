@@ -173,6 +173,19 @@ public sealed class DeadLetterTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task A_long_notification_ID_is_cut_to_200_characters()
+    {
+        _source.Result = (_, _) => Task.FromResult(new AdminBillingDeadLetterList
+        {
+            Items = [new AdminBillingDeadLetter { Id = "dl-1", Store = Store.AppStore, ReceivedAt = _time.GetUtcNow(), NotificationId = new string('n', 5000) }],
+        });
+
+        var page = await Service().ListDeadLettersAsync(null, 0, 25, CancellationToken.None);
+
+        Assert.Equal(new string('n', AdminBillingDeadLetter.MaxIdLength), page!.Items[0].NotificationId);
+    }
+
+    [Fact]
     public async Task A_store_that_does_not_answer_in_time_fails_as_a_timeout()
     {
         var never = new TaskCompletionSource<AdminBillingDeadLetterList>();
@@ -382,6 +395,28 @@ public sealed class DeadLettersPageTests : BunitContext, IAsyncLifetime
         page.WaitForAssertion(() => page.Find(".adminkit-billing-error"));
         page.Find(".adminkit-billing-retry").Click();
         page.WaitForAssertion(() => page.Find(".adminkit-billing-dead-letter"));
+    }
+
+    [Fact]
+    public async Task A_superseded_load_that_fails_does_not_end_the_circuit_or_show_its_error()
+    {
+        Services.AddScoped<IAdminBillingDeadLetterStore, FakeDeadLetterStore>();
+        var first = new TaskCompletionSource<AdminBillingDeadLetterList>();
+        _source.Result = (q, _) => q.Store is null
+            ? first.Task
+            : Task.FromResult(new AdminBillingDeadLetterList { Items = [FakeDeadLetterSource.Letter(2)] });
+        var page = Render<DeadLettersPage>();
+        page.WaitForAssertion(() => Assert.Single(_source.Queries));
+
+        // The first load fails (not with a cancel); its page continuation runs after a newer load started.
+        await page.InvokeAsync(async () =>
+        {
+            first.SetException(new InvalidOperationException("The query was stopped."));
+            await page.Instance.StoreChangedAsync(Store.GooglePlay);
+        });
+
+        page.WaitForAssertion(() => Assert.Equal("dl-2", page.Find(".adminkit-billing-dead-letter").GetAttribute("data-id")));
+        Assert.Empty(page.FindAll(".adminkit-billing-error"));
     }
 
     [Fact]
