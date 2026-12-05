@@ -872,3 +872,5 @@ Each PR: `scripts/check.sh` passes, `CHANGELOG.md` `[Unreleased]` entry,
   of the type, and the actions column only for a row action; the selection is the checked users
   of the current page. After a run the list loads again and keeps its rows until the new page
   arrives, so a row bar keeps its result. The V17 extension now checks the user type of actions.
+- PR 3 review round 1: the list rows are keyed by user ID, so a search skips a repeated ID in a
+  page with the bad-data warning (section 9) instead of a render error.

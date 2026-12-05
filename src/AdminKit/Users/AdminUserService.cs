@@ -139,9 +139,12 @@ internal sealed partial class AdminUserService(
         }
 
         var items = new List<AdminUserSummary>(Math.Min(list.Items.Count, query.PageSize));
+
+        // A repeated ID (for example a join with offset paging) shows once: the rows are keyed by ID.
+        var ids = new HashSet<string>(StringComparer.Ordinal);
         foreach (var item in list.Items)
         {
-            if (item is null || item.Id is not { Length: > 0 and <= MaxUserIdLength } || string.IsNullOrWhiteSpace(item.DisplayName))
+            if (item is null || item.Id is not { Length: > 0 and <= MaxUserIdLength } || string.IsNullOrWhiteSpace(item.DisplayName) || ids.Contains(item.Id))
             {
                 LogBadData(logger, type.Key, "search");
                 continue;
@@ -153,6 +156,7 @@ internal sealed partial class AdminUserService(
                 break;
             }
 
+            ids.Add(item.Id);
             items.Add(item);
         }
 
@@ -412,7 +416,7 @@ internal sealed partial class AdminUserService(
     [LoggerMessage(EventId = 122, Level = LogLevel.Warning, Message = "The user store of type '{UserType}' did not honor cancellation in {Operation}. Its scope is disposed when the call ends.")]
     private static partial void LogNotCancelled(ILogger logger, string userType, string operation);
 
-    [LoggerMessage(EventId = 123, Level = LogLevel.Warning, Message = "The user store of type '{UserType}' returned a user without a valid ID or display name, or another user, in {Operation}. It is skipped.")]
+    [LoggerMessage(EventId = 123, Level = LogLevel.Warning, Message = "The user store of type '{UserType}' returned a user without a valid ID or display name, a repeated ID, or another user, in {Operation}. It is skipped.")]
     private static partial void LogBadData(ILogger logger, string userType, string operation);
 
     [LoggerMessage(EventId = 124, Level = LogLevel.Warning, Message = "The user store of type '{UserType}' returned {Count} users for a page of {PageSize}. The extra users are dropped.")]

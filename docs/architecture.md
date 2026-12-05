@@ -1120,7 +1120,7 @@ builder.Services.AddAdminKit(o => o.UseNpgsql(cs))
   token and `StoreTimeout` (default 30 seconds). It stops waiting at the timeout also when the
   store ignores the token; the scope of that call is disposed when the call ends. A store
   exception is logged (user type, operation, user ID; never search text or field values) and
-  the page shows a general error. Items without an ID or display name are skipped.
+  the page shows a general error. Items without an ID or display name, and a repeated ID in a page, are skipped with a warning.
 - **Detail page.** `/users/{type}/details?id=...` renders the header, the profile, the controls
   and the user tabs (`AdminUserTabs` with `AdminUserRef(type, id)`) only after `FindAsync` of that
   type's store returned the user; otherwise it shows "not found" and no tab gets the user. The
