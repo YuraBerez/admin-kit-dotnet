@@ -446,7 +446,8 @@
 
     private RenderFragment Input(AdminUserField field) => __builder =>
     {
-        var label = Values.Label(_type!, field.Label);
+        // A time is stored and shown in UTC; the label says so, so a local time is not saved as UTC.
+        var label = field.Kind == AdminUserFieldKind.DateTime ? L["UserFieldUtc", Values.Label(_type!, field.Label)].Value : Values.Label(_type!, field.Label);
         var error = _fieldErrors.GetValueOrDefault(field.Key);
         var css = "adminkit-user-input adminkit-user-input-" + field.Key;
         if (field.Kind is AdminUserFieldKind.Boolean or AdminUserFieldKind.Choice)

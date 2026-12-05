@@ -24,7 +24,7 @@ public sealed class UserDetailTests : UserShellContext
         CreatedAt = new DateTimeOffset(2026, 1, 2, 3, 4, 0, TimeSpan.Zero),
         LastSignInAt = new DateTimeOffset(2026, 2, 3, 4, 5, 0, TimeSpan.Zero),
         Version = "v1",
-        Values = new Dictionary<string, object?> { ["plan"] = "pro", ["verified"] = true, ["website"] = "javascript:alert(1)", ["note"] = "old note", ["score"] = 12L },
+        Values = new Dictionary<string, object?> { ["plan"] = "pro", ["verified"] = true, ["website"] = "javascript:alert(1)", ["note"] = "old note", ["score"] = 12L, ["renews_at"] = new DateTimeOffset(2026, 5, 6, 9, 8, 0, TimeSpan.FromHours(2)) },
     };
 
     public UserDetailTests()
@@ -48,7 +48,7 @@ public sealed class UserDetailTests : UserShellContext
         Assert.NotNull(page.Find(".adminkit-user-active"));
         Assert.Contains("2026-02-03 04:05 UTC", page.Find(".adminkit-user-header").TextContent, StringComparison.Ordinal);
         Assert.Equal(
-            ["Plan:Pro", "Verified:Yes", "Website:javascript:alert(1)", "Note:old note", "Score:12"],
+            ["Plan:Pro", "Verified:Yes", "Website:javascript:alert(1)", "Note:old note", "Score:12", "Renews:2026-05-06 07:08 UTC"],
             page.FindAll(".adminkit-user-profile tr").Select(tr => tr.QuerySelector("th")!.TextContent.Trim() + ":" + tr.QuerySelector("td")!.TextContent.Trim()));
         Assert.Empty(page.FindAll(".adminkit-user-profile a"));
         Assert.Equal("OrdersTab customer/c/1+x", page.Find("p.slot").TextContent);
@@ -138,7 +138,9 @@ public sealed class UserDetailTests : UserShellContext
         var page = Render("customer", Ada.Id);
         page.Find(".adminkit-user-edit").Click();
 
-        Assert.Equal(["plan", "website", "note", "score"], page.FindAll(".adminkit-user-input").Select(e => Classes(e.ClassName!)));
+        Assert.Equal(["plan", "website", "note", "score", "renews_at"], page.FindAll(".adminkit-user-input").Select(e => Classes(e.ClassName!)));
+        Assert.Contains("Renews (UTC)", page.Find(".adminkit-user-input-renews_at").TextContent, StringComparison.Ordinal);
+        Assert.Equal("2026-05-06T07:08", page.Find(".adminkit-user-input-renews_at input").GetAttribute("value"));
         Assert.True(page.Find(".adminkit-user-save").HasAttribute("disabled"));
 
         page.Find(".adminkit-user-input-score input").Input(" 42 ");

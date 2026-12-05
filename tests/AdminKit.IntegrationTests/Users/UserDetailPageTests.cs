@@ -149,9 +149,26 @@ public sealed class UserDetailPageTests(PostgresFixture postgres) : IClassFixtur
 
         Assert.False(failed.TimedOut);
         Assert.True(timedOut.TimedOut);
+        // The failed entry of the timed-out write is saved by WriteAroundAsync after the timeout surfaced: wait for it.
         Assert.Equal(
             "users.customer.edit|customer|c-1|first|failed|InvalidOperationException,users.customer.edit|customer|c-1|second|failed|TaskCanceledException",
-            await Sql.ScalarAsync(db, Pairs));
+            await PollAsync(db, Pairs, v => v.EndsWith("|failed|TaskCanceledException", StringComparison.Ordinal)));
+    }
+
+    /// <summary>Reads the scalar until <paramref name="done"/> is true or 10 seconds passed; returns the last value.</summary>
+    private static async Task<string> PollAsync(string db, string sql, Func<string, bool> done)
+    {
+        var until = DateTime.UtcNow.AddSeconds(10);
+        while (true)
+        {
+            var value = (string)(await Sql.ScalarAsync(db, sql))!;
+            if (done(value) || DateTime.UtcNow > until)
+            {
+                return value;
+            }
+
+            await Task.Delay(50);
+        }
     }
 
     private static TestHostFactory Host(string db, AdminMfaPolicy? mfa = null, int? timeoutSeconds = null)

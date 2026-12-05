@@ -148,5 +148,6 @@ public static class FakeUserTypes
         new() { Key = "website", Label = "Website", Kind = AdminUserFieldKind.Url, ShowInList = true, Editable = true },
         new() { Key = "note", Label = "Note", Kind = AdminUserFieldKind.Text, Filterable = true, Editable = true, MaxLength = 20, Pattern = "^[a-z ]*$" },
         new() { Key = "score", Label = "Score", Kind = AdminUserFieldKind.WholeNumber, Editable = true, Min = 0L, Max = 100L },
+        new() { Key = "renews_at", Label = "Renews", Kind = AdminUserFieldKind.DateTime, Editable = true },
     ];
 }

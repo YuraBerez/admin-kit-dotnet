@@ -1277,4 +1277,8 @@
     <value>Reload</value>
     <comment>Button that loads the user again.</comment>
   </data>
+  <data name="UserFieldUtc" xml:space="preserve">
+    <value>{0} (UTC)</value>
+    <comment>Label of a date and time field in the profile edit form; {0} is the field label. The value is in UTC.</comment>
+  </data>
 </root>
