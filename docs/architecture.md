@@ -1160,7 +1160,17 @@ builder.Services.AddAdminKit(o => o.UseNpgsql(cs))
   serves several keys reads its key with `[ServiceKey]` and filters by it.
 - A `Url` field value renders as a link only for an absolute `http`, `https` or `mailto` URI.
 
-`AdminKit.Identity` (#9) gives a ready store over `UserManager<TUser>` for any `TUser`.
+`AdminKit.Identity` (#9) gives a ready store over `UserManager<TUser>` for any `TUser` that
+derives from `IdentityUser<TKey>` (`AddIdentityUsers<TUser>(key, filter, configure)`). The filter
+is required and the store applies it to every read and write; the filter must not read a member
+that the store writes. It implements every capability: profile edit through one
+`UpdateAsync`, change email and password reset through Identity tokens and host sender callbacks
+(the token never leaves the store and the callback; a callback exception becomes
+`AdminIdentityCallbackException` without its text), and block through lockout
+(`LockoutEnd = MaxValue`) and a new security stamp. Its start checks read the Identity user
+store, not `UserManager`, because the `UserManager` constructor builds the token providers and
+Data Protection reads `AdminKitOptions` during their validation. Guide:
+[identity.md](identity.md).
 
 ## UI text
 

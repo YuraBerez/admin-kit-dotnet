@@ -7,6 +7,9 @@ AdminKit.AdminIdentityBlockContext<TUser>.Services.get -> System.IServiceProvide
 AdminKit.AdminIdentityBlockContext<TUser>.Services.init -> void
 AdminKit.AdminIdentityBlockContext<TUser>.User.get -> TUser!
 AdminKit.AdminIdentityBlockContext<TUser>.User.init -> void
+AdminKit.AdminIdentityCallbackException
+AdminKit.AdminIdentityCallbackException.CallbackName.get -> string!
+AdminKit.AdminIdentityCallbackException.InnerExceptionType.get -> string!
 AdminKit.AdminIdentityEmailChangeContext<TUser>
 AdminKit.AdminIdentityEmailChangeContext<TUser>.AdminIdentityEmailChangeContext() -> void
 AdminKit.AdminIdentityEmailChangeContext<TUser>.NewEmail.get -> string!

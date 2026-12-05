@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="identity.field.user_name" xml:space="preserve">
+    <value>User name</value>
+    <comment>The label of the built-in field user_name.</comment>
+  </data>
+  <data name="identity.field.phone_number" xml:space="preserve">
+    <value>Phone number</value>
+    <comment>The label of the built-in field phone_number.</comment>
+  </data>
+  <data name="identity.field.phone_number_confirmed" xml:space="preserve">
+    <value>Phone number confirmed</value>
+    <comment>The label of the built-in field phone_number_confirmed.</comment>
+  </data>
+  <data name="identity.field.two_factor_enabled" xml:space="preserve">
+    <value>Two-factor authentication</value>
+    <comment>The label of the built-in field two_factor_enabled.</comment>
+  </data>
+  <data name="identity.field.lockout_end" xml:space="preserve">
+    <value>Lockout end</value>
+    <comment>The label of the built-in field lockout_end.</comment>
+  </data>
+  <data name="identity.field.access_failed_count" xml:space="preserve">
+    <value>Failed sign-in attempts</value>
+    <comment>The label of the built-in field access_failed_count.</comment>
+  </data>
+  <data name="identity.field.type" xml:space="preserve">
+    <value>The value does not fit this field.</value>
+    <comment>A field value that does not convert to the property of the user.</comment>
+  </data>
+  <data name="identity.field.not_editable" xml:space="preserve">
+    <value>This field cannot be changed.</value>
+    <comment>A change of a field that is not editable.</comment>
+  </data>
+  <data name="identity.user_name.duplicate" xml:space="preserve">
+    <value>This user name is in use.</value>
+    <comment>Identity refused the user name: another user has it.</comment>
+  </data>
+  <data name="identity.user_name.invalid" xml:space="preserve">
+    <value>This user name has characters that are not allowed.</value>
+    <comment>Identity refused the user name: it breaks the allowed characters.</comment>
+  </data>
+  <data name="identity.email.same" xml:space="preserve">
+    <value>The new email is the current email.</value>
+    <comment>An email change to the address that the user has now.</comment>
+  </data>
+  <data name="identity.email.in_use" xml:space="preserve">
+    <value>This email is in use.</value>
+    <comment>An email change to an address of another user. It does not say which user.</comment>
+  </data>
+  <data name="identity.reset.no_address" xml:space="preserve">
+    <value>The user has no confirmed email or phone number, so no reset message can be sent.</value>
+    <comment>A password reset for a user without a confirmed address.</comment>
+  </data>
+</root>

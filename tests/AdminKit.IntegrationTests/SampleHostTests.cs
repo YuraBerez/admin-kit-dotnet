@@ -1,5 +1,6 @@
 using System.Net;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace AdminKit.IntegrationTests;
 
@@ -34,5 +35,20 @@ public sealed class SampleHostTests(SampleHostFactory factory) : IClassFixture<S
         using var response = await client.GetAsync(new Uri("/admin/_content/MudBlazor/MudBlazor.min.css", UriKind.Relative));
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task The_identity_member_type_lists_the_seeded_members()
+    {
+        // The host starts with Identity token providers and its Data Protection keys in the admin
+        // schema: the start checks of AdminKit.Identity must not build UserManager (a recursion).
+        using var client = factory.CreateClient();
+        await using var scope = factory.Services.CreateAsyncScope();
+        var store = scope.ServiceProvider.GetRequiredKeyedService<IAdminUserStore>("member");
+
+        var list = await store.SearchAsync(new AdminUserQuery { SortBy = "display_name" }, CancellationToken.None);
+
+        Assert.Equal(["casey", "jordan"], list.Items.Select(i => i.DisplayName));
+        Assert.True(store is IAdminUserProfileStore and IAdminUserEmailStore and IAdminUserPasswordStore and IAdminUserBlockStore);
     }
 }
