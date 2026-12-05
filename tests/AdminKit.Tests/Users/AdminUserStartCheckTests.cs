@@ -109,7 +109,7 @@ public sealed class AdminUserStartCheckTests
             }
 
             t.Fields.Add(new() { Key = "age", Label = "Age", Kind = AdminUserFieldKind.WholeNumber, Min = 0L, Max = 150L });
-            t.Fields.Add(new() { Key = "score", Label = "Score", Kind = AdminUserFieldKind.DecimalNumber, Min = 0m });
+            t.Fields.Add(new() { Key = "rating", Label = "Rating", Kind = AdminUserFieldKind.DecimalNumber, Min = 0m });
             t.Fields.Add(new() { Key = "born", Label = "Born", Kind = AdminUserFieldKind.Date, Max = new DateOnly(2026, 1, 1) });
             t.Fields.Add(new() { Key = "seen", Label = "Seen", Kind = AdminUserFieldKind.DateTime });
             t.Fields.Add(new() { Key = "bio", Label = "Bio", Kind = AdminUserFieldKind.MultilineText, MaxLength = 4000 });

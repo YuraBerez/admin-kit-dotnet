@@ -18,6 +18,13 @@ internal sealed class FakeAuthorization : IAdminAuthorization
 
     public List<string> Checks { get; } = [];
 
+    /// <summary>The checks made while <see cref="UnitOfWork"/> was active (the database path).</summary>
+    public List<string> CheckedInUnit { get; } = [];
+
+    public AdminKit.Tests.Modules.FakeUnitOfWork? UnitOfWork { get; set; }
+
+    public AdminForbiddenReason Denial { get; set; } = AdminForbiddenReason.MissingPermission;
+
     public Task<bool> HasPermissionAsync(string permission, CancellationToken cancellationToken = default)
     {
         Checks.Add(permission);
@@ -27,7 +34,12 @@ internal sealed class FakeAuthorization : IAdminAuthorization
     public Task EnsurePermissionAsync(string permission, CancellationToken cancellationToken = default)
     {
         Checks.Add(permission);
-        return Allowed.Contains(permission) ? Task.CompletedTask : throw new AdminForbiddenException(permission, AdminForbiddenReason.MissingPermission);
+        if (UnitOfWork is { Active: true })
+        {
+            CheckedInUnit.Add(permission);
+        }
+
+        return Allowed.Contains(permission) ? Task.CompletedTask : throw new AdminForbiddenException(permission, Denial);
     }
 }
 
@@ -98,6 +110,11 @@ internal sealed class UserTestKit : IAsyncDisposable
         }
 
         services.AddScoped<IAdminAuthorization>(_ => Authorization);
+
+        // Writes: an in-memory unit of work and audit log (the database versions are in the integration tests).
+        Authorization.UnitOfWork = UnitOfWork;
+        services.AddSingleton<IAdminUnitOfWork>(UnitOfWork);
+        services.AddScoped<IAdminAuditLog>(_ => Audit);
         _provider = services.BuildServiceProvider();
         Circuit = _provider.CreateAsyncScope();
         var http = new DefaultHttpContext
@@ -118,6 +135,10 @@ internal sealed class UserTestKit : IAsyncDisposable
 
     public CapturingLoggerProvider Logs { get; } = new();
 
+    public AdminKit.Tests.Modules.FakeUnitOfWork UnitOfWork { get; } = new();
+
+    public AdminKit.Tests.Modules.FakeAuditLog Audit { get; } = new();
+
     public AsyncServiceScope Circuit { get; }
 
     public AdminContext Context { get; }
@@ -134,6 +155,14 @@ internal sealed class UserTestKit : IAsyncDisposable
     public UserTestKit AllowRead(string key)
     {
         Authorization.Allowed.Add($"users.{key}.read");
+        return this;
+    }
+
+    /// <summary>Allows <c>users.&lt;key&gt;.read</c> and <c>users.&lt;key&gt;.&lt;verb&gt;</c>.</summary>
+    public UserTestKit Allow(string key, string verb)
+    {
+        Authorization.Allowed.Add($"users.{key}.read");
+        Authorization.Allowed.Add($"users.{key}.{verb}");
         return this;
     }
 

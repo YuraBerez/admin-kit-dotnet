@@ -23,8 +23,40 @@ internal sealed class FakeUserService : IAdminUserService
         return Throw is { } exception ? Task.FromException<AdminUserList>(exception) : Task.FromResult(List(type, query));
     }
 
-    public Task<AdminUserDetails?> FindAsync(AdminUserType type, string userId, CancellationToken cancellationToken = default) =>
-        Task.FromResult<AdminUserDetails?>(null);
+    public List<(string Type, string UserId)> Finds { get; } = [];
+
+    /// <summary>The user that a find returns, by ID (null: not found).</summary>
+    public Func<AdminUserType, string, AdminUserDetails?> Find { get; set; } = (_, _) => null;
+
+    public Exception? FindThrows { get; set; }
+
+    public List<(AdminUserDetails User, IReadOnlyDictionary<string, object?> Changes, string? Reason)> ProfileChanges { get; } = [];
+
+    public List<(AdminUserDetails User, string NewEmail, string Reason)> EmailChanges { get; } = [];
+
+    /// <summary>The result of a write.</summary>
+    public AdminUserResult WriteResult { get; set; } = AdminUserResult.Success();
+
+    /// <summary>Thrown by a write when set.</summary>
+    public Exception? WriteThrows { get; set; }
+
+    public Task<AdminUserDetails?> FindAsync(AdminUserType type, string userId, CancellationToken cancellationToken = default)
+    {
+        Finds.Add((type.Key, userId));
+        return FindThrows is { } exception ? Task.FromException<AdminUserDetails?>(exception) : Task.FromResult(Find(type, userId));
+    }
+
+    public Task<AdminUserResult> UpdateProfileAsync(AdminUserType type, AdminUserDetails loaded, IReadOnlyDictionary<string, object?> changes, string? reason, CancellationToken cancellationToken = default)
+    {
+        ProfileChanges.Add((loaded, changes, reason));
+        return WriteThrows is { } exception ? Task.FromException<AdminUserResult>(exception) : Task.FromResult(WriteResult);
+    }
+
+    public Task<AdminUserResult> RequestEmailChangeAsync(AdminUserType type, AdminUserDetails loaded, string newEmail, string reason, CancellationToken cancellationToken = default)
+    {
+        EmailChanges.Add((loaded, newEmail, reason));
+        return WriteThrows is { } exception ? Task.FromException<AdminUserResult>(exception) : Task.FromResult(WriteResult);
+    }
 }
 
 /// <summary>The shell context with the user types <c>customer</c> (fields) and <c>partner</c>, their read permissions and a fake user service.</summary>
@@ -58,6 +90,8 @@ public abstract class UserShellContext : ShellTestContext
             .. AdminBuiltInModules.Permissions,
             .. EvaluatorKit.TestPermissions,
             new("users.customer.read", "users", "PermissionUsersRead", AdminBuiltInRoles.Admin | AdminBuiltInRoles.Manager),
+            new("users.customer.edit", "users", "PermissionUsersEdit", AdminBuiltInRoles.Admin),
+            new("users.customer.change_email", "users", "PermissionUsersChangeEmail", AdminBuiltInRoles.Admin, Sensitive: true),
             new("users.customer.block", "users", "PermissionUsersBlock", AdminBuiltInRoles.Admin, Sensitive: true),
             new("users.partner.read", "users", "PermissionUsersRead", AdminBuiltInRoles.Admin | AdminBuiltInRoles.Manager),
         ],

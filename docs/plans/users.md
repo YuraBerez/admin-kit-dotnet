@@ -2,7 +2,7 @@
 
 - Issue: #8 (Users module: several app user types via `IAdminUserStore`)
 - Status: approved (plan review round 2). Q1 to Q12 are decisions (section 16). Spikes S1 to S3
-  done (section 14). PR 1 in progress.
+  done (section 14). PR 1 merged; PR 2 in review.
 - Fixed decisions: ADR-0006 (module API), ADR-0007 (one `IAdminUserStore` per user type),
   ADR-0009 and ADR-0010 (public API), `docs/architecture.md` (sections "App users", "Module API",
   "Security model"), the modules plan ([modules.md](modules.md): `AdminKitBuilder.AddUserStore(key,
@@ -845,3 +845,13 @@ Each PR: `scripts/check.sh` passes, `CHANGELOG.md` `[Unreleased]` entry,
   An unknown user type shows the not-found content in the layout with status
   200: a status change in the middle of a page render ends the response. The menu group Users
   has the order 1100 (after Administration, 1000).
+- PR 2 changes: the change email "dialog" is an inline form on the detail page (the layout has no
+  dialog provider; the action bar uses the same inline pattern). `WriteAroundAsync` runs inside
+  the child scope and its timeout (the audit log of that scope, with the copied admin context),
+  so the `failed` reason is the store's own exception type (`TaskCanceledException` for a
+  timeout); for a store that ignores the token, the result entry is written when the call ends,
+  with its real result, instead of `failed` at the timeout. The "Change email" button shows also
+  when only the MFA step is missing (new internal `AdminAuthorization.CheckAsync`), so the click
+  reaches the step-up page. The `invalid` audit reason names only declared field keys:
+  `invalid (plan, score)`. Invalid input to a write is an `ArgumentException` from the service
+  (the page checks first).

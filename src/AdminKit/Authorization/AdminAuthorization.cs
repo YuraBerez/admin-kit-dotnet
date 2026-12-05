@@ -31,6 +31,16 @@ internal sealed partial class AdminAuthorization(
         }
     }
 
+    /// <summary>
+    /// Why the current admin may not use the permission, or null when it may. A page uses it to show
+    /// a control also for <see cref="AdminForbiddenReason.MfaRequired"/>: the click then goes to step-up.
+    /// </summary>
+    public Task<AdminForbiddenReason?> CheckAsync(string permission, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(permission);
+        return evaluator.CheckAsync(authentication.User, context.IsMfaSession, permission, cancellationToken);
+    }
+
     /// <summary>Checks the access rule of a page for the current admin. Null when it may open.</summary>
     public Task<AdminForbiddenReason?> CheckPageAsync(Type page, CancellationToken cancellationToken = default) =>
         evaluator.CheckPageAsync(authentication.User, context.IsMfaSession, page, cancellationToken);
