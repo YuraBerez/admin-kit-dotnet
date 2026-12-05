@@ -640,3 +640,33 @@ lines.
   `AdminUserResult.Success()` and `AdminActionResult.Success` have no message member. The
   interval is stated only in the guide (option (b)); the "Block message" test is removed
   (sections 1, 7, 8, 11, 15, 16).
+- PR 1 (implementation, package and reads). Deviations from the text above:
+  - The callback option properties (`SendEmailChangeConfirmation`, `NotifyOldEmail`,
+    `SkipOldEmailNotice`, `SendPasswordReset`, `OnBlockChanged`) and their four context types
+    are in PR 1, because the start checks I6, I9 and I10 read them. No store code calls them
+    until PR 2. `AdminIdentityCallbackException` and `AdminIdentityStrings` stay in PR 2.
+  - The store implements only `IAdminUserStore` in PR 1. The registration sets
+    `Type.Capabilities` to the capability mask of section 10 intersected with what the store
+    implements, so the type is read-only until PR 2. The start checks I6, I9, I10 and I11 run on
+    the mask before that intersection, so the start behavior is final from PR 1 (for example a
+    host store without lockout fails the start while `Block` is on).
+  - I1 to I7, I10 and I12 are collected while `configure` runs inside `AddUserStore` and thrown
+    after it returns, as one `InvalidOperationException` that lists every failed rule (not one
+    exception per rule, and not wrapped by `AddUserStore`). I1 and I2 are
+    `ArgumentNullException`. An exception from the host's `configure` is wrapped by
+    `AddUserStore` (inner exception), as for any store.
+  - The labels of the built-in fields are plain English text in PR 1; PR 2 moves them to
+    `AdminIdentityStrings`.
+  - The `release.yml` package count (now three) is in this PR, not in an own PR before it.
+  - The new test project `tests/AdminKit.Identity.Tests` is a step of `scripts/check.sh`; CI runs
+    it through `dotnet test AdminKit.slnx`.
+  - The test host registers an `EphemeralDataProtectionProvider`: `AddDefaultTokenProviders`
+    makes `UserManager` resolve Data Protection, and the default key ring (keys in the user
+    profile) blocked a local test run with no timeout.
+- PR 1 review round 1: a member is a SQL sort or filter key only when the database can store it
+  (a field, or a property with a setter of any visibility). A computed `DisplayName` shows as
+  the name, and `display_name` sorts by `NormalizedUserName`; a `Sortable` or `Filterable`
+  mapped field on a computed property fails the registration (I4). The I12 visitor also sees
+  `EF.Property(u, "Name")`; a name that is not a constant fails I12. A custom `Search` that
+  returns null throws `InvalidOperationException`, which AdminKit logs and audits as a store
+  failure (users plan, section 9).
