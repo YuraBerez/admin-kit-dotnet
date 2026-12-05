@@ -87,6 +87,24 @@ public sealed class EntityPageTests(PostgresFixture postgres) : IClassFixture<Po
         Assert.Contains("supplier-secret", editor, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task An_owned_collection_is_read_in_the_order_of_its_key_owner_and_ordinal()
+    {
+        var db = await MigratedDatabaseAsync();
+        await using var host = Host(db);
+        var product = host.Services.GetRequiredService<AdminEntityCatalog>().Find("product")!;
+        var labels = product.Children.Single(c => c.Key == "labels");
+        await using var scope = host.Services.CreateAsyncScope();
+        var model = scope.ServiceProvider.GetRequiredService<TestShopDbContext>().Model;
+
+        var order = ((AdminEntityChildSet<Product, Label>)labels).KeyOf(model).Select(p => p.Name).ToList();
+        var record = await product.FindAsync(scope.ServiceProvider, TestShop.Lamp.ToString(), sensitive: false, default);
+
+        Assert.Equal(["ProductId", "Id"], order);
+        var rows = record!.Children.Single(c => c.Set == labels).Rows;
+        Assert.Equal(["label-zeta", "label-alpha", "label-mid"], rows.Select(r => (string)r[0]!));
+    }
+
     [Theory]
     [InlineData("00000000-0000-0000-0000-0000000000ff")]
     [InlineData("00000000-0000-0000-0000-00000000abcd")]

@@ -56,6 +56,16 @@ public sealed class Product
 
     /// <summary>The variants.</summary>
     public List<Variant> Variants { get; set; } = [];
+
+    /// <summary>The labels (an owned collection: its key is the product ID and an ordinal).</summary>
+    public List<Label> Labels { get; set; } = [];
+}
+
+/// <summary>A label of a product (owned collection).</summary>
+public sealed class Label
+{
+    /// <summary>The text.</summary>
+    public string Text { get; set; } = string.Empty;
 }
 
 /// <summary>An owned address.</summary>
@@ -112,6 +122,7 @@ public sealed class TestShopDbContext(DbContextOptions<TestShopDbContext> option
             p.Property(x => x.Attributes).HasColumnType("jsonb");
             p.OwnsOne(x => x.Warehouse, a => a.Property(x => x.City).HasColumnName("warehouse_city"));
             p.HasMany(x => x.Variants).WithOne().HasForeignKey(v => v.ProductId);
+            p.OwnsMany(x => x.Labels, l => l.ToTable("product_labels"));
         });
         modelBuilder.Entity<Variant>().ToTable("variants");
     }
@@ -187,6 +198,7 @@ public static class TestShop
                 e.Field(p => p.Attributes);
                 e.Field(p => p.InternalNote).Sensitive();
                 e.Field("location", p => p.Lat == null || p.Lng == null ? (AdminLatLng?)null : new AdminLatLng(p.Lat.Value, p.Lng.Value)).Label("Location");
+                e.Children(p => p.Labels, c => c.Column(l => l.Text, "Label"));
                 e.Children(p => p.Variants, c =>
                 {
                     c.Label = "Variants";
@@ -236,6 +248,7 @@ public static class TestShop
                 Lng = 11.576124,
                 Warehouse = new Address { City = "Berlin" },
                 Variants = [new Variant { Sku = "LAMP-S", Stock = 3 }, new Variant { Sku = "LAMP-L", Stock = 0 }],
+                Labels = [new Label { Text = "label-zeta" }, new Label { Text = "label-alpha" }, new Label { Text = "label-mid" }],
             },
             new Product { Id = Guid.Parse("00000000-0000-0000-0000-000000000002"), Name = "100% cotton_shirt", Status = ProductStatus.Draft, Price = 12m, UpdatedAt = time.AddDays(1), Warehouse = new Address { City = "Paris" } },
             new Product { Id = Guid.Parse("00000000-0000-0000-0000-000000000003"), Name = "Chair", Status = ProductStatus.Retired, Price = 80m, UpdatedAt = time.AddDays(-1), Warehouse = new Address { City = "Amsterdam" } },

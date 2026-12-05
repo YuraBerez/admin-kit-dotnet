@@ -19,6 +19,9 @@ All notable changes are listed here. The format follows
   the group Data, sensitive members (`***`, never searched, filtered or sorted) and start checks
   against the EF model. AdminKit adds no table and no migration. Guide: `docs/entities.md`.
   Writes, actions and CSV export follow in the next releases of 0.4.
+- The module ID and the route segment `entities` are reserved for the built-in module of the host
+  entities. A host module with the ID `entities`, or a menu group with that ID, now stops the
+  start.
 - `AdminKitOptions.PrimaryColor` (`#RRGGBB`, optional, default `#4F46E5`): the brand colour of
   the shell and the sign-in pages. AdminKit makes the dark-mode variant and corrects a colour with
   too little contrast. Another format stops the start.

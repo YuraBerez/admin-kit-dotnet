@@ -18,9 +18,18 @@ internal sealed class FakeEntityService : IAdminEntityService
 
     public Exception? Throw { get; set; }
 
+    /// <summary>When set, the next search returns this task (and clears it).</summary>
+    public Task<AdminEntityPage>? Next { get; set; }
+
     public Task<AdminEntityPage> SearchAsync(AdminEntity entity, AdminEntityQuery query, CancellationToken cancellationToken = default)
     {
         Queries.Add(query);
+        if (Next is { } next)
+        {
+            Next = null;
+            return next;
+        }
+
         return Throw is { } ex ? Task.FromException<AdminEntityPage>(ex) : Task.FromResult(Page(query));
     }
 
@@ -154,6 +163,24 @@ public sealed class EntityListTests : EntityShellContext
         var page = Render();
 
         Assert.Contains("The database did not answer in time.", page.Find(".adminkit-entities-error").TextContent, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_stale_load_that_fails_is_dropped_and_the_newer_rows_stay()
+    {
+        var stale = new TaskCompletionSource<AdminEntityPage>();
+        Service.Next = stale.Task;
+        Service.Page = _ => new AdminEntityPage([new AdminEntityRow("1", ["Fresh", null, null, null, null, null])], 1, false);
+        var page = Render();
+
+        // A newer load starts and ends; then the first load fails late.
+        await page.InvokeAsync(() => page.FindComponents<MudTextField<string>>().First(f => f.Instance.Class == "adminkit-entity-search").Instance.ValueChanged.InvokeAsync("x"));
+        await page.InvokeAsync(() => stale.SetException(new AdminEntityException("item", "search", timedOut: false)));
+
+        // An exception that escapes the page would end the circuit.
+        Assert.False(Renderer.UnhandledException.IsCompleted, Renderer.UnhandledException.IsCompleted ? (await Renderer.UnhandledException).ToString() : null);
+        Assert.Contains("Fresh", page.Find("tr.adminkit-entity-row").TextContent, StringComparison.Ordinal);
+        Assert.Empty(page.FindAll(".adminkit-entities-error"));
     }
 
     [Fact]

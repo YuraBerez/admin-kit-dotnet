@@ -305,9 +305,13 @@
                 _page = page;
             }
         }
-        catch (AdminEntityException ex) when (version == _version)
+        catch (AdminEntityException ex)
         {
-            _error = ex.TimedOut ? L["EntitiesTimeout"] : L["EntitiesFailed"];
+            // A stale load that fails is dropped: an escaped exception would end the circuit.
+            if (version == _version)
+            {
+                _error = ex.TimedOut ? L["EntitiesTimeout"] : L["EntitiesFailed"];
+            }
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {

@@ -127,7 +127,8 @@ every use:
 ### Children
 
 `e.Children(p => p.Variants, c => ...)` shows a read-only table on the detail page, ordered by the
-child key, at most 200 rows. The navigation must be a collection navigation of the entity.
+child key, at most 200 rows. The navigation must be a collection navigation of the entity. An owned
+collection (`OwnsMany`) is ordered by its key too: the owner key and the ordinal that EF Core adds.
 
 ## Permissions and menu
 

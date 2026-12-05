@@ -451,10 +451,11 @@ internal sealed class AdminEntityChildSet<TEntity, TChild>(string key, string na
         ArgumentNullException.ThrowIfNull(model);
         var rows = ((IQueryable<TEntity>)one).SelectMany(items);
 
-        // The child key is the order, so the first rows are the same on every load.
+        // The child key is the order, so the first rows are the same on every load. The key of an
+        // owned collection is the owner key and an ordinal (often shadow properties: EF.Property reads them).
         var parameter = Expression.Parameter(typeof(TChild), "c");
         var first = true;
-        foreach (var property in model.FindEntityType(typeof(TChild))?.FindPrimaryKey()?.Properties ?? [])
+        foreach (var property in KeyOf(model))
         {
             var body = Expression.Call(EfProperty.MakeGenericMethod(property.ClrType), parameter, Expression.Constant(property.Name));
             rows = rows.Provider.CreateQuery<TChild>(Expression.Call(typeof(Queryable), first ? nameof(Queryable.OrderBy) : nameof(Queryable.ThenBy), [typeof(TChild), body.Type], rows.Expression, Expression.Quote(Expression.Lambda(body, parameter))));
@@ -464,5 +465,18 @@ internal sealed class AdminEntityChildSet<TEntity, TChild>(string key, string na
         var values = Expression.NewArrayInit(typeof(object), Columns.Select(c => Expression.Convert(AdminEntityExpressions.Bind(c.Getter, parameter), typeof(object))));
         var list = await rows.Take(Limit + 1).Select(Expression.Lambda<Func<TChild, object?[]>>(values, parameter)).ToListAsync(cancellationToken).ConfigureAwait(false);
         return new AdminEntityChildRows(this, list.Take(Limit).Select(r => (IReadOnlyList<object?>)r).ToList(), list.Count > Limit);
+    }
+
+    /// <summary>
+    /// The key properties of the child type, found through the navigation of the owner: an owned
+    /// type has no entity type of its own CLR type in the model (it is named by its navigation).
+    /// </summary>
+    internal IReadOnlyList<IProperty> KeyOf(IModel model)
+    {
+        var owner = model.FindEntityType(typeof(TEntity));
+        var target = owner?.FindNavigation(Navigation)?.TargetEntityType
+            ?? owner?.FindSkipNavigation(Navigation)?.TargetEntityType
+            ?? model.FindEntityType(typeof(TChild));
+        return target?.FindPrimaryKey()?.Properties ?? [];
     }
 }
