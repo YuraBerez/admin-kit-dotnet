@@ -1,0 +1,240 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
+
+namespace AdminKit.PackageTests;
+
+/// <summary>
+/// Packs AdminKit once, then builds hosts that reference the packed .nupkg (never a
+/// ProjectReference) from a local feed and a clean NuGet cache.
+/// </summary>
+public sealed class PackagedHost : IAsyncLifetime
+{
+    private readonly string _work = Path.Combine(Path.GetTempPath(), "adminkit-package-test-" + Guid.NewGuid().ToString("N"));
+    private string _version = string.Empty;
+
+    private static readonly TimeSpan CommandTimeout = TimeSpan.FromMinutes(5);
+
+    private string Feed => Path.Combine(_work, "feed");
+
+    private string PackagesCache => Path.Combine(_work, "packages");
+
+    public async Task InitializeAsync()
+    {
+        Directory.CreateDirectory(Feed);
+        // Pack a copy of the sources in the temp folder: it needs no earlier build, and its
+        // restore, bin and obj never touch (or race) the other test assemblies.
+        var copy = Path.Combine(_work, "source");
+        var root = FindRepositoryRoot();
+        foreach (var file in new[] { "Directory.Build.props", "global.json", "README.md", ".editorconfig" })
+        {
+            Directory.CreateDirectory(copy);
+            File.Copy(Path.Combine(root, file), Path.Combine(copy, file));
+        }
+
+        foreach (var project in new[] { "AdminKit.Abstractions", "AdminKit" })
+        {
+            CopySource(Path.Combine(root, "src", project), Path.Combine(copy, "src", project));
+        }
+
+        foreach (var project in new[] { "AdminKit.Abstractions", "AdminKit" })
+        {
+            var pack = await RunAsync(copy, "dotnet", ["pack", Path.Combine("src", project), "-c", "Release", "-nodeReuse:false", "--disable-build-servers", "-o", Feed]);
+            Assert.True(pack.ExitCode == 0, pack.Output);
+        }
+
+        var nupkg = Directory.GetFiles(Feed, "AdminKit.*.nupkg")
+            .Select(Path.GetFileName)
+            .Single(f => !f!.StartsWith("AdminKit.Abstractions.", StringComparison.Ordinal))!;
+        _version = nupkg["AdminKit.".Length..^".nupkg".Length];
+    }
+
+    public Task DisposeAsync()
+    {
+        try
+        {
+            Directory.Delete(_work, recursive: true);
+        }
+        catch (IOException)
+        {
+            // Best effort: the temp folder is not part of the result.
+        }
+
+        return Task.CompletedTask;
+    }
+
+    /// <summary>Builds a host that has no Razor components. <paramref name="projectBody"/> goes into its project file.</summary>
+    public async Task<(string Dir, string BuildOutput)> BuildAsync(string name, string projectBody)
+    {
+        var dir = Path.Combine(_work, name);
+        Directory.CreateDirectory(dir);
+        await File.WriteAllTextAsync(Path.Combine(dir, "nuget.config"), $"""
+            <configuration>
+              <packageSources>
+                <clear />
+                <add key="local" value="{Feed}" />
+                <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
+              </packageSources>
+              <packageSourceMapping>
+                <packageSource key="local"><package pattern="AdminKit*" /></packageSource>
+                <packageSource key="nuget.org"><package pattern="*" /></packageSource>
+              </packageSourceMapping>
+            </configuration>
+            """);
+        await File.WriteAllTextAsync(Path.Combine(dir, "Host.csproj"), $"""
+            <Project Sdk="Microsoft.NET.Sdk.Web">
+              <PropertyGroup>
+                <TargetFramework>net10.0</TargetFramework>
+                <ImplicitUsings>enable</ImplicitUsings>
+                <Nullable>enable</Nullable>
+                {projectBody}
+              </PropertyGroup>
+              <ItemGroup>
+                <PackageReference Include="AdminKit" Version="{_version}" />
+              </ItemGroup>
+            </Project>
+            """);
+        await File.WriteAllTextAsync(Path.Combine(dir, "Program.cs"), """
+            var builder = WebApplication.CreateBuilder(args);
+            builder.Services.AddAdminKit(o =>
+            {
+                o.UseNpgsql(builder.Configuration.GetConnectionString("AdminKit")!);
+                o.TotpIssuer = "Example Admin";
+                o.ApplyMigrationsOnStart = true;
+                o.AllowUnpersistedDataProtectionKeys = true;
+            });
+            var app = builder.Build();
+            app.MapAdminKit("/admin");
+            app.Run();
+            """);
+
+        var build = await RunAsync(dir, "dotnet", ["build", "-c", "Release", "-nodeReuse:false", "--disable-build-servers"]);
+        Assert.True(build.ExitCode == 0, build.Output);
+        return (dir, build.Output);
+    }
+
+    /// <summary>Starts the built host and returns the status of <paramref name="path"/>.</summary>
+    public static async Task<HttpStatusCode> GetStatusAsync(string dir, string connectionString, string path)
+    {
+        var port = FreePort();
+        var dll = Path.Combine(dir, "bin", "Release", "net10.0", "Host.dll");
+        using var host = Process.Start(new ProcessStartInfo("dotnet", ["exec", dll])
+        {
+            WorkingDirectory = dir,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            Environment =
+            {
+                ["ASPNETCORE_URLS"] = $"http://127.0.0.1:{port}",
+                ["ASPNETCORE_ENVIRONMENT"] = "Development",
+                ["ConnectionStrings__AdminKit"] = connectionString,
+            },
+        })!;
+        var log = new StringBuilder();
+        host.OutputDataReceived += (_, e) => log.AppendLine(e.Data);
+        host.ErrorDataReceived += (_, e) => log.AppendLine(e.Data);
+        host.BeginOutputReadLine();
+        host.BeginErrorReadLine();
+        try
+        {
+            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
+            var deadline = DateTime.UtcNow.AddSeconds(90);
+            while (DateTime.UtcNow < deadline && !host.HasExited)
+            {
+                try
+                {
+                    using var response = await http.GetAsync(new Uri($"http://127.0.0.1:{port}{path}"));
+                    return response.StatusCode;
+                }
+                catch (HttpRequestException)
+                {
+                    await Task.Delay(500);
+                }
+            }
+
+            throw new InvalidOperationException("The host did not answer. Log:" + Environment.NewLine + log);
+        }
+        finally
+        {
+            host.Kill(entireProcessTree: true);
+            await host.WaitForExitAsync();
+        }
+    }
+
+    private async Task<(int ExitCode, string Output)> RunAsync(string workingDirectory, string file, string[] args)
+    {
+        using var process = Process.Start(new ProcessStartInfo(file, args)
+        {
+            WorkingDirectory = workingDirectory,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            Environment =
+            {
+                ["NUGET_PACKAGES"] = PackagesCache,
+                ["DOTNET_NOLOGO"] = "true",
+                ["DOTNET_CLI_TELEMETRY_OPTOUT"] = "true",
+            },
+        })!;
+        var output = process.StandardOutput.ReadToEndAsync();
+        var error = process.StandardError.ReadToEndAsync();
+        using var timeout = new CancellationTokenSource(CommandTimeout);
+        try
+        {
+            await process.WaitForExitAsync(timeout.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            process.Kill(entireProcessTree: true);
+            throw new TimeoutException($"'{file} {string.Join(' ', args)}' ran longer than {CommandTimeout}.");
+        }
+
+        return (process.ExitCode, await output + await error);
+    }
+
+    private static int FreePort()
+    {
+        var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        try
+        {
+            return ((IPEndPoint)listener.LocalEndpoint).Port;
+        }
+        finally
+        {
+            listener.Stop();
+        }
+    }
+
+    private static void CopySource(string from, string to)
+    {
+        Directory.CreateDirectory(to);
+        foreach (var file in Directory.GetFiles(from))
+        {
+            File.Copy(file, Path.Combine(to, Path.GetFileName(file)));
+        }
+
+        foreach (var dir in Directory.GetDirectories(from))
+        {
+            var name = Path.GetFileName(dir);
+            if (name is not ("bin" or "obj"))
+            {
+                CopySource(dir, Path.Combine(to, name));
+            }
+        }
+    }
+
+    private static string FindRepositoryRoot()
+    {
+        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
+        {
+            if (File.Exists(Path.Combine(dir.FullName, "AdminKit.slnx")))
+            {
+                return dir.FullName;
+            }
+        }
+
+        throw new InvalidOperationException(string.Create(CultureInfo.InvariantCulture, $"AdminKit.slnx not found above {AppContext.BaseDirectory}."));
+    }
+}

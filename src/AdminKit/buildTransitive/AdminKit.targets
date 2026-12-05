@@ -1,0 +1,14 @@
+<Project>
+  <!--
+    The admin shell loads _framework/blazor.web.js. The SDK serves that file from the framework
+    only when RequiresAspNetWebAssets is true. A web project with Razor components of its own gets
+    it. A web project without them does not: the SDK reads the property in the restore, and a
+    NuGet package cannot set a property for the restore. So the host sets it, and this target
+    tells the host when it is missing.
+  -->
+  <Target Name="AdminKitCheckAspNetWebAssets" BeforeTargets="CoreCompile"
+          Condition="'$(UsingMicrosoftNETSdkWeb)' == 'true' And '$(RequiresAspNetWebAssets)' != 'true' And '$(AdminKitSuppressWebAssetsCheck)' != 'true'">
+    <Warning Code="ADMINKIT001"
+             Text="AdminKit needs _framework/blazor.web.js, which this web project does not get. Add &lt;RequiresAspNetWebAssets&gt;true&lt;/RequiresAspNetWebAssets&gt; to a PropertyGroup of the project file, then restore (docs/getting-started.md)." />
+  </Target>
+</Project>

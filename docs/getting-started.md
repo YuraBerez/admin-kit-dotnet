@@ -4,8 +4,8 @@ This guide adds AdminKit to an ASP.NET Core host, migrates the admin database an
 first SuperAdmin. The runnable result is the sample host in
 [`samples/AdminKit.Sample`](../samples/AdminKit.Sample). Read its `Program.cs` next to this guide.
 
-> **Status: pre-release.** No package is published yet. Until the first release, reference the
-> projects in `src/` (or a local `dotnet pack` output) instead of the NuGet package.
+> **Status: pre-release.** The packages 0.1.0 and 0.2.0 are on nuget.org. The API is not stable
+> yet (0.x versions can have breaking changes).
 
 ## Requirements
 
@@ -17,6 +17,18 @@ first SuperAdmin. The runnable result is the sample host in
 
 ```bash
 dotnet add package AdminKit
+```
+
+If the host project has no Razor components of its own, also set `RequiresAspNetWebAssets` in the
+project file. The admin shell loads `_framework/blazor.web.js`, and the SDK adds that file to the
+host only with this property (without it, `/admin/_framework/blazor.web.js` answers 404 and the
+interactive pages do not start). A package cannot set it, because the SDK reads it in the
+restore; the build warns with `ADMINKIT001` when it is missing.
+
+```xml
+<PropertyGroup>
+  <RequiresAspNetWebAssets>true</RequiresAspNetWebAssets>
+</PropertyGroup>
 ```
 
 A module or a host library that only implements AdminKit contracts (modules, user stores) needs

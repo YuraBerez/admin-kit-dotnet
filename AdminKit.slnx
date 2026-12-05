@@ -11,6 +11,7 @@
   <Folder Name="/tests/">
     <Project Path="tests/AdminKit.Identity.Tests/AdminKit.Identity.Tests.csproj" />
     <Project Path="tests/AdminKit.IntegrationTests/AdminKit.IntegrationTests.csproj" />
+    <Project Path="tests/AdminKit.PackageTests/AdminKit.PackageTests.csproj" />
     <Project Path="tests/AdminKit.StoreBilling.Tests/AdminKit.StoreBilling.Tests.csproj" />
     <Project Path="tests/AdminKit.TestHost/AdminKit.TestHost.csproj" />
     <Project Path="tests/AdminKit.TestModule/AdminKit.TestModule.csproj" />

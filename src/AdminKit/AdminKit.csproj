@@ -26,6 +26,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Warns (ADMINKIT001) when a web host lacks RequiresAspNetWebAssets; a package cannot set it (#70). -->
+    <None Include="buildTransitive\AdminKit.targets" Pack="true" PackagePath="buildTransitive" />
+  </ItemGroup>
+
+  <ItemGroup>
     <InternalsVisibleTo Include="AdminKit.Tests" />
     <InternalsVisibleTo Include="AdminKit.IntegrationTests" />
     <InternalsVisibleTo Include="AdminKit.DesignHost" />
