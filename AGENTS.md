@@ -57,10 +57,12 @@ Architecture and decisions: [docs/](docs/README.md).
 ```text
 src/AdminKit/                    the package (Razor Class Library)
 src/AdminKit.Abstractions/       contracts for host libraries (shared framework only)
+src/AdminKit.Identity/           ASP.NET Core Identity user store adapter (package)
 tools/AdminKit.DesignHost/       startup project for `dotnet ef`; not packed
 tests/AdminKit.Tests/            unit and component tests (xUnit, bUnit)
 tests/AdminKit.TestHost/         host for the integration tests (setting `Scenario`); not packed
 tests/AdminKit.IntegrationTests/ host tests (WebApplicationFactory + Testcontainers PostgreSQL)
+tests/AdminKit.Identity.Tests/   Identity store tests (Testcontainers PostgreSQL)
 samples/AdminKit.Sample/         minimal host; not packed
 docs/                            architecture, ADRs (docs/adr/)
 scripts/check.sh                 the full local gate

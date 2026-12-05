@@ -14,6 +14,18 @@ All notable changes are listed here. The format follows
 
 ### Added
 
+- New package `AdminKit.Identity` (#9, part 1: reads): app user types over ASP.NET Core
+  Identity. `AdminKitBuilder.AddIdentityUsers<TUser>(key, filter, configure)` and the
+  `AddIdentityUsers<TUser, TKey>` overload register a type over `UserManager<TUser>` with a
+  required filter, which the store applies to every query, every lookup by ID and the result of
+  a custom search. `AdminIdentityUserOptions<TUser>`: display name, created and last sign-in
+  members, field mappings (`MapField`), custom search, `CountTotal`, and the sender callbacks of
+  the later write actions. Built-in fields from `IdentityUser<TKey>`; canonical IDs only (for
+  example `026` or a `Guid` in upper case is "not found"); prefix search on the normalized user
+  name and email or the exact ID; filters, sort and paging; a user is blocked when its lockout
+  ends in the year 9999 or later. Start checks for the mappings, the filter (it must not read a
+  member that the store writes), the senders, the token providers and lockout support. The
+  store is read-only in this release step; the writes come in part 2.
 - Sample host and getting-started guide (#10): `samples/AdminKit.Sample` is a runnable host on
   the docker-compose PostgreSQL with one custom module (`samples/AdminKit.Sample.Module`: page,
   menu item, permissions, user tab, dashboard widget, action) and two user types (`customer` on an

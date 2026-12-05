@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <Description>ASP.NET Core Identity adapter for AdminKit: app user types over UserManager, with a required filter per type.</Description>
+    <RootNamespace>AdminKit</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <!-- ADR-0008: AdminKit (and through it AdminKit.Abstractions and EF Core). Identity is in the shared framework. -->
+  <ItemGroup>
+    <ProjectReference Include="..\AdminKit\AdminKit.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="AdminKit.Identity.Tests" />
+  </ItemGroup>
+
+</Project>
