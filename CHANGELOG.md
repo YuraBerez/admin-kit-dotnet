@@ -11,6 +11,9 @@ All notable changes are listed here. The format follows
 - **Breaking (unshipped API):** `AddAdminKit(...)` returns `AdminKitBuilder` instead of
   `IServiceCollection`. Code that chained on the result (`services.AddAdminKit(...).AddX()`)
   uses `.Services` (`services.AddAdminKit(...).Services.AddX()`).
+- `AddUserTab<TComponent>`: a component is a tab once per user type (start check V16). A module
+  can register one tab component for several user types; a registration for every user type
+  (`userType: null`) stays the only registration of that component.
 
 ### Added
 
@@ -352,8 +355,7 @@ All notable changes are listed here. The format follows
   user's own grants, so the grant of another user is `not_found`. The writes are audited on the
   user as `billing.grants.create` and `billing.grants.revoke`. The submit button is disabled
   while a write runs, and after a write timeout the grants load again before the next submit.
-  `MapUserType` now needs a registered user type (the start fails otherwise) and maps at most 8
-  user types.
+  `MapUserType` now needs a registered user type (the start fails otherwise).
 
 ### Changed
 

@@ -980,7 +980,7 @@ each line, together with the permission and page errors:
 | V13 | An action ID is `<module id>.[<scope>.]<verb>` (2 to 4 segments, at most 100 characters, the first segment the module ID) and unique; the title is not empty; `RunAsync` is set; the scope has `Row` or `Bulk` and nothing else |
 | V14 | The action target type is `AdminUserRef` (0.1) |
 | V15 | The permission of an action, tab or widget is registered (by any module) |
-| V16 | A tab or widget component is not abstract, not routable and registered once per slot; a tab has a public `[Parameter] AdminUserRef User`; the title is not empty |
+| V16 | A tab or widget component is not abstract, not routable and registered once per slot (a tab once per user type; a tab for every user type is its only registration); a tab has a public `[Parameter] AdminUserRef User`; the title is not empty |
 | V17 | A tab or action `userType` is null or matches `^[a-z][a-z0-9_]*$` (#8 adds "is a registered user type") |
 | V18 | Page attributes and permissions (permission registry and page scanner) |
 | V19 | `IAdminAuthorization`, `IAdminAuditLog` and `IAdminContext` are the AdminKit types and the `AdminKit` policy is unchanged (checked by the start service, because it resolves services) |
