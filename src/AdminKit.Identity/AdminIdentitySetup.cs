@@ -63,7 +63,8 @@ internal static class AdminIdentitySetup<TUser, TKey>
             Key = key,
             Filter = filter,
             DisplayName = options.DisplayName?.Compile(),
-            DisplayNameSort = options.DisplayName is { } displayName && AdminIdentityExpressions.PlainMember(displayName) is { } member
+            // Only a member that can be a column is a SQL sort key; a computed property is not.
+            DisplayNameSort = options.DisplayName is { } displayName && AdminIdentityExpressions.PlainMember(displayName) is { } member && IsColumn(member.Member)
                 ? AdminIdentityExpressions.Lambda(typeof(TUser), member)
                 : null,
             CreatedAtExpression = options.CreatedAt,
@@ -120,6 +121,12 @@ internal static class AdminIdentitySetup<TUser, TKey>
             if (field.Editable && !IsSettable(member.Member))
             {
                 errors.Add($"The field '{field.Key}' is editable, but {member.Member.Name} has no public setter.");
+                continue;
+            }
+
+            if ((field.Sortable || field.Filterable) && !IsColumn(member.Member))
+            {
+                errors.Add($"The field '{field.Key}' is sortable or filterable, but {member.Member.Name} is a computed property (no setter), which the database cannot sort or filter. Map a stored property, or turn Sortable and Filterable off.");
                 continue;
             }
 
@@ -183,12 +190,26 @@ internal static class AdminIdentitySetup<TUser, TKey>
             written.Add(((MemberExpression)field.Member.Body).Member.Name);
         }
 
-        var read = AdminIdentityExpressions.MembersRead(filter).Where(written.Contains).Order(StringComparer.Ordinal).ToList();
+        var members = AdminIdentityExpressions.MembersRead(filter);
+        if (members.Contains(AdminIdentityExpressions.UnknownMember))
+        {
+            errors.Add("The filter calls EF.Property with a name that is not a constant, so AdminKit cannot check which member it reads. Use a constant name or a member access.");
+        }
+
+        var read = members.Where(written.Contains).Order(StringComparer.Ordinal).ToList();
         if (read.Count > 0)
         {
             errors.Add($"The filter reads {string.Join(", ", read)}, which the store writes, so a change could move a user out of its type. Filter on a member that the store does not write (make the field read-only).");
         }
     }
+
+    /// <summary>True when EF Core can map the member to a column: a field, or a property with a setter of any visibility.</summary>
+    private static bool IsColumn(MemberInfo member) => member switch
+    {
+        PropertyInfo property => property.SetMethod is not null,
+        FieldInfo => true,
+        _ => false,
+    };
 
     private static bool IsSettable(MemberInfo member) => member switch
     {

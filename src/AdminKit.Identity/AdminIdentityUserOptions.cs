@@ -26,7 +26,13 @@ public sealed class AdminIdentityUserOptions<TUser>
     /// </summary>
     public AdminUserTypeOptions Type { get; }
 
-    /// <summary>The display name of a user. Null (default): the user name, else the email, else the ID.</summary>
+    /// <summary>
+    /// The display name of a user. Null (default): the user name, else the email, else the ID. The
+    /// list sorts <c>display_name</c> by this member only when it is a plain member that the
+    /// database stores (a field, or a property with a setter). A computed property (for example
+    /// <c>u =&gt; u.FullName</c> with only a getter) shows as the name, and the sort uses the
+    /// normalized user name.
+    /// </summary>
     public Expression<Func<TUser, string?>>? DisplayName { get; set; }
 
     /// <summary>A property of the user for the built-in "created at" value, or null (Identity has none).</summary>
@@ -80,7 +86,9 @@ public sealed class AdminIdentityUserOptions<TUser>
     /// <summary>
     /// Maps a field of <see cref="AdminUserTypeOptions.Fields"/> to a property of the user. The
     /// mapping is a plain member access (<c>u =&gt; u.Country</c>); an editable field needs a
-    /// public setter, and the filter of the type must not read it.
+    /// public setter, and the filter of the type must not read it. A sortable or filterable field
+    /// needs a member that the database stores (a field, or a property with a setter), not a
+    /// computed property.
     /// </summary>
     /// <typeparam name="TValue">The member type; it must fit the field kind.</typeparam>
     /// <param name="fieldKey">The field key.</param>

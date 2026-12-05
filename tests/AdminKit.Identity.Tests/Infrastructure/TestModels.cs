@@ -17,6 +17,9 @@ public sealed class TestAppUser : IdentityUser
 
     public string Code { get; } = "fixed";
 
+    /// <summary>A computed property: EF Core does not map it to a column.</summary>
+    public string FullName => $"{Kind}:{UserName}";
+
     public ICollection<IdentityUserRole<string>> UserRoles { get; } = [];
 }
 

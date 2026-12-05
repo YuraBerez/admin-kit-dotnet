@@ -47,9 +47,17 @@ internal sealed class AdminIdentityUserStore<TUser, TKey> : IAdminUserStore
         var users = BaseQuery();
         if (query.Search?.Trim() is { Length: > 0 } text)
         {
-            users = _settings.Search is { } search
-                ? search(users, text).Where(_settings.Filter) // A custom search cannot widen the type.
-                : users.Where(DefaultSearch(text));
+            if (_settings.Search is { } search)
+            {
+                // A custom search cannot widen the type. A null result is a store failure, which AdminKit logs and audits.
+                var found = search(users, text) ?? throw new InvalidOperationException(
+                    $"The custom Search of the user type '{_settings.Key}' returned null. Return a query, for example users.Where(...).");
+                users = found.Where(_settings.Filter);
+            }
+            else
+            {
+                users = users.Where(DefaultSearch(text));
+            }
         }
 
         if (query.Blocked is { } blocked)

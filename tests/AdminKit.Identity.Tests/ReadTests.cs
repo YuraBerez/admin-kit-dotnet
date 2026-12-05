@@ -339,6 +339,35 @@ public sealed class ReadTests(PostgresFixture postgres) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_computed_display_name_shows_and_the_sort_uses_the_user_name()
+    {
+        await using var host = Host(b => b.AddIdentityUsers<TestAppUser>("full", u => u.Kind == "customer", o =>
+        {
+            o.Type.DisplayName = "Full";
+            o.DisplayName = u => u.FullName;
+        }));
+
+        var list = await host.SearchAsync("full", new AdminUserQuery { Filters = new Dictionary<string, object> { ["phone_number_confirmed"] = false }, SortBy = "display_name", SortDescending = true, PageSize = 100 });
+
+        Assert.Equal("customer:carol", list.Items.Single(i => i.Id == "c3").DisplayName);
+        var ids = list.Ids().ToList();
+        Assert.True(ids.IndexOf("c3") < ids.IndexOf("c2")); // Sorted by the user name, descending: CAROL before BOB.
+    }
+
+    [Fact]
+    public async Task A_custom_search_that_returns_null_is_a_store_failure()
+    {
+        await using var host = Host(b => b.AddIdentityUsers<TestAppUser>("broken", u => u.Kind == "customer", o =>
+        {
+            o.Type.DisplayName = "Broken";
+            o.Search = (_, _) => null!;
+        }));
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => host.SearchAsync("broken", new AdminUserQuery { Search = "x" }));
+        Assert.Contains("The custom Search of the user type 'broken' returned null", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task A_type_with_a_navigation_filter_reads_only_its_users()
     {
         await using var host = Host(b => b.AddIdentityUsers<TestAppUser>("role_partner", u => u.UserRoles.Any(r => r.RoleId == Seed.PartnerRoleId), o => o.Type.DisplayName = "Role partners"));

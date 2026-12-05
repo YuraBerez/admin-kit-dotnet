@@ -663,3 +663,10 @@ lines.
   - The test host registers an `EphemeralDataProtectionProvider`: `AddDefaultTokenProviders`
     makes `UserManager` resolve Data Protection, and the default key ring (keys in the user
     profile) blocked a local test run with no timeout.
+- PR 1 review round 1: a member is a SQL sort or filter key only when the database can store it
+  (a field, or a property with a setter of any visibility). A computed `DisplayName` shows as
+  the name, and `display_name` sorts by `NormalizedUserName`; a `Sortable` or `Filterable`
+  mapped field on a computed property fails the registration (I4). The I12 visitor also sees
+  `EF.Property(u, "Name")`; a name that is not a constant fails I12. A custom `Search` that
+  returns null throws `InvalidOperationException`, which AdminKit logs and audits as a store
+  failure (users plan, section 9).

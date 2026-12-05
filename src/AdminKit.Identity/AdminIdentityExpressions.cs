@@ -1,11 +1,15 @@
 using System.Linq.Expressions;
 using System.Reflection;
+using Microsoft.EntityFrameworkCore;
 
 namespace AdminKit;
 
 /// <summary>Small expression helpers of the store and the registration.</summary>
 internal static class AdminIdentityExpressions
 {
+    /// <summary>The name that <see cref="MembersRead"/> gives for an <c>EF.Property</c> call with a name that is not a constant.</summary>
+    public const string UnknownMember = "*";
+
     private static readonly MethodInfo StartsWithMethod = typeof(string).GetMethod(nameof(string.StartsWith), [typeof(string)])!;
 
     /// <summary>
@@ -21,7 +25,7 @@ internal static class AdminIdentityExpressions
             Expression.NotEqual(member, Expression.Constant(null, typeof(string))),
             Expression.Call(member, StartsWithMethod, Parameter(prefix, typeof(string))));
 
-    /// <summary>The members of the parameter of <paramref name="lambda"/> that it reads (also inside a nested lambda).</summary>
+    /// <summary>The members of the parameter of <paramref name="lambda"/> that it reads (also inside a nested lambda, and through <c>EF.Property</c>).</summary>
     public static IReadOnlySet<string> MembersRead(LambdaExpression lambda)
     {
         var visitor = new MemberVisitor(lambda.Parameters[0]);
@@ -77,6 +81,17 @@ internal static class AdminIdentityExpressions
             }
 
             return base.VisitMember(node);
+        }
+
+        protected override Expression VisitMethodCall(MethodCallExpression node)
+        {
+            // EF.Property<T>(u, "Name") reads a member without a member access.
+            if (node.Method.DeclaringType == typeof(EF) && node.Method.Name == nameof(EF.Property) && node.Arguments.Count == 2 && Unwrap(node.Arguments[0]) == user)
+            {
+                Members.Add(node.Arguments[1] is ConstantExpression { Value: string name } ? name : UnknownMember);
+            }
+
+            return base.VisitMethodCall(node);
         }
     }
 }

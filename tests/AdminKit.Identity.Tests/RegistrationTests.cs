@@ -1,6 +1,7 @@
 using System.Linq.Expressions;
 using AdminKit.Identity.Tests.Infrastructure;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace AdminKit.Identity.Tests;
@@ -83,6 +84,41 @@ public sealed class RegistrationTests
             o.MapField("code", u => u.Code);
         }));
         Assert.Empty(host.StartErrors());
+    }
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void I4_a_sortable_or_filterable_field_on_a_computed_property_fails(bool sortable, bool filterable)
+    {
+        var ex = Fails(o =>
+        {
+            o.Type.Fields.Add(new AdminUserField { Key = "full_name", Label = "Full name", Kind = AdminUserFieldKind.Text, Sortable = sortable, Filterable = filterable });
+            o.MapField("full_name", u => u.FullName);
+        });
+        Assert.Contains("The field 'full_name' is sortable or filterable, but FullName is a computed property", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_computed_display_name_is_not_the_sort_key()
+    {
+        using var host = Ef(b => b.AddIdentityUsers("customer", IsCustomer, o =>
+        {
+            o.Type.DisplayName = "Customers";
+            o.DisplayName = u => u.FullName;
+        }));
+        Assert.Null(Settings(host).DisplayNameSort);
+    }
+
+    [Fact]
+    public void A_stored_display_name_is_the_sort_key()
+    {
+        using var host = Ef(b => b.AddIdentityUsers("customer", IsCustomer, o =>
+        {
+            o.Type.DisplayName = "Customers";
+            o.DisplayName = u => u.Email;
+        }));
+        Assert.NotNull(Settings(host).DisplayNameSort);
     }
 
     [Fact]
@@ -286,6 +322,28 @@ public sealed class RegistrationTests
     {
         var ex = Fails(o => o.Type.DisplayName = "Customers", u => u.UserName != null);
         Assert.Contains("The filter reads UserName", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void I12_a_filter_through_ef_property_on_a_written_member_fails()
+    {
+        var ex = Fails(o => o.Type.DisplayName = "Customers", u => EF.Property<string>(u, "UserName") == "x");
+        Assert.Contains("The filter reads UserName", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void I12_a_filter_through_ef_property_with_a_computed_name_fails()
+    {
+        var name = string.Concat("User", "Name");
+        var ex = Fails(o => o.Type.DisplayName = "Customers", u => EF.Property<string>(u, name) == "x");
+        Assert.Contains("EF.Property with a name that is not a constant", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void I12_a_filter_through_ef_property_on_a_read_only_member_starts()
+    {
+        using var host = Ef(b => b.AddIdentityUsers<TestAppUser>("customer", u => EF.Property<string>(u, "Kind") == "customer", o => o.Type.DisplayName = "Customers"));
+        Assert.Empty(host.StartErrors());
     }
 
     [Fact]
