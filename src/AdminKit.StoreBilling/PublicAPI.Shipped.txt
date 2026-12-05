@@ -1,1 +1,70 @@
 #nullable enable
+AdminKit.AdminKitBuilderStoreBillingExtensions
+AdminKit.AdminStoreBillingOptions
+AdminKit.AdminStoreBillingOptions.MapUserType(string! userType, string! subjectType = "user") -> AdminKit.AdminStoreBillingOptions!
+AdminKit.AdminStoreBillingOptions.OperationTimeout.get -> System.TimeSpan
+AdminKit.AdminStoreBillingOptions.OperationTimeout.set -> void
+AdminKit.AdminStoreBillingOptions.UseDeadLetters<TStore>() -> AdminKit.AdminStoreBillingOptions!
+AdminKit.StoreBilling.AdminBillingDeadLetter
+AdminKit.StoreBilling.AdminBillingDeadLetter.AdminBillingDeadLetter() -> void
+AdminKit.StoreBilling.AdminBillingDeadLetter.Attempts.get -> int
+AdminKit.StoreBilling.AdminBillingDeadLetter.Attempts.init -> void
+AdminKit.StoreBilling.AdminBillingDeadLetter.DeadLetteredAt.get -> System.DateTimeOffset?
+AdminKit.StoreBilling.AdminBillingDeadLetter.DeadLetteredAt.init -> void
+AdminKit.StoreBilling.AdminBillingDeadLetter.Environment.get -> StoreBilling.StoreEnvironment?
+AdminKit.StoreBilling.AdminBillingDeadLetter.Environment.init -> void
+AdminKit.StoreBilling.AdminBillingDeadLetter.Id.get -> string!
+AdminKit.StoreBilling.AdminBillingDeadLetter.Id.init -> void
+AdminKit.StoreBilling.AdminBillingDeadLetter.Kind.get -> StoreBilling.NotificationKind?
+AdminKit.StoreBilling.AdminBillingDeadLetter.Kind.init -> void
+AdminKit.StoreBilling.AdminBillingDeadLetter.LastError.get -> string?
+AdminKit.StoreBilling.AdminBillingDeadLetter.LastError.init -> void
+AdminKit.StoreBilling.AdminBillingDeadLetter.NotificationId.get -> string?
+AdminKit.StoreBilling.AdminBillingDeadLetter.NotificationId.init -> void
+AdminKit.StoreBilling.AdminBillingDeadLetter.ReceivedAt.get -> System.DateTimeOffset
+AdminKit.StoreBilling.AdminBillingDeadLetter.ReceivedAt.init -> void
+AdminKit.StoreBilling.AdminBillingDeadLetter.Store.get -> StoreBilling.Store
+AdminKit.StoreBilling.AdminBillingDeadLetter.Store.init -> void
+AdminKit.StoreBilling.AdminBillingDeadLetterList
+AdminKit.StoreBilling.AdminBillingDeadLetterList.AdminBillingDeadLetterList() -> void
+AdminKit.StoreBilling.AdminBillingDeadLetterList.HasMore.get -> bool
+AdminKit.StoreBilling.AdminBillingDeadLetterList.HasMore.init -> void
+AdminKit.StoreBilling.AdminBillingDeadLetterList.Items.get -> System.Collections.Generic.IReadOnlyList<AdminKit.StoreBilling.AdminBillingDeadLetter!>!
+AdminKit.StoreBilling.AdminBillingDeadLetterList.Items.init -> void
+AdminKit.StoreBilling.AdminBillingDeadLetterList.TotalCount.get -> long?
+AdminKit.StoreBilling.AdminBillingDeadLetterList.TotalCount.init -> void
+AdminKit.StoreBilling.AdminBillingDeadLetterQuery
+AdminKit.StoreBilling.AdminBillingDeadLetterQuery.AdminBillingDeadLetterQuery() -> void
+AdminKit.StoreBilling.AdminBillingDeadLetterQuery.PageIndex.get -> int
+AdminKit.StoreBilling.AdminBillingDeadLetterQuery.PageIndex.init -> void
+AdminKit.StoreBilling.AdminBillingDeadLetterQuery.PageSize.get -> int
+AdminKit.StoreBilling.AdminBillingDeadLetterQuery.PageSize.init -> void
+AdminKit.StoreBilling.AdminBillingDeadLetterQuery.Store.get -> StoreBilling.Store?
+AdminKit.StoreBilling.AdminBillingDeadLetterQuery.Store.init -> void
+AdminKit.StoreBilling.IAdminBillingDeadLetterStore
+AdminKit.StoreBilling.IAdminBillingDeadLetterStore.ListAsync(AdminKit.StoreBilling.AdminBillingDeadLetterQuery! query, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<AdminKit.StoreBilling.AdminBillingDeadLetterList!>!
+AdminKit.StoreBilling.Pages.CatalogEditForm
+AdminKit.StoreBilling.Pages.CatalogEditForm.CatalogEditForm() -> void
+AdminKit.StoreBilling.Pages.CatalogEditForm.Dispose() -> void
+AdminKit.StoreBilling.Pages.CatalogPage
+AdminKit.StoreBilling.Pages.CatalogPage.CatalogPage() -> void
+AdminKit.StoreBilling.Pages.CatalogPage.Dispose() -> void
+AdminKit.StoreBilling.Pages.DeadLettersPage
+AdminKit.StoreBilling.Pages.DeadLettersPage.DeadLettersPage() -> void
+AdminKit.StoreBilling.Pages.DeadLettersPage.Dispose() -> void
+AdminKit.StoreBilling.Tabs.SubscriptionsTab
+AdminKit.StoreBilling.Tabs.SubscriptionsTab.Dispose() -> void
+AdminKit.StoreBilling.Tabs.SubscriptionsTab.SubscriptionsTab() -> void
+AdminKit.StoreBilling.Tabs.SubscriptionsTab.User.get -> AdminKit.AdminUserRef!
+AdminKit.StoreBilling.Tabs.SubscriptionsTab.User.set -> void
+const AdminKit.StoreBilling.AdminBillingDeadLetter.MaxIdLength = 200 -> int
+const AdminKit.StoreBilling.AdminBillingDeadLetterQuery.MaxPageSize = 100 -> int
+~override AdminKit.StoreBilling.Pages.CatalogEditForm.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+override AdminKit.StoreBilling.Pages.CatalogEditForm.OnInitialized() -> void
+~override AdminKit.StoreBilling.Pages.CatalogPage.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+override AdminKit.StoreBilling.Pages.CatalogPage.OnInitializedAsync() -> System.Threading.Tasks.Task!
+~override AdminKit.StoreBilling.Pages.DeadLettersPage.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+override AdminKit.StoreBilling.Pages.DeadLettersPage.OnInitializedAsync() -> System.Threading.Tasks.Task!
+~override AdminKit.StoreBilling.Tabs.SubscriptionsTab.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+override AdminKit.StoreBilling.Tabs.SubscriptionsTab.OnAfterRenderAsync(bool firstRender) -> System.Threading.Tasks.Task!
+static AdminKit.AdminKitBuilderStoreBillingExtensions.AddStoreBilling(this AdminKit.AdminKitBuilder! builder, System.Action<AdminKit.AdminStoreBillingOptions!>! configure) -> AdminKit.AdminKitBuilder!

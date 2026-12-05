@@ -6,6 +6,12 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-05
+
+New package `AdminKit.StoreBilling`: the subscriptions module over StoreBilling.Entitlements
+(catalog view and edit, the user's subscriptions tab with manual grants and revoke, the
+dead-letter view). Guide: [docs/store-billing.md](docs/store-billing.md).
+
 ### Added
 
 - New package `AdminKit.StoreBilling` (#12, part 1): the subscriptions module, the admin UI
@@ -397,5 +403,6 @@ for ASP.NET Core Identity. Getting started: [docs/getting-started.md](docs/getti
   navigations (GET or HEAD, `navigate`, `document`). So a same-site page on another origin, which
   gets the `SameSite=Strict` cookie, cannot use an admin session in the background.
 
-[Unreleased]: https://github.com/YuraBerez/admin-kit-dotnet/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/YuraBerez/admin-kit-dotnet/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/YuraBerez/admin-kit-dotnet/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/YuraBerez/admin-kit-dotnet/releases/tag/v0.1.0
