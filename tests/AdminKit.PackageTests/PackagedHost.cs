@@ -24,10 +24,24 @@ public sealed class PackagedHost : IAsyncLifetime
     public async Task InitializeAsync()
     {
         Directory.CreateDirectory(Feed);
+        // Pack a copy of the sources in the temp folder: it needs no earlier build, and its
+        // restore, bin and obj never touch (or race) the other test assemblies.
+        var copy = Path.Combine(_work, "source");
         var root = FindRepositoryRoot();
+        foreach (var file in new[] { "Directory.Build.props", "global.json", "README.md", ".editorconfig" })
+        {
+            Directory.CreateDirectory(copy);
+            File.Copy(Path.Combine(root, file), Path.Combine(copy, file));
+        }
+
         foreach (var project in new[] { "AdminKit.Abstractions", "AdminKit" })
         {
-            var pack = await RunAsync(root, "dotnet", ["pack", Path.Combine("src", project), "-c", "Release", "--no-build", "--no-restore", "-o", Feed]);
+            CopySource(Path.Combine(root, "src", project), Path.Combine(copy, "src", project));
+        }
+
+        foreach (var project in new[] { "AdminKit.Abstractions", "AdminKit" })
+        {
+            var pack = await RunAsync(copy, "dotnet", ["pack", Path.Combine("src", project), "-c", "Release", "-nodeReuse:false", "--disable-build-servers", "-o", Feed]);
             Assert.True(pack.ExitCode == 0, pack.Output);
         }
 
@@ -190,6 +204,24 @@ public sealed class PackagedHost : IAsyncLifetime
         finally
         {
             listener.Stop();
+        }
+    }
+
+    private static void CopySource(string from, string to)
+    {
+        Directory.CreateDirectory(to);
+        foreach (var file in Directory.GetFiles(from))
+        {
+            File.Copy(file, Path.Combine(to, Path.GetFileName(file)));
+        }
+
+        foreach (var dir in Directory.GetDirectories(from))
+        {
+            var name = Path.GetFileName(dir);
+            if (name is not ("bin" or "obj"))
+            {
+                CopySource(dir, Path.Combine(to, name));
+            }
         }
     }
 
