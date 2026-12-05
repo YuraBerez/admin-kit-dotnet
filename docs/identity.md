@@ -22,8 +22,11 @@ builder.Services.AddAdminKit(o => o.UseNpgsql(connectionString))
             .GetRequiredService<AppMailer>().SendEmailChangeAsync(c.User, c.NewEmail, c.Token, ct);
         o.NotifyOldEmail = (c, ct) => c.Services
             .GetRequiredService<AppMailer>().SendEmailChangeNoticeAsync(c.OldEmail, ct);
-        o.SendPasswordReset = (c, ct) => c.Services
-            .GetRequiredService<AppMailer>().SendPasswordResetAsync(c.ConfirmedEmail!, c.Token, ct);
+        // Only to a confirmed address. One of the two can be null (for example a user with only a
+        // confirmed phone number); the store calls the sender only when one is set.
+        o.SendPasswordReset = (c, ct) => c.ConfirmedEmail is { } email
+            ? c.Services.GetRequiredService<AppMailer>().SendPasswordResetAsync(email, c.Token, ct)
+            : c.Services.GetRequiredService<AppTextSender>().SendPasswordResetAsync(c.ConfirmedPhoneNumber!, c.Token, ct);
     })
     .AddIdentityUsers<AppUser>("partner", filter: u => u.Kind == "partner",
         configure: o => o.Type.DisplayName = "Partners");
@@ -70,7 +73,10 @@ them.
 
 The email changes only through the change email flow. An admin cannot set `EmailConfirmed`,
 `PhoneNumber`, `PhoneNumberConfirmed` or `TwoFactorEnabled`: each one is a path to take over an
-account. If you make `phone_number` editable, the store sets `PhoneNumberConfirmed = false` and
+account. The registration enforces it: an editable field (built-in or mapped) on `Id`, `Email`,
+`NormalizedEmail`, `EmailConfirmed`, `PhoneNumberConfirmed`, `PasswordHash`, `SecurityStamp`,
+`ConcurrencyStamp`, `TwoFactorEnabled`, `LockoutEnabled`, `LockoutEnd`, `AccessFailedCount` or
+`NormalizedUserName` fails the start. Only `UserName` and `PhoneNumber` can be editable. If you make `phone_number` editable, the store sets `PhoneNumberConfirmed = false` and
 a new security stamp on a change; confirm the new number with the user (Identity's
 `ChangePhoneNumberAsync` flow) before a reset can go there.
 
@@ -118,9 +124,9 @@ The `ResetPassword` capability is on when `SendPasswordReset` is set. The store 
 only to a confirmed address: `ConfirmedEmail` (the email when `EmailConfirmed`) or
 `ConfirmedPhoneNumber` (the number when `PhoneNumberConfirmed`); each is null when not
 confirmed. Send the message only to these. A user without a confirmed address gets
-`identity.reset.no_address`. The store does not change the password or the sessions: the user
-sets a new password on your reset page (`UserManager.ResetPasswordAsync`, which also sets a new
-security stamp).
+`identity.reset.no_address`, and the sender is not called. The store does not change the
+password or the sessions: the user sets a new password on your reset page
+(`UserManager.ResetPasswordAsync`, which also sets a new security stamp).
 
 ## Block and unblock
 

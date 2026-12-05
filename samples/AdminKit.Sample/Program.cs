@@ -72,7 +72,7 @@ builder.Services.AddAdminKit(o =>
         o.MapField("country", u => u.Country);
         o.SendEmailChangeConfirmation = (c, ct) => c.Services.GetRequiredService<SampleMailer>().SendEmailChangeAsync(c.User, c.NewEmail, c.Token, ct);
         o.NotifyOldEmail = (c, ct) => c.Services.GetRequiredService<SampleMailer>().SendEmailChangeNoticeAsync(c.User, ct);
-        o.SendPasswordReset = (c, ct) => c.Services.GetRequiredService<SampleMailer>().SendPasswordResetAsync(c.User, c.Token, ct);
+        o.SendPasswordReset = (c, ct) => c.Services.GetRequiredService<SampleMailer>().SendPasswordResetAsync(c.User, c.ConfirmedEmail, c.ConfirmedPhoneNumber, c.Token, ct);
     });
 
 var app = builder.Build();

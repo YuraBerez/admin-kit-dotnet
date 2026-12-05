@@ -22,6 +22,20 @@ internal static class AdminIdentitySetup<TUser, TKey>
         nameof(IdentityUser.ConcurrencyStamp),
     ];
 
+    /// <summary>
+    /// The account-security members that no editable field may write (I4): an admin who sets one
+    /// could point a reset to an address of their own, or undo a block or a confirmation (Q7).
+    /// <c>UserName</c> and <c>PhoneNumber</c> may be editable: the store sets a new stamp, and a new
+    /// phone number is not confirmed.
+    /// </summary>
+    private static readonly HashSet<string> ProtectedMembers = new(StringComparer.Ordinal)
+    {
+        nameof(IdentityUser.Id), nameof(IdentityUser.Email), nameof(IdentityUser.NormalizedEmail), nameof(IdentityUser.EmailConfirmed),
+        nameof(IdentityUser.PhoneNumberConfirmed), nameof(IdentityUser.PasswordHash), nameof(IdentityUser.SecurityStamp),
+        nameof(IdentityUser.ConcurrencyStamp), nameof(IdentityUser.TwoFactorEnabled), nameof(IdentityUser.LockoutEnabled),
+        nameof(IdentityUser.LockoutEnd), nameof(IdentityUser.AccessFailedCount), nameof(IdentityUser.NormalizedUserName),
+    };
+
     /// <summary>The built-in field keys and their members.</summary>
     private static readonly Dictionary<string, string> BuiltInMembers = new(StringComparer.Ordinal)
     {
@@ -120,6 +134,12 @@ internal static class AdminIdentitySetup<TUser, TKey>
             if (AdminIdentityExpressions.PlainMember(lambda) is not { } member)
             {
                 errors.Add($"The field '{field.Key}': the mapping must be a plain member access on the user (u => u.Property).");
+                continue;
+            }
+
+            if (field.Editable && ProtectedMembers.Contains(member.Member.Name))
+            {
+                errors.Add($"The field '{field.Key}' is editable, but {member.Member.Name} is an account-security member that an admin must not set. Make the field read-only.");
                 continue;
             }
 

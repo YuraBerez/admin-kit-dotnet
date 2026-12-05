@@ -314,6 +314,67 @@ public sealed class RegistrationTests
         Assert.Contains(host.StartErrors(), e => e.Contains("Block needs an Identity user store", StringComparison.Ordinal));
     }
 
+    [Theory]
+    [InlineData("Email")]
+    [InlineData("EmailConfirmed")]
+    [InlineData("NormalizedEmail")]
+    [InlineData("PhoneNumberConfirmed")]
+    [InlineData("PasswordHash")]
+    [InlineData("SecurityStamp")]
+    [InlineData("ConcurrencyStamp")]
+    [InlineData("TwoFactorEnabled")]
+    [InlineData("LockoutEnabled")]
+    [InlineData("LockoutEnd")]
+    [InlineData("AccessFailedCount")]
+    [InlineData("NormalizedUserName")]
+    [InlineData("Id")]
+    public void I4_an_editable_field_on_an_account_security_member_fails(string member)
+    {
+        var user = System.Linq.Expressions.Expression.Parameter(typeof(TestAppUser), "u");
+        var property = typeof(TestAppUser).GetProperty(member)!;
+        var mapping = System.Linq.Expressions.Expression.Lambda(System.Linq.Expressions.Expression.Property(user, property), user);
+        var kind = property.PropertyType == typeof(bool) ? AdminUserFieldKind.Boolean
+            : property.PropertyType == typeof(int) ? AdminUserFieldKind.WholeNumber
+            : property.PropertyType == typeof(DateTimeOffset?) ? AdminUserFieldKind.DateTime
+            : AdminUserFieldKind.Text;
+
+        var ex = Fails(o =>
+        {
+            o.Type.Fields.Add(new AdminUserField { Key = "security", Label = "Security", Kind = kind, Editable = true });
+            typeof(AdminIdentityUserOptions<TestAppUser>).GetMethod(nameof(o.MapField))!.MakeGenericMethod(property.PropertyType).Invoke(o, ["security", mapping]);
+        });
+
+        Assert.Contains($"The field 'security' is editable, but {member} is an account-security member", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("phone_number_confirmed")]
+    [InlineData("two_factor_enabled")]
+    [InlineData("lockout_end")]
+    [InlineData("access_failed_count")]
+    public void I4_an_editable_replacement_of_a_built_in_security_field_fails(string key)
+    {
+        var ex = Fails(o =>
+        {
+            var field = o.Type.Fields.Single(f => f.Key == key);
+            o.Type.Fields[o.Type.Fields.IndexOf(field)] = new AdminUserField { Key = key, Label = field.Label, Kind = field.Kind, Editable = true };
+        });
+
+        Assert.Contains($"The field '{key}' is editable, but", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void An_editable_user_name_and_phone_number_start()
+    {
+        using var host = Ef(b => b.AddIdentityUsers("customer", IsCustomer, o =>
+        {
+            o.Type.DisplayName = "Customers";
+            var phone = o.Type.Fields.Single(f => f.Key == "phone_number");
+            o.Type.Fields[o.Type.Fields.IndexOf(phone)] = new AdminUserField { Key = phone.Key, Label = phone.Label, Kind = phone.Kind, Editable = true };
+        }));
+        Assert.Empty(host.StartErrors());
+    }
+
     [Fact]
     public void The_start_checks_do_not_build_user_manager_or_data_protection()
     {

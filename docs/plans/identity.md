@@ -701,6 +701,12 @@ lines.
     no token; `docs/getting-started.md` fills its "ASP.NET Core Identity" section. A sample host
     test lists the seeded members; it also starts a host with token providers and persisted Data
     Protection keys, the setup of the start crash above.
+  - PR 2 review round 1: I4 also fails an editable field (built-in or mapped) on an
+    account-security member: `Id`, `Email`, `NormalizedEmail`, `EmailConfirmed`,
+    `PhoneNumberConfirmed`, `PasswordHash`, `SecurityStamp`, `ConcurrencyStamp`,
+    `TwoFactorEnabled`, `LockoutEnabled`, `LockoutEnd`, `AccessFailedCount`,
+    `NormalizedUserName`. `UserName` and `PhoneNumber` stay allowed (Q6, section 6). The sample,
+    the guide and getting-started send a reset only to `ConfirmedEmail` or `ConfirmedPhoneNumber`.
   - `CheckPasswordSignInAsync` in the store block test is `UserManager.IsLockedOutAsync` (the
     check that `SignInManager` makes); the session test does a real `PasswordSignInAsync` that is
     refused while the user is blocked.

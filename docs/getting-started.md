@@ -189,7 +189,7 @@ builder.Services.AddAdminKit(/* as in step 2 */)
         o.NotifyOldEmail = (c, ct) => c.Services
             .GetRequiredService<SampleMailer>().SendEmailChangeNoticeAsync(c.User, ct);
         o.SendPasswordReset = (c, ct) => c.Services
-            .GetRequiredService<SampleMailer>().SendPasswordResetAsync(c.User, c.Token, ct);
+            .GetRequiredService<SampleMailer>().SendPasswordResetAsync(c.User, c.ConfirmedEmail, c.ConfirmedPhoneNumber, c.Token, ct);
     });
 ```
 
@@ -200,7 +200,8 @@ builder.Services.AddAdminKit(/* as in step 2 */)
 - **Capabilities.** Profile edit and block are on. Change email needs
   `SendEmailChangeConfirmation` and `NotifyOldEmail` (or `SkipOldEmailNotice = true`); password
   reset needs `SendPasswordReset`. You send the messages; the store gives you the token for the
-  link. Never log the token.
+  link. Never log the token. Send a reset only to `ConfirmedEmail` or `ConfirmedPhoneNumber` (one
+  of them can be null), never to `User.Email`, which can be unconfirmed.
 - **Sessions.** A block sets a new security stamp. Open cookie sessions end at your next stamp
   check (`SecurityStampValidatorOptions.ValidationInterval`, 30 minutes by default; set 5 minutes
   or less). Bearer tokens and JWTs are not checked against the stamp: end them in

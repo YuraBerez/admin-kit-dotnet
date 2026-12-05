@@ -34,7 +34,9 @@ All notable changes are listed here. The format follows
   then the optional `OnBlockChanged`. New `AdminIdentityCallbackException`: a host callback that
   throws gives this exception without the original text, inner exception or data (they can hold
   the token). The built-in field labels and the store messages are in the package strings
-  (`identity.*` keys). Guide: `docs/identity.md`.
+  (`identity.*` keys). An editable field on an account-security member (`Email`,
+  `EmailConfirmed`, `PhoneNumberConfirmed`, `PasswordHash`, the stamps, the lockout members,
+  `TwoFactorEnabled`, `Id`, the normalized names) fails the registration. Guide: `docs/identity.md`.
 
 - Sample host and getting-started guide (#10): `samples/AdminKit.Sample` is a runnable host on
   the docker-compose PostgreSQL with one custom module (`samples/AdminKit.Sample.Module`: page,

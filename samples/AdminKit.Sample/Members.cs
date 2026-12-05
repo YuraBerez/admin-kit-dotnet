@@ -49,11 +49,25 @@ public sealed partial class SampleMailer(ILogger<SampleMailer> logger)
         return Task.CompletedTask;
     }
 
-    /// <summary>Sends the password reset link to a confirmed address.</summary>
-    public Task SendPasswordResetAsync(Member member, string token, CancellationToken cancellationToken)
+    /// <summary>
+    /// Sends the password reset link, only to a confirmed address: the confirmed email, else the
+    /// confirmed phone number. Never to <c>member.Email</c> or <c>member.PhoneNumber</c>, which can
+    /// be unconfirmed. AdminKit calls the sender only when one of the two is set.
+    /// </summary>
+    public Task SendPasswordResetAsync(Member member, string? confirmedEmail, string? confirmedPhoneNumber, string token, CancellationToken cancellationToken)
     {
         _ = token;
-        LogSent(logger, "password reset", member.Id);
+        if (confirmedEmail is not null)
+        {
+            // A real mailer sends the link with the token to confirmedEmail.
+            LogSent(logger, "password reset email", member.Id);
+        }
+        else if (confirmedPhoneNumber is not null)
+        {
+            // A real sender sends the link with the token by text message to confirmedPhoneNumber.
+            LogSent(logger, "password reset text message", member.Id);
+        }
+
         return Task.CompletedTask;
     }
 
