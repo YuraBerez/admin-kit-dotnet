@@ -26,7 +26,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- Sets RequiresAspNetWebAssets in the host, so that it gets _framework/blazor.web.js (#70). -->
+    <!-- Warns (ADMINKIT001) when a web host lacks RequiresAspNetWebAssets; a package cannot set it (#70). -->
     <None Include="buildTransitive\AdminKit.targets" Pack="true" PackagePath="buildTransitive" />
   </ItemGroup>
 

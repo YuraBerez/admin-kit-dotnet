@@ -36,4 +36,12 @@ public sealed class PackagedHostTests : IClassFixture<PackagedHost>, IAsyncLifet
 
         Assert.Contains("warning ADMINKIT001", output, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public async Task AdminKitSuppressWebAssetsCheck_silences_the_warning()
+    {
+        var (_, output) = await _host.BuildAsync("suppressed", "<AdminKitSuppressWebAssetsCheck>true</AdminKitSuppressWebAssetsCheck>");
+
+        Assert.DoesNotContain("ADMINKIT001", output, StringComparison.Ordinal);
+    }
 }

@@ -15,6 +15,8 @@ public sealed class PackagedHost : IAsyncLifetime
     private readonly string _work = Path.Combine(Path.GetTempPath(), "adminkit-package-test-" + Guid.NewGuid().ToString("N"));
     private string _version = string.Empty;
 
+    private static readonly TimeSpan CommandTimeout = TimeSpan.FromMinutes(5);
+
     private string Feed => Path.Combine(_work, "feed");
 
     private string PackagesCache => Path.Combine(_work, "packages");
@@ -25,7 +27,7 @@ public sealed class PackagedHost : IAsyncLifetime
         var root = FindRepositoryRoot();
         foreach (var project in new[] { "AdminKit.Abstractions", "AdminKit" })
         {
-            var pack = await RunAsync(root, "dotnet", ["pack", Path.Combine("src", project), "-c", "Release", "-o", Feed]);
+            var pack = await RunAsync(root, "dotnet", ["pack", Path.Combine("src", project), "-c", "Release", "--no-build", "--no-restore", "-o", Feed]);
             Assert.True(pack.ExitCode == 0, pack.Output);
         }
 
@@ -94,7 +96,7 @@ public sealed class PackagedHost : IAsyncLifetime
             app.Run();
             """);
 
-        var build = await RunAsync(dir, "dotnet", ["build", "-c", "Release"]);
+        var build = await RunAsync(dir, "dotnet", ["build", "-c", "Release", "-nodeReuse:false", "--disable-build-servers"]);
         Assert.True(build.ExitCode == 0, build.Output);
         return (dir, build.Output);
     }
@@ -163,7 +165,17 @@ public sealed class PackagedHost : IAsyncLifetime
         })!;
         var output = process.StandardOutput.ReadToEndAsync();
         var error = process.StandardError.ReadToEndAsync();
-        await process.WaitForExitAsync();
+        using var timeout = new CancellationTokenSource(CommandTimeout);
+        try
+        {
+            await process.WaitForExitAsync(timeout.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            process.Kill(entireProcessTree: true);
+            throw new TimeoutException($"'{file} {string.Join(' ', args)}' ran longer than {CommandTimeout}.");
+        }
+
         return (process.ExitCode, await output + await error);
     }
 
