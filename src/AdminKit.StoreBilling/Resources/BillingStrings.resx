@@ -484,4 +484,56 @@
     <value>The catalog could not be loaded, so access cannot be granted now.</value>
     <comment>The grant form needs the catalog.</comment>
   </data>
+  <data name="BillingDeadLettersTitle" xml:space="preserve">
+    <value>Dead letters</value>
+    <comment>Menu item and page title: store notifications that the host could not process.</comment>
+  </data>
+  <data name="BillingDeadLettersHint" xml:space="preserve">
+    <value>These store notifications failed too many times. Fix the cause, then requeue the notification with your own tools.</value>
+    <comment>Dead-letter page: the admin cannot requeue here.</comment>
+  </data>
+  <data name="BillingDeadLettersNotSetUp" xml:space="preserve">
+    <value>Dead letters are not set up. The application must register a dead-letter store (UseDeadLetters).</value>
+    <comment>Dead-letter page without a host store.</comment>
+  </data>
+  <data name="BillingDeadLettersEmpty" xml:space="preserve">
+    <value>No dead letters.</value>
+    <comment>Dead-letter page: the queue is empty.</comment>
+  </data>
+  <data name="BillingAllStores" xml:space="preserve">
+    <value>All stores</value>
+    <comment>Store filter: no filter.</comment>
+  </data>
+  <data name="BillingReceivedAt" xml:space="preserve">
+    <value>Received</value>
+    <comment>Column: when the host received the notification (UTC).</comment>
+  </data>
+  <data name="BillingNotificationId" xml:space="preserve">
+    <value>Notification ID</value>
+    <comment>Column: the store notification ID.</comment>
+  </data>
+  <data name="BillingAttempts" xml:space="preserve">
+    <value>Attempts</value>
+    <comment>Column: count of processing attempts.</comment>
+  </data>
+  <data name="BillingDeadLetteredAt" xml:space="preserve">
+    <value>Dead lettered</value>
+    <comment>Column: when the notification moved to the dead-letter queue (UTC).</comment>
+  </data>
+  <data name="BillingLastError" xml:space="preserve">
+    <value>Last error</value>
+    <comment>Column: the error text of the host.</comment>
+  </data>
+  <data name="BillingPageOf" xml:space="preserve">
+    <value>Page {0} of {1} ({2} items)</value>
+    <comment>Paging. {0} page, {1} pages, {2} items.</comment>
+  </data>
+  <data name="BillingPageN" xml:space="preserve">
+    <value>Page {0}</value>
+    <comment>Paging without a total count. {0} page.</comment>
+  </data>
+  <data name="BillingPageSize" xml:space="preserve">
+    <value>Rows per page</value>
+    <comment>Paging: page size select.</comment>
+  </data>
 </root>

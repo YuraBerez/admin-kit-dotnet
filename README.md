@@ -27,6 +27,7 @@ PostgreSQL database, behind its own authentication.
 |---|---|
 | `AdminKit` | The host: `AddAdminKit`, `MapAdminKit`, the admin UI and database |
 | `AdminKit.Abstractions` | Host libraries and modules: contracts only, no package dependencies |
+| `AdminKit.StoreBilling` | Subscriptions module (v0.2): admin UI over StoreBilling.Entitlements. Guide: [docs/store-billing.md](docs/store-billing.md) |
 
 ## Requirements
 

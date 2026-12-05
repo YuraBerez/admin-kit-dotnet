@@ -166,6 +166,11 @@ public sealed class Program
                 {
                     b.MapUserType("customer");
                 }
+
+                if (billing != "module-only")
+                {
+                    b.UseDeadLetters<TestDeadLetterStore>();
+                }
             });
             if (billing != "module-only")
             {

@@ -327,8 +327,7 @@ All notable changes are listed here. The format follows
   the menu group Billing and the read-only catalog page `/billing/catalog` (products, entitlements
   and features of the host catalog; without an `IEntitlementCatalogStore` it says that the catalog
   comes from the application code). Every StoreBilling call runs in its own scope with the
-  timeout. The start fails without `IEntitlementService` and `IEntitlementStore`. Catalog edits,
-  the subscriptions tab and the dead-letter view come in the next parts.
+  timeout. The start fails without `IEntitlementService` and `IEntitlementStore`.
 - Subscriptions (#12, part 2): catalog edits. With an `IEntitlementCatalogStore` and
   `billing.catalog` (MFA), the catalog page has inline forms to add, change and remove a product
   (store, product ID, optional plan and offer ID, display name, entitlements), an entitlement
@@ -354,6 +353,19 @@ All notable changes are listed here. The format follows
   while a write runs, and after a write timeout the grants load again before the next submit.
   `MapUserType` now needs a registered user type (the start fails otherwise) and maps at most 8
   user types.
+- Subscriptions (#12, part 4): the dead-letter view. The host implements
+  `IAdminBillingDeadLetterStore` (`ListAsync` with `AdminBillingDeadLetterQuery`: store filter,
+  zero-based page, page size 1 to 100; returns `AdminBillingDeadLetterList` with
+  `AdminBillingDeadLetter` items, which have no payload member) over its own notification inbox
+  and registers it with `AdminStoreBillingOptions.UseDeadLetters<TStore>()` (scoped, once). The
+  menu group Billing then gets "Dead letters": the page `/billing/dead-letters` (`billing.read`)
+  shows received at, store, environment, kind, notification ID, attempts, dead lettered at and
+  the last error (first 2,000 characters, plain text), with a store filter and paging (25, 50,
+  100; `HasMore` when the store gives no total count). View only: no requeue or discard. Items
+  with an empty or too long ID are skipped and extra items are dropped, with a warning. Without a
+  dead-letter store the page says that dead letters are not set up. New host guide
+  `docs/store-billing.md`; the sample host registers StoreBilling with the in-memory store and a
+  sample dead-letter store.
 
 ### Changed
 

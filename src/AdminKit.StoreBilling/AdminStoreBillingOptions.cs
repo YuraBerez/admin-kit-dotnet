@@ -21,6 +21,7 @@ public sealed partial class AdminStoreBillingOptions
     private readonly Dictionary<string, string> _subjectTypes = new(StringComparer.Ordinal);
     private readonly List<string> _userTypes = [];
     private TimeSpan _operationTimeout = TimeSpan.FromSeconds(30);
+    private Type? _deadLetterStore;
 
     internal AdminStoreBillingOptions()
     {
@@ -93,8 +94,28 @@ public sealed partial class AdminStoreBillingOptions
         return this;
     }
 
+    /// <summary>
+    /// Registers the host's dead-letter store (scoped) and adds the "Dead letters" page to the
+    /// Billing menu. The page only reads the store (<c>billing.read</c>). Without this call the
+    /// menu has no dead-letter item, and the page says that dead letters are not set up.
+    /// </summary>
+    /// <typeparam name="TStore">The host's implementation over its notification inbox.</typeparam>
+    /// <returns>These options.</returns>
+    /// <exception cref="InvalidOperationException">A dead-letter store is already set.</exception>
+    public AdminStoreBillingOptions UseDeadLetters<TStore>()
+        where TStore : class, IAdminBillingDeadLetterStore
+    {
+        if (_deadLetterStore is not null)
+        {
+            throw new InvalidOperationException($"The dead-letter store is already set to {_deadLetterStore.Name}.");
+        }
+
+        _deadLetterStore = typeof(TStore);
+        return this;
+    }
+
     /// <summary>A snapshot of the options for the services.</summary>
-    internal BillingSettings Build() => new(new Dictionary<string, string>(_subjectTypes, StringComparer.Ordinal), _operationTimeout, [.. _userTypes]);
+    internal BillingSettings Build() => new(new Dictionary<string, string>(_subjectTypes, StringComparer.Ordinal), _operationTimeout, [.. _userTypes], _deadLetterStore);
 
     [GeneratedRegex("^[a-z][a-z0-9_]*$", RegexOptions.CultureInvariant)]
     private static partial Regex UserTypePattern();

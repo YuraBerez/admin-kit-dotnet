@@ -7,8 +7,9 @@ public static class AdminKitBuilderStoreBillingExtensions
 {
     /// <summary>
     /// Adds the billing module (ID <c>billing</c>): the permissions <c>billing.read</c>,
-    /// <c>billing.grant</c> and <c>billing.catalog</c>, the catalog page and the "Subscriptions"
-    /// tab on the user detail page of each mapped user type. The host registers
+    /// <c>billing.grant</c> and <c>billing.catalog</c>, the catalog page, the "Subscriptions"
+    /// tab on the user detail page of each mapped user type and, with
+    /// <see cref="AdminStoreBillingOptions.UseDeadLetters{TStore}"/>, the dead-letter page. The host registers
     /// StoreBilling and its entitlements store itself
     /// (<c>services.AddStoreBilling().AddEntitlements(...)</c>); the start fails without them.
     /// </summary>

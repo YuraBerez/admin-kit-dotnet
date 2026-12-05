@@ -27,6 +27,12 @@ internal sealed class BillingModule(BillingSettings settings) : IAdminModule
             .AddPages(typeof(BillingModule).Assembly)
             .AddMenuGroup(ModuleId, "BillingTitle", Icons.Material.Outlined.CardMembership, 1200)
             .AddMenuItem<CatalogPage>("BillingCatalogTitle", ModuleId, order: 1);
+        if (settings.DeadLetterStore is { } deadLetters)
+        {
+            builder.AddMenuItem<DeadLettersPage>("BillingDeadLettersTitle", ModuleId, order: 2);
+            builder.Services.AddScoped(typeof(IAdminBillingDeadLetterStore), deadLetters);
+        }
+
         for (var i = 0; i < settings.UserTypes.Count; i++)
         {
             SubscriptionsTabSlots.AddTab(builder, i, settings.UserTypes[i]);

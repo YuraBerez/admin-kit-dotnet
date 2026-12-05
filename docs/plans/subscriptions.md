@@ -619,3 +619,18 @@ PR 2 and PR 3 only need PR 1, so they can be reviewed in parallel.
   user type. (8) The plan's "two grants from one circuit use two `DbContext` instances" test is
   covered by the PR 1 child-scope unit tests (every call has its own scope); no separate
   integration test.
+- PR 4 (implementation): deviations and details. (1) The contract has two public constants,
+  `AdminBillingDeadLetterQuery.MaxPageSize` (100) and `AdminBillingDeadLetter.MaxIdLength` (200),
+  so a host can use the limits of section 3. (2) A second `UseDeadLetters` call throws
+  `InvalidOperationException` (one dead-letter store). (3) The service maps the items to internal
+  rows before the page: `LastError` is cut to 2,000 characters there, a negative `TotalCount` is
+  null, and the warnings for skipped and extra items are log events 1220 and 1221 (section 9).
+  (4) The store filter and the page stay in component state, not in the query string. (5) With a
+  store, the page shows the requeue text above the table; without one, "Dead letters are not set
+  up" names `UseDeadLetters` (section 6). (6) The test host registers its dead-letter store in
+  every `AdminKit:Billing` mode except `module-only`; the deny matrix has the dead-letter page.
+  (7) The sample host registers StoreBilling with the in-memory store, a small catalog and a
+  sample dead-letter store, but maps no user type: the sample on this base has no app user type
+  yet (the sample host PR for #10 adds `customer`). A comment shows `.MapUserType("customer")`;
+  the line is added when both are merged. (8) The host guide is `docs/store-billing.md`
+  (section 15). Gap G5 has no SDK issue yet; the guide lists it as a known limit.

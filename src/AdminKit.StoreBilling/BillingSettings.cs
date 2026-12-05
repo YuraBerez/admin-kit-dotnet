@@ -4,4 +4,5 @@ namespace AdminKit.StoreBilling;
 /// <param name="SubjectTypes">The StoreBilling subject type of each mapped AdminKit user type.</param>
 /// <param name="OperationTimeout">The timeout of one StoreBilling call.</param>
 /// <param name="UserTypes">The mapped user types in the order of the <c>MapUserType</c> calls.</param>
-internal sealed record BillingSettings(IReadOnlyDictionary<string, string> SubjectTypes, TimeSpan OperationTimeout, IReadOnlyList<string> UserTypes);
+/// <param name="DeadLetterStore">The <see cref="IAdminBillingDeadLetterStore"/> implementation of <c>UseDeadLetters</c>, or null.</param>
+internal sealed record BillingSettings(IReadOnlyDictionary<string, string> SubjectTypes, TimeSpan OperationTimeout, IReadOnlyList<string> UserTypes, Type? DeadLetterStore = null);

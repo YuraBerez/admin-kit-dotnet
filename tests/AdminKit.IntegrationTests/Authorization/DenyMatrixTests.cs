@@ -45,6 +45,7 @@ public sealed class DenyMatrixTests(PostgresFixture postgres) : IClassFixture<Po
         new(typeof(UserDetail), "/users/vendor/details?id=c-1", "vendor"),
         new(typeof(UserDetail), "/users/Customer/details?id=c-1", "Customer"),
         new(typeof(CatalogPage), "/billing/catalog"),
+        new(typeof(DeadLettersPage), "/billing/dead-letters"),
     ];
 
     [Fact]

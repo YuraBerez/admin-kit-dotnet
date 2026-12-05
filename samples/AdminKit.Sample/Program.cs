@@ -1,4 +1,5 @@
 using AdminKit;
+using AdminKit.Sample;
 using Npgsql;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -7,11 +8,17 @@ string ConnectionString() => builder.Configuration.GetConnectionString("AdminKit
     ?? throw new InvalidOperationException("The connection string 'AdminKit' is not set.");
 
 builder.Services.AddSingleton(_ => NpgsqlDataSource.Create(ConnectionString()));
+// StoreBilling with the in-memory entitlements store and a small catalog (see SampleBilling.cs).
+builder.Services.AddSampleStoreBilling();
+
 builder.Services.AddAdminKit(o =>
 {
     o.UseNpgsql(ConnectionString());
     o.TotpIssuer = "AdminKit Sample";
-});
+})
+    // The billing module: catalog page and dead-letter page. With an app user type, also map it
+    // (for example .MapUserType("customer")) to get the "Subscriptions" tab on its detail page.
+    .AddStoreBilling(b => b.UseDeadLetters<SampleDeadLetterStore>());
 
 // Outside Development, persist the Data Protection keys (for example PersistKeysToFileSystem on a
 // shared volume), or AdminKit stops the start: TOTP secrets and admin cookies need the keys.

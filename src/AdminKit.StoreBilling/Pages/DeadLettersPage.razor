@@ -1,0 +1,196 @@
+@page "/billing/dead-letters"
+@using System.ComponentModel
+@using AdminKit.Components
+@using AdminKit.StoreBilling
+@using Microsoft.AspNetCore.Components
+@using Microsoft.AspNetCore.Components.Web
+@using Microsoft.Extensions.Localization
+@using MudBlazor
+@using global::StoreBilling
+@namespace AdminKit.StoreBilling.Pages
+@attribute [EditorBrowsable(EditorBrowsableState.Never)]
+@attribute [AdminPermission(BillingPermissions.Read)]
+@implements IDisposable
+@inject BillingService Billing
+@inject IStringLocalizer<BillingStrings> L
+@* The dead letters of the host's store notification inbox (docs/plans/subscriptions.md, section
+   6), through IAdminBillingDeadLetterStore. View only: no requeue or discard. A store filter and
+   server paging (TotalCount, or HasMore when the store does not count). The filter and the page
+   stay in component state. Every value is text with Razor encoding; the error text is cut to
+   2,000 characters by the service. The page is public only because the router needs a public
+   type; it is not a contract. *@
+<AdminPage Title="@L["BillingDeadLettersTitle"]">
+  @if (_notSetUp)
+  {
+    <MudAlert Severity="Severity.Info" Class="adminkit-billing-not-set-up mt-4">@L["BillingDeadLettersNotSetUp"]</MudAlert>
+  }
+  else
+  {
+    <MudText Typo="Typo.body2" Class="adminkit-billing-dead-letters-hint mt-2">@L["BillingDeadLettersHint"]</MudText>
+    <MudGrid Spacing="2" Class="mt-2">
+      <MudItem xs="12" sm="6" md="3">
+        <MudSelect T="Store?" Value="_store" ValueChanged="StoreChangedAsync" Label="@L["BillingStore"]" Class="adminkit-billing-store-filter">
+          <MudSelectItem T="Store?" Value="@((Store?)null)">@L["BillingAllStores"]</MudSelectItem>
+          @foreach (var store in Enum.GetValues<Store>())
+          {
+            <MudSelectItem T="Store?" Value="@((Store?)store)">@store</MudSelectItem>
+          }
+        </MudSelect>
+      </MudItem>
+    </MudGrid>
+
+    @if (_error is not null)
+    {
+      <MudAlert Severity="Severity.Error" Class="adminkit-billing-error mt-4">
+        @_error
+        @if (_canRetry)
+        {
+          <MudButton Variant="Variant.Text" Size="Size.Small" OnClick="LoadAsync" Class="adminkit-billing-retry">@L["BillingRetry"]</MudButton>
+        }
+      </MudAlert>
+    }
+    else if (_page is null)
+    {
+      <MudProgressLinear Indeterminate="true" Class="adminkit-billing-loading mt-4" />
+    }
+    else
+    {
+      @if (_page.Items.Count == 0)
+      {
+        <MudText Typo="Typo.body1" Class="adminkit-billing-empty mt-4">@L["BillingDeadLettersEmpty"]</MudText>
+      }
+      else
+      {
+        <MudSimpleTable Dense="true" Hover="true" Class="adminkit-billing-dead-letters mt-4">
+          <thead>
+            <tr>
+              <th>@L["BillingReceivedAt"]</th>
+              <th>@L["BillingStore"]</th>
+              <th>@L["BillingEnvironment"]</th>
+              <th>@L["BillingKind"]</th>
+              <th>@L["BillingNotificationId"]</th>
+              <th>@L["BillingAttempts"]</th>
+              <th>@L["BillingDeadLetteredAt"]</th>
+              <th>@L["BillingLastError"]</th>
+            </tr>
+          </thead>
+          <tbody>
+            @foreach (var item in _page.Items)
+            {
+              <tr @key="item.Id" class="adminkit-billing-dead-letter" data-id="@item.Id">
+                <td>@GrantInput.Format(item.ReceivedAt)</td>
+                <td>@item.Store</td>
+                <td>@item.Environment</td>
+                <td>@item.Kind</td>
+                <td>@item.NotificationId</td>
+                <td>@item.Attempts</td>
+                <td>@(item.DeadLetteredAt is { } at ? GrantInput.Format(at) : null)</td>
+                <td>@item.LastError</td>
+              </tr>
+            }
+          </tbody>
+        </MudSimpleTable>
+      }
+
+      <div class="adminkit-billing-paging d-flex align-center gap-2 mt-4">
+        <MudButton Variant="Variant.Outlined" Size="Size.Small" Disabled="@(_pageIndex == 0)" OnClick="@(() => PageChangedAsync(_pageIndex - 1))" Class="adminkit-billing-previous">@L["BillingPrevious"]</MudButton>
+        <MudText Typo="Typo.body2" Class="adminkit-billing-page">@PageText()</MudText>
+        <MudButton Variant="Variant.Outlined" Size="Size.Small" Disabled="@(!HasNext())" OnClick="@(() => PageChangedAsync(_pageIndex + 1))" Class="adminkit-billing-next">@L["BillingNext"]</MudButton>
+        <MudSelect T="int" Value="_size" ValueChanged="SizeChangedAsync" Label="@L["BillingPageSize"]" Dense="true" Class="adminkit-billing-size">
+          @foreach (var size in PageSizes)
+          {
+            <MudSelectItem T="int" Value="@size">@size</MudSelectItem>
+          }
+        </MudSelect>
+      </div>
+    }
+  }
+</AdminPage>
+
+@code {
+    /// <summary>The page sizes of the table.</summary>
+    internal static readonly int[] PageSizes = [25, 50, 100];
+
+    private readonly CancellationTokenSource _disposed = new();
+    private CancellationTokenSource? _load;
+    private int _version;
+    private DeadLetterPage? _page;
+    private Store? _store;
+    private int _pageIndex;
+    private int _size = PageSizes[0];
+    private bool _notSetUp;
+    private string? _error;
+    private bool _canRetry;
+
+    /// <inheritdoc />
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        _disposed.Cancel();
+        _disposed.Dispose();
+        _load?.Dispose();
+    }
+
+    /// <summary>The store filter changed: the first page of that store.</summary>
+    internal Task StoreChangedAsync(Store? store)
+    {
+        _store = store;
+        _pageIndex = 0;
+        return LoadAsync();
+    }
+
+    /// <summary>The page size changed: the first page with that size.</summary>
+    internal Task SizeChangedAsync(int size)
+    {
+        _size = PageSizes.Contains(size) ? size : PageSizes[0];
+        _pageIndex = 0;
+        return LoadAsync();
+    }
+
+    private Task PageChangedAsync(int pageIndex)
+    {
+        _pageIndex = Math.Max(0, pageIndex);
+        return LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        // A newer load cancels the older one, so a slow page never replaces a newer one.
+        var version = ++_version;
+        _load?.Cancel();
+        _load?.Dispose();
+        _load = CancellationTokenSource.CreateLinkedTokenSource(_disposed.Token);
+        var token = _load.Token;
+        _page = null;
+        _error = null;
+        try
+        {
+            var page = await Billing.ListDeadLettersAsync(_store, _pageIndex, _size, token);
+            if (version == _version)
+            {
+                _notSetUp = page is null;
+                _page = page;
+            }
+        }
+        catch (AdminForbiddenException) when (version == _version)
+        {
+            (_error, _canRetry) = (L["BillingForbidden"], false);
+        }
+        catch (BillingException ex) when (version == _version)
+        {
+            (_error, _canRetry) = (ex.TimedOut ? L["BillingReadTimeout"] : L["BillingReadFailed"], true);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            // A newer load or the end of the page.
+        }
+    }
+
+    private bool HasNext() => _page is { } page && (page.TotalCount is { } total ? (long)(_pageIndex + 1) * _size < total : page.HasMore);
+
+    private string PageText() => _page?.TotalCount is { } total
+        ? L["BillingPageOf", _pageIndex + 1, Math.Max(1, (total + _size - 1) / _size), total]
+        : L["BillingPageN", _pageIndex + 1];
+}
