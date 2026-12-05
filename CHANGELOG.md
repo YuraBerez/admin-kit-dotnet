@@ -24,6 +24,17 @@ All notable changes are listed here. The format follows
   list page `/users/<key>` (search, filters, sort, paging; the search text never goes into the
   URL). Store calls run in a new scope with the acting admin, with a timeout per type. Start
   checks for keys, fields, capabilities and the timeout.
+- App users (#8, part 2): the user detail page `/users/<key>/details?id=<id>` (header with the
+  pending email, every field, the user tabs of modules), the profile edit form (only the changed
+  fields go to `IAdminUserProfileStore.UpdateProfileAsync`, with the version of the loaded user
+  and an optional reason) and the email change (`IAdminUserEmailStore.RequestEmailChangeAsync`,
+  with a required reason; needs an MFA session). The field checks run in the form and again on
+  the server. Before a write, AdminKit checks `users.<key>.read` and the write permission on the
+  database, and calls `FindAsync` of the same store: a user that the store of the type does not
+  find is not changed. Both writes are audited as `users.<key>.edit` and
+  `users.<key>.change_email` (attempted, then succeeded or failed with `not_found`, `invalid`,
+  `conflict`, `rejected` or the exception type); the audit holds field keys, values only of
+  fields with `AuditValues`, and never an email address or a store message.
 - Admin management (#4): `/admins` (admins with roles, MFA, status and last sign-in; open
   invitations with revoke), `/admins/invite` (email and roles; the one-time link is shown once)
   and `/admins/{id}` (roles, deactivate, reactivate, delete, unlock, password reset link, MFA reset,

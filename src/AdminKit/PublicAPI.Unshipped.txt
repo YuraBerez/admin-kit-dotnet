@@ -218,3 +218,12 @@ AdminKit.Shell.UserList.UserList() -> void
 override AdminKit.Shell.UserList.OnInitialized() -> void
 override AdminKit.Shell.UserList.OnParametersSetAsync() -> System.Threading.Tasks.Task!
 ~override AdminKit.Shell.UserList.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+AdminKit.Shell.UserDetail
+AdminKit.Shell.UserDetail.Dispose() -> void
+AdminKit.Shell.UserDetail.Id.get -> string?
+AdminKit.Shell.UserDetail.Id.set -> void
+AdminKit.Shell.UserDetail.Type.get -> string!
+AdminKit.Shell.UserDetail.Type.set -> void
+AdminKit.Shell.UserDetail.UserDetail() -> void
+override AdminKit.Shell.UserDetail.OnParametersSetAsync() -> System.Threading.Tasks.Task!
+~override AdminKit.Shell.UserDetail.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void

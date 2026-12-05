@@ -29,6 +29,39 @@ internal interface IAdminUserService
     /// <exception cref="AdminForbiddenException">The admin may not read the type.</exception>
     /// <exception cref="AdminUserStoreException">The store failed or did not answer in time.</exception>
     Task<AdminUserDetails?> FindAsync(AdminUserType type, string userId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Changes profile fields of the user that the page loaded. Needs <c>users.&lt;key&gt;.read</c> and
+    /// <c>users.&lt;key&gt;.edit</c> (checked on the database path). Audited as <c>users.&lt;key&gt;.edit</c>.
+    /// </summary>
+    /// <param name="type">The user type.</param>
+    /// <param name="loaded">The details that the form showed: the user ID, the old values and the version.</param>
+    /// <param name="changes">Only the changed editable fields, by key, as values of their kinds.</param>
+    /// <param name="reason">The optional reason of the admin.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>The store result; <see cref="AdminUserError.NotFound"/> when the store does not know the user.</returns>
+    /// <exception cref="ArgumentException">A change or the reason breaks a rule (before any permission check or store call).</exception>
+    /// <exception cref="InvalidOperationException">The type does not use the capability EditProfile.</exception>
+    /// <exception cref="AdminForbiddenException">The admin may not edit the type.</exception>
+    /// <exception cref="AdminUserStoreException">The store failed or did not answer in time.</exception>
+    Task<AdminUserResult> UpdateProfileAsync(AdminUserType type, AdminUserDetails loaded, IReadOnlyDictionary<string, object?> changes, string? reason, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Starts an email change of the user that the page loaded. Needs <c>users.&lt;key&gt;.read</c> and
+    /// the sensitive <c>users.&lt;key&gt;.change_email</c> (checked on the database path). Audited as
+    /// <c>users.&lt;key&gt;.change_email</c>, without an address.
+    /// </summary>
+    /// <param name="type">The user type.</param>
+    /// <param name="loaded">The details that the page showed: the user ID and the current email.</param>
+    /// <param name="newEmail">The new email, trimmed.</param>
+    /// <param name="reason">The reason of the admin (required).</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>The store result; <see cref="AdminUserError.NotFound"/> when the store does not know the user.</returns>
+    /// <exception cref="ArgumentException">The email or the reason breaks a rule (before any permission check or store call).</exception>
+    /// <exception cref="InvalidOperationException">The type does not use the capability ChangeEmail.</exception>
+    /// <exception cref="AdminForbiddenException">The admin may not change the email (also: no MFA session).</exception>
+    /// <exception cref="AdminUserStoreException">The store failed or did not answer in time.</exception>
+    Task<AdminUserResult> RequestEmailChangeAsync(AdminUserType type, AdminUserDetails loaded, string newEmail, string reason, CancellationToken cancellationToken = default);
 }
 
 /// <summary>
@@ -38,9 +71,17 @@ internal interface IAdminUserService
 /// <see cref="AdminContext"/>. Each call has a token linked to the caller's token and the store
 /// timeout, and AdminKit stops waiting at the timeout even when the store ignores the token; the
 /// scope of such a call is disposed when the call ends.
+/// <para>
+/// A write checks its input first, then the permissions in a short unit of work (the database path,
+/// not the cache), then runs in one child scope: <see cref="IAdminAuditLog.WriteAroundAsync{T}(AdminAuditEntry, Func{CancellationToken, Task{T}}, Func{T, AdminAuditResult}, CancellationToken)"/>
+/// of that scope around a <see cref="IAdminUserStore.FindAsync"/> guard and the store write. When the
+/// guard does not find the user (type scope), the write returns not found and the write method is
+/// not called. A store exception or a cancel (also the timeout) is audited as failed with its type name.
+/// </para>
 /// </summary>
 internal sealed partial class AdminUserService(
     IAdminAuthorization authorization,
+    IAdminUnitOfWork unitOfWork,
     AdminContext context,
     IServiceScopeFactory scopes,
     TimeProvider time,
@@ -54,7 +95,7 @@ internal sealed partial class AdminUserService(
         AdminUserQueries.Check(type, query);
         await authorization.EnsurePermissionAsync(type.Permission(AdminUserVerbs.Read), cancellationToken).ConfigureAwait(false);
 
-        var list = await CallAsync(type, "search", null, (store, ct) => store.SearchAsync(query, ct), cancellationToken).ConfigureAwait(false);
+        var list = await CallAsync(type, "search", null, (store, _, ct) => store.SearchAsync(query, ct), cancellationToken).ConfigureAwait(false);
         if (list?.Items is null)
         {
             LogBadData(logger, type.Key, "search");
@@ -91,7 +132,7 @@ internal sealed partial class AdminUserService(
         }
 
         await authorization.EnsurePermissionAsync(type.Permission(AdminUserVerbs.Read), cancellationToken).ConfigureAwait(false);
-        var details = await CallAsync(type, "find", userId, (store, ct) => store.FindAsync(userId, ct), cancellationToken).ConfigureAwait(false);
+        var details = await CallAsync(type, "find", userId, (store, _, ct) => store.FindAsync(userId, ct), cancellationToken).ConfigureAwait(false);
         if (details is null)
         {
             return null;
@@ -107,10 +148,130 @@ internal sealed partial class AdminUserService(
         return details;
     }
 
+    public Task<AdminUserResult> UpdateProfileAsync(AdminUserType type, AdminUserDetails loaded, IReadOnlyDictionary<string, object?> changes, string? reason, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(type);
+        ArgumentNullException.ThrowIfNull(loaded);
+        ArgumentNullException.ThrowIfNull(changes);
+        CheckUser(loaded);
+        if (changes.Count == 0)
+        {
+            throw new ArgumentException("No field changed.", nameof(changes));
+        }
+
+        foreach (var (key, value) in changes)
+        {
+            // The message names the key, never the value (it can be personal data).
+            var error = type.Field(key) is { } field ? AdminUserEdits.Check(field, value) : "not a field";
+            if (error is not null)
+            {
+                throw new ArgumentException($"The change of '{key}' breaks a rule of the user type '{type.Key}' ({error}).", nameof(changes));
+            }
+        }
+
+        if (AdminUserEdits.CheckReason(reason, required: false, out var trimmed) is not null)
+        {
+            throw new ArgumentException("The reason must be at most 1,000 characters.", nameof(reason));
+        }
+
+        RequireCapability(type, AdminUserCapabilities.EditProfile);
+        var copy = new Dictionary<string, object?>(changes, StringComparer.Ordinal);
+        var change = new AdminUserProfileChange { UserId = loaded.Id, Changes = copy, Version = loaded.Version, Reason = trimmed };
+        var entry = new AdminAuditEntry(
+            type.Permission(AdminUserVerbs.Edit),
+            type.Key,
+            loaded.Id,
+            Before: AdminUserAudit.Profile(type, copy, k => loaded.Values.GetValueOrDefault(k)),
+            Reason: trimmed);
+        var after = AdminUserAudit.Profile(type, copy, k => copy[k]);
+        return WriteAsync(type, AdminUserVerbs.Edit, "edit", loaded.Id, entry, after, (store, ct) => ((IAdminUserProfileStore)store).UpdateProfileAsync(change, ct), cancellationToken);
+    }
+
+    public Task<AdminUserResult> RequestEmailChangeAsync(AdminUserType type, AdminUserDetails loaded, string newEmail, string reason, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(type);
+        ArgumentNullException.ThrowIfNull(loaded);
+        CheckUser(loaded);
+        if (AdminUserEdits.CheckEmail(newEmail, loaded.Email) is { } error)
+        {
+            throw new ArgumentException($"The new email breaks a rule ({error}).", nameof(newEmail));
+        }
+
+        if (AdminUserEdits.CheckReason(reason, required: true, out var trimmed) is not null)
+        {
+            throw new ArgumentException("The reason is required and must be at most 1,000 characters.", nameof(reason));
+        }
+
+        RequireCapability(type, AdminUserCapabilities.ChangeEmail);
+        var change = new AdminUserEmailChange { UserId = loaded.Id, NewEmail = newEmail, Reason = trimmed! };
+        var entry = new AdminAuditEntry(type.Permission(AdminUserVerbs.ChangeEmail), type.Key, loaded.Id, Reason: trimmed);
+        return WriteAsync(type, AdminUserVerbs.ChangeEmail, "change_email", loaded.Id, entry, AdminUserAudit.EmailChange(type), (store, ct) => ((IAdminUserEmailStore)store).RequestEmailChangeAsync(change, ct), cancellationToken);
+    }
+
+    private static void CheckUser(AdminUserDetails loaded)
+    {
+        if (loaded.Id is not { Length: > 0 and <= MaxUserIdLength })
+        {
+            throw new ArgumentException("The user ID must be 1 to 200 characters.", nameof(loaded));
+        }
+    }
+
+    private static void RequireCapability(AdminUserType type, AdminUserCapabilities capability)
+    {
+        if (!type.Has(capability))
+        {
+            throw new InvalidOperationException($"The user type '{type.Key}' does not use the capability {capability}.");
+        }
+    }
+
+    private async Task<AdminUserResult> WriteAsync(
+        AdminUserType type,
+        string verb,
+        string operation,
+        string userId,
+        AdminAuditEntry entry,
+        object? after,
+        Func<IAdminUserStore, CancellationToken, Task<AdminUserResult>> write,
+        CancellationToken cancellationToken)
+    {
+        // The control: a short unit, so the check reads the database and not the cache (a revoke
+        // after the page rendered denies the write). The detail page that holds the control needs read.
+        await unitOfWork.ExecuteAsync(
+            async ct =>
+            {
+                await authorization.EnsurePermissionAsync(type.Permission(AdminUserVerbs.Read), ct).ConfigureAwait(false);
+                await authorization.EnsurePermissionAsync(type.Permission(verb), ct).ConfigureAwait(false);
+                return true;
+            },
+            cancellationToken).ConfigureAwait(false);
+
+        return await CallAsync(
+            type,
+            operation,
+            userId,
+            (store, services, ct) => services.GetRequiredService<IAdminAuditLog>().WriteAroundAsync(
+                entry,
+                async c =>
+                {
+                    // Type scope guard: a user that the store of this type does not find is not changed.
+                    var found = await store.FindAsync(userId, c).ConfigureAwait(false);
+                    if (found is null || !string.Equals(found.Id, userId, StringComparison.Ordinal))
+                    {
+                        return AdminUserResult.NotFound();
+                    }
+
+                    return await write(store, c).ConfigureAwait(false)
+                        ?? throw new InvalidOperationException($"The user store of type '{type.Key}' returned null from {operation}. Return an AdminUserResult.");
+                },
+                r => AdminUserAudit.Result(type, r, after),
+                ct),
+            cancellationToken).ConfigureAwait(false);
+    }
+
     private static readonly TimeSpan CancellationGrace = TimeSpan.FromSeconds(5);
 
-    /// <summary>Runs one store call in a child scope with the timeout of the type.</summary>
-    internal async Task<T> CallAsync<T>(AdminUserType type, string operation, string? userId, Func<IAdminUserStore, CancellationToken, Task<T>> call, CancellationToken cancellationToken)
+    /// <summary>Runs one store call in a child scope with the timeout of the type. The call gets the store and the services of the scope.</summary>
+    internal async Task<T> CallAsync<T>(AdminUserType type, string operation, string? userId, Func<IAdminUserStore, IServiceProvider, CancellationToken, Task<T>> call, CancellationToken cancellationToken)
     {
         var scope = scopes.CreateAsyncScope();
         Task<T>? task = null;
@@ -120,7 +281,7 @@ internal sealed partial class AdminUserService(
         {
             scope.ServiceProvider.GetRequiredService<AdminContext>().CopyFrom(context);
             var store = scope.ServiceProvider.GetRequiredKeyedService<IAdminUserStore>(type.Key);
-            task = call(store, linked.Token);
+            task = call(store, scope.ServiceProvider, linked.Token);
             return await task.WaitAsync(linked.Token).ConfigureAwait(false);
         }
         catch (OperationCanceledException ex) when (timeout.IsCancellationRequested && !cancellationToken.IsCancellationRequested)

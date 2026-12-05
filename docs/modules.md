@@ -174,6 +174,17 @@ public sealed class CustomerStore(ShopDbContext db) : IAdminUserStore, IAdminUse
    it, the list pages with `HasMore`.
 7. **Personal data.** AdminKit never logs the search text, filter values or field values, and
    never puts the search text or a Text filter value in a URL. Do the same in the store.
+8. **Writes.** AdminKit calls `FindAsync` in the same scope before every write and skips the
+   write when it returns null. `UpdateProfileAsync` gets only the changed editable fields, with
+   values that passed the field rules, and `Version` from the details that the form showed:
+   return `AdminUserResult.Conflict()` for a stale version. `RequestEmailChangeAsync` gets a
+   trimmed, syntax-checked address that differs from the current one; send the confirmation to
+   the new address and change the email only after the user confirms it. Set
+   `NotifiesOldEmail` when the store also tells the old address.
+9. **Results.** Return `NotFound`, `Invalid` (with messages by field key; they show on the
+   fields), `Conflict` or `Rejected` instead of throwing. `Message` and the field messages are a
+   strings key or text for the admin; they are never audited. An exception is audited as
+   `failed` with its type name and the admin sees a general error.
 
 ## Trust model
 

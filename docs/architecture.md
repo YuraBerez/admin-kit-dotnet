@@ -1120,6 +1120,26 @@ builder.Services.AddAdminKit(o => o.UseNpgsql(cs))
   store ignores the token; the scope of that call is disposed when the call ends. A store
   exception is logged (user type, operation, user ID; never search text or field values) and
   the page shows a general error. Items without an ID or display name are skipped.
+- **Detail page.** `/users/{type}/details?id=...` renders the header, the profile, the controls
+  and the user tabs (`AdminUserTabs` with `AdminUserRef(type, id)`) only after `FindAsync` of that
+  type's store returned the user; otherwise it shows "not found" and no tab gets the user. The
+  "Edit" button needs `users.<key>.edit` and the capability; the "Change email" button needs the
+  capability and `users.<key>.change_email`, and it shows also when only the MFA step is missing
+  (the write then goes to the step-up page through the layout). The email change is an inline
+  form on the page. The edit form uses text inputs (dates `yyyy-MM-dd`, times in UTC) and lists
+  for Boolean and Choice fields; it sends only the changed fields.
+- **Writes.** `AdminUserService.UpdateProfileAsync` and `RequestEmailChangeAsync` check the input
+  first (field rules per kind, the email, the reason: invalid input is refused before any
+  permission check, store call or audit entry), then `users.<key>.read` and the write permission
+  in a short unit of work (the database path), then run in one child scope:
+  `IAdminAuditLog.WriteAroundAsync` of that scope around a `FindAsync` guard and the store write.
+  When the guard does not find the user, the write method is not called and the audit has
+  `failed` / `not_found`. The result mapper writes `succeeded` with the `after` shape, or
+  `failed` with `not_found`, `invalid (<declared field keys>)`, `conflict` or `rejected`. A store
+  exception or a timeout is `failed` with the exception type name. Shapes: profile edit
+  `{ "changed": [keys], "values": {key: value} }` (values only for `AuditValues` fields) before and
+  after; email change after `{ "pendingConfirmation": true, "oldAddressNotified": bool }`. The
+  audit never holds an email address or the store message.
 - **Type scope.** A store sees and changes only users of its own type. One store class that
   serves several keys reads its key with `[ServiceKey]` and filters by it.
 - A `Url` field value renders as a link only for an absolute `http`, `https` or `mailto` URI.

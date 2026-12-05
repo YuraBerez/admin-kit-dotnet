@@ -1129,4 +1129,152 @@
     <value>Page {0}</value>
     <comment>Paging text without a total; {0} page.</comment>
   </data>
+  <data name="UsersBack" xml:space="preserve">
+    <value>Back to the list</value>
+    <comment>Link from the user detail page to the list of the type.</comment>
+  </data>
+  <data name="UserEmailPending" xml:space="preserve">
+    <value>Pending: {0}</value>
+    <comment>The new email of a change that waits for confirmation; {0} is the new email.</comment>
+  </data>
+  <data name="UserEmailConfirmed" xml:space="preserve">
+    <value>Email confirmed</value>
+    <comment>Row of the user detail page.</comment>
+  </data>
+  <data name="UserLastSignIn" xml:space="preserve">
+    <value>Last sign-in</value>
+    <comment>Row of the user detail page.</comment>
+  </data>
+  <data name="UserNotFound" xml:space="preserve">
+    <value>The user does not exist.</value>
+    <comment>The user detail page: the store does not know the user of this type.</comment>
+  </data>
+  <data name="UserLoadFailed" xml:space="preserve">
+    <value>The user could not be loaded. The error is in the server log.</value>
+    <comment>The store call of the user detail page failed.</comment>
+  </data>
+  <data name="UserProfile" xml:space="preserve">
+    <value>Profile</value>
+    <comment>Heading of the profile card on the user detail page.</comment>
+  </data>
+  <data name="UserNoFields" xml:space="preserve">
+    <value>This user type has no profile fields.</value>
+    <comment>The profile card of a type without fields.</comment>
+  </data>
+  <data name="UserEdit" xml:space="preserve">
+    <value>Edit</value>
+    <comment>Button that opens the profile edit form.</comment>
+  </data>
+  <data name="UserReasonOptional" xml:space="preserve">
+    <value>Reason (optional)</value>
+    <comment>Reason field of the profile edit form.</comment>
+  </data>
+  <data name="UserReason" xml:space="preserve">
+    <value>Reason</value>
+    <comment>Required reason field, for example of the email change.</comment>
+  </data>
+  <data name="UserProfileSaved" xml:space="preserve">
+    <value>The profile is saved.</value>
+    <comment>The store saved the profile change.</comment>
+  </data>
+  <data name="UserChangeEmail" xml:space="preserve">
+    <value>Change email</value>
+    <comment>Button and heading of the email change.</comment>
+  </data>
+  <data name="UserNewEmail" xml:space="preserve">
+    <value>New email</value>
+    <comment>Field of the email change.</comment>
+  </data>
+  <data name="UserChangeEmailText" xml:space="preserve">
+    <value>The user gets a confirmation message at the new address. The email changes after the user confirms it.</value>
+    <comment>Text of the email change.</comment>
+  </data>
+  <data name="UserChangeEmailOldNotTold" xml:space="preserve">
+    <value>The current address is not told about this change.</value>
+    <comment>Text of the email change when the store does not tell the old address.</comment>
+  </data>
+  <data name="UserChangeEmailRun" xml:space="preserve">
+    <value>Send confirmation</value>
+    <comment>Button that starts the email change.</comment>
+  </data>
+  <data name="UserEmailChangeRequested" xml:space="preserve">
+    <value>The confirmation message is sent. The email changes after the user confirms it.</value>
+    <comment>The store started the email change.</comment>
+  </data>
+  <data name="UserFieldNotEditable" xml:space="preserve">
+    <value>This field cannot be changed.</value>
+    <comment>Field error.</comment>
+  </data>
+  <data name="UserFieldRequired" xml:space="preserve">
+    <value>Enter a value.</value>
+    <comment>Field error.</comment>
+  </data>
+  <data name="UserFieldTooLong" xml:space="preserve">
+    <value>Use at most {0} characters.</value>
+    <comment>Field error; {0} is the maximum length.</comment>
+  </data>
+  <data name="UserFieldPattern" xml:space="preserve">
+    <value>The value does not have the expected format.</value>
+    <comment>Field error.</comment>
+  </data>
+  <data name="UserFieldInvalid" xml:space="preserve">
+    <value>The value is not valid.</value>
+    <comment>Field error.</comment>
+  </data>
+  <data name="UserFieldRange" xml:space="preserve">
+    <value>The value is out of the allowed range.</value>
+    <comment>Field error.</comment>
+  </data>
+  <data name="UserFieldChoice" xml:space="preserve">
+    <value>Select one of the values.</value>
+    <comment>Field error.</comment>
+  </data>
+  <data name="UserFieldUrl" xml:space="preserve">
+    <value>Enter an absolute http, https or mailto address.</value>
+    <comment>Field error of a URL field.</comment>
+  </data>
+  <data name="UserEmailInvalid" xml:space="preserve">
+    <value>Enter a valid email address.</value>
+    <comment>Error of the new email.</comment>
+  </data>
+  <data name="UserEmailSame" xml:space="preserve">
+    <value>The new email is the current email.</value>
+    <comment>Error of the new email.</comment>
+  </data>
+  <data name="UserReasonRequired" xml:space="preserve">
+    <value>Enter a reason.</value>
+    <comment>Error of a required reason.</comment>
+  </data>
+  <data name="UserReasonTooLong" xml:space="preserve">
+    <value>Use at most 1,000 characters.</value>
+    <comment>Error of a reason that is too long.</comment>
+  </data>
+  <data name="UserWriteNotFound" xml:space="preserve">
+    <value>The user no longer exists.</value>
+    <comment>A write: the store does not know the user.</comment>
+  </data>
+  <data name="UserWriteInvalid" xml:space="preserve">
+    <value>The user store refused a value.</value>
+    <comment>A write: the store refused values.</comment>
+  </data>
+  <data name="UserWriteConflict" xml:space="preserve">
+    <value>The change conflicts with the current data. Reload the user and try again.</value>
+    <comment>A write: a conflict, for example a stale version or an email in use.</comment>
+  </data>
+  <data name="UserWriteRejected" xml:space="preserve">
+    <value>The user store refused the change.</value>
+    <comment>A write: a business rule refused the change, without a message.</comment>
+  </data>
+  <data name="UserWriteTimeout" xml:space="preserve">
+    <value>The user store did not answer in time. The change may have happened; reload the user to check.</value>
+    <comment>A write timed out.</comment>
+  </data>
+  <data name="UserWriteFailed" xml:space="preserve">
+    <value>The change failed. The error is in the server log.</value>
+    <comment>A write failed with an error.</comment>
+  </data>
+  <data name="UserReload" xml:space="preserve">
+    <value>Reload</value>
+    <comment>Button that loads the user again.</comment>
+  </data>
 </root>

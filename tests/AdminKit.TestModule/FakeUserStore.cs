@@ -54,21 +54,32 @@ public class FakeUserStore : IAdminUserProfileStore, IAdminUserEmailStore, IAdmi
     {
         await _data.BeforeCallAsync(_key, "find", _context, _instance, cancellationToken).ConfigureAwait(false);
         return Own().FirstOrDefault(u => u.Id == userId) is { } user
-            ? new AdminUserDetails { Id = user.Id, DisplayName = user.DisplayName, Email = user.Email, IsBlocked = user.IsBlocked, CreatedAt = user.CreatedAt, Values = user.Values }
+            ? new AdminUserDetails
+            {
+                Id = user.Id,
+                DisplayName = user.DisplayName,
+                Email = user.Email,
+                PendingEmail = user.PendingEmail,
+                IsBlocked = user.IsBlocked,
+                CreatedAt = user.CreatedAt,
+                LastSignInAt = user.LastSignInAt,
+                Values = user.Values,
+                Version = user.Version,
+            }
             : null;
     }
 
     /// <inheritdoc />
-    public Task<AdminUserResult> UpdateProfileAsync(AdminUserProfileChange change, CancellationToken cancellationToken) => WriteAsync(change?.UserId, "edit", cancellationToken);
+    public Task<AdminUserResult> UpdateProfileAsync(AdminUserProfileChange change, CancellationToken cancellationToken) => WriteAsync(change?.UserId, "edit", change, cancellationToken);
 
     /// <inheritdoc />
-    public Task<AdminUserResult> RequestEmailChangeAsync(AdminUserEmailChange change, CancellationToken cancellationToken) => WriteAsync(change?.UserId, "change_email", cancellationToken);
+    public Task<AdminUserResult> RequestEmailChangeAsync(AdminUserEmailChange change, CancellationToken cancellationToken) => WriteAsync(change?.UserId, "change_email", change, cancellationToken);
 
     /// <inheritdoc />
-    public Task<AdminUserResult> SendPasswordResetAsync(AdminUserPasswordReset request, CancellationToken cancellationToken) => WriteAsync(request?.UserId, "reset_password", cancellationToken);
+    public Task<AdminUserResult> SendPasswordResetAsync(AdminUserPasswordReset request, CancellationToken cancellationToken) => WriteAsync(request?.UserId, "reset_password", request, cancellationToken);
 
     /// <inheritdoc />
-    public Task<AdminUserResult> SetBlockedAsync(AdminUserBlockChange change, CancellationToken cancellationToken) => WriteAsync(change?.UserId, "block", cancellationToken);
+    public Task<AdminUserResult> SetBlockedAsync(AdminUserBlockChange change, CancellationToken cancellationToken) => WriteAsync(change?.UserId, "block", change, cancellationToken);
 
     /// <inheritdoc />
     public void Dispose()
@@ -79,7 +90,7 @@ public class FakeUserStore : IAdminUserProfileStore, IAdminUserEmailStore, IAdmi
 
     private IEnumerable<FakeUser> Own() => _data.Users.Where(u => u.Type == _key);
 
-    private async Task<AdminUserResult> WriteAsync(string? userId, string operation, CancellationToken cancellationToken)
+    private async Task<AdminUserResult> WriteAsync(string? userId, string operation, object? request, CancellationToken cancellationToken)
     {
         await _data.BeforeCallAsync(_key, operation, _context, _instance, cancellationToken).ConfigureAwait(false);
         if (!Own().Any(u => u.Id == userId))
@@ -88,7 +99,8 @@ public class FakeUserStore : IAdminUserProfileStore, IAdminUserEmailStore, IAdmi
         }
 
         _data.Writes++;
-        return AdminUserResult.Success();
+        _data.Requests.Enqueue(request!);
+        return _data.WriteResult ?? AdminUserResult.Success();
     }
 
     private static bool Matches(FakeUser user, AdminUserQuery query)
@@ -131,9 +143,10 @@ public static class FakeUserTypes
     /// <summary>The fields of the customer type.</summary>
     public static IReadOnlyList<AdminUserField> CustomerFields { get; } =
     [
-        new() { Key = "plan", Label = "Plan", Kind = AdminUserFieldKind.Choice, ShowInList = true, Filterable = true, Sortable = true, Choices = [new("free", "Free"), new("pro", "Pro")] },
+        new() { Key = "plan", Label = "Plan", Kind = AdminUserFieldKind.Choice, ShowInList = true, Filterable = true, Sortable = true, Editable = true, Required = true, AuditValues = true, Choices = [new("free", "Free"), new("pro", "Pro")] },
         new() { Key = "verified", Label = "Verified", Kind = AdminUserFieldKind.Boolean, ShowInList = true, Filterable = true },
-        new() { Key = "website", Label = "Website", Kind = AdminUserFieldKind.Url, ShowInList = true },
-        new() { Key = "note", Label = "Note", Kind = AdminUserFieldKind.Text, Filterable = true },
+        new() { Key = "website", Label = "Website", Kind = AdminUserFieldKind.Url, ShowInList = true, Editable = true },
+        new() { Key = "note", Label = "Note", Kind = AdminUserFieldKind.Text, Filterable = true, Editable = true, MaxLength = 20, Pattern = "^[a-z ]*$" },
+        new() { Key = "score", Label = "Score", Kind = AdminUserFieldKind.WholeNumber, Editable = true, Min = 0L, Max = 100L },
     ];
 }
