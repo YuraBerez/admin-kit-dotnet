@@ -54,3 +54,15 @@ The implementation plan ([users.md](../plans/users.md)) changes two details. The
 - **Type scope.** A store sees and changes only users of its own type. An ID of another type is
   "not found". AdminKit also builds every permission from the registered key and reads the user
   with `FindAsync` of the same store before a write or a tab.
+
+## Amendment (2026-12-05, #9)
+
+The Identity plan ([identity.md](../plans/identity.md), Q3) narrows one line. The decision stays.
+
+- `AdminKit.Identity` implements the store over `UserManager<TUser>` for any `TUser` that derives
+  from `IdentityUser<TKey>`. Search, filters and sort need the Identity members in expressions.
+  A host with another user model writes its own store.
+- Consequence: `AdminKit.Identity` takes a required per-type filter
+  (`AddIdentityUsers<TUser>(key, filter, configure)`). The store applies it to every query, every
+  lookup by ID and the result of a custom search, and the start fails when the filter reads a
+  member that the store writes.

@@ -34,7 +34,8 @@ Option 3:
   pinned; an update is a reviewed change. `QRCoder` fails the criteria (it depends on
   `System.Drawing.Common` for `net6.0`). The admin authentication feature adds the reference
   with the MFA enrollment page.
-- `AdminKit.Identity`: `AdminKit.Abstractions` only. Identity is in the shared framework.
+- `AdminKit.Identity`: `AdminKit`, and through it `AdminKit.Abstractions` and EF Core (amended
+  2026-12-05, see below). Identity is in the shared framework.
 - `AdminKit.StoreBilling`: `AdminKit`, the `StoreBilling` core package and
   `StoreBilling.Entitlements`. The host adds the store packages it uses (App Store, Google Play,
   Stripe). AdminKit does not reference a store SDK or Stripe.net.
@@ -45,7 +46,17 @@ Option 3:
 
 ## Consequences
 
-- Host libraries and `AdminKit.Identity` can reference the abstractions without MudBlazor or
-  EF Core.
+- Host libraries can reference the abstractions without MudBlazor or EF Core.
 - AdminKit pins the major versions of EF Core, Npgsql and MudBlazor for the host.
 - The QR code adds one small package with no transitive dependencies and no native code.
+
+## Amendment (2026-12-05, #9)
+
+`AdminKit.Identity` references `AdminKit`, not only `AdminKit.Abstractions`
+([identity.md](../plans/identity.md), Q1). Its registration is an extension method on
+`AdminKitBuilder`, and `AddUserStore` is in `AdminKit`; the async `Count` and `ToList` on
+`UserManager.Users` need EF Core, which comes with `AdminKit` (ADR-0003). A host that uses
+`AdminKit.Identity` always references `AdminKit`, so the reference adds no package to the host.
+The package adds no NuGet package of its own: `UserManager<TUser>`, `IdentityUser<TKey>` and the
+token providers are in the shared framework `Microsoft.AspNetCore.App`. The EF Core Identity
+store (`Microsoft.AspNetCore.Identity.EntityFrameworkCore`) is a test-only reference.
