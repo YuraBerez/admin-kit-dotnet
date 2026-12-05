@@ -245,6 +245,14 @@ public sealed class CustomerStore(ShopDbContext db) : IAdminUserStore, IAdminUse
 For users in ASP.NET Core Identity, the package `AdminKit.Identity` gives a ready store with
 these rules built in: see [ASP.NET Core Identity users](identity.md).
 
+## Host entities
+
+A host registers its own EF Core entities with `AddEntity<TContext, TEntity>(key, ...)` on the
+`AddAdminKit` builder, not in a module (guide: [entities.md](entities.md)). The module ID
+`entities` and the route `/entities` are reserved. The permissions `entities.<key>.*` belong to
+the built-in module `entities`; a module can use them in its own pages with
+`[AdminPermission("entities.<key>.read")]`.
+
 ## Trust model
 
 A module runs with full process trust. Its `Configure` can register any service, and its

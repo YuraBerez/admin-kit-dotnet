@@ -1,6 +1,6 @@
 # 0011. Entity CRUD over the host DbContext with an optional write handler
 
-- Status: PROPOSED
+- Status: ACCEPTED
 - Date: 2026-12-06
 
 ## Context

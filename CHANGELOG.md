@@ -8,6 +8,17 @@ All notable changes are listed here. The format follows
 
 ### Added
 
+- Host entities, part 1 (reads) (#14): `AdminKitBuilder.AddEntity<TContext, TEntity>(key, ...)`
+  registers an entity of the host EF Core `DbContext` in the built-in module `entities`, with
+  `AdminEntityOptions<TEntity>`, `AdminEntityColumn<TEntity, TValue>`,
+  `AdminEntityField<TEntity, TValue>`, `AdminEntityChildren<TEntity, TChild>` and
+  `AdminEntityCount`, and in `AdminKit.Abstractions` `AdminEntityOperations`, `AdminFilterKind`
+  and `AdminLatLng`. The pages `/entities/<key>` (list with search, filters, sort, paging and an
+  optional count) and `/entities/<key>/details?id=` (fields and read-only child tables), the
+  permissions `entities.<key>.read|create|update|delete|export` (export sensitive), a menu link in
+  the group Data, sensitive members (`***`, never searched, filtered or sorted) and start checks
+  against the EF model. AdminKit adds no table and no migration. Guide: `docs/entities.md`.
+  Writes, actions and CSV export follow in the next releases of 0.4.
 - `AdminKitOptions.PrimaryColor` (`#RRGGBB`, optional, default `#4F46E5`): the brand colour of
   the shell and the sign-in pages. AdminKit makes the dark-mode variant and corrects a colour with
   too little contrast. Another format stops the start.

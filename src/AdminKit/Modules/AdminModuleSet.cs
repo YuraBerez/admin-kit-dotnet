@@ -1,4 +1,5 @@
 using AdminKit.Authorization;
+using AdminKit.Entities;
 using AdminKit.Users;
 using Microsoft.Extensions.DependencyInjection;
 using MudBlazor;
@@ -15,8 +16,12 @@ internal sealed class AdminModuleSet(IServiceCollection services)
     /// <summary>The order of the menu group Users: after the core group Administration.</summary>
     public const int UsersGroupOrder = 1100;
 
+    /// <summary>The order of the menu group Data: before the core group Administration.</summary>
+    public const int EntitiesGroupOrder = 900;
+
     private readonly List<AdminModuleEntry> _entries = [];
     private readonly List<AdminUserType> _userTypes = [];
+    private readonly List<AdminEntity> _entities = [];
 
     public bool IsFrozen { get; private set; }
 
@@ -24,6 +29,9 @@ internal sealed class AdminModuleSet(IServiceCollection services)
 
     /// <summary>The user types of <c>AddUserStore</c>, in call order (also the ones that break a rule).</summary>
     public IReadOnlyList<AdminUserType> UserTypes => _userTypes;
+
+    /// <summary>The entities of <c>AddEntity</c>, in call order (also the ones that break a rule).</summary>
+    public IReadOnlyList<AdminEntity> Entities => _entities;
 
     public AdminModuleEntry Add(IAdminModule module, bool isBuiltIn = false)
     {
@@ -126,6 +134,60 @@ internal sealed class AdminModuleSet(IServiceCollection services)
             DescriptionArgument = type.DisplayName,
             DescriptionArgumentStrings = type.Strings,
         });
+
+    /// <summary>
+    /// Records an entity and adds its definitions to the built-in module <c>entities</c>: one
+    /// permission per enabled operation, the menu group Data (first entity without a menu group) and
+    /// the menu link. An entity with a key that is not valid or already used adds no definition; the
+    /// entity catalog reports it on start.
+    /// </summary>
+    public void AddEntity(AdminEntity entity)
+    {
+        ArgumentNullException.ThrowIfNull(entity);
+        if (IsFrozen)
+        {
+            throw new InvalidOperationException(
+                $"AddEntity(\"{entity.Key}\") was called after the service provider was built. Add every entity before builder.Build().");
+        }
+
+        var module = _entries.FirstOrDefault(e => e.IsBuiltIn && string.Equals(e.Id, AdminEntityCatalog.ModuleId, StringComparison.Ordinal))
+            ?? throw new InvalidOperationException("The built-in module 'entities' is not registered.");
+        var usable = AdminEntityCatalog.IsValidKey(entity.Key) && !_entities.Any(e => string.Equals(e.Key, entity.Key, StringComparison.Ordinal));
+        _entities.Add(entity);
+        if (!usable)
+        {
+            return;
+        }
+
+        if (entity.MenuGroup is null && module.MenuGroups.Count == 0)
+        {
+            module.MenuGroups.Add(new AdminMenuGroupDefinition(AdminEntityCatalog.ModuleId, "MenuEntities", Icons.Material.Outlined.Storage, EntitiesGroupOrder, module.Id));
+        }
+
+        foreach (var (operation, verb, description, grantTo, sensitive) in AdminEntityVerbs.All)
+        {
+            if (!entity.Has(operation))
+            {
+                continue;
+            }
+
+            var (roles, isSensitive) = entity.PermissionOverrides.TryGetValue(operation, out var custom) ? custom : (grantTo, sensitive);
+            module.Permissions.Add(new AdminPermissionDefinition(entity.Permission(verb), module.Id, description, roles, isSensitive)
+            {
+                DescriptionArgument = entity.DisplayName,
+                DescriptionArgumentStrings = entity.Strings,
+            });
+        }
+
+        module.MenuLinks.Add(new AdminMenuLinkDefinition(
+            AdminEntityCatalog.ModuleId + "/" + entity.Key,
+            entity.DisplayName,
+            entity.Strings,
+            entity.MenuGroup ?? AdminEntityCatalog.ModuleId,
+            entity.Icon ?? Icons.Material.Outlined.TableRows,
+            entity.Order,
+            entity.Permission(AdminEntityVerbs.Read)));
+    }
 
     /// <summary>Freezes the set and returns its entries.</summary>
     public IReadOnlyList<AdminModuleEntry> Freeze()

@@ -5,6 +5,7 @@ using AdminKit.Auth;
 using AdminKit.Authorization;
 using AdminKit.Cli;
 using AdminKit.Data;
+using AdminKit.Entities;
 using AdminKit.Hosting;
 using AdminKit.Modules;
 using AdminKit.Roles;
@@ -75,9 +76,16 @@ public static class AdminKitServiceCollectionExtensions
         });
         services.AddSingleton(sp =>
         {
+            // The EF model checks run on start (AdminPermissionValidator), not here.
+            var catalog = sp.GetRequiredService<AdminModuleCatalog>();
+            return AdminEntityCatalog.Build(modules.Entities, catalog.MenuGroups.Select(g => g.Id));
+        });
+        services.AddSingleton(sp =>
+        {
             var catalog = sp.GetRequiredService<AdminModuleCatalog>();
             var userTypes = sp.GetRequiredService<AdminUserTypeCatalog>();
-            return AdminPermissionRegistry.Build(catalog.Permissions, catalog.PageAssemblies, userTypes.Types.Select(t => t.Key));
+            var entities = sp.GetRequiredService<AdminEntityCatalog>();
+            return AdminPermissionRegistry.Build(catalog.Permissions, catalog.PageAssemblies, userTypes.Types.Select(t => t.Key), entities.Entities.Select(e => e.Key));
         });
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<AdminKitOptions>, AdminPermissionValidator>());
         services.AddSingleton<AdminPermissionCache>();
@@ -142,6 +150,10 @@ public static class AdminKitServiceCollectionExtensions
         // App users (#8): one service per scope; it calls the keyed store of a type in a child scope.
         services.AddScoped<IAdminUserService, AdminUserService>();
         services.AddSingleton<AdminUserValues>();
+
+        // Host entities (#14): one service per scope; it reads the host context in a child scope.
+        services.AddScoped<IAdminEntityService, AdminEntityService>();
+        services.AddSingleton<AdminEntityValues>();
 
         // Audit: the writer, the public log, the hook of the sign-in and account code, and the
         // retention job (it does nothing without AdminAuditOptions.RetentionDays).
