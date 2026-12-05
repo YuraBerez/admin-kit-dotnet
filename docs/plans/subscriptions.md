@@ -340,7 +340,9 @@ its permissions first (module guide rule 8), so a Blazor event handler cannot sk
   subject. So the service first reads the subject's manual grants
   (`ListManualGrantsAsync(subject, skip, 100)`, at most 10 pages) and revokes only when the ID is
   there. Not there → `not_found`, no SDK write (risk R2, gap G2). `false` from the SDK (already
-  revoked) → `conflict`.
+  revoked) → `conflict`. The lookup runs inside the audited operation, so an attempt on another
+  subject's grant is audited as `failed` with `not_found`; the grant data goes into the success
+  result (section 8).
 - **Granted by.** `GrantedBy` and `revokedBy` are `admin:<IAdminContext.Actor.Id>`: a stable,
   pseudonymous ID, not a name or email. The prefix lets the host tell admin grants from its own
   grants. The tab shows the value as it is.
@@ -359,7 +361,7 @@ Every write goes through `IAdminAuditLog.WriteAroundAsync` with a result mapper 
 | Write | Action | Target type, ID | Before / after | Reason |
 |---|---|---|---|---|
 | Grant | `billing.grants.create` | user type key, user ID | after `{ grantId, entitlement, startsAt, endsAt }` | admin reason |
-| Revoke | `billing.grants.revoke` | user type key, user ID | before `{ grantId, entitlement, endsAt }`, after `{ revoked: true }` | admin reason |
+| Revoke | `billing.grants.revoke` | user type key, user ID | before `{ grantId }`; `AdminAuditResult.Succeeded(after: { entitlement, endsAt, revoked: true })` | admin reason |
 | Catalog change | `billing.catalog.update` | `billing_catalog`, null | `{ kind, op, item }` before and after (kind `product`, `entitlement`, `feature`; op `add`, `change`, `remove`; item = the row's keys, IDs and display name) | optional reason |
 
 - Grants use the user as the target, so the audit "History" tab of the user shows them next to
@@ -383,6 +385,9 @@ Every write goes through `IAdminAuditLog.WriteAroundAsync` with a result mapper 
   ends. Read timeout: "The billing data did not load in time." with retry. Write timeout: "The
   change did not finish in time. It may have happened; load the data again to check." The audit
   has `failed` with the cancel exception type (R9).
+- **No double grant.** The SDK has no idempotency key, so the grant form disables its submit button
+  while the write runs. After a write timeout the tab reloads the grants list before the form
+  allows another submit, so the admin sees a grant that did happen (R9).
 - **Exceptions.** Logged at Error with the operation, the user type and the user ID (or the
   catalog), never the reason text. The admin sees a general error text in that card; the tab
   error boundary catches what the card does not (module guide rule 11).
@@ -512,7 +517,7 @@ No change to the public API of `AdminKit` or `AdminKit.Abstractions`.
 | R6 | Write controls are hidden when the host relaxed MFA and the session has no MFA | Rare (MFA is the default); follow-up: a public permission check that returns the denial reason (AdminKit issue) |
 | R7 | A StoreBilling minor version breaks the API | Range `[0.2.0, 0.3.0)`; an SDK update is a reviewed change |
 | R8 | The host's subject IDs are not the AdminKit user IDs, so the tab shows no data | Guide states the rule; a subject ID mapping can come later as an optional delegate (no break) |
-| R9 | A timed-out write can have happened, but the audit says `failed` | UI text "may have happened"; a repeated revoke gives `conflict` |
+| R9 | A timed-out write can have happened, but the audit says `failed` | UI text "may have happened"; a repeated revoke gives `conflict`; the grant form is disabled during a write and reloads the grants after a timeout |
 | R10 | Two `AddStoreBilling` names (SDK and AdminKit) confuse a host | Different receivers; the guide shows both calls |
 
 ## 16. Decisions and open questions
@@ -554,3 +559,7 @@ PR 2 and PR 3 only need PR 1, so they can be reviewed in parallel.
 ## Revision log
 
 - Round 1 (2026-12-05): first version for plan review.
+- Round 2 (plan review APPROVED with 2 🟡): the revoke ownership lookup runs inside the audited
+  operation and the grant data goes into the success result (sections 7, 8); the grant form
+  blocks a double submit and reloads the grants after a write timeout (section 9, R9). Q1
+  decided: Stripe rows are shown and edited as plain rows; Stripe-only screens stay in #13.
