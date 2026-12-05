@@ -171,6 +171,9 @@ internal sealed class FakeAuditLog : IAdminAuditLog
 {
     public List<(AdminAuditEntry Entry, AdminAuditOutcome Outcome, string? Reason, object? After)> Entries { get; } = [];
 
+    /// <summary>Runs after the attempted entry and before the operation (for example a slow audit write).</summary>
+    public Action? BeforeOperation { get; set; }
+
     public Task WriteAsync(AdminAuditEntry entry, CancellationToken cancellationToken = default) =>
         throw new NotSupportedException("The billing module writes only around a call.");
 
@@ -180,6 +183,7 @@ internal sealed class FakeAuditLog : IAdminAuditLog
     public async Task<T> WriteAroundAsync<T>(AdminAuditEntry entry, Func<CancellationToken, Task<T>> operation, Func<T, AdminAuditResult> result, CancellationToken cancellationToken = default)
     {
         Entries.Add((entry, AdminAuditOutcome.Attempted, entry.Reason, entry.After));
+        BeforeOperation?.Invoke();
         T value;
         try
         {
