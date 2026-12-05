@@ -2,11 +2,13 @@
 @using Microsoft.AspNetCore.Components.Web
 @using Microsoft.Extensions.Localization
 @using MudBlazor
+@using Microsoft.Extensions.Options
 @namespace AdminKit.Components
+@inject IOptions<AdminKitOptions> Options
 @inject IStringLocalizer<AdminKitStrings> L
 @* A page of the admin: the title, optional actions and the content. MudBlazor is an internal
    detail; no parameter has a MudBlazor type (ADR-0002, ADR-0010). *@
-<PageTitle>@L["PageTitle", Title]</PageTitle>
+<PageTitle>@(L["PageTitle", Title, Options.Value.ProductName])</PageTitle>
 <div class="adminkit-page">
   <div class="adminkit-page-header">
     <MudText Typo="Typo.h4" HtmlTag="h1">@Title</MudText>

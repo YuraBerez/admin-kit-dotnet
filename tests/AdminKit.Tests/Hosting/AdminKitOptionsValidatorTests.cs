@@ -260,4 +260,51 @@ public sealed class AdminKitOptionsValidatorTests
     }
 
     private static AdminKitOptions Auth() => new AdminKitOptions { TotpIssuer = "Example Admin" }.UseNpgsql(Valid);
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void An_empty_product_name_fails(string name)
+    {
+        var result = _validator.Validate(null, new AdminKitOptions { TotpIssuer = "Example Admin", ProductName = name }.UseNpgsql(Valid));
+
+        Assert.True(result.Failed);
+        Assert.Contains(nameof(AdminKitOptions.ProductName), result.FailureMessage, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_product_name_over_100_characters_fails()
+    {
+        var result = _validator.Validate(null, new AdminKitOptions { TotpIssuer = "Example Admin", ProductName = new string('a', 101) }.UseNpgsql(Valid));
+
+        Assert.True(result.Failed);
+    }
+
+    [Theory]
+    [InlineData("/brand/logo.svg")]
+    [InlineData("/logo.png?v=2")]
+    [InlineData("data:image/svg+xml;base64,PHN2Zy8+")]
+    public void A_logo_on_the_own_origin_or_a_data_image_passes(string url)
+    {
+        var options = new AdminKitOptions { TotpIssuer = "Example Admin", ProductName = "Acme Admin", LogoUrl = url }.UseNpgsql(Valid);
+
+        Assert.True(_validator.Validate(null, options).Succeeded);
+    }
+
+    [Theory]
+    [InlineData("https://cdn.example.com/logo.svg")]
+    [InlineData("//cdn.example.com/logo.svg")]
+    [InlineData("/\\cdn.example.com/logo.svg")]
+    [InlineData("logo.svg")]
+    [InlineData("javascript:alert(1)")]
+    [InlineData("data:text/html,x")]
+    [InlineData("/")]
+    [InlineData("/logo .svg")]
+    public void A_logo_that_the_csp_blocks_fails(string url)
+    {
+        var result = _validator.Validate(null, new AdminKitOptions { TotpIssuer = "Example Admin", LogoUrl = url }.UseNpgsql(Valid));
+
+        Assert.True(result.Failed);
+        Assert.Contains(nameof(AdminKitOptions.LogoUrl), result.FailureMessage, StringComparison.Ordinal);
+    }
 }

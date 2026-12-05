@@ -9,6 +9,7 @@ namespace AdminKit.Hosting;
 internal sealed class AdminKitOptionsValidator : IValidateOptions<AdminKitOptions>
 {
     private const int MaximumRetentionDays = 3650;
+    private const int MaximumProductNameLength = 100;
 
     public ValidateOptionsResult Validate(string? name, AdminKitOptions options)
     {
@@ -47,10 +48,29 @@ internal sealed class AdminKitOptionsValidator : IValidateOptions<AdminKitOption
             }
         }
 
+        ValidateBranding(options, failures);
         ValidateAuth(options, failures);
 
         return failures.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(failures);
     }
+
+    private static void ValidateBranding(AdminKitOptions options, List<string> failures)
+    {
+        if (string.IsNullOrWhiteSpace(options.ProductName) || options.ProductName.Length > MaximumProductNameLength)
+        {
+            failures.Add($"AdminKitOptions.ProductName must have 1 to {MaximumProductNameLength} characters, for example o.ProductName = \"Example Admin\".");
+        }
+
+        if (options.LogoUrl is { } logo && !IsLogoUrl(logo))
+        {
+            failures.Add("AdminKitOptions.LogoUrl must be a root path of the own origin, for example \"/brand/logo.svg\", or a data:image/ URL. The admin CSP loads images only from the same origin and data:.");
+        }
+    }
+
+    // A root path ("/x", not "//host" or "/\\host") or a data: image. The CSP (img-src 'self' data:) blocks the rest.
+    internal static bool IsLogoUrl(string value) =>
+        value.StartsWith("data:image/", StringComparison.OrdinalIgnoreCase)
+        || (value.Length > 1 && value[0] == '/' && value[1] is not '/' and not '\\' && !value.Any(char.IsWhiteSpace));
 
     private static void ValidateAuth(AdminKitOptions options, List<string> failures)
     {

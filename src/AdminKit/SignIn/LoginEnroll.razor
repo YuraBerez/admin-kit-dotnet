@@ -19,7 +19,7 @@
    and account; then the recovery codes, shown once on the response that signs in. Not a contract. *@
 @if (_codes is not null)
 {
-  <PageTitle>@L["PageTitle", L["EnrollDoneTitle"]]</PageTitle>
+  <PageTitle>@(L["PageTitle", L["EnrollDoneTitle"], Options.Value.ProductName])</PageTitle>
   <h1>@L["EnrollDoneTitle"]</h1>
   <p>@L["EnrollDoneText"]</p>
   <ul class="adminkit-recovery-codes">
@@ -32,7 +32,7 @@
 }
 else if (_start is not null)
 {
-  <PageTitle>@L["PageTitle", L["EnrollTitle"]]</PageTitle>
+  <PageTitle>@(L["PageTitle", L["EnrollTitle"], Options.Value.ProductName])</PageTitle>
   <h1>@L["EnrollTitle"]</h1>
   <p>@L["EnrollText"]</p>
   <div class="adminkit-qr">@_qr</div>

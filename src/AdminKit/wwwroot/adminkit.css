@@ -52,65 +52,276 @@
   display: block;
 }
 
-/* Static sign-in pages: plain HTML, no MudBlazor inputs. */
+/* Logo next to the product name (AdminKitOptions.LogoUrl), in the app bar and the sign-in header. */
+.adminkit-logo {
+  height: 32px;
+  width: auto;
+  max-width: 160px;
+  margin-right: 0.75rem;
+  object-fit: contain;
+}
+
+/* Static sign-in pages: plain HTML forms, no MudBlazor inputs. MudBlazor.min.css resets inputs and
+   buttons (no border, no background), so every control gets its full style here. The colours are
+   the MudBlazor default theme of the shell; dark mode follows prefers-color-scheme. */
 .adminkit-signin {
+  --adminkit-primary: #594ae2;
+  --adminkit-primary-hover: #4636d4;
+  --adminkit-on-primary: #ffffff;
+  --adminkit-background: #f5f5f7;
+  --adminkit-surface: #ffffff;
+  --adminkit-text: #212121;
+  --adminkit-text-secondary: #5f6368;
+  --adminkit-border: #8a8a8f;
+  --adminkit-border-hover: #424242;
+  --adminkit-readonly: #f0f0f2;
+  --adminkit-error: #b3261e;
+  --adminkit-error-background: #fdecea;
+  --adminkit-notice: #0b5394;
+  --adminkit-notice-background: #e8f0fe;
+  --adminkit-shadow: 0 1px 2px rgba(0, 0, 0, 0.06), 0 4px 16px rgba(0, 0, 0, 0.08);
+  box-sizing: border-box;
   min-height: 100vh;
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: center;
   padding: 2rem 1rem;
-  background: #f5f5f5;
+  background: var(--adminkit-background);
+  color: var(--adminkit-text);
   font-family: Roboto, Helvetica, Arial, sans-serif;
+  font-size: 1rem;
+  line-height: 1.5;
+}
+
+@media (prefers-color-scheme: dark) {
+  .adminkit-signin {
+    --adminkit-primary: #8b80f0;
+    --adminkit-primary-hover: #a39af4;
+    --adminkit-on-primary: #14121f;
+    --adminkit-background: #1a1a21;
+    --adminkit-surface: #26262f;
+    --adminkit-text: #ececf1;
+    --adminkit-text-secondary: #b4b4c0;
+    --adminkit-border: #7c7c88;
+    --adminkit-border-hover: #c4c4cc;
+    --adminkit-readonly: #30303a;
+    --adminkit-error: #ffb4ab;
+    --adminkit-error-background: #3d1f1d;
+    --adminkit-notice: #a8c7fa;
+    --adminkit-notice-background: #1d2a3d;
+    --adminkit-shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 4px 16px rgba(0, 0, 0, 0.4);
+  }
+}
+
+.adminkit-signin *,
+.adminkit-signin *::before,
+.adminkit-signin *::after {
+  box-sizing: border-box;
 }
 
 .adminkit-signin-header {
-  font-size: 1.25rem;
-  font-weight: 500;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  max-width: 100%;
   margin-bottom: 1.5rem;
+  font-size: 1.375rem;
+  font-weight: 500;
+  letter-spacing: 0.0075em;
+  overflow-wrap: anywhere;
 }
 
 .adminkit-signin-card {
   width: 100%;
   max-width: 26rem;
-  padding: 1.5rem;
-  background: #fff;
-  border-radius: 4px;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+  padding: 2rem;
+  background: var(--adminkit-surface);
+  border-radius: 12px;
+  box-shadow: var(--adminkit-shadow);
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 480px) {
+  .adminkit-signin {
+    justify-content: flex-start;
+    padding: 1.5rem 1rem;
+  }
+
+  .adminkit-signin-card {
+    padding: 1.5rem 1.25rem;
+  }
 }
 
 .adminkit-signin-card h1 {
+  margin: 0 0 0.5rem;
   font-size: 1.5rem;
+  font-weight: 500;
+  line-height: 1.3;
+}
+
+.adminkit-signin-card p {
   margin: 0 0 1rem;
+  color: var(--adminkit-text-secondary);
 }
 
 .adminkit-signin-card form {
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
+  margin: 1rem 0 0;
 }
 
-.adminkit-signin-card input {
-  padding: 0.5rem;
-  font-size: 1rem;
+.adminkit-signin-card label {
+  margin: 0 0 0.375rem;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--adminkit-text);
+}
+
+.adminkit-signin-card input:not([type="hidden"]) {
+  width: 100%;
+  min-height: 2.75rem;
+  margin: 0 0 1rem;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid var(--adminkit-border);
+  border-radius: 6px;
+  background: var(--adminkit-surface);
+  color: var(--adminkit-text);
+  font: inherit;
+  appearance: none;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.adminkit-signin-card input:not([type="hidden"]):hover {
+  border-color: var(--adminkit-border-hover);
+}
+
+.adminkit-signin-card input:not([type="hidden"]):focus {
+  border-color: var(--adminkit-primary);
+  outline: 2px solid var(--adminkit-primary);
+  outline-offset: 0;
+}
+
+.adminkit-signin-card input[readonly] {
+  background: var(--adminkit-readonly);
+  color: var(--adminkit-text-secondary);
 }
 
 .adminkit-signin-card button {
-  margin-top: 0.5rem;
-  padding: 0.5rem;
-  font-size: 1rem;
+  width: 100%;
+  min-height: 2.75rem;
+  margin: 0.5rem 0 0;
+  padding: 0.625rem 1rem;
+  border: 1px solid var(--adminkit-primary);
+  border-radius: 6px;
+  background: var(--adminkit-primary);
+  color: var(--adminkit-on-primary);
+  font: inherit;
+  font-weight: 500;
+  letter-spacing: 0.02857em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: background-color 0.15s, border-color 0.15s;
 }
 
-.adminkit-signin-error {
-  color: #b00020;
+.adminkit-signin-card button:hover {
+  border-color: var(--adminkit-primary-hover);
+  background: var(--adminkit-primary-hover);
+}
+
+.adminkit-signin-card button:focus-visible {
+  outline: 2px solid var(--adminkit-primary);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .adminkit-signin-card input:not([type="hidden"]),
+  .adminkit-signin-card button {
+    transition: none;
+  }
+}
+
+.adminkit-signin-card a {
+  color: var(--adminkit-primary);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.adminkit-signin-card a:hover {
+  text-decoration: underline;
+}
+
+.adminkit-signin-card a:focus-visible {
+  outline: 2px solid var(--adminkit-primary);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+.adminkit-signin-card form + p {
+  margin: 1.25rem 0 0;
+  text-align: center;
+}
+
+.adminkit-signin-card .adminkit-signin-error,
+.adminkit-signin-card .adminkit-signin-notice {
+  margin: 0 0 1rem;
+  padding: 0.75rem 1rem;
+  border-left: 4px solid currentColor;
+  border-radius: 6px;
+  font-size: 0.875rem;
+}
+
+.adminkit-signin-card .adminkit-signin-error {
+  background: var(--adminkit-error-background);
+  color: var(--adminkit-error);
+}
+
+.adminkit-signin-card .adminkit-signin-notice {
+  background: var(--adminkit-notice-background);
+  color: var(--adminkit-notice);
+}
+
+/* The QR code stays dark on white in dark mode too, so a camera reads it. */
+.adminkit-qr {
+  display: flex;
+  justify-content: center;
+  width: fit-content;
+  margin: 0 auto 1rem;
+  padding: 0.5rem;
+  background: #ffffff;
+  border-radius: 8px;
 }
 
 .adminkit-qr svg {
+  display: block;
   width: 12rem;
   height: 12rem;
 }
 
+.adminkit-enroll-details {
+  margin: 0 0 1rem;
+}
+
+.adminkit-enroll-details dt {
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+.adminkit-enroll-details dd {
+  margin: 0 0 0.75rem;
+}
+
+.adminkit-recovery-codes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+  gap: 0.5rem;
+  margin: 0 0 1rem;
+  padding: 0;
+  list-style: none;
+}
+
 .adminkit-totp-key,
 .adminkit-recovery-codes code {
-  font-family: monospace;
-  font-size: 1.1rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 1.05rem;
 }

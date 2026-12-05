@@ -42,6 +42,21 @@ public sealed class AdminKitOptions
     /// </summary>
     public string? TotpIssuer { get; set; }
 
+    /// <summary>
+    /// The product name in the header of the sign-in pages, in the app bar of the admin and in the
+    /// browser tab title, for example <c>"Acme Admin"</c>. The default is <c>"AdminKit"</c>.
+    /// </summary>
+    public string ProductName { get; set; } = "AdminKit";
+
+    /// <summary>
+    /// An optional logo next to <see cref="ProductName"/> in the sign-in header and the app bar,
+    /// shown 32 pixels high. Use a root path of a file that the host serves, for example
+    /// <c>"/brand/logo.svg"</c>, or a <c>data:image/...</c> URL. The admin CSP loads images only from
+    /// the same origin and <c>data:</c>, so a URL on another origin stops the start. The default is
+    /// null: no logo.
+    /// </summary>
+    public string? LogoUrl { get; set; }
+
     /// <summary>Session lifetimes.</summary>
     public AdminSessionOptions Session { get; } = new();
 

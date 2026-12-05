@@ -7,6 +7,7 @@
 @using Microsoft.AspNetCore.Components.Web
 @using Microsoft.AspNetCore.Http
 @using Microsoft.Extensions.Localization
+@using Microsoft.Extensions.Options
 @namespace AdminKit.Shell
 @layout SignInLayout
 @attribute [EditorBrowsable(EditorBrowsableState.Never)]
@@ -14,11 +15,12 @@
 @attribute [ExcludeFromInteractiveRouting]
 @inject AdminSignInService SignIn
 @inject NavigationManager Navigation
+@inject IOptions<AdminKitOptions> Options
 @inject IStringLocalizer<AdminKitStrings> L
 @* The step-up: a session without two-factor sign-in confirms a current code before a sensitive
    page or action. An admin without an authenticator enrolls one first (profile/mfa). The return
    URL stays in the query and is checked again on the server. Not a contract. *@
-<PageTitle>@L["PageTitle", L["StepUpTitle"]]</PageTitle>
+<PageTitle>@(L["PageTitle", L["StepUpTitle"], Options.Value.ProductName])</PageTitle>
 <h1>@L["StepUpTitle"]</h1>
 <p>@L["StepUpText"]</p>
 @if (_message is not null)

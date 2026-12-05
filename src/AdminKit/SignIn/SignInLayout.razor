@@ -1,13 +1,21 @@
 @using System.ComponentModel
 @using Microsoft.AspNetCore.Components
-@using Microsoft.Extensions.Localization
+@using Microsoft.Extensions.Options
 @namespace AdminKit.Shell
 @inherits LayoutComponentBase
 @attribute [EditorBrowsable(EditorBrowsableState.Never)]
-@inject IStringLocalizer<AdminKitStrings> L
-@* The layout of the static sign-in pages: plain HTML, no MudBlazor and no circuit. Not a contract. *@
+@inject IOptions<AdminKitOptions> Options
+@* The layout of the static sign-in pages: plain HTML, no MudBlazor and no circuit. The styles are
+   the "Static sign-in pages" section of adminkit.css. Not a contract. *@
 <div class="adminkit-signin">
-  <header class="adminkit-signin-header">@L["ProductName"]</header>
+  <header class="adminkit-signin-header">
+    @if (Options.Value.LogoUrl is { } logo)
+    {
+      @* The name is next to it, so the logo is decorative (empty alt). *@
+      <img class="adminkit-logo" src="@logo" alt="" />
+    }
+    <span class="adminkit-product">@Options.Value.ProductName</span>
+  </header>
   <main class="adminkit-signin-card">
     @Body
   </main>

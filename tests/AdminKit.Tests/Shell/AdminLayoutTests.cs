@@ -32,6 +32,32 @@ public sealed class AdminLayoutTests : ShellTestContext
     }
 
     [Fact]
+    public void The_app_bar_shows_the_host_product_name_and_logo()
+    {
+        Services.AddSingleton(Microsoft.Extensions.Options.Options.Create(new AdminKitOptions
+        {
+            TotpIssuer = "Example Admin",
+            ProductName = "Acme Admin",
+            LogoUrl = "/brand/logo.svg",
+        }));
+
+        var layout = RenderThrowing(AdminForbiddenReason.MissingPermission);
+
+        Assert.Equal("Acme Admin", layout.Find(".adminkit-product").TextContent.Trim());
+        var logo = layout.Find("img.adminkit-logo");
+        Assert.Equal("/brand/logo.svg", logo.GetAttribute("src"));
+        Assert.Equal(string.Empty, logo.GetAttribute("alt"));
+    }
+
+    [Fact]
+    public void Without_a_logo_url_the_app_bar_has_no_image()
+    {
+        var layout = RenderThrowing(AdminForbiddenReason.MissingPermission);
+
+        Assert.Empty(layout.FindAll("img.adminkit-logo"));
+    }
+
+    [Fact]
     public void A_missing_two_factor_step_sends_the_browser_to_the_step_up_page_with_this_page_as_the_return_url()
     {
         var navigation = Services.GetRequiredService<Microsoft.AspNetCore.Components.NavigationManager>();
