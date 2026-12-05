@@ -97,12 +97,15 @@ internal sealed partial class BillingService(
             After: after,
             Reason: CatalogChanges.Reason(reason));
 
-        // The audit log of the circuit scope (its IAdminContext is the acting admin); the store of the child scope.
+        // The audit log of the circuit scope (its IAdminContext is the acting admin). The child scope and the
+        // timeout are inside the audited operation (plan section 9): the timeout covers only the store, and a
+        // timeout writes its failed entry (with the cancel exception type) before the method throws.
         return await CallAsync(
             "catalog.save",
-            (provider, ct) => audit.WriteAroundAsync(
+            (provider, ct) => SaveAsync(provider.GetRequiredService<IEntitlementCatalogStore>(), current, change, expectedVersion, ct),
+            (run, ct) => audit.WriteAroundAsync(
                 entry,
-                c => SaveAsync(provider.GetRequiredService<IEntitlementCatalogStore>(), current, change, expectedVersion, c),
+                run,
                 r => r.Status switch
                 {
                     CatalogSaveStatus.Saved => AdminAuditResult.Succeeded(after),
@@ -133,18 +136,28 @@ internal sealed partial class BillingService(
     }
 
     /// <summary>Runs one SDK call in a child scope with the operation timeout. The call gets the services of the scope.</summary>
-    private async Task<T> CallAsync<T>(string operation, Func<IServiceProvider, CancellationToken, Task<T>> call, CancellationToken cancellationToken)
+    private Task<T> CallAsync<T>(string operation, Func<IServiceProvider, CancellationToken, Task<T>> call, CancellationToken cancellationToken) =>
+        CallAsync(operation, call, static (run, ct) => run(ct), cancellationToken);
+
+    /// <summary>
+    /// Runs one SDK call in a child scope with the operation timeout, inside <paramref name="around"/>
+    /// (for example an audited operation). The scope and the timeout start only when
+    /// <paramref name="around"/> runs the call, so the timeout does not cover the work around it, and
+    /// <paramref name="around"/> sees the original exception. A failure is thrown as
+    /// <see cref="BillingException"/> after <paramref name="around"/> ends.
+    /// </summary>
+    private async Task<T> CallAsync<T>(
+        string operation,
+        Func<IServiceProvider, CancellationToken, Task<T>> call,
+        Func<Func<CancellationToken, Task<T>>, CancellationToken, Task<T>> around,
+        CancellationToken cancellationToken)
     {
-        var scope = scopes.CreateAsyncScope();
-        Task<T>? task = null;
-        using var timeout = new CancellationTokenSource(settings.OperationTimeout, time);
-        using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
+        var timedOut = false;
         try
         {
-            task = call(scope.ServiceProvider, linked.Token);
-            return await task.WaitAsync(linked.Token).ConfigureAwait(false);
+            return await around(RunAsync, cancellationToken).ConfigureAwait(false);
         }
-        catch (OperationCanceledException ex) when (timeout.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException ex) when (timedOut && !cancellationToken.IsCancellationRequested)
         {
             LogTimeout(logger, operation, settings.OperationTimeout);
             throw new BillingException(operation, timedOut: true, ex);
@@ -154,16 +167,34 @@ internal sealed partial class BillingService(
             LogFailed(logger, operation, ex);
             throw new BillingException(operation, timedOut: false, ex);
         }
-        finally
+
+        async Task<T> RunAsync(CancellationToken token)
         {
-            if (task is null || task.IsCompleted)
+            var scope = scopes.CreateAsyncScope();
+            Task<T>? task = null;
+            using var timeout = new CancellationTokenSource(settings.OperationTimeout, time);
+            using var linked = CancellationTokenSource.CreateLinkedTokenSource(token, timeout.Token);
+            try
             {
-                await scope.DisposeAsync().ConfigureAwait(false);
+                task = call(scope.ServiceProvider, linked.Token);
+                return await task.WaitAsync(linked.Token).ConfigureAwait(false);
             }
-            else
+            catch (OperationCanceledException) when (timeout.IsCancellationRequested && !token.IsCancellationRequested)
             {
-                // The SDK did not stop yet: its scope lives until the call ends.
-                _ = DisposeWhenDoneAsync(task, scope, operation);
+                timedOut = true;
+                throw;
+            }
+            finally
+            {
+                if (task is null || task.IsCompleted)
+                {
+                    await scope.DisposeAsync().ConfigureAwait(false);
+                }
+                else
+                {
+                    // The SDK did not stop yet: its scope lives until the call ends.
+                    _ = DisposeWhenDoneAsync(task, scope, operation);
+                }
             }
         }
     }
