@@ -53,20 +53,18 @@ public sealed class RegistrationTests
     }
 
     [Fact]
-    public void Each_mapped_user_type_gets_its_own_tab_component_type()
+    public void Each_mapped_user_type_gets_the_tab_once()
     {
         var options = new AdminStoreBillingOptions();
-        for (var i = 0; i < 8; i++)
+        for (var i = 0; i < 10; i++)
         {
             options.MapUserType($"type{i}", $"subject{i}");
         }
 
         var builder = Configure(options.Build());
 
-        Assert.Equal(Enumerable.Range(0, 8).Select(i => $"type{i}"), builder.UserTabs.Select(t => t.UserType));
-        Assert.Equal(8, builder.UserTabs.Select(t => t.Component).Distinct().Count());
-        Assert.All(builder.UserTabs, t => Assert.True(typeof(SubscriptionsTab).IsAssignableFrom(t.Component) && !t.Component.IsAbstract));
-        Assert.Equal(typeof(SubscriptionsTab), builder.UserTabs[0].Component);
+        Assert.Equal(Enumerable.Range(0, 10).Select(i => $"type{i}"), builder.UserTabs.Select(t => t.UserType));
+        Assert.All(builder.UserTabs, t => Assert.Equal(typeof(SubscriptionsTab), t.Component));
     }
 
     [Fact]

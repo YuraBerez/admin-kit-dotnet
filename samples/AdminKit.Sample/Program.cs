@@ -1,5 +1,7 @@
 using AdminKit;
 using AdminKit.Sample;
+using AdminKit.Sample.Orders;
+using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -8,6 +10,11 @@ string ConnectionString() => builder.Configuration.GetConnectionString("AdminKit
     ?? throw new InvalidOperationException("The connection string 'AdminKit' is not set.");
 
 builder.Services.AddSingleton(_ => NpgsqlDataSource.Create(ConnectionString()));
+
+// The sample application's own data: a DbContext in its own schema, separate from the admin schema.
+builder.Services.AddDbContext<SampleDbContext>(o => o.UseNpgsql(ConnectionString()));
+builder.Services.AddSingleton<PartnerDirectory>();
+
 // StoreBilling with the in-memory entitlements store and a small catalog (see SampleBilling.cs).
 builder.Services.AddSampleStoreBilling();
 
@@ -15,13 +22,34 @@ builder.Services.AddAdminKit(o =>
 {
     o.UseNpgsql(ConnectionString());
     o.TotpIssuer = "AdminKit Sample";
-})
-    // The billing module: catalog page and dead-letter page. With an app user type, also map it
-    // (for example .MapUserType("customer")) to get the "Subscriptions" tab on its detail page.
-    .AddStoreBilling(b => b.UseDeadLetters<SampleDeadLetterStore>());
 
-// Outside Development, persist the Data Protection keys (for example PersistKeysToFileSystem on a
-// shared volume), or AdminKit stops the start: TOTP secrets and admin cookies need the keys.
+    // Development only: the sample applies its AdminKit migrations at start. In production, run
+    // "admin-kit migrate" as a separate step (see docs/getting-started.md).
+    o.ApplyMigrationsOnStart = builder.Environment.IsDevelopment();
+
+    // For local use only: the Data Protection keys (TOTP secrets, admin cookies) stay in the admin
+    // schema, so they survive a restart. They are not encrypted, so a copy of the database holds the
+    // keys and the data they protect (AdminKit logs a warning). In production, add a
+    // services.AddDataProtection().ProtectKeysWith...(...) call (a certificate or a key service),
+    // or use PersistKeysTo... on your own protected storage.
+    o.StoreDataProtectionKeysInAdminSchema();
+})
+    // One custom module: a page, a menu item, two permissions, a user tab, a widget and an action.
+    .AddModule<SampleModule>()
+    // Two app user types, each with its own store. "customer" supports edit, email change,
+    // password reset and block; "partner" supports block only.
+    .AddUserStore<CustomerStore>("customer", t =>
+    {
+        t.DisplayName = "Customers";
+        foreach (var field in CustomerStore.Fields)
+        {
+            t.Fields.Add(field);
+        }
+    })
+    .AddUserStore<PartnerStore>("partner", t => t.DisplayName = "Partners")
+    // The billing module: the catalog page, the dead-letter page, and the "Subscriptions" tab on
+    // the customer detail page (customers are StoreBilling subjects of type "user").
+    .AddStoreBilling(b => b.MapUserType("customer").UseDeadLetters<SampleDeadLetterStore>());
 
 var app = builder.Build();
 
@@ -31,9 +59,12 @@ if (await app.RunAdminKitCommandsAsync(args))
     return;
 }
 
+// The sample tables, and sample data in Development.
+await SampleData.InitializeAsync(app.Services, seed: app.Environment.IsDevelopment(), app.Lifetime.ApplicationStopping);
+
 app.MapAdminKit();
 
-// The admin shell is under /admin. Until sign-in exists (#4) it redirects to its login page.
+// The admin is under /admin. A request without an admin session goes to its login page.
 app.MapGet("/", () => Results.Redirect("/admin/"));
 
 // Returns 200 when the PostgreSQL database answers.

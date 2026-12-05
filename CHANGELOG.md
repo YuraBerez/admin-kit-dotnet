@@ -11,6 +11,9 @@ All notable changes are listed here. The format follows
 - **Breaking (unshipped API):** `AddAdminKit(...)` returns `AdminKitBuilder` instead of
   `IServiceCollection`. Code that chained on the result (`services.AddAdminKit(...).AddX()`)
   uses `.Services` (`services.AddAdminKit(...).Services.AddX()`).
+- `AddUserTab<TComponent>`: a component is a tab once per user type (start check V16). A module
+  can register one tab component for several user types; a registration for every user type
+  (`userType: null`) stays the only registration of that component.
 
 ### Added
 
@@ -26,6 +29,12 @@ All notable changes are listed here. The format follows
   ends in the year 9999 or later. Start checks for the mappings, the filter (it must not read a
   member that the store writes), the senders, the token providers and lockout support. The
   store is read-only in this release step; the writes come in part 2.
+- Sample host and getting-started guide (#10): `samples/AdminKit.Sample` is a runnable host on
+  the docker-compose PostgreSQL with one custom module (`samples/AdminKit.Sample.Module`: page,
+  menu item, permissions, user tab, dashboard widget, action) and two user types (`customer` on an
+  EF Core table with edit, email change, password reset and block; `partner` in memory, block
+  only), seeded in Development. New `docs/getting-started.md`; `docs/modules.md` gets a section on
+  the module project.
 - App users (#8, part 1): the user store contract in `AdminKit.Abstractions`
   (`IAdminUserStore` with `SearchAsync` and `FindAsync`, the optional capability interfaces
   `IAdminUserProfileStore`, `IAdminUserEmailStore`, `IAdminUserPasswordStore`,
@@ -351,8 +360,7 @@ All notable changes are listed here. The format follows
   user's own grants, so the grant of another user is `not_found`. The writes are audited on the
   user as `billing.grants.create` and `billing.grants.revoke`. The submit button is disabled
   while a write runs, and after a write timeout the grants load again before the next submit.
-  `MapUserType` now needs a registered user type (the start fails otherwise) and maps at most 8
-  user types.
+  `MapUserType` now needs a registered user type (the start fails otherwise).
 - Subscriptions (#12, part 4): the dead-letter view. The host implements
   `IAdminBillingDeadLetterStore` (`ListAsync` with `AdminBillingDeadLetterQuery`: store filter,
   zero-based page, page size 1 to 100; returns `AdminBillingDeadLetterList` with
@@ -365,7 +373,7 @@ All notable changes are listed here. The format follows
   with an empty or too long ID are skipped and extra items are dropped, with a warning. Without a
   dead-letter store the page says that dead letters are not set up. New host guide
   `docs/store-billing.md`; the sample host registers StoreBilling with the in-memory store and a
-  sample dead-letter store.
+  sample dead-letter store, and maps its `customer` user type (the "Subscriptions" tab).
 
 ### Changed
 

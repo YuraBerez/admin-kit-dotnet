@@ -33,9 +33,10 @@ internal sealed class BillingModule(BillingSettings settings) : IAdminModule
             builder.Services.AddScoped(typeof(IAdminBillingDeadLetterStore), deadLetters);
         }
 
-        for (var i = 0; i < settings.UserTypes.Count; i++)
+        foreach (var userType in settings.UserTypes)
         {
-            SubscriptionsTabSlots.AddTab(builder, i, settings.UserTypes[i]);
+            // A component is a tab once per user type (AdminKit V16); V17 checks each mapped type.
+            builder.AddUserTab<SubscriptionsTab>("BillingSubscriptionsTab", BillingPermissions.Read, userType);
         }
 
         builder.Services.AddSingleton(settings);

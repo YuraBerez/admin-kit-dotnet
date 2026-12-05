@@ -122,9 +122,10 @@ internal sealed partial class BillingService
         return await CallAsync(
             "grants.create",
             user,
-            (provider, ct) => audit.WriteAroundAsync(
+            (provider, ct) => CreateAsync(provider.GetRequiredService<IEntitlementService>(), request, ct),
+            (run, ct) => audit.WriteAroundAsync(
                 entry,
-                c => CreateAsync(provider.GetRequiredService<IEntitlementService>(), request, c),
+                run,
                 r => r.Status == GrantWriteStatus.Done
                     ? AdminAuditResult.Succeeded(new { grantId = r.Grant!.Id, entitlement = r.Grant.EntitlementKey, startsAt = r.Grant.StartsAt, endsAt = r.Grant.EndsAt })
                     : AdminAuditResult.Failed("invalid"),
@@ -170,9 +171,10 @@ internal sealed partial class BillingService
         return await CallAsync(
             "grants.revoke",
             user,
-            (provider, ct) => audit.WriteAroundAsync(
+            (provider, ct) => RevokeOwnAsync(provider, subject, grantId, revokedBy, trimmed, ct),
+            (run, ct) => audit.WriteAroundAsync(
                 entry,
-                c => RevokeOwnAsync(provider, subject, grantId, revokedBy, trimmed, c),
+                run,
                 r => r.Status switch
                 {
                     GrantWriteStatus.Done => AdminAuditResult.Succeeded(new { entitlement = r.Grant!.EntitlementKey, endsAt = r.Grant.EndsAt, revoked = true }),

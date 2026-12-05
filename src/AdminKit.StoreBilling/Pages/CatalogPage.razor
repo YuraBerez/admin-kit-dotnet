@@ -51,7 +51,7 @@
 
     <MudText Typo="Typo.h6" HtmlTag="h2" Class="mt-6">@L["BillingProducts"]</MudText>
     @AddButton(CatalogItemKind.Product, "adminkit-billing-add-product")
-    @Panel(CatalogItemKind.Product)
+    @EditForm(CatalogItemKind.Product)
     @if (catalog.Products.Count == 0)
     {
       <MudText Typo="Typo.body1" Class="adminkit-billing-empty">@L["BillingProductsEmpty"]</MudText>
@@ -92,7 +92,7 @@
 
     <MudText Typo="Typo.h6" HtmlTag="h2" Class="mt-6">@L["BillingEntitlements"]</MudText>
     @AddButton(CatalogItemKind.Entitlement, "adminkit-billing-add-entitlement")
-    @Panel(CatalogItemKind.Entitlement)
+    @EditForm(CatalogItemKind.Entitlement)
     @if (catalog.Entitlements.Count == 0)
     {
       <MudText Typo="Typo.body1" Class="adminkit-billing-empty">@L["BillingEntitlementsEmpty"]</MudText>
@@ -129,7 +129,7 @@
 
     <MudText Typo="Typo.h6" HtmlTag="h2" Class="mt-6">@L["BillingFeatures"]</MudText>
     @AddButton(CatalogItemKind.Feature, "adminkit-billing-add-feature")
-    @Panel(CatalogItemKind.Feature)
+    @EditForm(CatalogItemKind.Feature)
     @if (catalog.Features.Count == 0)
     {
       <MudText Typo="Typo.body1" Class="adminkit-billing-empty">@L["BillingFeaturesEmpty"]</MudText>
@@ -172,8 +172,7 @@
     private bool _canEdit;
     private string? _notice;
     private Severity _noticeSeverity;
-    private CatalogForm? _form;
-    private bool _busy;
+    private CatalogEditRequest? _edit;
 
     /// <inheritdoc />
     protected override Task OnInitializedAsync() => LoadAsync();
@@ -203,115 +202,46 @@
     }
 
     private RenderFragment AddButton(CatalogItemKind kind, string css) => _canEdit
-        ? @<MudButton Variant="Variant.Outlined" Size="Size.Small" Disabled="@(_busy || _form is not null)" OnClick="@(() => OpenAdd(kind))" Class="@($"{css} mb-2")">@L["BillingAdd"]</MudButton>
+        ? @<MudButton Variant="Variant.Outlined" Size="Size.Small" Disabled="@(_edit is not null)" OnClick="@(() => OpenAdd(kind))" Class="@($"{css} mb-2")">@L["BillingAdd"]</MudButton>
         : @<text></text>;
 
     private RenderFragment RowButtons(Action change, Action remove) => _canEdit
         ? @<td>
-            <MudButton Variant="Variant.Text" Size="Size.Small" Disabled="@(_busy || _form is not null)" OnClick="change" Class="adminkit-billing-edit">@L["BillingChange"]</MudButton>
-            <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Error" Disabled="@(_busy || _form is not null)" OnClick="remove" Class="adminkit-billing-remove">@L["BillingRemove"]</MudButton>
+            <MudButton Variant="Variant.Text" Size="Size.Small" Disabled="@(_edit is not null)" OnClick="change" Class="adminkit-billing-edit">@L["BillingChange"]</MudButton>
+            <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Error" Disabled="@(_edit is not null)" OnClick="remove" Class="adminkit-billing-remove">@L["BillingRemove"]</MudButton>
           </td>
         : @<text></text>;
 
-    private RenderFragment Panel(CatalogItemKind kind) => _form is { } form && form.Kind == kind
-        ? form.Op == CatalogChangeOp.Remove ? RemovePanel(form) : EditPanel(form)
+    private RenderFragment EditForm(CatalogItemKind kind) => _edit is { } edit && edit.Start.Kind == kind
+        ? @<CascadingValue Value="edit" IsFixed="true" @key="edit"><CatalogEditForm /></CascadingValue>
         : @<text></text>;
 
-    private RenderFragment EditPanel(CatalogForm form) =>
-        @<MudPaper Outlined="true" Class="adminkit-billing-form pa-4 mb-4">
-          @if (form.Kind == CatalogItemKind.Product)
-          {
-            var fixedTuple = form.Op == CatalogChangeOp.Change;
-            <MudSelect T="Store" Value="form.Store" ValueChanged="@(v => form.Store = v)" Disabled="fixedTuple" Label="@L["BillingStore"]" Class="adminkit-billing-input-store">
-              @foreach (var store in Enum.GetValues<Store>())
-              {
-                <MudSelectItem T="Store" Value="store">@store</MudSelectItem>
-              }
-            </MudSelect>
-            <MudTextField T="string" Value="form.ProductId" ValueChanged="@(v => form.ProductId = v)" Immediate="true" Disabled="fixedTuple" MaxLength="CatalogChanges.MaxTextLength" Label="@L["BillingProductId"]" Error="@(form.InputError == CatalogInputError.ProductId)" ErrorText="@L["BillingInvalidProductId"]" Class="adminkit-billing-input-product" />
-            <MudTextField T="string" Value="form.PlanId" ValueChanged="@(v => form.PlanId = v)" Immediate="true" Disabled="fixedTuple" MaxLength="CatalogChanges.MaxTextLength" Label="@L["BillingPlanId"]" HelperText="@L["BillingEmptyIsAny"]" Error="@(form.InputError == CatalogInputError.PlanId)" ErrorText="@L["BillingInvalidLength"]" Class="adminkit-billing-input-plan" />
-            <MudTextField T="string" Value="form.OfferId" ValueChanged="@(v => form.OfferId = v)" Immediate="true" Disabled="fixedTuple" MaxLength="CatalogChanges.MaxTextLength" Label="@L["BillingOfferId"]" HelperText="@L["BillingEmptyIsAny"]" Error="@(form.InputError == CatalogInputError.OfferId)" ErrorText="@L["BillingInvalidLength"]" Class="adminkit-billing-input-offer" />
-            @if (fixedTuple)
-            {
-              <MudText Typo="Typo.body2" Class="adminkit-billing-fixed mt-2">@L["BillingProductFixed"]</MudText>
-            }
-          }
-          else
-          {
-            <MudTextField T="string" Value="form.Key" ValueChanged="@(v => form.Key = v)" Immediate="true" Disabled="@(form.Op == CatalogChangeOp.Change)" MaxLength="64" Label="@L["BillingKey"]" HelperText="@L["BillingKeyRule"]" Error="@(form.InputError == CatalogInputError.Key)" ErrorText="@L["BillingInvalidKey"]" Class="adminkit-billing-input-key" />
-            <MudText Typo="Typo.body2" Class="adminkit-billing-fixed mt-2">@L["BillingKeyFixed"]</MudText>
-          }
-          <MudTextField T="string" Value="form.DisplayName" ValueChanged="@(v => form.DisplayName = v)" Immediate="true" MaxLength="CatalogChanges.MaxTextLength" Label="@L["BillingDisplayName"]" Error="@(form.InputError == CatalogInputError.DisplayName)" ErrorText="@L["BillingInvalidLength"]" Class="adminkit-billing-input-name" />
-          @if (form.Kind != CatalogItemKind.Feature)
-          {
-            var choices = form.Kind == CatalogItemKind.Product
-                ? _view!.Catalog.Entitlements.Select(e => e.Key)
-                : _view!.Catalog.Features.Select(f => f.Key);
-            <MudText Typo="Typo.subtitle2" Class="mt-4">@(form.Kind == CatalogItemKind.Product ? L["BillingEntitlements"] : L["BillingFeatures"])</MudText>
-            @foreach (var key in choices)
-            {
-              <span class="adminkit-billing-ref" data-ref="@key">
-                <MudCheckBox T="bool" Value="@form.References.Contains(key)" ValueChanged="@(v => Toggle(form, key, v))" Label="@key" />
-              </span>
-            }
-          }
-          @ReasonAndRun(form, L["BillingSave"], "adminkit-billing-save", disabled: false)
-        </MudPaper>;
+    private void OpenAdd(CatalogItemKind kind) => Open(new CatalogChange(kind, CatalogChangeOp.Add));
 
-    private RenderFragment RemovePanel(CatalogForm form) =>
-        @<MudPaper Outlined="true" Class="adminkit-billing-remove-confirm pa-4 mb-4">
-          <MudText Typo="Typo.body1">@L["BillingRemoveConfirm", form.Name]</MudText>
-          @if (form.Kind == CatalogItemKind.Entitlement)
-          {
-            <MudText Typo="Typo.body2" Class="adminkit-billing-remove-warning mt-2">@L["BillingRemoveEntitlementWarning"]</MudText>
-          }
-          @if (form.UsedBy.Count > 0)
-          {
-            <MudAlert Severity="Severity.Warning" Class="adminkit-billing-in-use mt-2">@InUseText(form.Kind, string.Join(", ", form.UsedBy))</MudAlert>
-          }
-          @ReasonAndRun(form, L["BillingRemove"], "adminkit-billing-remove-run", disabled: form.UsedBy.Count > 0)
-        </MudPaper>;
-
-    private RenderFragment ReasonAndRun(CatalogForm form, string run, string css, bool disabled) =>
-        @<div>
-          <MudTextField T="string" Value="form.Reason" ValueChanged="@(v => form.Reason = v)" Immediate="true" MaxLength="CatalogChanges.MaxReasonLength" Label="@L["BillingReasonOptional"]" Error="@(form.InputError == CatalogInputError.Reason)" ErrorText="@L["BillingInvalidReason"]" Class="adminkit-billing-input-reason" />
-          <MudText Typo="Typo.body2" Class="adminkit-billing-warning mt-2">@L["BillingChangeWarning"]</MudText>
-          @if (form.Error is not null)
-          {
-            <MudAlert Severity="Severity.Error" Class="adminkit-billing-form-error mt-2">@form.Error</MudAlert>
-          }
-          <div class="mt-4">
-            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync" Disabled="@(_busy || disabled)" Class="@($"{css} mr-2")">@run</MudButton>
-            <MudButton Variant="Variant.Text" OnClick="Close" Disabled="_busy" Class="adminkit-billing-cancel">@L["BillingCancel"]</MudButton>
-          </div>
-        </div>;
-
-    private void OpenAdd(CatalogItemKind kind) => Open(new CatalogForm(kind, CatalogChangeOp.Add));
-
-    private void OpenChange(ProductMapping product) => Open(new CatalogForm(CatalogItemKind.Product, CatalogChangeOp.Change)
+    private void OpenChange(ProductMapping product) => Open(new CatalogChange(CatalogItemKind.Product, CatalogChangeOp.Change)
     {
         Store = product.Product.Store,
         ProductId = product.Product.ProductId,
         PlanId = product.Product.PlanId,
         OfferId = product.Product.OfferId,
         DisplayName = product.DisplayName,
-        References = [.. product.EntitlementKeys],
+        References = product.EntitlementKeys,
     });
 
-    private void OpenChange(EntitlementDefinition entitlement) => Open(new CatalogForm(CatalogItemKind.Entitlement, CatalogChangeOp.Change)
+    private void OpenChange(EntitlementDefinition entitlement) => Open(new CatalogChange(CatalogItemKind.Entitlement, CatalogChangeOp.Change)
     {
         Key = entitlement.Key,
         DisplayName = entitlement.DisplayName,
-        References = [.. entitlement.FeatureKeys],
+        References = entitlement.FeatureKeys,
     });
 
-    private void OpenChange(FeatureDefinition feature) => Open(new CatalogForm(CatalogItemKind.Feature, CatalogChangeOp.Change)
+    private void OpenChange(FeatureDefinition feature) => Open(new CatalogChange(CatalogItemKind.Feature, CatalogChangeOp.Change)
     {
         Key = feature.Key,
         DisplayName = feature.DisplayName,
     });
 
-    private void OpenRemove(ProductMapping product) => Open(new CatalogForm(CatalogItemKind.Product, CatalogChangeOp.Remove)
+    private void OpenRemove(ProductMapping product) => Open(new CatalogChange(CatalogItemKind.Product, CatalogChangeOp.Remove)
     {
         Store = product.Product.Store,
         ProductId = product.Product.ProductId,
@@ -319,119 +249,24 @@
         OfferId = product.Product.OfferId,
     });
 
-    // A remove is refused while a reference exists; the service checks it again before the save.
-    private void OpenRemove(CatalogItemKind kind, string key) => Open(new CatalogForm(kind, CatalogChangeOp.Remove)
-    {
-        Key = key,
-        UsedBy = CatalogChanges.UsedBy(_view!.Catalog, kind, key),
-    });
+    private void OpenRemove(CatalogItemKind kind, string key) => Open(new CatalogChange(kind, CatalogChangeOp.Remove) { Key = key });
 
-    private void Open(CatalogForm form)
+    private void Open(CatalogChange start)
     {
         _notice = null;
-        _form = form;
-    }
-
-    private void Close() => _form = null;
-
-    private static void Toggle(CatalogForm form, string key, bool selected)
-    {
-        if (selected)
-        {
-            form.References.Add(key);
-        }
-        else
-        {
-            form.References.Remove(key);
-        }
-    }
-
-    private async Task SaveAsync()
-    {
-        if (_form is not { } form || _view is null || _busy)
-        {
-            return;
-        }
-
-        // Keep the catalog order of the references.
-        var order = form.Kind == CatalogItemKind.Product ? _view.Catalog.Entitlements.Select(e => e.Key) : _view.Catalog.Features.Select(f => f.Key);
-        var change = new CatalogChange(form.Kind, form.Op)
-        {
-            Store = form.Store,
-            ProductId = form.ProductId,
-            PlanId = form.PlanId,
-            OfferId = form.OfferId,
-            Key = form.Key,
-            DisplayName = form.DisplayName,
-            References = [.. order.Where(form.References.Contains)],
-        };
-        form.Error = null;
-        form.InputError = CatalogChanges.Check(change, form.Reason);
-        if (form.InputError is not null)
-        {
-            return;
-        }
-
-        _busy = true;
-        try
-        {
-            var result = await Billing.SaveCatalogChangeAsync(change, _view.Catalog.Version, form.Reason, _disposed.Token);
-            switch (result.Status)
-            {
-                case CatalogSaveStatus.Saved:
-                    await ReloadAsync(L["BillingCatalogSaved"], Severity.Success);
-                    break;
-                case CatalogSaveStatus.Conflict:
-                    await ReloadAsync(L["BillingCatalogStale"], Severity.Warning);
-                    break;
-                case CatalogSaveStatus.NotFound:
-                    await ReloadAsync(L["BillingItemGone"], Severity.Warning);
-                    break;
-                case CatalogSaveStatus.Duplicate:
-                    form.Error = form.Kind == CatalogItemKind.Product ? L["BillingDuplicateProduct"] : L["BillingDuplicateKey"];
-                    break;
-                case CatalogSaveStatus.InUse:
-                    form.Error = InUseText(form.Kind, result.Detail ?? string.Empty);
-                    break;
-                case CatalogSaveStatus.UnknownReference:
-                    form.Error = L["BillingUnknownReference", result.Detail ?? string.Empty];
-                    break;
-                default:
-                    form.Error = L["BillingCatalogInvalid", result.Detail ?? string.Empty];
-                    break;
-            }
-        }
-        catch (AdminForbiddenException)
-        {
-            form.Error = L["BillingWriteForbidden"];
-        }
-        catch (BillingException ex) when (ex.TimedOut)
-        {
-            await ReloadAsync(L["BillingWriteTimeout"], Severity.Warning);
-        }
-        catch (BillingException)
-        {
-            form.Error = L["BillingWriteFailed"];
-        }
-        catch (OperationCanceledException) when (_disposed.IsCancellationRequested)
-        {
-            // The page is gone.
-        }
-        finally
-        {
-            _busy = false;
-        }
+        _edit = new CatalogEditRequest(
+            _view!.Catalog,
+            start,
+            EventCallback.Factory.Create<(string Notice, Severity Severity)>(this, r => ReloadAsync(r.Notice, r.Severity)),
+            EventCallback.Factory.Create(this, () => _edit = null));
     }
 
     private async Task ReloadAsync(string notice, Severity severity)
     {
-        _form = null;
+        _edit = null;
         await LoadAsync();
         (_notice, _noticeSeverity) = (notice, severity);
     }
-
-    private string InUseText(CatalogItemKind kind, string usedBy) =>
-        kind == CatalogItemKind.Feature ? L["BillingFeatureInUse", usedBy] : L["BillingEntitlementInUse", usedBy];
 
     private RenderFragment AnyOr(string? value) => value is null
         ? @<span class="adminkit-billing-any">@L["BillingAny"]</span>
@@ -448,37 +283,5 @@
     {
         _disposed.Cancel();
         _disposed.Dispose();
-    }
-
-    /// <summary>The state of the open form.</summary>
-    private sealed class CatalogForm(CatalogItemKind kind, CatalogChangeOp op)
-    {
-        public CatalogItemKind Kind { get; } = kind;
-
-        public CatalogChangeOp Op { get; } = op;
-
-        public Store Store { get; set; }
-
-        public string? ProductId { get; set; }
-
-        public string? PlanId { get; set; }
-
-        public string? OfferId { get; set; }
-
-        public string? Key { get; set; }
-
-        public string? DisplayName { get; set; }
-
-        public HashSet<string> References { get; init; } = new(StringComparer.Ordinal);
-
-        public IReadOnlyList<string> UsedBy { get; init; } = [];
-
-        public string? Reason { get; set; }
-
-        public CatalogInputError? InputError { get; set; }
-
-        public string? Error { get; set; }
-
-        public string Name => Kind == CatalogItemKind.Product ? ProductId ?? string.Empty : Key ?? string.Empty;
     }
 }

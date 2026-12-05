@@ -82,7 +82,6 @@ AdminUserRef("customer", "42")  →  EntitlementSubject("user", "42")
 - The default subject type is `EntitlementSubject.DefaultType` (`"user"`). Give another subject
   type for a second user type: two user types cannot share one subject type, because then the tab
   of one type would show the grants of the other.
-- At most 8 user types are mapped.
 
 ## Permissions
 

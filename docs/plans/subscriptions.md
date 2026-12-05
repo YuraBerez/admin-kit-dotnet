@@ -598,6 +598,13 @@ PR 2 and PR 3 only need PR 1, so they can be reviewed in parallel.
   `billing_`, created by the test); the package `StoreBilling.Entitlements.EntityFrameworkCore`
   is in the test host only (section 12). (7) `AdminKit.IntegrationTests` gets
   `InternalsVisibleTo` to call `BillingService` in a circuit scope, as the users tests do.
+- PR 2 review round: (1) The catalog save follows section 9: the audited operation creates the
+  child scope and starts the timeout, so the timeout covers only the store and a timeout writes
+  its `failed` entry (the cancel exception type) before the save throws. (2) The add, change and
+  remove forms are the component `CatalogEditForm`; the page gives it a `CatalogEditRequest`
+  (catalog, start values, reload, close) as a cascading value, because a public component cannot
+  have a parameter of an internal type. The component is public as the pages are
+  (`[EditorBrowsable(Never)]`, its lines in `PublicAPI.Unshipped.txt`).
 - PR 3 (implementation): deviations and details. (1) AdminKit registers a component type once in
   a slot, so one `AddUserTab<SubscriptionsTab>` for each mapped user type (section 4) fails with
   two or more mapped types. The first mapped type gets `SubscriptionsTab`, each next one a
@@ -619,6 +626,13 @@ PR 2 and PR 3 only need PR 1, so they can be reviewed in parallel.
   user type. (8) The plan's "two grants from one circuit use two `DbContext` instances" test is
   covered by the PR 1 child-scope unit tests (every call has its own scope); no separate
   integration test.
+- PR 3 review round: (1) replaces PR 3 deviation 1. AdminKit now keys the duplicate tab check
+  (V16) on the component and the user type: a component is a tab once per user type, and a
+  registration for every user type (null) stays its only registration. `BillingModule` calls
+  `AddUserTab<SubscriptionsTab>` once for each mapped user type; the derived slot types and the
+  limit of 8 mapped user types are gone. V17 still checks each mapped user type. (2) The grant
+  and the revoke follow section 9 as the catalog save (PR 2 review round): the audited operation
+  creates the child scope and starts the timeout.
 - PR 4 (implementation): deviations and details. (1) The contract has two public constants,
   `AdminBillingDeadLetterQuery.MaxPageSize` (100) and `AdminBillingDeadLetter.MaxIdLength` (200),
   so a host can use the limits of section 3. (2) A second `UseDeadLetters` call throws

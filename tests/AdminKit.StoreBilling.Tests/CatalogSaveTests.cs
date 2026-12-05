@@ -142,8 +142,20 @@ public sealed class CatalogSaveTests : IAsyncDisposable
         var ex = await Assert.ThrowsAsync<BillingException>(() => call);
         Assert.True(ex.TimedOut);
         Assert.Equal("catalog.save", ex.Operation);
-        await WaitUntilAsync(() => _audit.Entries.Count == 2);
+        Assert.Equal(2, _audit.Entries.Count);
         Assert.Equal((AdminAuditOutcome.Failed, "TaskCanceledException"), (_audit.Entries[1].Outcome, _audit.Entries[1].Reason));
+    }
+
+    [Fact]
+    public async Task The_timeout_does_not_cover_the_audit_write_before_the_save()
+    {
+        // The attempted entry takes longer than the timeout; the timeout starts only with the store call.
+        _audit.BeforeOperation = () => _time.Advance(TimeSpan.FromSeconds(10));
+
+        var result = await Service(TimeSpan.FromSeconds(5)).SaveCatalogChangeAsync(AddExport, "v-7", null, CancellationToken.None);
+
+        Assert.Equal(CatalogSaveStatus.Saved, result.Status);
+        Assert.Equal([AdminAuditOutcome.Attempted, AdminAuditOutcome.Succeeded], _audit.Entries.Select(e => e.Outcome));
     }
 
     [Fact]
@@ -200,16 +212,6 @@ public sealed class CatalogSaveTests : IAsyncDisposable
             new FakeAdminContext(),
             _time,
             new ListLogger<BillingService>());
-    }
-
-    private static async Task WaitUntilAsync(Func<bool> condition)
-    {
-        for (var i = 0; i < 200 && !condition(); i++)
-        {
-            await Task.Delay(10);
-        }
-
-        Assert.True(condition());
     }
 
     private sealed class ScopeMarker;
