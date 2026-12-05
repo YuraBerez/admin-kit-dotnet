@@ -21,15 +21,24 @@ internal sealed record AdminUserTabEntry(AdminUserTabDefinition Tab, AdminModule
 /// </param>
 internal sealed record AdminWidgetEntry(AdminWidgetDefinition Widget, AdminModuleEntry Module, string Id);
 
+/// <summary>A valid action on app users (the only target type of 0.1).</summary>
+/// <param name="Action">The recorded values.</param>
+/// <param name="Definition">The definition that the module registered.</param>
+/// <param name="Module">The module that registered it.</param>
+internal sealed record AdminActionEntry(AdminActionRegistration Action, AdminActionDefinition<AdminUserRef> Definition, AdminModuleEntry Module);
+
 /// <summary>
 /// The frozen definitions of every module. It is built once, when the container builds the
-/// singleton, and checks the module rules V1 to V12 and V15 to V17 for user tabs and widgets (docs/plans/modules.md, section 6).
+/// singleton, and checks the module rules V1 to V17 (docs/plans/modules.md, section 6).
 /// <see cref="Errors"/> goes to the options validation with the errors of the permission registry,
 /// so the host sees every problem in one exception.
 /// </summary>
 internal sealed partial class AdminModuleCatalog
 {
     public const int MaxIdLength = 50;
+
+    /// <summary>The longest action ID: the limit of the audit action name.</summary>
+    public const int MaxActionIdLength = 100;
 
     /// <summary>The core group Administration: the built-in modules roles, admins and audit join it.</summary>
     public static readonly AdminMenuGroupDefinition AdminGroup = new(AdminReservedIds.AdminGroup, "MenuAdministration", null, 1000, null);
@@ -43,6 +52,7 @@ internal sealed partial class AdminModuleCatalog
         IReadOnlyList<AdminMenuEntry> menuItems,
         IReadOnlyList<AdminUserTabEntry> userTabs,
         IReadOnlyList<AdminWidgetEntry> widgets,
+        IReadOnlyList<AdminActionEntry> actions,
         IReadOnlyList<string> errors)
     {
         Modules = modules;
@@ -51,6 +61,7 @@ internal sealed partial class AdminModuleCatalog
         MenuItems = menuItems;
         UserTabs = userTabs;
         Widgets = widgets;
+        Actions = actions;
         Errors = errors;
     }
 
@@ -79,7 +90,13 @@ internal sealed partial class AdminModuleCatalog
     public IEnumerable<(AdminMenuLinkDefinition Link, AdminModuleEntry Module)> MenuLinks =>
         Modules.Where(m => m.IsBuiltIn).SelectMany(m => m.MenuLinks.Select(l => (l, m)));
 
+    /// <summary>The valid actions, sorted by order, title key and module order.</summary>
+    public IReadOnlyList<AdminActionEntry> Actions { get; }
+
     public IReadOnlyList<string> Errors { get; }
+
+    /// <summary>The valid action with the ID, or null.</summary>
+    public AdminActionEntry? FindAction(string? actionId) => Actions.FirstOrDefault(a => string.Equals(a.Action.Id, actionId, StringComparison.Ordinal));
 
     public AdminModuleEntry? Find(string? moduleId) => Modules.FirstOrDefault(m => string.Equals(m.Id, moduleId, StringComparison.Ordinal));
 
@@ -144,7 +161,8 @@ internal sealed partial class AdminModuleCatalog
 
         var menu = CheckMenuItems(modules, groups, routables, errors);
         var (tabs, widgets) = CheckSlots(modules, errors);
-        return new AdminModuleCatalog(modules, pageAssemblies, groups, menu, tabs, widgets, errors);
+        var actions = CheckActions(modules, errors);
+        return new AdminModuleCatalog(modules, pageAssemblies, groups, menu, tabs, widgets, actions, errors);
     }
 
     /// <summary>The route template in a form where two templates that the router cannot tell apart are equal.</summary>
@@ -361,6 +379,70 @@ internal sealed partial class AdminModuleCatalog
             [.. widgets.OrderBy(w => w.Widget.Order).ThenBy(w => w.Widget.Title, StringComparer.Ordinal).ThenBy(w => w.Module.Order)]);
     }
 
+    private static List<AdminActionEntry> CheckActions(IReadOnlyList<AdminModuleEntry> modules, List<string> errors)
+    {
+        var permissions = modules.SelectMany(m => m.Permissions).Select(p => p.Name).ToHashSet(StringComparer.Ordinal);
+        var ids = new Dictionary<string, AdminModuleEntry>(StringComparer.Ordinal);
+        var actions = new List<AdminActionEntry>();
+        foreach (var module in modules)
+        {
+            foreach (var action in module.Actions)
+            {
+                var count = errors.Count;
+                var part = $"the action '{action.Id}'";
+                if (action.Id.Length > MaxActionIdLength || !ActionIdPattern().IsMatch(action.Id))
+                {
+                    errors.Add($"{module.Name}: {part} has an ID that is not valid. Use '<module id>.[<scope>.]<verb>': 2 to 4 segments of ^[a-z][a-z0-9_]*$, at most {MaxActionIdLength} characters.");
+                }
+                else if (!string.Equals(action.Id[..action.Id.IndexOf('.', StringComparison.Ordinal)], module.Id, StringComparison.Ordinal))
+                {
+                    errors.Add($"{module.Name}: {part} does not start with the module ID. Use '{module.Id}.<verb>'.");
+                }
+                else if (!ids.TryAdd(action.Id, module))
+                {
+                    errors.Add($"{module.Name}: {part} is already registered by {ids[action.Id].Name}. An action ID is unique.");
+                }
+
+                if (string.IsNullOrWhiteSpace(action.Title))
+                {
+                    errors.Add($"{module.Name}: {part} has no title.");
+                }
+
+                if (!action.HasRun)
+                {
+                    errors.Add($"{module.Name}: {part} has no RunAsync.");
+                }
+
+                if ((action.Scope & AdminActionScope.RowAndBulk) == 0 || (action.Scope & ~AdminActionScope.RowAndBulk) != 0)
+                {
+                    errors.Add($"{module.Name}: {part} has the scope '{action.Scope}', which is not valid. Use Row, Bulk or RowAndBulk.");
+                }
+
+                if (action.TargetType != typeof(AdminUserRef))
+                {
+                    errors.Add($"{module.Name}: {part} has the target type {action.TargetType.FullName}. This version supports actions on {typeof(AdminUserRef).FullName} only.");
+                }
+
+                if (!permissions.Contains(action.Permission))
+                {
+                    errors.Add($"{module.Name}: {part} needs the permission '{action.Permission}', which is not registered. Register it with AddPermission in its module.");
+                }
+
+                if (action.UserType is not null && !IdPattern().IsMatch(action.UserType))
+                {
+                    errors.Add($"{module.Name}: {part} has the user type '{action.UserType}', which is not valid. Use ^[a-z][a-z0-9_]*$, or null for every user type.");
+                }
+
+                if (errors.Count == count)
+                {
+                    actions.Add(new AdminActionEntry(action, (AdminActionDefinition<AdminUserRef>)action.Definition, module));
+                }
+            }
+        }
+
+        return [.. actions.OrderBy(a => a.Action.Order).ThenBy(a => a.Action.Title, StringComparer.Ordinal).ThenBy(a => a.Module.Order)];
+    }
+
     private static void CheckSlot(AdminModuleEntry module, string part, Type component, string title, string permission, HashSet<string> permissions, HashSet<Type> registered, List<string> errors)
     {
         if (string.IsNullOrWhiteSpace(title))
@@ -417,4 +499,8 @@ internal sealed partial class AdminModuleCatalog
 
     [GeneratedRegex("^[a-z][a-z0-9_]*$", RegexOptions.CultureInvariant)]
     private static partial Regex IdPattern();
+
+    // The rule of the audit action name: 2 to 4 segments.
+    [GeneratedRegex(@"^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*){1,3}\z", RegexOptions.CultureInvariant)]
+    private static partial Regex ActionIdPattern();
 }

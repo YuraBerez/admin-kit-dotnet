@@ -23,6 +23,25 @@ internal sealed record AdminWidgetDefinition(Type Component, string Title, strin
 /// </summary>
 internal sealed record AdminMenuLinkDefinition(string Href, string Title, Type? Strings, string Group, string? Icon, int Order, string Permission);
 
+/// <summary>
+/// An action as the module recorded it. The values are copied from the definition, so the catalog
+/// checks every target type the same way; <see cref="Definition"/> is the original
+/// <see cref="AdminActionDefinition{TTarget}"/> of <see cref="TargetType"/>.
+/// </summary>
+internal sealed record AdminActionRegistration(
+    Type TargetType,
+    object Definition,
+    string Id,
+    string Title,
+    string Permission,
+    AdminActionScope Scope,
+    bool RequiresConfirmation,
+    bool RequiresReason,
+    string? UserType,
+    int Order,
+    bool HasRun,
+    string ModuleId);
+
 /// <summary>What one module recorded in its <see cref="IAdminModule.Configure"/>.</summary>
 internal sealed class AdminModuleEntry(IAdminModule module, string id, string displayName, int order, bool isBuiltIn)
 {
@@ -56,6 +75,8 @@ internal sealed class AdminModuleEntry(IAdminModule module, string id, string di
 
     /// <summary>Menu links without a page type; only built-in modules add them (no public path).</summary>
     public List<AdminMenuLinkDefinition> MenuLinks { get; } = [];
+
+    public List<AdminActionRegistration> Actions { get; } = [];
 
     /// <summary>"Module 'id' (Type)", the start of every error line of this module.</summary>
     public string Name => $"Module '{Id}' ({Type.FullName})";
@@ -149,6 +170,29 @@ internal sealed class AdminModuleBuilder(AdminModuleEntry entry, IServiceCollect
         ArgumentNullException.ThrowIfNull(permission);
         ThrowIfFrozen();
         entry.Widgets.Add(new AdminWidgetDefinition(typeof(TComponent), title, permission, order, entry.Id));
+        return this;
+    }
+
+    public IAdminModuleBuilder AddAction<TTarget>(AdminActionDefinition<TTarget> action)
+        where TTarget : notnull
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        ThrowIfFrozen();
+
+        // A required member can still be null (null!); the catalog reports it at start.
+        entry.Actions.Add(new AdminActionRegistration(
+            typeof(TTarget),
+            action,
+            action.Id ?? string.Empty,
+            action.Title ?? string.Empty,
+            action.Permission ?? string.Empty,
+            action.Scope,
+            action.RequiresConfirmation,
+            action.RequiresReason,
+            action.UserType,
+            action.Order,
+            action.RunAsync is not null,
+            entry.Id));
         return this;
     }
 

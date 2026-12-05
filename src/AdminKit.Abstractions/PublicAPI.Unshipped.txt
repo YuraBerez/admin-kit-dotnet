@@ -299,3 +299,39 @@ static AdminKit.AdminUserResult.Invalid(System.Collections.Generic.IReadOnlyDict
 static AdminKit.AdminUserResult.NotFound() -> AdminKit.AdminUserResult!
 static AdminKit.AdminUserResult.Rejected(string! message) -> AdminKit.AdminUserResult!
 static AdminKit.AdminUserResult.Success() -> AdminKit.AdminUserResult!
+AdminKit.AdminActionContext<TTarget>
+AdminKit.AdminActionContext<TTarget>.Actor.get -> AdminKit.AdminActor!
+AdminKit.AdminActionContext<TTarget>.Reason.get -> string?
+AdminKit.AdminActionContext<TTarget>.Services.get -> System.IServiceProvider!
+AdminKit.AdminActionContext<TTarget>.Target.get -> TTarget
+AdminKit.AdminActionDefinition<TTarget>
+AdminKit.AdminActionDefinition<TTarget>.AdminActionDefinition() -> void
+AdminKit.AdminActionDefinition<TTarget>.Id.get -> string!
+AdminKit.AdminActionDefinition<TTarget>.Id.init -> void
+AdminKit.AdminActionDefinition<TTarget>.Order.get -> int
+AdminKit.AdminActionDefinition<TTarget>.Order.init -> void
+AdminKit.AdminActionDefinition<TTarget>.Permission.get -> string!
+AdminKit.AdminActionDefinition<TTarget>.Permission.init -> void
+AdminKit.AdminActionDefinition<TTarget>.RequiresConfirmation.get -> bool
+AdminKit.AdminActionDefinition<TTarget>.RequiresConfirmation.init -> void
+AdminKit.AdminActionDefinition<TTarget>.RequiresReason.get -> bool
+AdminKit.AdminActionDefinition<TTarget>.RequiresReason.init -> void
+AdminKit.AdminActionDefinition<TTarget>.RunAsync.get -> System.Func<AdminKit.AdminActionContext<TTarget>!, System.Threading.CancellationToken, System.Threading.Tasks.Task<AdminKit.AdminActionResult!>!>!
+AdminKit.AdminActionDefinition<TTarget>.RunAsync.init -> void
+AdminKit.AdminActionDefinition<TTarget>.Scope.get -> AdminKit.AdminActionScope
+AdminKit.AdminActionDefinition<TTarget>.Scope.init -> void
+AdminKit.AdminActionDefinition<TTarget>.Title.get -> string!
+AdminKit.AdminActionDefinition<TTarget>.Title.init -> void
+AdminKit.AdminActionDefinition<TTarget>.UserType.get -> string?
+AdminKit.AdminActionDefinition<TTarget>.UserType.init -> void
+AdminKit.AdminActionResult
+AdminKit.AdminActionResult.After.get -> object?
+AdminKit.AdminActionResult.Message.get -> string?
+AdminKit.AdminActionResult.Succeeded.get -> bool
+AdminKit.AdminActionScope
+AdminKit.AdminActionScope.Bulk = 2 -> AdminKit.AdminActionScope
+AdminKit.AdminActionScope.Row = 1 -> AdminKit.AdminActionScope
+AdminKit.AdminActionScope.RowAndBulk = AdminKit.AdminActionScope.Row | AdminKit.AdminActionScope.Bulk -> AdminKit.AdminActionScope
+AdminKit.IAdminModuleBuilder.AddAction<TTarget>(AdminKit.AdminActionDefinition<TTarget>! action) -> AdminKit.IAdminModuleBuilder!
+static AdminKit.AdminActionResult.Failure(string! message, object? after = null) -> AdminKit.AdminActionResult!
+static AdminKit.AdminActionResult.Success(object? after = null, string? message = null) -> AdminKit.AdminActionResult!

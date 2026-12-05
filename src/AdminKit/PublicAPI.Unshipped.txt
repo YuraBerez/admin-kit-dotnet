@@ -160,6 +160,7 @@ override AdminKit.Shell.Profile.OnInitializedAsync() -> System.Threading.Tasks.T
 override AdminKit.Shell.ProfileMfa.OnInitializedAsync() -> System.Threading.Tasks.Task!
 override AdminKit.Shell.ResetPassword.OnInitializedAsync() -> System.Threading.Tasks.Task!
 override AdminKit.Shell.Setup.OnInitializedAsync() -> System.Threading.Tasks.Task!
+override AdminKit.Shell.Setup.ShouldRender() -> bool
 override AdminKit.Shell.StepUp.OnInitializedAsync() -> System.Threading.Tasks.Task!
 static Microsoft.AspNetCore.Builder.AdminKitApplicationBuilderExtensions.MapAdminKit(this Microsoft.AspNetCore.Builder.IApplicationBuilder! app, string! prefix = "/admin") -> Microsoft.AspNetCore.Builder.IApplicationBuilder!
 static Microsoft.Extensions.DependencyInjection.AdminKitServiceCollectionExtensions.AddAdminKit(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, System.Action<AdminKit.AdminKitOptions!>! configure) -> AdminKit.AdminKitBuilder!

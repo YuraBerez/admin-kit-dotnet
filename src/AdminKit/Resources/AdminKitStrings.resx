@@ -36,6 +36,50 @@
     <value>This part could not be shown. Reload the page or try again later.</value>
     <comment>Shown in a dashboard widget or a user tab that threw an error. The other parts of the page stay.</comment>
   </data>
+  <data name="ActionConfirm" xml:space="preserve">
+    <value>Run &quot;{0}&quot;?</value>
+    <comment>Confirmation step of a module action on one user. {0}: the action title.</comment>
+  </data>
+  <data name="ActionConfirmBulk" xml:space="preserve">
+    <value>Run &quot;{0}&quot; for {1} users?</value>
+    <comment>Confirmation step of a module action on a selection. {0}: the action title; {1}: the number of selected users.</comment>
+  </data>
+  <data name="ActionReason" xml:space="preserve">
+    <value>Reason</value>
+    <comment>Label of the reason field of a module action. The reason goes to the audit log.</comment>
+  </data>
+  <data name="ActionRun" xml:space="preserve">
+    <value>Run</value>
+    <comment>Button that runs a module action after the confirmation.</comment>
+  </data>
+  <data name="ActionSucceeded" xml:space="preserve">
+    <value>The action is done.</value>
+    <comment>Shown after a module action succeeded without its own message.</comment>
+  </data>
+  <data name="ActionError" xml:space="preserve">
+    <value>The action could not be done. Try again later.</value>
+    <comment>Shown when a module action threw an error. The details go to the log only.</comment>
+  </data>
+  <data name="ActionBulkSummary" xml:space="preserve">
+    <value>Done: {0}. Failed: {1}. Not allowed: {2}.</value>
+    <comment>Result of a module action on a selection. {0}: succeeded; {1}: failed; {2}: refused or denied.</comment>
+  </data>
+  <data name="ActionRefusedBulkLimit" xml:space="preserve">
+    <value>Select at most {0} users for one action. Nothing was changed.</value>
+    <comment>A module action on a selection that is larger than the limit. {0}: the limit.</comment>
+  </data>
+  <data name="ActionRefusedReason" xml:space="preserve">
+    <value>Type a reason of 1 to {0} characters.</value>
+    <comment>A module action that needs a reason got none, or one that is too long. {0}: the limit.</comment>
+  </data>
+  <data name="ActionRefusedTarget" xml:space="preserve">
+    <value>This action does not apply to this user.</value>
+    <comment>A module action on a user of another type, or on a user reference that is not valid.</comment>
+  </data>
+  <data name="ActionRefusedScope" xml:space="preserve">
+    <value>This action is not available here.</value>
+    <comment>A module action outside its scope (row or bulk), or an action that is not registered.</comment>
+  </data>
   <data name="Version" xml:space="preserve">
     <value>AdminKit {0}</value>
     <comment>The package version on the dashboard. {0} is the version.</comment>

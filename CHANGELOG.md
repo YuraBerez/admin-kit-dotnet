@@ -67,6 +67,21 @@ All notable changes are listed here. The format follows
 - Start checks for tabs and widgets: the permission is registered; the component is not
   abstract, not routable and registered once per slot; a tab has a `[Parameter] AdminUserRef
   User`; the user type matches `^[a-z][a-z0-9_]*$`; the title is not empty.
+- Module API, part 3 (#7): actions on app users. `IAdminModuleBuilder.AddAction<TTarget>` with
+  `AdminActionDefinition<TTarget>` (0.1 supports `AdminUserRef` targets only), `AdminActionScope`
+  (row, bulk or both), `AdminActionContext<TTarget>` and `AdminActionResult` (success or failure,
+  message, after state). The only input is an optional or required reason. The internal action
+  bar shows the actions that the admin may run, asks for the confirmation and the reason, and shows
+  the result or a bulk summary. The internal runner checks the action, the scope (a row-only
+  action is refused in bulk), the user type, the reason and, for every target, the permission
+  against the database; it refuses a selection of more than 100 users with a message; it audits
+  every target with an attempted entry and a succeeded or failed entry from the result (a
+  returned failure and an exception are both `failed`). A denial runs and writes nothing and shows
+  the access text (a step-up link for an MFA denial). A closed circuit stops a bulk run after the
+  current user. The same user twice in a selection runs once.
+- Start checks for actions: the action ID rule (2 to 4 segments, at most 100 characters, the
+  module ID first) and uniqueness; a title; `RunAsync`; a valid scope; an `AdminUserRef` target;
+  a registered permission; a valid user type.
 
 - Audit log, part 1 (#6): `IAdminAuditLog.WriteAsync`, `AdminAuditEntry`, `AdminAuditOutcome`
   and `[AdminAuditRedact]` in `AdminKit.Abstractions`. `IAdminAuditLog` is scoped; the entry joins
@@ -286,9 +301,11 @@ All notable changes are listed here. The format follows
 
 - Hosts that apply migrations at the same time no longer fail when more than one migration is
   pending: the migration holds an advisory lock for the whole run.
-- `GET /setup` after the first SuperAdmin exists sometimes failed with "The renderer does not
-  have a component with ID ..." instead of 404 (#54). When the SuperAdmin check completed at
-  once, the page rendered its hidden named form and `NotFound` disposed the page in the same
-  render batch. The hidden form now renders only for a POST.
+- `/setup` sometimes failed with "The renderer does not have a component with ID ..." instead
+  of 404 (#54): on a GET after the first SuperAdmin exists, and on a POST when a SuperAdmin
+  appeared between the page check and the setup. When the check or the setup completed at once,
+  the page added a named form in the same render batch in which `NotFound` disposed the page.
+  The hidden form now renders only for a POST, and after `NotFound` the page does not render
+  again.
 
 [Unreleased]: https://github.com/YuraBerez/admin-kit-dotnet/commits/main

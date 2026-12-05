@@ -1,11 +1,10 @@
 # Writing a module
 
-A module adds permissions, admin pages, menu entries, user tabs and dashboard widgets to
-AdminKit. The built-in features (roles, admins, settings, audit, users) use the same API. This
-guide gives the rules for module authors.
+A module adds permissions, admin pages, menu entries, user tabs, dashboard widgets and actions
+on app users to AdminKit. The built-in features (roles, admins, settings, audit, users) use the
+same API. This guide gives the rules for module authors.
 Architecture: [architecture.md](architecture.md#module-api). Decision:
-[ADR-0006](adr/0006-module-api.md). Actions come in a later part of this guide, with their
-extension point.
+[ADR-0006](adr/0006-module-api.md).
 
 ## A minimal module
 
@@ -25,7 +24,24 @@ public sealed class SupportModule : IAdminModule
             .AddMenuGroup("support", "MenuSupport", order: 10)
             .AddMenuItem<TicketList>("MenuTickets", "support")
             .AddUserTab<UserTicketsTab>("TabTickets", "support.tickets.read", userType: "customer")
-            .AddDashboardWidget<OpenTicketsWidget>("WidgetOpenTickets", "support.tickets.read");
+            .AddDashboardWidget<OpenTicketsWidget>("WidgetOpenTickets", "support.tickets.read")
+            .AddPermission("support.users.flag", "PermissionUsersFlag", AdminBuiltInRoles.Admin)
+            .AddAction(new AdminActionDefinition<AdminUserRef>
+            {
+                Id = "support.users.flag",
+                Title = "ActionFlag",
+                Permission = "support.users.flag",
+                Scope = AdminActionScope.RowAndBulk,
+                RequiresReason = true,
+                UserType = "customer",
+                RunAsync = static async (context, ct) =>
+                {
+                    var tickets = context.Services.GetRequiredService<TicketService>();
+                    return await tickets.FlagAsync(context.Target.UserId, context.Reason!, ct)
+                        ? AdminActionResult.Success(after: new { Flagged = true })
+                        : AdminActionResult.Failure("ActionFlagAlreadyFlagged");
+                },
+            });
 
         builder.Services.TryAddScoped<TicketService>();
     }
@@ -95,6 +111,26 @@ builder.Services.AddAdminKit(o => o.UseNpgsql(connectionString))
     that reads the data calls `IAdminAuthorization.EnsurePermissionAsync` itself.
 13. **Database access.** In a Blazor circuit a scoped `DbContext` lives as long as the browser
     tab. Inject `IDbContextFactory<T>` and create one context per operation.
+14. **Actions.** `AddAction` adds a button for app users (`AdminActionDefinition<AdminUserRef>`;
+    0.1 supports no other target). The ID is `<module id>.[<scope>.]<verb>` (2 to 4 segments, at
+    most 100 characters); it is also the audit action name. `Scope` is `Row` (default), `Bulk` or
+    `RowAndBulk`. The only input is the reason (`RequiresReason`, 1 to 1,000 characters after
+    trimming). An action that needs another input (for example a new email) is a dialog of your
+    module that calls a service, and the service checks the permission and audits the call itself.
+15. **What AdminKit checks for an action.** The button shows only when the admin has the
+    permission and the user type fits. When the admin runs it, AdminKit checks everything again:
+    the scope, the user type, the reason, and the permission against the database for every
+    target, also in bulk. A bulk selection of more than 100 users is refused. AdminKit writes an
+    `attempted` audit entry before your call and a `succeeded` or `failed` entry after it.
+16. **Writing `RunAsync`.** Return `AdminActionResult.Success(after, message)` or
+    `AdminActionResult.Failure(message, after)`; a failure is audited as `failed` with its
+    message as the reason, so return a failure (for example "already blocked") instead of a
+    success that did nothing. An exception is audited as `failed`, logged, and the admin sees a
+    general error text: do not put secrets in messages or exceptions, and put only safe values in
+    `after` (it is redacted by member name, see the audit rules). Use a `static` lambda: the
+    definition is a singleton, so resolve scoped services from `context.Services`. Your call runs
+    outside any AdminKit transaction; your host code commits or not. Honor the cancellation
+    token: a closed browser tab cancels the run, and a bulk run stops after the current user.
 
 All problems that the start finds are reported together in one `OptionsValidationException`,
 with the module ID and type in each line.
@@ -152,6 +188,7 @@ careless mistakes. Use only modules that you trust.
   `CHANGELOG.md`.
 - `IAdminModule` never gets a new member. New extension points are new members of
   `IAdminModuleBuilder`, which only AdminKit implements.
-- The public contract of your module: its ID, its permission names and its routes. Treat a
+- The public contract of your module: its ID, its permission names, its action IDs (stored in
+  the audit log) and its routes. Treat a
   rename as a breaking change. A removed permission stays in custom roles and grants nothing.
 - A patch release of AdminKit never adds a start check that fails a host that started before.

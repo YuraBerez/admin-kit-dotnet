@@ -108,6 +108,7 @@ public static class AdminKitServiceCollectionExtensions
         services.AddLocalization();
         services.AddSingleton(sp => AdminMenu.Create(sp.GetRequiredService<AdminModuleCatalog>()));
         services.AddSingleton<AdminModuleStrings>();
+        services.AddScoped<AdminActionRunner>();
         services.AddScoped<AdminPageCheck>();
         services.AddHttpContextAccessor();
         services.AddScoped<AdminAuthenticationState>();
