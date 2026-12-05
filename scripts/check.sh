@@ -45,6 +45,7 @@ step "restore" dotnet restore "$solution"
 step "build" dotnet build "$solution" --no-restore -c Release
 step "format" dotnet format "$solution" --no-restore --verify-no-changes --severity warn
 step "unit tests" dotnet test tests/AdminKit.Tests --no-build -c Release
+step "billing tests" dotnet test tests/AdminKit.StoreBilling.Tests --no-build -c Release
 step "integration tests" dotnet test tests/AdminKit.IntegrationTests --no-build -c Release
 step "pack" dotnet pack "$solution" --no-build -c Release -o "$log_dir/artifacts"
 

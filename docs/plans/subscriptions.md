@@ -563,3 +563,14 @@ PR 2 and PR 3 only need PR 1, so they can be reviewed in parallel.
   operation and the grant data goes into the success result (sections 7, 8); the grant form
   blocks a double submit and reloads the grants after a write timeout (section 9, R9). Q1
   decided: Stripe rows are shown and edited as plain rows; Stripe-only screens stay in #13.
+- PR 1 (implementation): deviations from the plan text. (1) The pages are public `.razor`
+  components, not internal: the Blazor router finds pages only among exported types. As the
+  AdminKit pages, they have `[EditorBrowsable(Never)]` and their lines in `PublicAPI.Unshipped.txt`;
+  ADR-0010 is amended so that `src/AdminKit.StoreBilling` also sets `NoWarn RS0041` (section 13).
+  (2) B5 and B6 run as an `IValidateOptions<AdminKitOptions>` (as the AdminKit and Identity start
+  checks), not as `ValidateOnStart` of `AdminStoreBillingOptions`, so their errors go into the one
+  start exception (section 4). (3) The test host uses the setting `AdminKit:Billing` (`true`,
+  `in-code`, `module-only`), not a `Scenario` value: `Scenario` selects the host pipeline
+  (section 12). (4) `UseDeadLetters<TStore>()` comes with PR 4 and the user tab with PR 3, so
+  `MapUserType` only records the mapping in PR 1 (no V17 check yet). (5) The options constructor
+  is internal: only `AddStoreBilling` creates the options.

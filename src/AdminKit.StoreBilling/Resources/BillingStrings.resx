@@ -1,0 +1,119 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+    <data name="BillingTitle" xml:space="preserve">
+    <value>Billing</value>
+    <comment>Module name and menu group.</comment>
+  </data>
+  <data name="BillingCatalogTitle" xml:space="preserve">
+    <value>Catalog</value>
+    <comment>Title of the catalog page and its menu item.</comment>
+  </data>
+  <data name="BillingPermissionRead" xml:space="preserve">
+    <value>See the billing catalog, the subscriptions of users and the dead letters</value>
+    <comment>Permission description of billing.read.</comment>
+  </data>
+  <data name="BillingPermissionGrant" xml:space="preserve">
+    <value>Grant and revoke manual access to paid features</value>
+    <comment>Permission description of billing.grant.</comment>
+  </data>
+  <data name="BillingPermissionCatalog" xml:space="preserve">
+    <value>Change the billing catalog: products, entitlements and features</value>
+    <comment>Permission description of billing.catalog.</comment>
+  </data>
+  <data name="BillingCatalogVersion" xml:space="preserve">
+    <value>Catalog version: {0}</value>
+    <comment>Header of the catalog page. {0}: the version text of the catalog.</comment>
+  </data>
+  <data name="BillingCatalogReadOnly" xml:space="preserve">
+    <value>The catalog comes from the application code. Change it there.</value>
+    <comment>Shown when the host has no catalog store.</comment>
+  </data>
+  <data name="BillingProducts" xml:space="preserve">
+    <value>Products</value>
+    <comment>Panel title.</comment>
+  </data>
+  <data name="BillingEntitlements" xml:space="preserve">
+    <value>Entitlements</value>
+    <comment>Panel title and column header.</comment>
+  </data>
+  <data name="BillingFeatures" xml:space="preserve">
+    <value>Features</value>
+    <comment>Panel title and column header.</comment>
+  </data>
+  <data name="BillingProductsEmpty" xml:space="preserve">
+    <value>No products are mapped.</value>
+    <comment>Empty products panel.</comment>
+  </data>
+  <data name="BillingEntitlementsEmpty" xml:space="preserve">
+    <value>No entitlements are defined.</value>
+    <comment>Empty entitlements panel.</comment>
+  </data>
+  <data name="BillingFeaturesEmpty" xml:space="preserve">
+    <value>No features are defined.</value>
+    <comment>Empty features panel.</comment>
+  </data>
+  <data name="BillingStore" xml:space="preserve">
+    <value>Store</value>
+    <comment>Column header.</comment>
+  </data>
+  <data name="BillingProductId" xml:space="preserve">
+    <value>Product ID</value>
+    <comment>Column header.</comment>
+  </data>
+  <data name="BillingPlanId" xml:space="preserve">
+    <value>Plan ID</value>
+    <comment>Column header.</comment>
+  </data>
+  <data name="BillingOfferId" xml:space="preserve">
+    <value>Offer ID</value>
+    <comment>Column header.</comment>
+  </data>
+  <data name="BillingDisplayName" xml:space="preserve">
+    <value>Display name</value>
+    <comment>Column header.</comment>
+  </data>
+  <data name="BillingKey" xml:space="preserve">
+    <value>Key</value>
+    <comment>Column header.</comment>
+  </data>
+  <data name="BillingProductCount" xml:space="preserve">
+    <value>Products</value>
+    <comment>Column header: the count of products that map to the entitlement.</comment>
+  </data>
+  <data name="BillingEntitlementCount" xml:space="preserve">
+    <value>Entitlements</value>
+    <comment>Column header: the count of entitlements that use the feature.</comment>
+  </data>
+  <data name="BillingAny" xml:space="preserve">
+    <value>Any</value>
+    <comment>An empty plan or offer ID: the mapping matches every value.</comment>
+  </data>
+  <data name="BillingRetry" xml:space="preserve">
+    <value>Try again</value>
+    <comment>Button after a failed read.</comment>
+  </data>
+  <data name="BillingReadFailed" xml:space="preserve">
+    <value>The billing data could not be loaded.</value>
+    <comment>A read failed. The details go to the log only.</comment>
+  </data>
+  <data name="BillingReadTimeout" xml:space="preserve">
+    <value>The billing data did not load in time.</value>
+    <comment>A read did not finish in the operation timeout.</comment>
+  </data>
+  <data name="BillingForbidden" xml:space="preserve">
+    <value>You do not have the permission to see the billing data.</value>
+    <comment>The read was denied.</comment>
+  </data>
+</root>

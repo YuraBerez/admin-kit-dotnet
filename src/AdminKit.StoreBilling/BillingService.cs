@@ -1,0 +1,109 @@
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using StoreBilling.Entitlements;
+
+namespace AdminKit.StoreBilling;
+
+/// <summary>The catalog as the admin sees it.</summary>
+/// <param name="Catalog">The current catalog of the host.</param>
+/// <param name="Editable">True when the host registered an <see cref="IEntitlementCatalogStore"/>.</param>
+internal sealed record BillingCatalogView(EntitlementCatalog Catalog, bool Editable);
+
+/// <summary>
+/// The only path from the billing UI to StoreBilling (docs/plans/subscriptions.md, sections 7 and 9).
+/// Every method checks its permission first. Every SDK call runs in its own child scope (the SDK
+/// services and the host <c>DbContext</c> are scoped, and a circuit scope lives as long as the
+/// browser tab) with the operation timeout. A failure is logged with the operation, never with a
+/// store key, a token or a reason, and thrown as a <see cref="BillingException"/>.
+/// </summary>
+internal sealed partial class BillingService(
+    IServiceScopeFactory scopes,
+    IAdminAuthorization access,
+    BillingSettings settings,
+    IServiceProviderIsService services,
+    TimeProvider time,
+    ILogger<BillingService> logger)
+{
+    private static readonly TimeSpan CancellationGrace = TimeSpan.FromSeconds(5);
+
+    /// <summary>Reads the catalog (<c>billing.read</c>).</summary>
+    public async Task<BillingCatalogView> GetCatalogAsync(CancellationToken cancellationToken)
+    {
+        await access.EnsurePermissionAsync(BillingPermissions.Read, cancellationToken).ConfigureAwait(false);
+        var catalog = await CallAsync(
+            "catalog.read",
+            static async (provider, ct) => await provider.GetRequiredService<IEntitlementCatalogProvider>().GetCatalogAsync(ct).ConfigureAwait(false),
+            cancellationToken).ConfigureAwait(false);
+        return new BillingCatalogView(catalog, services.IsService(typeof(IEntitlementCatalogStore)));
+    }
+
+    /// <summary>Runs one SDK call in a child scope with the operation timeout. The call gets the services of the scope.</summary>
+    private async Task<T> CallAsync<T>(string operation, Func<IServiceProvider, CancellationToken, Task<T>> call, CancellationToken cancellationToken)
+    {
+        var scope = scopes.CreateAsyncScope();
+        Task<T>? task = null;
+        using var timeout = new CancellationTokenSource(settings.OperationTimeout, time);
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
+        try
+        {
+            task = call(scope.ServiceProvider, linked.Token);
+            return await task.WaitAsync(linked.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException ex) when (timeout.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+        {
+            LogTimeout(logger, operation, settings.OperationTimeout);
+            throw new BillingException(operation, timedOut: true, ex);
+        }
+        catch (Exception ex) when (ex is not AdminForbiddenException && !(ex is OperationCanceledException && cancellationToken.IsCancellationRequested))
+        {
+            LogFailed(logger, operation, ex);
+            throw new BillingException(operation, timedOut: false, ex);
+        }
+        finally
+        {
+            if (task is null || task.IsCompleted)
+            {
+                await scope.DisposeAsync().ConfigureAwait(false);
+            }
+            else
+            {
+                // The SDK did not stop yet: its scope lives until the call ends.
+                _ = DisposeWhenDoneAsync(task, scope, operation);
+            }
+        }
+    }
+
+    private async Task DisposeWhenDoneAsync(Task call, AsyncServiceScope scope, string operation)
+    {
+        try
+        {
+            // A call that honors the token needs a moment to stop; only one still running after the grace ignores it.
+            using var grace = new CancellationTokenSource();
+            var delay = Task.Delay(CancellationGrace, time, grace.Token);
+            if (await Task.WhenAny(call, delay).ConfigureAwait(false) != call)
+            {
+                LogNotCancelled(logger, operation);
+            }
+
+            await grace.CancelAsync().ConfigureAwait(false);
+            await call.ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            // Already reported as a timeout; the late result is dropped.
+        }
+        finally
+        {
+            await scope.DisposeAsync().ConfigureAwait(false);
+        }
+    }
+
+    [LoggerMessage(EventId = 1210, Level = LogLevel.Error, Message = "The billing operation {Operation} failed.")]
+    private static partial void LogFailed(ILogger logger, string operation, Exception exception);
+
+    [LoggerMessage(EventId = 1211, Level = LogLevel.Warning, Message = "StoreBilling did not answer {Operation} in {Timeout}.")]
+    private static partial void LogTimeout(ILogger logger, string operation, TimeSpan timeout);
+
+    [LoggerMessage(EventId = 1212, Level = LogLevel.Warning, Message = "StoreBilling did not honor cancellation in {Operation}. Its scope is disposed when the call ends.")]
+    private static partial void LogNotCancelled(ILogger logger, string operation);
+}

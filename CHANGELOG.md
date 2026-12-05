@@ -304,6 +304,19 @@ All notable changes are listed here. The format follows
 - Admin requests that `Sec-Fetch-Site` marks as from another origin get 403, except top-level
   navigations (GET or HEAD, `navigate`, `document`). So a same-site page on another origin, which
   gets the `SameSite=Strict` cookie, cannot use an admin session in the background.
+- New package `AdminKit.StoreBilling` (#12, part 1): the subscriptions module, the admin UI
+  over `StoreBilling.Entitlements` (version range `[0.2.0, 0.3.0)`). The host registers
+  StoreBilling itself (`services.AddStoreBilling().AddEntitlements(...)` with a store) and adds
+  the module with `AdminKitBuilder.AddStoreBilling(b => b.MapUserType("customer"))`.
+  `AdminStoreBillingOptions`: `MapUserType(userType, subjectType)` (the subject ID is the AdminKit
+  user ID; two user types cannot share a subject type) and `OperationTimeout` (1 second to 5
+  minutes, default 30 seconds). The module `billing` adds the permissions `billing.read` (Admin,
+  Manager), `billing.grant` (Admin, needs MFA) and `billing.catalog` (no default role, needs MFA),
+  the menu group Billing and the read-only catalog page `/billing/catalog` (products, entitlements
+  and features of the host catalog; without an `IEntitlementCatalogStore` it says that the catalog
+  comes from the application code). Every StoreBilling call runs in its own scope with the
+  timeout. The start fails without `IEntitlementService` and `IEntitlementStore`. Catalog edits,
+  the subscriptions tab and the dead-letter view come in the next parts.
 
 ### Changed
 

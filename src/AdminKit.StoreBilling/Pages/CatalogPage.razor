@@ -1,0 +1,185 @@
+@page "/billing/catalog"
+@using System.ComponentModel
+@using AdminKit.Components
+@using AdminKit.StoreBilling
+@using Microsoft.AspNetCore.Components
+@using Microsoft.AspNetCore.Components.Web
+@using Microsoft.Extensions.Localization
+@using MudBlazor
+@using global::StoreBilling.Entitlements
+@namespace AdminKit.StoreBilling.Pages
+@attribute [EditorBrowsable(EditorBrowsableState.Never)]
+@attribute [AdminPermission(BillingPermissions.Read)]
+@implements IDisposable
+@inject BillingService Billing
+@inject IStringLocalizer<BillingStrings> L
+@* The catalog of the host: products, entitlements and features (docs/plans/subscriptions.md,
+   section 6). Read-only in this release step. Without an IEntitlementCatalogStore the catalog
+   comes from the host code, and the page says so. Every value is text with Razor encoding. The
+   page is public only because the router needs a public type; it is not a contract. *@
+<AdminPage Title="@L["BillingCatalogTitle"]">
+  @if (_error is not null)
+  {
+    <MudAlert Severity="Severity.Error" Class="adminkit-billing-error mt-4">
+      @_error
+      @if (_canRetry)
+      {
+        <MudButton Variant="Variant.Text" Size="Size.Small" OnClick="LoadAsync" Class="adminkit-billing-retry">@L["BillingRetry"]</MudButton>
+      }
+    </MudAlert>
+  }
+  else if (_view is null)
+  {
+    <MudProgressLinear Indeterminate="true" Class="adminkit-billing-loading mt-4" />
+  }
+  else
+  {
+    var catalog = _view.Catalog;
+    <MudText Typo="Typo.body2" Class="adminkit-billing-version">@L["BillingCatalogVersion", catalog.Version]</MudText>
+    @if (!_view.Editable)
+    {
+      <MudAlert Severity="Severity.Info" Class="adminkit-billing-readonly mt-2">@L["BillingCatalogReadOnly"]</MudAlert>
+    }
+
+    <MudText Typo="Typo.h6" HtmlTag="h2" Class="mt-6">@L["BillingProducts"]</MudText>
+    @if (catalog.Products.Count == 0)
+    {
+      <MudText Typo="Typo.body1" Class="adminkit-billing-empty">@L["BillingProductsEmpty"]</MudText>
+    }
+    else
+    {
+      <MudSimpleTable Dense="true" Hover="true" Class="adminkit-billing-products">
+        <thead>
+          <tr>
+            <th>@L["BillingStore"]</th>
+            <th>@L["BillingProductId"]</th>
+            <th>@L["BillingPlanId"]</th>
+            <th>@L["BillingOfferId"]</th>
+            <th>@L["BillingDisplayName"]</th>
+            <th>@L["BillingEntitlements"]</th>
+          </tr>
+        </thead>
+        <tbody>
+          @foreach (var product in catalog.Products)
+          {
+            <tr class="adminkit-billing-product" data-product="@product.Product.ProductId">
+              <td>@product.Product.Store</td>
+              <td>@product.Product.ProductId</td>
+              <td>@AnyOr(product.Product.PlanId)</td>
+              <td>@AnyOr(product.Product.OfferId)</td>
+              <td>@product.DisplayName</td>
+              <td>@string.Join(", ", product.EntitlementKeys)</td>
+            </tr>
+          }
+        </tbody>
+      </MudSimpleTable>
+    }
+
+    <MudText Typo="Typo.h6" HtmlTag="h2" Class="mt-6">@L["BillingEntitlements"]</MudText>
+    @if (catalog.Entitlements.Count == 0)
+    {
+      <MudText Typo="Typo.body1" Class="adminkit-billing-empty">@L["BillingEntitlementsEmpty"]</MudText>
+    }
+    else
+    {
+      <MudSimpleTable Dense="true" Hover="true" Class="adminkit-billing-entitlements">
+        <thead>
+          <tr>
+            <th>@L["BillingKey"]</th>
+            <th>@L["BillingDisplayName"]</th>
+            <th>@L["BillingFeatures"]</th>
+            <th>@L["BillingProductCount"]</th>
+          </tr>
+        </thead>
+        <tbody>
+          @foreach (var entitlement in catalog.Entitlements)
+          {
+            <tr class="adminkit-billing-entitlement" data-key="@entitlement.Key">
+              <td>@entitlement.Key</td>
+              <td>@entitlement.DisplayName</td>
+              <td>@string.Join(", ", entitlement.FeatureKeys)</td>
+              <td class="adminkit-billing-product-count">@ProductCount(catalog, entitlement.Key)</td>
+            </tr>
+          }
+        </tbody>
+      </MudSimpleTable>
+    }
+
+    <MudText Typo="Typo.h6" HtmlTag="h2" Class="mt-6">@L["BillingFeatures"]</MudText>
+    @if (catalog.Features.Count == 0)
+    {
+      <MudText Typo="Typo.body1" Class="adminkit-billing-empty">@L["BillingFeaturesEmpty"]</MudText>
+    }
+    else
+    {
+      <MudSimpleTable Dense="true" Hover="true" Class="adminkit-billing-features">
+        <thead>
+          <tr>
+            <th>@L["BillingKey"]</th>
+            <th>@L["BillingDisplayName"]</th>
+            <th>@L["BillingEntitlementCount"]</th>
+          </tr>
+        </thead>
+        <tbody>
+          @foreach (var feature in catalog.Features)
+          {
+            <tr class="adminkit-billing-feature" data-key="@feature.Key">
+              <td>@feature.Key</td>
+              <td>@feature.DisplayName</td>
+              <td class="adminkit-billing-entitlement-count">@EntitlementCount(catalog, feature.Key)</td>
+            </tr>
+          }
+        </tbody>
+      </MudSimpleTable>
+    }
+  }
+</AdminPage>
+
+@code {
+    private readonly CancellationTokenSource _disposed = new();
+    private BillingCatalogView? _view;
+    private string? _error;
+    private bool _canRetry;
+
+    /// <inheritdoc />
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _view = null;
+        _error = null;
+        try
+        {
+            _view = await Billing.GetCatalogAsync(_disposed.Token);
+        }
+        catch (AdminForbiddenException)
+        {
+            (_error, _canRetry) = (L["BillingForbidden"], false);
+        }
+        catch (BillingException ex)
+        {
+            (_error, _canRetry) = (ex.TimedOut ? L["BillingReadTimeout"] : L["BillingReadFailed"], true);
+        }
+        catch (OperationCanceledException) when (_disposed.IsCancellationRequested)
+        {
+            // The page is gone.
+        }
+    }
+
+    private RenderFragment AnyOr(string? value) => value is null
+        ? @<span class="adminkit-billing-any">@L["BillingAny"]</span>
+        : @<span>@value</span>;
+
+    private static int ProductCount(EntitlementCatalog catalog, string entitlement) =>
+        catalog.Products.Count(p => p.EntitlementKeys.Contains(entitlement, StringComparer.Ordinal));
+
+    private static int EntitlementCount(EntitlementCatalog catalog, string feature) =>
+        catalog.Entitlements.Count(e => e.FeatureKeys.Contains(feature, StringComparer.Ordinal));
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        _disposed.Cancel();
+        _disposed.Dispose();
+    }
+}

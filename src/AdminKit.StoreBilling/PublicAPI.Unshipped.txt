@@ -1,0 +1,12 @@
+#nullable enable
+AdminKit.AdminKitBuilderStoreBillingExtensions
+AdminKit.AdminStoreBillingOptions
+AdminKit.AdminStoreBillingOptions.MapUserType(string! userType, string! subjectType = "user") -> AdminKit.AdminStoreBillingOptions!
+AdminKit.AdminStoreBillingOptions.OperationTimeout.get -> System.TimeSpan
+AdminKit.AdminStoreBillingOptions.OperationTimeout.set -> void
+AdminKit.StoreBilling.Pages.CatalogPage
+AdminKit.StoreBilling.Pages.CatalogPage.CatalogPage() -> void
+AdminKit.StoreBilling.Pages.CatalogPage.Dispose() -> void
+override AdminKit.StoreBilling.Pages.CatalogPage.OnInitializedAsync() -> System.Threading.Tasks.Task!
+static AdminKit.AdminKitBuilderStoreBillingExtensions.AddStoreBilling(this AdminKit.AdminKitBuilder! builder, System.Action<AdminKit.AdminStoreBillingOptions!>! configure) -> AdminKit.AdminKitBuilder!
+~override AdminKit.StoreBilling.Pages.CatalogPage.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void

@@ -1,6 +1,7 @@
 using System.Net;
 using AdminKit.IntegrationTests.Infrastructure;
 using AdminKit.Shell;
+using AdminKit.StoreBilling.Pages;
 using AdminKit.TestModule;
 
 namespace AdminKit.IntegrationTests.Authorization;
@@ -43,6 +44,7 @@ public sealed class DenyMatrixTests(PostgresFixture postgres) : IClassFixture<Po
         new(typeof(UserDetail), "/users/partner/details?id=p-1", "partner"),
         new(typeof(UserDetail), "/users/vendor/details?id=c-1", "vendor"),
         new(typeof(UserDetail), "/users/Customer/details?id=c-1", "Customer"),
+        new(typeof(CatalogPage), "/billing/catalog"),
     ];
 
     [Fact]
@@ -51,12 +53,15 @@ public sealed class DenyMatrixTests(PostgresFixture postgres) : IClassFixture<Po
         // A session without MFA exists only with SensitivePermissionsOnly (Required ends it), so the
         // matrix runs there and checks that a sensitive page needs MFA.
         var db = await MigratedDatabaseAsync();
-        await using var host = PipelineHost.Create("jwt", connectionString: db, testModule: true, mfa: AdminMfaPolicy.SensitivePermissionsOnly, extra: UserStores);
+        await using var host = PipelineHost.Create("jwt", connectionString: db, testModule: true, mfa: AdminMfaPolicy.SensitivePermissionsOnly, extra: UserStoresAndBilling);
 
         await AdminDenyMatrix.RunAsync(host, db, Cases);
     }
 
     internal static readonly IReadOnlyDictionary<string, string?> UserStores = new Dictionary<string, string?> { ["AdminKit:UserStores"] = "true" };
+
+    /// <summary>The user stores and the billing module (in-memory StoreBilling store), so the matrix also covers the billing pages.</summary>
+    internal static readonly IReadOnlyDictionary<string, string?> UserStoresAndBilling = new Dictionary<string, string?> { ["AdminKit:UserStores"] = "true", ["AdminKit:Billing"] = "true" };
 
     [Fact]
     public async Task The_host_default_policy_is_not_combined_into_a_permission_page()
