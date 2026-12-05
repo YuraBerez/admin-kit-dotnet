@@ -12,13 +12,9 @@
   <resheader name="writer">
     <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </resheader>
-  <data name="ProductName" xml:space="preserve">
-    <value>AdminKit</value>
-    <comment>The product name in the app bar and in the browser tab title.</comment>
-  </data>
   <data name="PageTitle" xml:space="preserve">
-    <value>{0} - AdminKit</value>
-    <comment>The browser tab title. {0} is the page title.</comment>
+    <value>{0} - {1}</value>
+    <comment>The browser tab title. {0} is the page title, {1} the product name (AdminKitOptions.ProductName).</comment>
   </data>
   <data name="MenuToggle" xml:space="preserve">
     <value>Show or hide the menu</value>

@@ -23,7 +23,7 @@
    active SuperAdmin exists (404 else). The token is always typed or pasted (no link). Not a contract. *@
 @if (_available)
 {
-  <PageTitle>@L["PageTitle", L["SetupTitle"]]</PageTitle>
+  <PageTitle>@(L["PageTitle", L["SetupTitle"], Options.Value.ProductName])</PageTitle>
   <h1>@L["SetupTitle"]</h1>
   <p>@L["SetupText"]</p>
   @if (_message is not null)

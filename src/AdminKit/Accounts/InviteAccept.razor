@@ -23,7 +23,7 @@
    sees): 1. the token form, filled and sent once by adminkit-token.js, or pasted without
    JavaScript; 2. the email (read-only), display name and password, with the token in a hidden
    field. Every token that is not valid gives one message. Not a contract. *@
-<PageTitle>@L["PageTitle", L["InviteTitle"]]</PageTitle>
+<PageTitle>@(L["PageTitle", L["InviteTitle"], Options.Value.ProductName])</PageTitle>
 <h1>@L["InviteTitle"]</h1>
 @if (_message is not null)
 {

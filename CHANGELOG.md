@@ -6,6 +6,25 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `AdminKitOptions.ProductName` (default "AdminKit") and `AdminKitOptions.LogoUrl` (optional): the
+  host's product name and logo in the sign-in header, the app bar and the browser tab title (#73).
+  `LogoUrl` must be a root path of the own origin or a `data:image/` URL (the admin CSP); another
+  value stops the start.
+- Browser tests (Playwright, Chromium) for the styles of every static sign-in page at 360 and
+  1280 px, light and dark: visible inputs and buttons, the stylesheet and the theme applied, no
+  horizontal overflow, the product name in the header.
+
+### Fixed
+
+- The static sign-in pages (login, MFA, enrollment, recovery, setup, invitation, password reset,
+  step-up) showed inputs without a border and a button that looked like text: MudBlazor's reset
+  removed their styles (#73). The pages now have a finished design that follows the shell theme:
+  labelled inputs with border, hover and focus states, a full-width primary button, error and
+  notice boxes, a centred card that works at 360 px, and dark mode through
+  `prefers-color-scheme`.
+
 ## [0.2.1] - 2026-12-05
 
 ### Fixed

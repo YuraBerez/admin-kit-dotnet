@@ -1192,6 +1192,13 @@ The UI is in English in 0.x. Every string is in `.resx` resources and is read th
 `IStringLocalizer`, so translations can be added later without code changes. Modules follow the
 same rule.
 
+The product name (`AdminKitOptions.ProductName`, default "AdminKit") and the optional logo
+(`AdminKitOptions.LogoUrl`) are options, not strings: the sign-in header, the app bar and the
+browser tab title (`{0} - {1}`) read them. The static sign-in pages use plain HTML forms styled by
+the "Static sign-in pages" section of `adminkit.css` (MudBlazor default theme colours, dark mode
+through `prefers-color-scheme`); MudBlazor's reset removes the border and background of native
+inputs and buttons, so that section sets them all.
+
 The shell strings are in `Resources/AdminKitStrings.resx` (neutral = English), read through
 `IStringLocalizer<AdminKitStrings>`. `[assembly: ResourceLocation("Resources")]` and
 `[assembly: RootNamespace("AdminKit")]` keep this lookup independent of the host's
@@ -1318,6 +1325,7 @@ Blazor's own `frame-ancestors 'self'` policy of the interactive server endpoint 
 | Deny matrix | Integration | For every registered page, action and admin endpoint: a caller without the permission is denied, and a sensitive permission without MFA is denied (#5) |
 | Start checks | Integration | A routable page without `[AdminPermission]` fails the start |
 | Security | Integration + browser | Scheme isolation both ways (T2), host endpoint selection (T3), cookie flags, headers, antiforgery, audit triggers (`UPDATE`, `DELETE`, `TRUNCATE`), no CSP violation on the main pages |
+| UI styles | Integration + browser | Every static sign-in page in Chromium (Playwright) at 360 and 1280 px, light and dark: `adminkit.css` is loaded, every input and button has a border or background, padding, the theme font and the theme button colour, no horizontal overflow, the header shows `AdminKitOptions.ProductName` and the logo. No screenshot comparison |
 | Migrations | Integration | No pending model changes; migrations apply on an empty database and again with no changes |
 
 Tests use `TimeProvider` fakes for lockout, expiry and TOTP time steps. CI runs them on every

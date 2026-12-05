@@ -66,6 +66,25 @@ await app.RunAsync();
 - The admin uses its own tables in the schema `admin` of the database. Your own tables stay in
   your own schema.
 
+### Product name and logo
+
+The sign-in pages, the app bar and the browser tab title show the product name, "AdminKit" by
+default. Set your own name and, optionally, a logo:
+
+```csharp
+builder.Services.AddAdminKit(o =>
+{
+    // as in step 2
+    o.ProductName = "Acme Admin";
+    o.LogoUrl = "/brand/logo.svg";   // a file that your app serves, or a data:image/ URL
+});
+```
+
+The logo shows 32 pixels high, next to the name. The admin CSP loads images only from the same
+origin and from `data:`, so `LogoUrl` is a root path (`/...`) or a `data:image/` URL; another value
+stops the start. A relative path does not work: it resolves under the admin prefix, which serves
+only the admin.
+
 ## 3. Register your app user types
 
 An app user type is a kind of user of your application (for example `customer`). One store class

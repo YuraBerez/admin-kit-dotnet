@@ -21,7 +21,7 @@
 @* MFA enrollment or re-enrollment of the own account: 1. the current password (and a current code
    when MFA is on); 2. a new secret (QR, inline SVG) and its first code; then the new recovery
    codes, shown once. The live secret stays until the confirm. Not a contract. *@
-<PageTitle>@L["PageTitle", L["EnrollTitle"]]</PageTitle>
+<PageTitle>@(L["PageTitle", L["EnrollTitle"], Options.Value.ProductName])</PageTitle>
 @if (_codes is not null)
 {
   <h1>@L["EnrollDoneTitle"]</h1>

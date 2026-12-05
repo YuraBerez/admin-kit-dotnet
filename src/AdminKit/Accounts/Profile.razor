@@ -20,7 +20,7 @@
 @* The own account: static SSR forms, because the changes set a new cookie (display name, password,
    new recovery codes, sign out the other sessions). Each check of the current password or code
    counts toward the lockout. Not a contract. *@
-<PageTitle>@L["PageTitle", L["ProfileTitle"]]</PageTitle>
+<PageTitle>@(L["PageTitle", L["ProfileTitle"], Options.Value.ProductName])</PageTitle>
 <h1>@L["ProfileTitle"]</h1>
 @if (_message is not null)
 {
