@@ -18,6 +18,10 @@ Architecture and decisions: [docs/](docs/README.md).
   messages, pull request and issue text, and package metadata must not mention any application,
   company project, private repository, internal ticket, cloud resource name or business detail.
   Use neutral placeholders (`example.com`, `Customer`, `Order`). CI rejects forbidden content.
+- **Commit identity.** Every commit uses the maintainer's configured `user.name` and
+  `user.email` (no `user@host.local` address made from the machine name). No commit or pull
+  request names an AI assistant as a co-author (`Co-Authored-By: Claude ...`) or adds a
+  "Generated with" line. CI (`scripts/check-commits.sh`) rejects both.
 - **No secrets.** Never commit keys, tokens, real connection strings or real user data. The only
   credentials in the repo are the local development ones in `docker-compose.yml` and the sample's
   `appsettings.Development.json`. Generate synthetic test data in the tests.
