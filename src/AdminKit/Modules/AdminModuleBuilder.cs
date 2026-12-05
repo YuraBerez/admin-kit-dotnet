@@ -179,8 +179,18 @@ internal sealed class AdminModuleBuilder(AdminModuleEntry entry, IServiceCollect
         ArgumentNullException.ThrowIfNull(action);
         ThrowIfFrozen();
 
+        entry.Actions.Add(Registration(action, entry.Id));
+        return this;
+    }
+
+    /// <summary>The recorded values of an action of the module <paramref name="moduleId"/>.</summary>
+    public static AdminActionRegistration Registration<TTarget>(AdminActionDefinition<TTarget> action, string moduleId)
+        where TTarget : notnull
+    {
+        ArgumentNullException.ThrowIfNull(action);
+
         // A required member can still be null (null!); the catalog reports it at start.
-        entry.Actions.Add(new AdminActionRegistration(
+        return new AdminActionRegistration(
             typeof(TTarget),
             action,
             action.Id ?? string.Empty,
@@ -192,8 +202,7 @@ internal sealed class AdminModuleBuilder(AdminModuleEntry entry, IServiceCollect
             action.UserType,
             action.Order,
             action.RunAsync is not null,
-            entry.Id));
-        return this;
+            moduleId);
     }
 
     public void Freeze() => _frozen = true;

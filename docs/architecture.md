@@ -1089,8 +1089,8 @@ builder.Services.AddAdminKit(o => o.UseNpgsql(cs))
 
 - The built-in `users` module is configured inside `AddAdminKit` with no user type. Each
   `AddUserStore` call adds to it at once: the permission `users.<key>.read` and one permission
-  per capability, the menu group Users (first type) and a menu link `users/<key>` that shows
-  with `users.<key>.read`. The store is a keyed scoped `IAdminUserStore`; AdminKit never resolves
+  per capability, the actions of the capabilities, the menu group Users (first type) and a menu
+  link `users/<key>` that shows with `users.<key>.read`. The store is a keyed scoped `IAdminUserStore`; AdminKit never resolves
   it unkeyed. A call after the container is built throws.
 - The capabilities are the capability interfaces of the store type.
   `AdminUserTypeOptions.Capabilities` can turn one off; a flag that the type does not implement
@@ -1101,7 +1101,8 @@ builder.Services.AddAdminKit(o => o.UseNpgsql(cs))
 - Start checks (with the module checks, in one `OptionsValidationException`): the key rule
   (`^[a-z][a-z0-9_]*$`, 1 to 40 characters, unique, not an AdminKit audit target type), the
   display name, the capabilities, the field rules (key, label, kind, filter kinds, choices,
-  `MaxLength`, `Pattern`, `Min` and `Max`) and `StoreTimeout` (1 second to 5 minutes).
+  `MaxLength`, `Pattern`, `Min` and `Max`) and `StoreTimeout` (1 second to 5 minutes). The user
+  type of a module user tab or action must be a registered type.
 - **Pages.** `/users/{type}` lists the users of a type; `/users/{type}/details?id=...` shows one
   user (#8 PR 2). The ID is in the query string because the router decodes a path segment two
   times: an ID with the text `%2F` would arrive as another ID (spike S2). The pages have the
@@ -1140,6 +1141,21 @@ builder.Services.AddAdminKit(o => o.UseNpgsql(cs))
   `{ "changed": [keys], "values": {key: value} }` (values only for `AuditValues` fields) before and
   after; email change after `{ "pendingConfirmation": true, "oldAddressNotified": bool }`. The
   audit never holds an email address or the store message.
+- **Actions.** Per type, with the capability: `users.<key>.block` and `users.<key>.unblock`
+  (permission `users.<key>.block`, row and bulk) and `users.<key>.reset_password` (permission
+  `users.<key>.reset_password`, row only: a bulk reset sends many messages and looks like
+  phishing to users). Each has `UserType = <key>`, a confirmation and a required reason. They run
+  through the module action runner (permission per target on the database path, bulk limit 100,
+  one attempted and one result entry per target); the action calls
+  `AdminUserService.SetBlockedAsync` or `SendPasswordResetAsync`, which check `users.<key>.read`
+  and the action permission again and call the store with the `FindAsync` guard in a child scope,
+  without a second audit entry. The result entry has `after` `{ "blocked": bool }` for block and
+  unblock, and the failure reason is the error code (`not_found`, `invalid`, `conflict`,
+  `rejected`) or the store's exception type; the admin sees the store message or a general text,
+  and the store message is never audited. A store result has no success message, so a block
+  shows a general text. The list has a selection column and a bulk action bar, and a row action
+  bar per user; the detail page has the row action bar under the header. Both show only the
+  actions whose permission the admin has.
 - **Type scope.** A store sees and changes only users of its own type. One store class that
   serves several keys reads its key with `[ServiceKey]` and filters by it.
 - A `Url` field value renders as a link only for an absolute `http`, `https` or `mailto` URI.

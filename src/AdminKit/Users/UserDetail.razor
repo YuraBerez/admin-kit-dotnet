@@ -16,8 +16,8 @@
 @inject AdminUserValues Values
 @inject AdminAuthorization Access
 @inject IStringLocalizer<AdminKitStrings> L
-@* One user of a type: the header, the profile with the edit form, the email change and the user
-   tabs. The route view checked users.<type>.read with the registered key; the service checks
+@* One user of a type: the header with the row actions, the profile with the edit form, the email
+   change and the user tabs. The route view checked users.<type>.read with the registered key; the service checks
    every call again (writes on the database path). The ID comes from the query string (spike S2).
    The header, the profile, the controls and the tabs render only after the store of this type
    found the user (type scope). The forms run the same checks as the service. A denied write
@@ -95,6 +95,8 @@
             <tr><th>@L["UserLastSignIn"]</th><td>@AdminUserValues.Time(_user.LastSignInAt)</td></tr>
           </tbody>
         </MudSimpleTable>
+
+        @ActionBar
 
         @if (_emailOpen)
         {
@@ -231,6 +233,25 @@
         builder.AddComponentParameter(1, nameof(AdminUserTabs.User), _ref);
         builder.CloseComponent();
     };
+
+    // AdminActionBar is internal too: the row actions of the user (block, unblock, reset password, module actions).
+    // Keyed by the user, so a reload after a run keeps the bar and its result.
+    private RenderFragment ActionBar => builder =>
+    {
+        if (_ref is null)
+        {
+            return;
+        }
+
+        builder.OpenComponent<AdminActionBar>(0);
+        builder.SetKey(_ref);
+        builder.AddComponentParameter(1, nameof(AdminActionBar.Targets), (IReadOnlyList<AdminUserRef>)[_ref]);
+        builder.AddComponentParameter(2, nameof(AdminActionBar.OnCompleted), EventCallback.Factory.Create(this, AfterActionAsync));
+        builder.CloseComponent();
+    };
+
+    // An action changed the user (for example the status): load it again, without closing the bar.
+    private Task AfterActionAsync() => LoadAsync();
 
     private async Task LoadAsync()
     {

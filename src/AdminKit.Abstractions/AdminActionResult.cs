@@ -6,11 +6,12 @@ namespace AdminKit;
 /// </summary>
 public sealed class AdminActionResult
 {
-    private AdminActionResult(bool succeeded, string? message, object? after)
+    private AdminActionResult(bool succeeded, string? message, object? after, string? auditReason = null)
     {
         Succeeded = succeeded;
         Message = message;
         After = after;
+        AuditReason = auditReason;
     }
 
     /// <summary>True when the action did what it was asked to do.</summary>
@@ -24,6 +25,12 @@ public sealed class AdminActionResult
 
     /// <summary>The state after the call, or null. It goes to the result audit entry, serialized as JSON and redacted.</summary>
     public object? After { get; }
+
+    /// <summary>
+    /// The reason of the failed audit entry when it is not <see cref="Message"/>: the built-in user
+    /// actions audit an error code and show the store message, which is never audited.
+    /// </summary>
+    internal string? AuditReason { get; }
 
     /// <summary>The action did what it was asked to do.</summary>
     /// <param name="after">The state after the call, or null.</param>
@@ -40,5 +47,16 @@ public sealed class AdminActionResult
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(message);
         return new(false, message, after);
+    }
+
+    /// <summary>A failure whose audit reason is not the message (built-in actions only).</summary>
+    /// <param name="message">The message for the admin; not audited.</param>
+    /// <param name="auditReason">The reason of the failed audit entry.</param>
+    /// <returns>The result.</returns>
+    internal static AdminActionResult FailureForAudit(string message, string auditReason)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(message);
+        ArgumentException.ThrowIfNullOrWhiteSpace(auditReason);
+        return new(false, message, null, auditReason);
     }
 }

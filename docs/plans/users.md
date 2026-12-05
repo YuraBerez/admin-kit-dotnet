@@ -2,7 +2,7 @@
 
 - Issue: #8 (Users module: several app user types via `IAdminUserStore`)
 - Status: approved (plan review round 2). Q1 to Q12 are decisions (section 16). Spikes S1 to S3
-  done (section 14). PR 1 merged; PR 2 in review.
+  done (section 14). PR 1 and PR 2 merged; PR 3 (actions) in review.
 - Fixed decisions: ADR-0006 (module API), ADR-0007 (one `IAdminUserStore` per user type),
   ADR-0009 and ADR-0010 (public API), `docs/architecture.md` (sections "App users", "Module API",
   "Security model"), the modules plan ([modules.md](modules.md): `AdminKitBuilder.AddUserStore(key,
@@ -855,3 +855,20 @@ Each PR: `scripts/check.sh` passes, `CHANGELOG.md` `[Unreleased]` entry,
   reaches the step-up page. The `invalid` audit reason names only declared field keys:
   `invalid (plan, score)`. Invalid input to a write is an `ArgumentException` from the service
   (the page checks first).
+- PR 3 changes: the action runner audits a failure with `AdminActionResult.Message` as the
+  reason, so an internal `AdminActionResult.AuditReason` (no public API change) lets the user
+  actions audit the error code (`not_found`, `invalid`, `conflict`, `rejected`, section 8) while
+  the admin sees the store message (in the strings of the type) or a general text. A not-found
+  result always shows the general text. `AdminActionResult` has no `before`, so block and
+  unblock audit only `after` `{ "blocked": bool }` (section 7 named a `before` too). The action
+  calls new service methods `SetBlockedAsync` and `SendPasswordResetAsync`: they check
+  `users.<key>.read` and the action permission again on the database path and use the
+  `FindAsync` guard and the child scope, but write no audit entry (the runner writes it). A
+  store exception or timeout inside an action is a returned failure, not an exception: the admin
+  sees the write error or timeout text (section 9) and the audit reason is the store's own
+  exception type, as for the other writes; the timed-out run is audited at the timeout. The
+  block result has no message (identity plan Q11): a success shows a general text per action.
+  The list shows the selection column and the bulk bar only when the admin may run a bulk action
+  of the type, and the actions column only for a row action; the selection is the checked users
+  of the current page. After a run the list loads again and keeps its rows until the new page
+  arrives, so a row bar keeps its result. The V17 extension now checks the user type of actions.

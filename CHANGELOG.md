@@ -35,6 +35,17 @@ All notable changes are listed here. The format follows
   `users.<key>.change_email` (attempted, then succeeded or failed with `not_found`, `invalid`,
   `conflict`, `rejected` or the exception type); the audit holds field keys, values only of
   fields with `AuditValues`, and never an email address or a store message.
+- App users (#8, part 3): the actions `users.<key>.block` and `users.<key>.unblock` (with
+  `IAdminUserBlockStore`, permission `users.<key>.block`, on a row, the detail page and a
+  selection of at most 100 users) and `users.<key>.reset_password` (with
+  `IAdminUserPasswordStore`, row only). Each needs a confirmation, a reason and an MFA session,
+  runs through the module action runner (permission check per user on the database path, the
+  `FindAsync` guard, the store timeout) and is audited per user as attempted, then succeeded
+  (`after` `{ "blocked": bool }` for block and unblock) or failed with the error code or the
+  exception type; the store message is shown, never audited. The user list gets a selection
+  column with a bulk action bar and a row action bar per user; the detail page gets the row
+  action bar. A module action on users with a `UserType` that no `AddUserStore` registers now
+  stops the start.
 - Admin management (#4): `/admins` (admins with roles, MFA, status and last sign-in; open
   invitations with revoke), `/admins/invite` (email and roles; the one-time link is shown once)
   and `/admins/{id}` (roles, deactivate, reactivate, delete, unlock, password reset link, MFA reset,

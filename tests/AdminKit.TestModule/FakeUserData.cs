@@ -69,6 +69,9 @@ public sealed class FakeUserData
     /// <summary>When set, a write of a known user returns this result instead of a success.</summary>
     public AdminUserResult? WriteResult { get; set; }
 
+    /// <summary>The result of a write of a known user by user ID; before <see cref="WriteResult"/>.</summary>
+    public ConcurrentDictionary<string, AdminUserResult> ResultFor { get; } = new(StringComparer.Ordinal);
+
     /// <summary>The count of store instances.</summary>
     public int Created => Volatile.Read(ref _created);
 

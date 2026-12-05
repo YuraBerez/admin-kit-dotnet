@@ -1273,6 +1273,46 @@
     <value>The change failed. The error is in the server log.</value>
     <comment>A write failed with an error.</comment>
   </data>
+  <data name="UserActionBlock" xml:space="preserve">
+    <value>Block</value>
+    <comment>Action button: block the user (sign-in stops).</comment>
+  </data>
+  <data name="UserActionUnblock" xml:space="preserve">
+    <value>Unblock</value>
+    <comment>Action button: unblock the user.</comment>
+  </data>
+  <data name="UserActionResetPassword" xml:space="preserve">
+    <value>Send password reset</value>
+    <comment>Action button: the store sends a password reset message to the user.</comment>
+  </data>
+  <data name="UserBlockedDone" xml:space="preserve">
+    <value>The user is blocked. Open sessions end when the app checks them next.</value>
+    <comment>Block action done. The store result has no message.</comment>
+  </data>
+  <data name="UserUnblockedDone" xml:space="preserve">
+    <value>The user is unblocked.</value>
+    <comment>Unblock action done.</comment>
+  </data>
+  <data name="UserPasswordResetSent" xml:space="preserve">
+    <value>The password reset message is sent.</value>
+    <comment>Reset password action done.</comment>
+  </data>
+  <data name="UserActionConflict" xml:space="preserve">
+    <value>The user is already in this state, or the change conflicts with the current data.</value>
+    <comment>Action: the store returned a conflict without a message, for example the user is already blocked.</comment>
+  </data>
+  <data name="UsersSelect" xml:space="preserve">
+    <value>Select</value>
+    <comment>Checkbox label of one row of the user list.</comment>
+  </data>
+  <data name="UsersSelectAll" xml:space="preserve">
+    <value>Select all on this page</value>
+    <comment>Checkbox label in the header of the user list.</comment>
+  </data>
+  <data name="UsersActions" xml:space="preserve">
+    <value>Actions</value>
+    <comment>Column header of the row actions in the user list.</comment>
+  </data>
   <data name="UserReload" xml:space="preserve">
     <value>Reload</value>
     <comment>Button that loads the user again.</comment>

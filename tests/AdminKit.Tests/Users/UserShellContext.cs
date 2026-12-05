@@ -2,6 +2,7 @@ using AdminKit.Authorization;
 using AdminKit.Modules;
 using AdminKit.TestModule;
 using AdminKit.Tests.Authorization;
+using AdminKit.Tests.Modules;
 using AdminKit.Tests.Shell;
 using AdminKit.Users;
 using Microsoft.Extensions.DependencyInjection;
@@ -57,6 +58,21 @@ internal sealed class FakeUserService : IAdminUserService
         EmailChanges.Add((loaded, newEmail, reason));
         return WriteThrows is { } exception ? Task.FromException<AdminUserResult>(exception) : Task.FromResult(WriteResult);
     }
+
+    /// <summary>The action writes: (type, user ID, operation, reason).</summary>
+    public List<(string Type, string UserId, string Operation, string Reason)> ActionWrites { get; } = [];
+
+    public Task<AdminUserResult> SetBlockedAsync(AdminUserType type, string userId, bool blocked, string reason, CancellationToken cancellationToken = default)
+    {
+        ActionWrites.Add((type.Key, userId, blocked ? "block" : "unblock", reason));
+        return WriteThrows is { } exception ? Task.FromException<AdminUserResult>(exception) : Task.FromResult(WriteResult);
+    }
+
+    public Task<AdminUserResult> SendPasswordResetAsync(AdminUserType type, string userId, string reason, CancellationToken cancellationToken = default)
+    {
+        ActionWrites.Add((type.Key, userId, "reset_password", reason));
+        return WriteThrows is { } exception ? Task.FromException<AdminUserResult>(exception) : Task.FromResult(WriteResult);
+    }
 }
 
 /// <summary>The shell context with the user types <c>customer</c> (fields) and <c>partner</c>, their read permissions and a fake user service.</summary>
@@ -79,6 +95,33 @@ public abstract class UserShellContext : ShellTestContext
         Services.AddSingleton(Registry());
         Services.AddSingleton<IAdminUserService>(UserService);
         Services.AddSingleton<AdminUserValues>();
+
+        // The action bars: the real runner with the real unit on the fake database and an in-memory audit.
+        Services.AddSingleton<IAdminUnitOfWork>(sp => sp.GetRequiredService<AdminKit.Data.AdminUnitOfWork>());
+        Services.AddSingleton<IAdminAuditLog>(Audit);
+        Services.AddScoped<AdminActionRunner>();
+    }
+
+    internal FakeAuditLog Audit { get; } = new();
+
+    /// <summary>Uses a module catalog with the built-in actions of the user types (customer: block, unblock, reset password; partner: none).</summary>
+    internal AdminModuleCatalog UseUserActions()
+    {
+        var set = new AdminModuleSet(new ServiceCollection());
+        foreach (var module in AdminBuiltInModules.Create())
+        {
+            set.Add(module, isBuiltIn: true);
+        }
+
+        foreach (var type in Catalog.Types)
+        {
+            set.AddUserType(type);
+        }
+
+        var catalog = AdminModuleCatalog.Build(set.Freeze(), null);
+        Assert.Empty(catalog.Errors);
+        Services.AddSingleton(catalog);
+        return catalog;
     }
 
     internal AdminUserTypeCatalog Catalog { get; }
@@ -93,6 +136,7 @@ public abstract class UserShellContext : ShellTestContext
             new("users.customer.edit", "users", "PermissionUsersEdit", AdminBuiltInRoles.Admin),
             new("users.customer.change_email", "users", "PermissionUsersChangeEmail", AdminBuiltInRoles.Admin, Sensitive: true),
             new("users.customer.block", "users", "PermissionUsersBlock", AdminBuiltInRoles.Admin, Sensitive: true),
+            new("users.customer.reset_password", "users", "PermissionUsersResetPassword", AdminBuiltInRoles.Admin, Sensitive: true),
             new("users.partner.read", "users", "PermissionUsersRead", AdminBuiltInRoles.Admin | AdminBuiltInRoles.Manager),
         ],
         [],
