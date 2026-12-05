@@ -626,3 +626,10 @@ PR 2 and PR 3 only need PR 1, so they can be reviewed in parallel.
   user type. (8) The plan's "two grants from one circuit use two `DbContext` instances" test is
   covered by the PR 1 child-scope unit tests (every call has its own scope); no separate
   integration test.
+- PR 3 review round: (1) replaces PR 3 deviation 1. AdminKit now keys the duplicate tab check
+  (V16) on the component and the user type: a component is a tab once per user type, and a
+  registration for every user type (null) stays its only registration. `BillingModule` calls
+  `AddUserTab<SubscriptionsTab>` once for each mapped user type; the derived slot types and the
+  limit of 8 mapped user types are gone. V17 still checks each mapped user type. (2) The grant
+  and the revoke follow section 9 as the catalog save (PR 2 review round): the audited operation
+  creates the child scope and starts the timeout.
