@@ -598,3 +598,24 @@ PR 2 and PR 3 only need PR 1, so they can be reviewed in parallel.
   `billing_`, created by the test); the package `StoreBilling.Entitlements.EntityFrameworkCore`
   is in the test host only (section 12). (7) `AdminKit.IntegrationTests` gets
   `InternalsVisibleTo` to call `BillingService` in a circuit scope, as the users tests do.
+- PR 3 (implementation): deviations and details. (1) AdminKit registers a component type once in
+  a slot, so one `AddUserTab<SubscriptionsTab>` for each mapped user type (section 4) fails with
+  two or more mapped types. The first mapped type gets `SubscriptionsTab`, each next one a
+  private derived type, and `MapUserType` refuses a ninth user type. V17 now checks every mapped
+  user type (start failure when it is not registered). (2) The tab is a public `.razor` component
+  with `[EditorBrowsable(Never)]` and its lines in `PublicAPI.Unshipped.txt`, as the pages: Razor
+  makes a component public; it is not a contract (section 13). Its title key is
+  `BillingSubscriptionsTab`. (3) The service maps the SDK data to view models before the UI
+  (`AccessView`, `StoreGrantRow`, `ManualGrantRow`): no `StoreGrant` with a Google Play token or
+  an account token reaches the tab. A Google Play key shorter than 12 characters shows no
+  characters (section 10). (4) The entitlement check of a grant is not a separate input check:
+  the form offers only catalog keys, and the SDK refusal in the audited operation gives
+  `failed` / `invalid` (section 7). The grant audit has `{ entitlement, startsAt, endsAt }` in the
+  attempted entry and `{ grantId, entitlement, startsAt, endsAt }` in the success result (the ID
+  exists only after the SDK call). (5) A revoke of a grant that is already revoked is `conflict`
+  without an SDK call; an unmapped user type is "not found" without an audit entry. (6) The start
+  and end fields are text in `yyyy-MM-dd HH:mm` (UTC); the end defaults to 30 days. (7) The test
+  host maps `customer` only with `AdminKit:UserStores` = `true`, because a tab needs a registered
+  user type. (8) The plan's "two grants from one circuit use two `DbContext` instances" test is
+  covered by the PR 1 child-scope unit tests (every call has its own scope); no separate
+  integration test.

@@ -29,6 +29,7 @@ public sealed class CatalogPageTests : BunitContext, IAsyncLifetime
         Services.AddSingleton(BillingTestKit.Settings(TimeSpan.FromSeconds(5)));
         Services.AddSingleton<IAdminUnitOfWork>(new FakeUnitOfWork());
         Services.AddSingleton<IAdminAuditLog>(new FakeAuditLog());
+        Services.AddSingleton<IAdminContext>(new FakeAdminContext());
         Services.AddScoped<BillingService>();
     }
 

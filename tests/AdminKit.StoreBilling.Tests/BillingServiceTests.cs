@@ -159,6 +159,7 @@ public sealed class BillingServiceTests : IAsyncDisposable
             _provider.GetRequiredService<IServiceProviderIsService>(),
             new FakeUnitOfWork(),
             new FakeAuditLog(),
+            new FakeAdminContext(),
             _time,
             _logger);
     }

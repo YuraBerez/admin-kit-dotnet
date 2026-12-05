@@ -158,7 +158,15 @@ public sealed class Program
 
         if (configuration["AdminKit:Billing"] is { Length: > 0 } billing && billing != "false")
         {
-            adminKit.AddStoreBilling(b => b.MapUserType("customer"));
+            // The tab of a mapped user type needs a registered user type (V17), so the mapping comes with the user stores.
+            var userStores = configuration.GetValue<bool>("AdminKit:UserStores");
+            adminKit.AddStoreBilling(b =>
+            {
+                if (userStores)
+                {
+                    b.MapUserType("customer");
+                }
+            });
             if (billing != "module-only")
             {
                 services.AddStoreBilling().AddEntitlements(e =>

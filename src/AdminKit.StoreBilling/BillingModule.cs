@@ -1,4 +1,5 @@
 using AdminKit.StoreBilling.Pages;
+using AdminKit.StoreBilling.Tabs;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
@@ -26,6 +27,10 @@ internal sealed class BillingModule(BillingSettings settings) : IAdminModule
             .AddPages(typeof(BillingModule).Assembly)
             .AddMenuGroup(ModuleId, "BillingTitle", Icons.Material.Outlined.CardMembership, 1200)
             .AddMenuItem<CatalogPage>("BillingCatalogTitle", ModuleId, order: 1);
+        for (var i = 0; i < settings.UserTypes.Count; i++)
+        {
+            SubscriptionsTabSlots.AddTab(builder, i, settings.UserTypes[i]);
+        }
 
         builder.Services.AddSingleton(settings);
         builder.Services.TryAddScoped<BillingService>();

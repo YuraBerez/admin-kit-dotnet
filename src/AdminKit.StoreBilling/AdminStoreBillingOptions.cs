@@ -12,10 +12,14 @@ public sealed partial class AdminStoreBillingOptions
 {
     private const int MaxUserTypeLength = 40;
     private const int MaxSubjectTypeLength = 64;
+
+    /// <summary>The most user types that one module maps (each needs its own tab component type).</summary>
+    internal const int MaxUserTypes = 8;
     private static readonly TimeSpan MinTimeout = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan MaxTimeout = TimeSpan.FromMinutes(5);
 
     private readonly Dictionary<string, string> _subjectTypes = new(StringComparer.Ordinal);
+    private readonly List<string> _userTypes = [];
     private TimeSpan _operationTimeout = TimeSpan.FromSeconds(30);
 
     internal AdminStoreBillingOptions()
@@ -42,13 +46,15 @@ public sealed partial class AdminStoreBillingOptions
 
     /// <summary>
     /// Maps an AdminKit user type to the StoreBilling subject type of these users. The subject ID
-    /// is the AdminKit user ID, unchanged. Two user types cannot share one subject type.
+    /// is the AdminKit user ID, unchanged. Two user types cannot share one subject type. The user
+    /// detail page of a mapped type gets the "Subscriptions" tab; the user type must be registered
+    /// (<c>AddUserStore</c>), or the host start fails. At most 8 user types are mapped.
     /// </summary>
     /// <param name="userType">The AdminKit user type key (<c>^[a-z][a-z0-9_]*$</c>, 1 to 40 characters). A key is mapped once.</param>
     /// <param name="subjectType">The <see cref="EntitlementSubject.Type"/> of these users: not empty, at most 64 characters, no leading or trailing space. The default is <see cref="EntitlementSubject.DefaultType"/>.</param>
     /// <returns>These options.</returns>
     /// <exception cref="ArgumentNullException">An argument is null.</exception>
-    /// <exception cref="ArgumentException">An argument breaks a rule, the user type is already mapped, or another user type uses the subject type.</exception>
+    /// <exception cref="ArgumentException">An argument breaks a rule, the user type is already mapped, another user type uses the subject type, or 8 user types are already mapped.</exception>
     public AdminStoreBillingOptions MapUserType(string userType, string subjectType = EntitlementSubject.DefaultType)
     {
         ArgumentNullException.ThrowIfNull(userType);
@@ -77,12 +83,18 @@ public sealed partial class AdminStoreBillingOptions
             }
         }
 
+        if (_userTypes.Count == MaxUserTypes)
+        {
+            throw new ArgumentException($"At most {MaxUserTypes} user types can be mapped.", nameof(userType));
+        }
+
         _subjectTypes.Add(userType, subjectType);
+        _userTypes.Add(userType);
         return this;
     }
 
     /// <summary>A snapshot of the options for the services.</summary>
-    internal BillingSettings Build() => new(new Dictionary<string, string>(_subjectTypes, StringComparer.Ordinal), _operationTimeout);
+    internal BillingSettings Build() => new(new Dictionary<string, string>(_subjectTypes, StringComparer.Ordinal), _operationTimeout, [.. _userTypes]);
 
     [GeneratedRegex("^[a-z][a-z0-9_]*$", RegexOptions.CultureInvariant)]
     private static partial Regex UserTypePattern();

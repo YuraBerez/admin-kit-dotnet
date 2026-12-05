@@ -1,0 +1,659 @@
+@using System.ComponentModel
+@using AdminKit.StoreBilling
+@using Microsoft.AspNetCore.Components
+@using Microsoft.AspNetCore.Components.Web
+@using Microsoft.Extensions.Localization
+@using MudBlazor
+@using global::StoreBilling
+@using global::StoreBilling.Entitlements
+@namespace AdminKit.StoreBilling.Tabs
+@attribute [EditorBrowsable(EditorBrowsableState.Never)]
+@implements IDisposable
+@inject BillingService Billing
+@inject IAdminAuthorization Access
+@inject TimeProvider Time
+@inject IStringLocalizer<BillingStrings> L
+@* The "Subscriptions" tab of the user detail page (docs/plans/subscriptions.md, section 6): access
+   now, store purchases and manual grants. Each card loads after the first render with its own
+   loading, empty and error state. With billing.grant, inline forms grant and revoke access with a
+   required reason. A Google Play store key shows only its last characters, and no account token
+   reaches this component. Every value is text with Razor encoding. The type is public only
+   because Razor makes it public; it is not a contract. *@
+<div class="adminkit-billing-tab">
+  @if (_notice is not null)
+  {
+    <MudAlert Severity="_noticeSeverity" Class="adminkit-billing-notice mb-4">@_notice</MudAlert>
+  }
+
+  <MudPaper Outlined="true" Class="adminkit-billing-access pa-4 mb-4">
+    <MudText Typo="Typo.h6" HtmlTag="h3">@L["BillingAccessNow"]</MudText>
+    @if (State(_access, _accessError) is { } accessState)
+    {
+      @accessState
+    }
+    else if (_access!.Entitlements.Count == 0)
+    {
+      <MudText Typo="Typo.body1" Class="adminkit-billing-empty">@L["BillingAccessEmpty"]</MudText>
+    }
+    else
+    {
+      <MudSimpleTable Dense="true" Class="adminkit-billing-access-table">
+        <thead>
+          <tr><th>@L["BillingEntitlement"]</th><th>@L["BillingEndsAt"]</th><th>@L["BillingSource"]</th></tr>
+        </thead>
+        <tbody>
+          @foreach (var row in _access.Entitlements)
+          {
+            <tr class="adminkit-billing-access-row" data-key="@row.Key">
+              <td>@row.Key</td>
+              <td>@End(row.EndsAt)</td>
+              <td>@Sources(row)</td>
+            </tr>
+          }
+        </tbody>
+      </MudSimpleTable>
+      <MudText Typo="Typo.body2" Class="adminkit-billing-features mt-2">@L["BillingFeatures"]: @string.Join(", ", _access.Features)</MudText>
+    }
+    @if (_access is { UnknownEntitlementKeys.Count: > 0 })
+    {
+      <MudAlert Severity="Severity.Warning" Class="adminkit-billing-unknown mt-2">@L["BillingUnknownKeys", string.Join(", ", _access.UnknownEntitlementKeys)]</MudAlert>
+    }
+  </MudPaper>
+
+  <MudPaper Outlined="true" Class="adminkit-billing-purchases pa-4 mb-4">
+    <MudText Typo="Typo.h6" HtmlTag="h3">@L["BillingStorePurchases"]</MudText>
+    @if (State(_store, _storeError) is { } storeState)
+    {
+      @storeState
+    }
+    else if (_store!.Items.Count == 0 && _store.PageIndex == 0)
+    {
+      <MudText Typo="Typo.body1" Class="adminkit-billing-empty">@L["BillingStorePurchasesEmpty"]</MudText>
+    }
+    else
+    {
+      <MudSimpleTable Dense="true" Class="adminkit-billing-purchases-table">
+        <thead>
+          <tr>
+            <th>@L["BillingStore"]</th>
+            <th>@L["BillingEnvironment"]</th>
+            <th>@L["BillingKind"]</th>
+            <th>@L["BillingProducts"]</th>
+            <th>@L["BillingState"]</th>
+            <th>@L["BillingExpires"]</th>
+            <th>@L["BillingGraceEnds"]</th>
+            <th>@L["BillingGivesAccess"]</th>
+            <th>@L["BillingReplaced"]</th>
+            <th>@L["BillingObserved"]</th>
+            <th>@L["BillingUpdated"]</th>
+            <th>@L["BillingStoreKey"]</th>
+          </tr>
+        </thead>
+        <tbody>
+          @foreach (var row in _store.Items)
+          {
+            <tr class="adminkit-billing-purchase">
+              <td>@row.Store</td>
+              <td>
+                @if (row.Environment == StoreEnvironment.Sandbox)
+                {
+                  <MudChip T="string" Size="Size.Small" Class="adminkit-billing-sandbox">@L["BillingSandbox"]</MudChip>
+                }
+                else
+                {
+                  @row.Environment
+                }
+              </td>
+              <td>@row.Kind</td>
+              <td>@string.Join(", ", row.Items.Select(Product))</td>
+              <td>@(row.SubscriptionStatus?.ToString() ?? row.PurchaseState?.ToString())</td>
+              <td>@At(row.ExpiresAt)</td>
+              <td>@At(row.GracePeriodEndsAt)</td>
+              <td class="adminkit-billing-gives-access">@YesNo(row.GivesAccess)</td>
+              <td class="adminkit-billing-replaced">@YesNo(row.Replaced)</td>
+              <td>@GrantInput.Format(row.ObservedAt)</td>
+              <td>@GrantInput.Format(row.UpdatedAt)</td>
+              <td class="adminkit-billing-store-key">@StoreKey(row)</td>
+            </tr>
+          }
+        </tbody>
+      </MudSimpleTable>
+      @Pager(_store.PageIndex, _store.HasMore, "adminkit-billing-purchases", LoadStoreAsync)
+    }
+  </MudPaper>
+
+  <MudPaper Outlined="true" Class="adminkit-billing-grants pa-4 mb-4">
+    <MudText Typo="Typo.h6" HtmlTag="h3">@L["BillingManualGrants"]</MudText>
+    @if (_canGrant && _manual is not null)
+    {
+      <MudButton Variant="Variant.Outlined" Size="Size.Small" Disabled="@(_busy || _grant is not null || _revoke is not null)" OnClick="OpenGrantAsync" Class="adminkit-billing-grant-open mb-2">@L["BillingGrantAccess"]</MudButton>
+    }
+    @if (_grant is not null)
+    {
+      @GrantForm(_grant)
+    }
+    @if (_revoke is not null)
+    {
+      @RevokeForm(_revoke)
+    }
+    @if (State(_manual, _manualError) is { } manualState)
+    {
+      @manualState
+    }
+    else if (_manual!.Items.Count == 0 && _manual.PageIndex == 0)
+    {
+      <MudText Typo="Typo.body1" Class="adminkit-billing-empty">@L["BillingManualGrantsEmpty"]</MudText>
+    }
+    else
+    {
+      <MudSimpleTable Dense="true" Class="adminkit-billing-grants-table">
+        <thead>
+          <tr>
+            <th>@L["BillingEntitlement"]</th>
+            <th>@L["BillingStartsAt"]</th>
+            <th>@L["BillingEndsAt"]</th>
+            <th>@L["BillingState"]</th>
+            <th>@L["BillingReason"]</th>
+            <th>@L["BillingGrantedBy"]</th>
+            <th>@L["BillingRevokedBy"]</th>
+            @if (_canGrant)
+            {
+              <th></th>
+            }
+          </tr>
+        </thead>
+        <tbody>
+          @foreach (var row in _manual.Items)
+          {
+            var grant = row.Grant;
+            <tr class="adminkit-billing-grant" data-grant="@grant.Id" data-state="@row.State">
+              <td>@grant.EntitlementKey</td>
+              <td>@GrantInput.Format(grant.StartsAt)</td>
+              <td>@End(grant.EndsAt)</td>
+              <td class="adminkit-billing-grant-state">@StateText(row.State)</td>
+              <td>@grant.Reason</td>
+              <td>@grant.GrantedBy, @GrantInput.Format(grant.GrantedAt)</td>
+              <td>
+                @if (grant.RevokedAt is { } revokedAt)
+                {
+                  @($"{grant.RevokedBy}, {GrantInput.Format(revokedAt)}") @(grant.RevokeReason is null ? null : $": {grant.RevokeReason}")
+                }
+              </td>
+              @if (_canGrant)
+              {
+                <td>
+                  @if (row.CanRevoke)
+                  {
+                    <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Error" Disabled="@(_busy || _grant is not null || _revoke is not null)" OnClick="@(() => OpenRevoke(row))" Class="adminkit-billing-revoke-open">@L["BillingRevoke"]</MudButton>
+                  }
+                </td>
+              }
+            </tr>
+          }
+        </tbody>
+      </MudSimpleTable>
+      @Pager(_manual.PageIndex, _manual.HasMore, "adminkit-billing-grants", LoadManualAsync)
+    }
+  </MudPaper>
+</div>
+
+@code {
+    private static readonly int[] EndDays = [7, 30, 90, 365];
+    private readonly CancellationTokenSource _disposed = new();
+    private bool _loaded;
+    private bool _notMapped;
+    private AccessView? _access;
+    private CardError? _accessError;
+    private BillingPage<StoreGrantRow>? _store;
+    private CardError? _storeError;
+    private BillingPage<ManualGrantRow>? _manual;
+    private CardError? _manualError;
+    private bool _canGrant;
+    private bool _busy;
+    private string? _notice;
+    private Severity _noticeSeverity;
+    private GrantFormState? _grant;
+    private RevokeFormState? _revoke;
+
+    /// <summary>The user of the detail page. AdminKit sets it after the store of its type found the user.</summary>
+    [Parameter]
+    [EditorRequired]
+    public AdminUserRef User { get; set; } = default!;
+
+    /// <inheritdoc />
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+        {
+            return;
+        }
+
+        try
+        {
+            _canGrant = await Access.HasPermissionAsync(BillingPermissions.Grant, _disposed.Token);
+            await LoadAllAsync();
+        }
+        catch (OperationCanceledException) when (_disposed.IsCancellationRequested)
+        {
+            // The tab is gone.
+        }
+    }
+
+    // One card after the other: the reads share the circuit scope of the permission checks.
+    private async Task LoadAllAsync()
+    {
+        await LoadAccessAsync();
+        await LoadStoreAsync(_store?.PageIndex ?? 0);
+        await LoadManualAsync(_manual?.PageIndex ?? 0);
+        _loaded = true;
+    }
+
+    private async Task LoadAccessAsync()
+    {
+        (_access, _accessError) = (null, null);
+        StateHasChanged();
+        (_access, _accessError) = await ReadAsync(ct => Billing.GetAccessAsync(User, ct));
+        StateHasChanged();
+    }
+
+    private async Task LoadStoreAsync(int page)
+    {
+        (_store, _storeError) = (null, null);
+        StateHasChanged();
+        (_store, _storeError) = await ReadAsync(ct => Billing.ListStoreGrantsAsync(User, page, ct));
+        StateHasChanged();
+    }
+
+    private async Task LoadManualAsync(int page)
+    {
+        (_manual, _manualError) = (null, null);
+        StateHasChanged();
+        (_manual, _manualError) = await ReadAsync(ct => Billing.ListManualGrantsAsync(User, page, ct));
+        StateHasChanged();
+    }
+
+    private async Task<(T? Data, CardError? Error)> ReadAsync<T>(Func<CancellationToken, Task<T?>> read)
+        where T : class
+    {
+        try
+        {
+            var data = await read(_disposed.Token);
+            _notMapped = data is null;
+            return (data, null);
+        }
+        catch (AdminForbiddenException)
+        {
+            return (null, new CardError(L["BillingForbidden"], false));
+        }
+        catch (BillingException ex)
+        {
+            return (null, new CardError(ex.TimedOut ? L["BillingReadTimeout"] : L["BillingReadFailed"], true));
+        }
+    }
+
+    private RenderFragment? State(object? data, CardError? error)
+    {
+        if (error is not null)
+        {
+            return @<MudAlert Severity="Severity.Error" Class="adminkit-billing-error mt-2">
+              @error.Text
+              @if (error.CanRetry)
+              {
+                <MudButton Variant="Variant.Text" Size="Size.Small" OnClick="RetryAsync" Disabled="_busy" Class="adminkit-billing-retry">@L["BillingRetry"]</MudButton>
+              }
+            </MudAlert>;
+        }
+
+        if (_notMapped && data is null && _loaded)
+        {
+            return @<MudText Typo="Typo.body1" Class="adminkit-billing-not-mapped">@L["BillingNotMapped"]</MudText>;
+        }
+
+        return data is null ? @<MudProgressLinear Indeterminate="true" Class="adminkit-billing-loading mt-2" /> : null;
+    }
+
+    private async Task RetryAsync()
+    {
+        _notice = null;
+        await LoadAllAsync();
+    }
+
+    private RenderFragment Pager(int page, bool hasMore, string css, Func<int, Task> load) => page == 0 && !hasMore
+        ? @<text></text>
+        : @<div class="@($"{css}-pager mt-2")">
+            <MudButton Variant="Variant.Text" Size="Size.Small" Disabled="@(_busy || page == 0)" OnClick="@(() => load(page - 1))" Class="adminkit-billing-previous">@L["BillingPrevious"]</MudButton>
+            <MudButton Variant="Variant.Text" Size="Size.Small" Disabled="@(_busy || !hasMore)" OnClick="@(() => load(page + 1))" Class="adminkit-billing-next">@L["BillingNext"]</MudButton>
+          </div>;
+
+    private RenderFragment GrantForm(GrantFormState form) =>
+        @<MudPaper Outlined="true" Class="adminkit-billing-grant-form pa-4 mb-4">
+          @if (form.CatalogError)
+          {
+            <MudAlert Severity="Severity.Error" Class="adminkit-billing-catalog-error">@L["BillingCatalogLoadFailed"]</MudAlert>
+          }
+          else if (form.Entitlements is null)
+          {
+            <MudProgressLinear Indeterminate="true" Class="adminkit-billing-loading" />
+          }
+          else
+          {
+            <MudSelect T="string" Value="form.Entitlement" ValueChanged="@(v => form.Entitlement = v)" Label="@L["BillingEntitlement"]" Error="@(form.InputError == GrantInputError.Entitlement)" ErrorText="@L["BillingInvalidEntitlement"]" Class="adminkit-billing-input-entitlement">
+              @foreach (var key in form.Entitlements)
+              {
+                <MudSelectItem T="string" Value="key">@key</MudSelectItem>
+              }
+            </MudSelect>
+            <MudTextField T="string" Value="form.Start" ValueChanged="@(v => form.Start = v)" Immediate="true" Label="@L["BillingStartsAt"]" HelperText="@L["BillingStartHelp"]" Error="@(form.InputError == GrantInputError.Start)" ErrorText="@L["BillingInvalidStart"]" Class="adminkit-billing-input-start" />
+            <MudSelect T="int" Value="form.EndChoice" ValueChanged="@(v => form.EndChoice = v)" Label="@L["BillingEndChoice"]" Class="adminkit-billing-input-end-choice">
+              <MudSelectItem T="int" Value="0">@L["BillingEndNone"]</MudSelectItem>
+              @foreach (var days in EndDays)
+              {
+                <MudSelectItem T="int" Value="days">@L["BillingEndDays", days]</MudSelectItem>
+              }
+              <MudSelectItem T="int" Value="-1">@L["BillingEndDate"]</MudSelectItem>
+            </MudSelect>
+            @if (form.EndChoice == -1)
+            {
+              <MudTextField T="string" Value="form.End" ValueChanged="@(v => form.End = v)" Immediate="true" Label="@L["BillingEndDateField"]" Error="@(form.InputError == GrantInputError.End)" ErrorText="@L["BillingInvalidEnd"]" Class="adminkit-billing-input-end" />
+            }
+            else if (form.InputError == GrantInputError.End)
+            {
+              <MudText Typo="Typo.body2" Color="Color.Error" Class="adminkit-billing-end-error">@L["BillingInvalidEnd"]</MudText>
+            }
+            @if (form.EndChoice == 0)
+            {
+              <span class="adminkit-billing-no-end-confirm">
+                <MudCheckBox T="bool" Value="form.NoEndConfirmed" ValueChanged="@(v => form.NoEndConfirmed = v)" Label="@L["BillingNoEndConfirm"]" />
+              </span>
+              @if (form.NoEndMissing)
+              {
+                <MudText Typo="Typo.body2" Color="Color.Error" Class="adminkit-billing-no-end-error">@L["BillingNoEndNotConfirmed"]</MudText>
+              }
+            }
+            <MudTextField T="string" Value="form.Reason" ValueChanged="@(v => form.Reason = v)" Immediate="true" MaxLength="GrantInput.MaxReasonLength" Label="@L["BillingReasonRequired"]" Error="@(form.InputError == GrantInputError.Reason)" ErrorText="@L["BillingInvalidGrantReason"]" Class="adminkit-billing-input-reason" />
+          }
+          @if (form.Error is not null)
+          {
+            <MudAlert Severity="Severity.Error" Class="adminkit-billing-form-error mt-2">@form.Error</MudAlert>
+          }
+          <div class="mt-4">
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="GrantAsync" Disabled="@(_busy || form.Entitlements is null)" Class="adminkit-billing-grant-run mr-2">@L["BillingGrantAccess"]</MudButton>
+            <MudButton Variant="Variant.Text" OnClick="Close" Disabled="_busy" Class="adminkit-billing-cancel">@L["BillingCancel"]</MudButton>
+          </div>
+        </MudPaper>;
+
+    private RenderFragment RevokeForm(RevokeFormState form) =>
+        @<MudPaper Outlined="true" Class="adminkit-billing-revoke-form pa-4 mb-4">
+          <MudText Typo="Typo.body1">@L["BillingRevokeConfirm", form.Entitlement]</MudText>
+          <MudTextField T="string" Value="form.Reason" ValueChanged="@(v => form.Reason = v)" Immediate="true" MaxLength="GrantInput.MaxReasonLength" Label="@L["BillingReasonRequired"]" Error="form.InvalidReason" ErrorText="@L["BillingInvalidGrantReason"]" Class="adminkit-billing-input-reason" />
+          @if (form.Error is not null)
+          {
+            <MudAlert Severity="Severity.Error" Class="adminkit-billing-form-error mt-2">@form.Error</MudAlert>
+          }
+          <div class="mt-4">
+            <MudButton Variant="Variant.Filled" Color="Color.Error" OnClick="RevokeAsync" Disabled="_busy" Class="adminkit-billing-revoke-run mr-2">@L["BillingRevoke"]</MudButton>
+            <MudButton Variant="Variant.Text" OnClick="Close" Disabled="_busy" Class="adminkit-billing-cancel">@L["BillingCancel"]</MudButton>
+          </div>
+        </MudPaper>;
+
+    private async Task OpenGrantAsync()
+    {
+        _notice = null;
+        var form = new GrantFormState();
+        _grant = form;
+        try
+        {
+            var view = await Billing.GetCatalogAsync(_disposed.Token);
+            form.Entitlements = [.. view.Catalog.Entitlements.Select(e => e.Key)];
+        }
+        catch (Exception ex) when (ex is BillingException or AdminForbiddenException)
+        {
+            form.CatalogError = true;
+        }
+        catch (OperationCanceledException) when (_disposed.IsCancellationRequested)
+        {
+            // The tab is gone.
+        }
+    }
+
+    private void OpenRevoke(ManualGrantRow row)
+    {
+        _notice = null;
+        _revoke = new RevokeFormState(row.Grant.Id, row.Grant.EntitlementKey);
+    }
+
+    private void Close() => (_grant, _revoke) = (null, null);
+
+    private async Task GrantAsync()
+    {
+        if (_grant is not { Entitlements: not null } form || _busy)
+        {
+            return;
+        }
+
+        form.Error = null;
+        form.NoEndMissing = false;
+        var now = Time.GetUtcNow();
+        DateTimeOffset? start = null;
+        DateTimeOffset? end = null;
+        form.InputError = null;
+        if (!string.IsNullOrWhiteSpace(form.Start))
+        {
+            if (GrantInput.TryParse(form.Start, out var value))
+            {
+                start = value;
+            }
+            else
+            {
+                form.InputError = GrantInputError.Start;
+                return;
+            }
+        }
+
+        if (form.EndChoice > 0)
+        {
+            end = (start ?? now).AddDays(form.EndChoice);
+        }
+        else if (form.EndChoice == -1)
+        {
+            if (!GrantInput.TryParse(form.End, out var value))
+            {
+                form.InputError = GrantInputError.End;
+                return;
+            }
+
+            end = value;
+        }
+
+        form.InputError = GrantInput.CheckGrant(form.Entitlement, start, end, form.Reason, now);
+        if (form.InputError is not null)
+        {
+            return;
+        }
+
+        if (end is null && !form.NoEndConfirmed)
+        {
+            form.NoEndMissing = true;
+            return;
+        }
+
+        _busy = true;
+        try
+        {
+            var result = await Billing.GrantAsync(User, form.Entitlement!, start, end, form.Reason!, _disposed.Token);
+            switch (result.Status)
+            {
+                case GrantWriteStatus.Done:
+                    await ReloadAsync(L["BillingGranted"], Severity.Success);
+                    break;
+                case GrantWriteStatus.Invalid:
+                    form.Error = L["BillingEntitlementGone"];
+                    break;
+                default:
+                    form.Error = L["BillingNotMapped"];
+                    break;
+            }
+        }
+        catch (AdminForbiddenException)
+        {
+            form.Error = L["BillingGrantForbidden"];
+        }
+        catch (BillingException ex) when (ex.TimedOut)
+        {
+            // The grant may have happened: the list loads again before the form allows another submit.
+            await LoadAllAsync();
+            form.Error = L["BillingWriteTimeout"];
+        }
+        catch (BillingException)
+        {
+            form.Error = L["BillingWriteFailed"];
+        }
+        catch (OperationCanceledException) when (_disposed.IsCancellationRequested)
+        {
+            // The tab is gone.
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task RevokeAsync()
+    {
+        if (_revoke is not { } form || _busy)
+        {
+            return;
+        }
+
+        form.Error = null;
+        form.InvalidReason = GrantInput.CheckReason(form.Reason) is not null;
+        if (form.InvalidReason)
+        {
+            return;
+        }
+
+        _busy = true;
+        try
+        {
+            var result = await Billing.RevokeAsync(User, form.GrantId, form.Reason!, _disposed.Token);
+            switch (result.Status)
+            {
+                case GrantWriteStatus.Done:
+                    await ReloadAsync(L["BillingRevoked"], Severity.Success);
+                    break;
+                case GrantWriteStatus.Conflict:
+                    await ReloadAsync(L["BillingAlreadyRevoked"], Severity.Warning);
+                    break;
+                default:
+                    await ReloadAsync(L["BillingGrantGone"], Severity.Warning);
+                    break;
+            }
+        }
+        catch (AdminForbiddenException)
+        {
+            form.Error = L["BillingGrantForbidden"];
+        }
+        catch (BillingException ex) when (ex.TimedOut)
+        {
+            await ReloadAsync(L["BillingWriteTimeout"], Severity.Warning);
+        }
+        catch (BillingException)
+        {
+            form.Error = L["BillingWriteFailed"];
+        }
+        catch (OperationCanceledException) when (_disposed.IsCancellationRequested)
+        {
+            // The tab is gone.
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task ReloadAsync(string notice, Severity severity)
+    {
+        Close();
+        await LoadAllAsync();
+        (_notice, _noticeSeverity) = (notice, severity);
+    }
+
+    private string End(DateTimeOffset? end) => end is { } value ? GrantInput.Format(value) : L["BillingNoEnd"];
+
+    private static string At(DateTimeOffset? time) => time is { } value ? GrantInput.Format(value) : string.Empty;
+
+    private string YesNo(bool value) => value ? L["BillingYes"] : L["BillingNo"];
+
+    private string Sources(AccessRow row) => string.Join(", ", new[]
+    {
+        row.FromStore ? L["BillingSourceStore"].Value : null,
+        row.FromManual ? L["BillingSourceManual"].Value : null,
+    }.OfType<string>());
+
+    private static string Product(LineItem item) =>
+        string.Join(" / ", new[] { item.ProductId, item.PlanId, item.OfferId }.OfType<string>());
+
+    private string StoreKey(StoreGrantRow row) => !row.StoreKeyMasked
+        ? row.StoreKey
+        : row.StoreKey.Length == 0 ? L["BillingGooglePlayKeyHidden"] : L["BillingGooglePlayKey", row.StoreKey];
+
+    private string StateText(ManualGrantState state) => state switch
+    {
+        ManualGrantState.Active => L["BillingStateActive"],
+        ManualGrantState.Scheduled => L["BillingStateScheduled"],
+        ManualGrantState.Ended => L["BillingStateEnded"],
+        _ => L["BillingStateRevoked"],
+    };
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        _disposed.Cancel();
+        _disposed.Dispose();
+        GC.SuppressFinalize(this);
+    }
+
+    /// <summary>The error of one card.</summary>
+    private sealed record CardError(string Text, bool CanRetry);
+
+    /// <summary>The state of the grant form.</summary>
+    private sealed class GrantFormState
+    {
+        public IReadOnlyList<string>? Entitlements { get; set; }
+
+        public bool CatalogError { get; set; }
+
+        public string? Entitlement { get; set; }
+
+        public string? Start { get; set; }
+
+        /// <summary>0: no end; a number of days; -1: a date.</summary>
+        public int EndChoice { get; set; } = 30;
+
+        public string? End { get; set; }
+
+        public bool NoEndConfirmed { get; set; }
+
+        public bool NoEndMissing { get; set; }
+
+        public string? Reason { get; set; }
+
+        public GrantInputError? InputError { get; set; }
+
+        public string? Error { get; set; }
+    }
+
+    /// <summary>The state of the revoke form.</summary>
+    private sealed class RevokeFormState(Guid grantId, string entitlement)
+    {
+        public Guid GrantId { get; } = grantId;
+
+        public string Entitlement { get; } = entitlement;
+
+        public string? Reason { get; set; }
+
+        public bool InvalidReason { get; set; }
+
+        public string? Error { get; set; }
+    }
+}

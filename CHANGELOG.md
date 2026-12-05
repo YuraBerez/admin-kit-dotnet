@@ -338,6 +338,22 @@ All notable changes are listed here. The format follows
   nothing, loads the catalog again and asks for the change again. Every change is audited as
   `billing.catalog.update` (target `billing_catalog`) with the row before and after, and the
   results `succeeded`, or `failed` with `conflict`, `not_found` or `invalid`.
+- Subscriptions (#12, part 3): the "Subscriptions" tab on the user detail page of each mapped
+  user type (`billing.read`). Three cards load after the first render, each with its own
+  loading, empty and error state: access now (active entitlements with end and source, features,
+  a warning for entitlements that are not in the catalog), store purchases (store, environment,
+  kind, products, state, expiry, grace period, "gives access", "replaced", times and the store
+  key; a Google Play purchase token shows only its last 4 characters, and the account token is
+  never shown, logged or audited) and manual grants (state active, scheduled, ended or revoked),
+  25 rows a page. With `billing.grant` (MFA), inline forms grant an entitlement (start now or
+  later, end after 7, 30, 90 or 365 days, on a date, or no end with a confirmation; required
+  reason of 1 to 500 characters) and revoke an active or scheduled grant (required reason).
+  `GrantedBy` and `RevokedBy` are `admin:<admin ID>`. A revoke first finds the grant among the
+  user's own grants, so the grant of another user is `not_found`. The writes are audited on the
+  user as `billing.grants.create` and `billing.grants.revoke`. The submit button is disabled
+  while a write runs, and after a write timeout the grants load again before the next submit.
+  `MapUserType` now needs a registered user type (the start fails otherwise) and maps at most 8
+  user types.
 
 ### Changed
 

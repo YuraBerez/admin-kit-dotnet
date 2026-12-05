@@ -23,6 +23,7 @@ internal sealed partial class BillingService(
     IServiceProviderIsService services,
     IAdminUnitOfWork unitOfWork,
     IAdminAuditLog audit,
+    IAdminContext context,
     TimeProvider time,
     ILogger<BillingService> logger)
 {
@@ -133,7 +134,11 @@ internal sealed partial class BillingService(
     }
 
     /// <summary>Runs one SDK call in a child scope with the operation timeout. The call gets the services of the scope.</summary>
-    private async Task<T> CallAsync<T>(string operation, Func<IServiceProvider, CancellationToken, Task<T>> call, CancellationToken cancellationToken)
+    private Task<T> CallAsync<T>(string operation, Func<IServiceProvider, CancellationToken, Task<T>> call, CancellationToken cancellationToken) =>
+        CallAsync(operation, null, call, cancellationToken);
+
+    /// <summary>Runs one SDK call for a user in a child scope with the operation timeout. A failure log names the user type and the user ID.</summary>
+    private async Task<T> CallAsync<T>(string operation, AdminUserRef? user, Func<IServiceProvider, CancellationToken, Task<T>> call, CancellationToken cancellationToken)
     {
         var scope = scopes.CreateAsyncScope();
         Task<T>? task = null;
@@ -151,7 +156,15 @@ internal sealed partial class BillingService(
         }
         catch (Exception ex) when (ex is not AdminForbiddenException && !(ex is OperationCanceledException && cancellationToken.IsCancellationRequested))
         {
-            LogFailed(logger, operation, ex);
+            if (user is null)
+            {
+                LogFailed(logger, operation, ex);
+            }
+            else
+            {
+                LogUserFailed(logger, operation, user.UserType, user.UserId, ex);
+            }
+
             throw new BillingException(operation, timedOut: false, ex);
         }
         finally
@@ -195,6 +208,9 @@ internal sealed partial class BillingService(
 
     [LoggerMessage(EventId = 1210, Level = LogLevel.Error, Message = "The billing operation {Operation} failed.")]
     private static partial void LogFailed(ILogger logger, string operation, Exception exception);
+
+    [LoggerMessage(EventId = 1213, Level = LogLevel.Error, Message = "The billing operation {Operation} failed for the user {UserType}/{UserId}.")]
+    private static partial void LogUserFailed(ILogger logger, string operation, string userType, string userId, Exception exception);
 
     [LoggerMessage(EventId = 1211, Level = LogLevel.Warning, Message = "StoreBilling did not answer {Operation} in {Timeout}.")]
     private static partial void LogTimeout(ILogger logger, string operation, TimeSpan timeout);

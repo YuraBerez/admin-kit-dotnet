@@ -142,6 +142,18 @@ internal sealed class FakeCatalogSource
     public int NextNumber() => Interlocked.Increment(ref _next);
 }
 
+/// <summary>The context of a signed-in admin with an MFA session.</summary>
+internal sealed class FakeAdminContext(string adminId = "a-1") : IAdminContext
+{
+    public AdminActor Actor { get; } = new(adminId, "Admin One", AdminActorKind.Admin);
+
+    public bool IsMfaSession => true;
+
+    public System.Net.IPAddress? RemoteIp => null;
+
+    public string CorrelationId => "test";
+}
+
 /// <summary>A unit of work that runs the work.</summary>
 internal sealed class FakeUnitOfWork : IAdminUnitOfWork
 {

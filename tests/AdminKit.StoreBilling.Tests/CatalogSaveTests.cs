@@ -197,6 +197,7 @@ public sealed class CatalogSaveTests : IAsyncDisposable
             _provider.GetRequiredService<IServiceProviderIsService>(),
             _unitOfWork,
             _audit,
+            new FakeAdminContext(),
             _time,
             new ListLogger<BillingService>());
     }

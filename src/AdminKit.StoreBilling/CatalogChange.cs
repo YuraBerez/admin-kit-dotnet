@@ -339,6 +339,9 @@ internal static class CatalogChanges
         }
     }
 
+    /// <summary>True when the key matches the StoreBilling key rule (<c>^[a-z0-9][a-z0-9._-]{0,63}$</c>).</summary>
+    public static bool IsValidKey(string? key) => IsKey(key);
+
     private static bool IsKey(string? key) =>
         key is { Length: > 0 and <= MaxKeyLength }
         && key[0] is (>= 'a' and <= 'z') or (>= '0' and <= '9')

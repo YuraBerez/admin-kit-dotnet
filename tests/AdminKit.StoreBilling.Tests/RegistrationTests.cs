@@ -1,4 +1,5 @@
 using AdminKit.StoreBilling.Pages;
+using AdminKit.StoreBilling.Tabs;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 
@@ -43,12 +44,35 @@ public sealed class RegistrationTests
     }
 
     [Fact]
-    public void The_module_adds_no_tab_widget_or_action_in_this_release_step()
+    public void The_module_adds_the_subscriptions_tab_for_the_mapped_user_type_and_no_widget_or_action()
     {
         var builder = Configure();
 
-        Assert.Empty(builder.UserTabs);
+        Assert.Equal([(typeof(SubscriptionsTab), "BillingSubscriptionsTab", "billing.read", (string?)"customer")], builder.UserTabs);
         Assert.Equal(0, builder.Others);
+    }
+
+    [Fact]
+    public void Each_mapped_user_type_gets_its_own_tab_component_type()
+    {
+        var options = new AdminStoreBillingOptions();
+        for (var i = 0; i < 8; i++)
+        {
+            options.MapUserType($"type{i}", $"subject{i}");
+        }
+
+        var builder = Configure(options.Build());
+
+        Assert.Equal(Enumerable.Range(0, 8).Select(i => $"type{i}"), builder.UserTabs.Select(t => t.UserType));
+        Assert.Equal(8, builder.UserTabs.Select(t => t.Component).Distinct().Count());
+        Assert.All(builder.UserTabs, t => Assert.True(typeof(SubscriptionsTab).IsAssignableFrom(t.Component) && !t.Component.IsAbstract));
+        Assert.Equal(typeof(SubscriptionsTab), builder.UserTabs[0].Component);
+    }
+
+    [Fact]
+    public void Without_a_mapped_user_type_the_module_adds_no_tab()
+    {
+        Assert.Empty(Configure(new AdminStoreBillingOptions().Build()).UserTabs);
     }
 
     [Fact]

@@ -232,4 +232,256 @@
     <value>You do not have the permission to change the catalog.</value>
     <comment>Save error.</comment>
   </data>
+  <data name="BillingSubscriptionsTab" xml:space="preserve">
+    <value>Subscriptions</value>
+    <comment>Title of the user tab.</comment>
+  </data>
+  <data name="BillingAccessNow" xml:space="preserve">
+    <value>Access now</value>
+    <comment>Card title.</comment>
+  </data>
+  <data name="BillingStorePurchases" xml:space="preserve">
+    <value>Store purchases</value>
+    <comment>Card title.</comment>
+  </data>
+  <data name="BillingManualGrants" xml:space="preserve">
+    <value>Manual grants</value>
+    <comment>Card title.</comment>
+  </data>
+  <data name="BillingAccessEmpty" xml:space="preserve">
+    <value>This user has no access now.</value>
+    <comment>Empty access card.</comment>
+  </data>
+  <data name="BillingStorePurchasesEmpty" xml:space="preserve">
+    <value>This user has no store purchases.</value>
+    <comment>Empty purchases card.</comment>
+  </data>
+  <data name="BillingManualGrantsEmpty" xml:space="preserve">
+    <value>This user has no manual grants.</value>
+    <comment>Empty grants card.</comment>
+  </data>
+  <data name="BillingNotMapped" xml:space="preserve">
+    <value>Subscriptions are not set up for this user type.</value>
+    <comment>The user type has no mapping.</comment>
+  </data>
+  <data name="BillingUnknownKeys" xml:space="preserve">
+    <value>Grants name entitlements that are not in the catalog: {0}</value>
+    <comment>Warning on the access card. {0}: the keys.</comment>
+  </data>
+  <data name="BillingEntitlement" xml:space="preserve">
+    <value>Entitlement</value>
+    <comment>Column.</comment>
+  </data>
+  <data name="BillingEndsAt" xml:space="preserve">
+    <value>End</value>
+    <comment>Column.</comment>
+  </data>
+  <data name="BillingStartsAt" xml:space="preserve">
+    <value>Start</value>
+    <comment>Column.</comment>
+  </data>
+  <data name="BillingNoEnd" xml:space="preserve">
+    <value>No end</value>
+    <comment>An access or a grant without an end.</comment>
+  </data>
+  <data name="BillingSource" xml:space="preserve">
+    <value>Source</value>
+    <comment>Column.</comment>
+  </data>
+  <data name="BillingSourceStore" xml:space="preserve">
+    <value>Store purchase</value>
+    <comment>Access source.</comment>
+  </data>
+  <data name="BillingSourceManual" xml:space="preserve">
+    <value>Manual grant</value>
+    <comment>Access source.</comment>
+  </data>
+  <data name="BillingEnvironment" xml:space="preserve">
+    <value>Environment</value>
+    <comment>Column.</comment>
+  </data>
+  <data name="BillingSandbox" xml:space="preserve">
+    <value>Sandbox</value>
+    <comment>Chip of a sandbox purchase.</comment>
+  </data>
+  <data name="BillingKind" xml:space="preserve">
+    <value>Kind</value>
+    <comment>Column.</comment>
+  </data>
+  <data name="BillingState" xml:space="preserve">
+    <value>State</value>
+    <comment>Column.</comment>
+  </data>
+  <data name="BillingExpires" xml:space="preserve">
+    <value>Expires</value>
+    <comment>Column.</comment>
+  </data>
+  <data name="BillingGraceEnds" xml:space="preserve">
+    <value>Grace period end</value>
+    <comment>Column.</comment>
+  </data>
+  <data name="BillingGivesAccess" xml:space="preserve">
+    <value>Gives access</value>
+    <comment>Column.</comment>
+  </data>
+  <data name="BillingReplaced" xml:space="preserve">
+    <value>Replaced</value>
+    <comment>Column and value.</comment>
+  </data>
+  <data name="BillingObserved" xml:space="preserve">
+    <value>Observed</value>
+    <comment>Column.</comment>
+  </data>
+  <data name="BillingUpdated" xml:space="preserve">
+    <value>Updated</value>
+    <comment>Column.</comment>
+  </data>
+  <data name="BillingStoreKey" xml:space="preserve">
+    <value>Store key</value>
+    <comment>Column.</comment>
+  </data>
+  <data name="BillingGooglePlayKey" xml:space="preserve">
+    <value>Google Play purchase …{0}</value>
+    <comment>A masked Google Play purchase token. {0}: its last 4 characters.</comment>
+  </data>
+  <data name="BillingGooglePlayKeyHidden" xml:space="preserve">
+    <value>Google Play purchase</value>
+    <comment>A Google Play purchase token that is too short to show a part.</comment>
+  </data>
+  <data name="BillingYes" xml:space="preserve">
+    <value>Yes</value>
+    <comment>Boolean value.</comment>
+  </data>
+  <data name="BillingNo" xml:space="preserve">
+    <value>No</value>
+    <comment>Boolean value.</comment>
+  </data>
+  <data name="BillingReason" xml:space="preserve">
+    <value>Reason</value>
+    <comment>Column and field.</comment>
+  </data>
+  <data name="BillingGrantedBy" xml:space="preserve">
+    <value>Granted by</value>
+    <comment>Column.</comment>
+  </data>
+  <data name="BillingRevokedBy" xml:space="preserve">
+    <value>Revoked</value>
+    <comment>Column: who, when and why.</comment>
+  </data>
+  <data name="BillingStateActive" xml:space="preserve">
+    <value>Active</value>
+    <comment>Manual grant state.</comment>
+  </data>
+  <data name="BillingStateScheduled" xml:space="preserve">
+    <value>Scheduled</value>
+    <comment>Manual grant state.</comment>
+  </data>
+  <data name="BillingStateEnded" xml:space="preserve">
+    <value>Ended</value>
+    <comment>Manual grant state.</comment>
+  </data>
+  <data name="BillingStateRevoked" xml:space="preserve">
+    <value>Revoked</value>
+    <comment>Manual grant state.</comment>
+  </data>
+  <data name="BillingPrevious" xml:space="preserve">
+    <value>Previous</value>
+    <comment>Paging button.</comment>
+  </data>
+  <data name="BillingNext" xml:space="preserve">
+    <value>Next</value>
+    <comment>Paging button.</comment>
+  </data>
+  <data name="BillingGrantAccess" xml:space="preserve">
+    <value>Grant access</value>
+    <comment>Button that opens the grant form, and its submit button.</comment>
+  </data>
+  <data name="BillingRevoke" xml:space="preserve">
+    <value>Revoke</value>
+    <comment>Button of a grant row, and the submit button of the revoke form.</comment>
+  </data>
+  <data name="BillingStartHelp" xml:space="preserve">
+    <value>UTC, yyyy-MM-dd HH:mm. Empty: now.</value>
+    <comment>Help of the start field.</comment>
+  </data>
+  <data name="BillingEndChoice" xml:space="preserve">
+    <value>End</value>
+    <comment>Select of the end.</comment>
+  </data>
+  <data name="BillingEndNone" xml:space="preserve">
+    <value>No end</value>
+    <comment>End choice.</comment>
+  </data>
+  <data name="BillingEndDays" xml:space="preserve">
+    <value>{0} days</value>
+    <comment>End choice. {0}: a number of days.</comment>
+  </data>
+  <data name="BillingEndDate" xml:space="preserve">
+    <value>A date</value>
+    <comment>End choice.</comment>
+  </data>
+  <data name="BillingEndDateField" xml:space="preserve">
+    <value>End (UTC, yyyy-MM-dd HH:mm)</value>
+    <comment>Field of the end date.</comment>
+  </data>
+  <data name="BillingReasonRequired" xml:space="preserve">
+    <value>Reason (required)</value>
+    <comment>Field label.</comment>
+  </data>
+  <data name="BillingNoEndConfirm" xml:space="preserve">
+    <value>This access has no end. It stays until someone revokes it.</value>
+    <comment>Confirmation of a grant without an end.</comment>
+  </data>
+  <data name="BillingInvalidEntitlement" xml:space="preserve">
+    <value>Select an entitlement.</value>
+    <comment>Field error.</comment>
+  </data>
+  <data name="BillingInvalidStart" xml:space="preserve">
+    <value>Use a time that is now or later, in the format yyyy-MM-dd HH:mm (UTC).</value>
+    <comment>Field error.</comment>
+  </data>
+  <data name="BillingInvalidEnd" xml:space="preserve">
+    <value>Use a time after the start, in the format yyyy-MM-dd HH:mm (UTC).</value>
+    <comment>Field error.</comment>
+  </data>
+  <data name="BillingInvalidGrantReason" xml:space="preserve">
+    <value>Write a reason of 1 to 500 characters.</value>
+    <comment>Field error.</comment>
+  </data>
+  <data name="BillingNoEndNotConfirmed" xml:space="preserve">
+    <value>Confirm that this access has no end.</value>
+    <comment>Field error.</comment>
+  </data>
+  <data name="BillingGranted" xml:space="preserve">
+    <value>Access granted.</value>
+    <comment>Notice after a grant.</comment>
+  </data>
+  <data name="BillingRevoked" xml:space="preserve">
+    <value>The grant is revoked.</value>
+    <comment>Notice after a revoke.</comment>
+  </data>
+  <data name="BillingRevokeConfirm" xml:space="preserve">
+    <value>Revoke the grant of {0}? The access from this grant stops now.</value>
+    <comment>Revoke confirmation. {0}: the entitlement key.</comment>
+  </data>
+  <data name="BillingGrantGone" xml:space="preserve">
+    <value>The grant is not a grant of this user, or it is gone. The data was loaded again.</value>
+    <comment>Revoke result: not found.</comment>
+  </data>
+  <data name="BillingAlreadyRevoked" xml:space="preserve">
+    <value>The grant is already revoked. The data was loaded again.</value>
+    <comment>Revoke result: conflict.</comment>
+  </data>
+  <data name="BillingEntitlementGone" xml:space="preserve">
+    <value>The entitlement is no longer in the catalog.</value>
+    <comment>Grant result: the SDK refused the entitlement.</comment>
+  </data>
+  <data name="BillingGrantForbidden" xml:space="preserve">
+    <value>You do not have the permission to grant or revoke access.</value>
+    <comment>Write error.</comment>
+  </data>
+  <data name="BillingCatalogLoadFailed" xml:space="preserve">
+    <value>The catalog could not be loaded, so access cannot be granted now.</value>
+    <comment>The grant form needs the catalog.</comment>
+  </data>
 </root>

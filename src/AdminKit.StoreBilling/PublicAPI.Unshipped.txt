@@ -1,12 +1,19 @@
 #nullable enable
 AdminKit.AdminKitBuilderStoreBillingExtensions
+static AdminKit.AdminKitBuilderStoreBillingExtensions.AddStoreBilling(this AdminKit.AdminKitBuilder! builder, System.Action<AdminKit.AdminStoreBillingOptions!>! configure) -> AdminKit.AdminKitBuilder!
 AdminKit.AdminStoreBillingOptions
 AdminKit.AdminStoreBillingOptions.MapUserType(string! userType, string! subjectType = "user") -> AdminKit.AdminStoreBillingOptions!
 AdminKit.AdminStoreBillingOptions.OperationTimeout.get -> System.TimeSpan
 AdminKit.AdminStoreBillingOptions.OperationTimeout.set -> void
 AdminKit.StoreBilling.Pages.CatalogPage
+~override AdminKit.StoreBilling.Pages.CatalogPage.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
 AdminKit.StoreBilling.Pages.CatalogPage.CatalogPage() -> void
 AdminKit.StoreBilling.Pages.CatalogPage.Dispose() -> void
 override AdminKit.StoreBilling.Pages.CatalogPage.OnInitializedAsync() -> System.Threading.Tasks.Task!
-static AdminKit.AdminKitBuilderStoreBillingExtensions.AddStoreBilling(this AdminKit.AdminKitBuilder! builder, System.Action<AdminKit.AdminStoreBillingOptions!>! configure) -> AdminKit.AdminKitBuilder!
-~override AdminKit.StoreBilling.Pages.CatalogPage.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+AdminKit.StoreBilling.Tabs.SubscriptionsTab
+~override AdminKit.StoreBilling.Tabs.SubscriptionsTab.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+AdminKit.StoreBilling.Tabs.SubscriptionsTab.Dispose() -> void
+override AdminKit.StoreBilling.Tabs.SubscriptionsTab.OnAfterRenderAsync(bool firstRender) -> System.Threading.Tasks.Task!
+AdminKit.StoreBilling.Tabs.SubscriptionsTab.SubscriptionsTab() -> void
+AdminKit.StoreBilling.Tabs.SubscriptionsTab.User.get -> AdminKit.AdminUserRef!
+AdminKit.StoreBilling.Tabs.SubscriptionsTab.User.set -> void
