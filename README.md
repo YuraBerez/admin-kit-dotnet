@@ -4,8 +4,9 @@ An embeddable admin panel for ASP.NET Core backends. AdminKit is a Blazor Razor 
 that you add to your own host with a NuGet package: the admin runs inside your backend, on your
 PostgreSQL database, behind its own authentication.
 
-> **Status: pre-release.** The API is not stable and no package is published yet. Do not use it
-> in production.
+> **Status: pre-release.** The packages 0.1.0 and 0.2.0 are on [nuget.org](https://www.nuget.org/packages/AdminKit).
+> The API is not stable yet (0.x versions can have breaking changes). Check the
+> [CHANGELOG](CHANGELOG.md) before you update.
 
 ## Planned features (v0.1)
 

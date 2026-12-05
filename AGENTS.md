@@ -69,6 +69,7 @@ tests/AdminKit.Tests/            unit and component tests (xUnit, bUnit)
 tests/AdminKit.TestHost/         host for the integration tests (setting `Scenario`); not packed
 tests/AdminKit.IntegrationTests/ host tests (WebApplicationFactory + Testcontainers PostgreSQL)
 tests/AdminKit.Identity.Tests/   Identity store tests (Testcontainers PostgreSQL)
+tests/AdminKit.PackageTests/     host built from the packed .nupkg, not a project reference (Docker)
 tests/AdminKit.StoreBilling.Tests/ subscriptions module unit and component tests (xUnit, bUnit)
 samples/AdminKit.Sample/         minimal host; not packed
 docs/                            architecture, ADRs (docs/adr/)

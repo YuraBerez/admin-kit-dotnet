@@ -6,6 +6,26 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+Planned as 0.2.1.
+
+### Fixed
+
+- A host from the NuGet package with no Razor components of its own got no
+  `_framework/blazor.web.js` (404 on `/admin/_framework/blazor.web.js`; the sample host used a
+  project reference and hid it) (#70). The SDK reads `RequiresAspNetWebAssets` in the restore, and a
+  package cannot set a property for the restore, so the host sets it in its project file
+  ([getting-started.md](docs/getting-started.md#1-install)). The package now ships
+  `buildTransitive/AdminKit.targets`: a web project without the property gets the build warning
+  `ADMINKIT001` with the fix (set `AdminKitSuppressWebAssetsCheck` to `true` to silence it).
+- `README.md` and `docs/getting-started.md` said that no package is published.
+
+### Added
+
+- The new project `tests/AdminKit.PackageTests` builds a host from the packed `.nupkg` (a local feed
+  and a clean NuGet cache, no project reference) and checks that
+  `/admin/_framework/blazor.web.js` answers 200 and that the warning shows when the property is
+  missing.
+
 ## [0.2.0] - 2026-12-05
 
 New package `AdminKit.StoreBilling`: the subscriptions module over StoreBilling.Entitlements
