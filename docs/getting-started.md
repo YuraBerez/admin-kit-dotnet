@@ -77,6 +77,7 @@ builder.Services.AddAdminKit(o =>
     // as in step 2
     o.ProductName = "Acme Admin";
     o.LogoUrl = "/brand/logo.svg";   // a file that your app serves, or a data:image/ URL
+    o.PrimaryColor = "#0F766E";      // the brand colour, #RRGGBB
 });
 ```
 
@@ -84,6 +85,11 @@ The logo shows 32 pixels high, next to the name. The admin CSP loads images only
 origin and from `data:`, so `LogoUrl` is a root path (`/...`) or a `data:image/` URL; another value
 stops the start. A relative path does not work: it resolves under the admin prefix, which serves
 only the admin.
+
+`PrimaryColor` is the brand colour of primary buttons, links, the selected menu entry and focus
+rings, in the shell and on the sign-in pages. The default is indigo (`#4F46E5`). AdminKit makes
+the dark-mode colour itself. When the colour has too little contrast on the page, AdminKit makes
+it darker (light mode) or lighter (dark mode). A value that is not `#RRGGBB` stops the start.
 
 ## 3. Register your app user types
 

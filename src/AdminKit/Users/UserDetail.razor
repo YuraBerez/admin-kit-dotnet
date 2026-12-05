@@ -28,7 +28,7 @@
 {
   <AdminPage Title="@(_user?.DisplayName ?? Values.Label(_type, _type.DisplayName))">
     <Actions>
-      <MudButton Href="@ListHref(_type)" Variant="Variant.Text" Class="adminkit-user-back">@L["UsersBack"]</MudButton>
+      <MudButton Href="@ListHref(_type)" Variant="Variant.Outlined" Class="adminkit-user-back">@L["UsersBack"]</MudButton>
       @if (_user is not null && _canChangeEmail && !_emailOpen)
       {
         <MudButton Variant="Variant.Outlined" OnClick="OpenEmail" Disabled="_busy" Class="adminkit-user-change-email">@L["UserChangeEmail"]</MudButton>
@@ -41,7 +41,7 @@
           @_message
           @if (_offerReload)
           {
-            <MudButton Variant="Variant.Text" Size="Size.Small" OnClick="ReloadAsync" Class="adminkit-user-reload">@L["UserReload"]</MudButton>
+            <MudButton Variant="Variant.Outlined" Size="Size.Small" OnClick="ReloadAsync" Class="adminkit-user-reload">@L["UserReload"]</MudButton>
           }
         </MudAlert>
       }
@@ -49,7 +49,7 @@
       {
         <MudAlert Severity="Severity.Error" Class="adminkit-user-error">
           @_loadError
-          <MudButton Variant="Variant.Text" Size="Size.Small" OnClick="ReloadAsync" Class="adminkit-user-retry">@L["UsersRetry"]</MudButton>
+          <MudButton Variant="Variant.Outlined" Size="Size.Small" OnClick="ReloadAsync" Class="adminkit-user-retry">@L["UsersRetry"]</MudButton>
         </MudAlert>
       }
       else if (!_loaded)
@@ -107,11 +107,11 @@
             {
               <MudText Typo="Typo.body2" Class="adminkit-user-email-old">@L["UserChangeEmailOldNotTold"]</MudText>
             }
-            <MudTextField T="string" Value="_newEmail" ValueChanged="@(v => _newEmail = v)" Immediate="true" MaxLength="AdminUserEdits.MaxEmailLength" Label="@L["UserNewEmail"]" Error="@(_emailError is not null)" ErrorText="@_emailError" Class="adminkit-user-new-email" />
-            <MudTextField T="string" Value="_emailReason" ValueChanged="@(v => _emailReason = v)" Immediate="true" MaxLength="AdminUserEdits.MaxReasonLength" Label="@L["UserReason"]" Error="@(_emailReasonError is not null)" ErrorText="@_emailReasonError" Class="adminkit-user-email-reason" />
+            <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" T="string" Value="_newEmail" ValueChanged="@(v => _newEmail = v)" Immediate="true" MaxLength="AdminUserEdits.MaxEmailLength" Label="@L["UserNewEmail"]" Error="@(_emailError is not null)" ErrorText="@_emailError" Class="adminkit-user-new-email" />
+            <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" T="string" Value="_emailReason" ValueChanged="@(v => _emailReason = v)" Immediate="true" MaxLength="AdminUserEdits.MaxReasonLength" Label="@L["UserReason"]" Error="@(_emailReasonError is not null)" ErrorText="@_emailReasonError" Class="adminkit-user-email-reason" />
             <div class="mt-2">
               <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="RequestEmailChangeAsync" Disabled="_busy" Class="adminkit-user-email-run mr-2">@L["UserChangeEmailRun"]</MudButton>
-              <MudButton Variant="Variant.Text" OnClick="CloseEmail" Disabled="_busy" Class="adminkit-user-email-cancel">@L["Cancel"]</MudButton>
+              <MudButton Variant="Variant.Outlined" OnClick="CloseEmail" Disabled="_busy" Class="adminkit-user-email-cancel">@L["Cancel"]</MudButton>
             </div>
           </div>
         }
@@ -143,10 +143,10 @@
             {
               @Input(field)
             }
-            <MudTextField T="string" Value="_editReason" ValueChanged="@(v => _editReason = v)" Immediate="true" MaxLength="AdminUserEdits.MaxReasonLength" Label="@L["UserReasonOptional"]" Error="@(_editReasonError is not null)" ErrorText="@_editReasonError" Class="adminkit-user-edit-reason" />
+            <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" T="string" Value="_editReason" ValueChanged="@(v => _editReason = v)" Immediate="true" MaxLength="AdminUserEdits.MaxReasonLength" Label="@L["UserReasonOptional"]" Error="@(_editReasonError is not null)" ErrorText="@_editReasonError" Class="adminkit-user-edit-reason" />
             <div class="mt-2">
               <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync" Disabled="@(_busy || !HasChanges())" Class="adminkit-user-save mr-2">@L["Save"]</MudButton>
-              <MudButton Variant="Variant.Text" OnClick="CloseEdit" Disabled="_busy" Class="adminkit-user-edit-cancel">@L["Cancel"]</MudButton>
+              <MudButton Variant="Variant.Outlined" OnClick="CloseEdit" Disabled="_busy" Class="adminkit-user-edit-cancel">@L["Cancel"]</MudButton>
             </div>
           </div>
         }
@@ -473,7 +473,7 @@
         var css = "adminkit-user-input adminkit-user-input-" + field.Key;
         if (field.Kind is AdminUserFieldKind.Boolean or AdminUserFieldKind.Choice)
         {
-            <MudSelect T="string" Value="@_form.GetValueOrDefault(field.Key, string.Empty)" ValueChanged="@(v => SetField(field.Key, v))" Label="@label" Required="field.Required" Error="@(error is not null)" ErrorText="@error" Class="@css">
+            <MudSelect Variant="Variant.Outlined" Margin="Margin.Dense" T="string" Value="@_form.GetValueOrDefault(field.Key, string.Empty)" ValueChanged="@(v => SetField(field.Key, v))" Label="@label" Required="field.Required" Error="@(error is not null)" ErrorText="@error" Class="@css">
               <MudSelectItem T="string" Value="@string.Empty">@AdminUserValues.Empty</MudSelectItem>
               @if (field.Kind == AdminUserFieldKind.Boolean)
               {
@@ -500,7 +500,7 @@
                 _ => InputType.Text,
             };
             int? maxLength = AdminUserTypeCatalog.IsTextKind(field.Kind) ? AdminUserEdits.MaxLength(field) : null;
-            <MudTextField T="string" Value="@_form.GetValueOrDefault(field.Key, string.Empty)" ValueChanged="@(v => SetField(field.Key, v))" Immediate="true" InputType="inputType" Lines="@(field.Kind == AdminUserFieldKind.MultilineText ? 4 : 1)" MaxLength="@(maxLength ?? 524288)" Label="@label" Required="field.Required" Error="@(error is not null)" ErrorText="@error" Class="@css" />
+            <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" T="string" Value="@_form.GetValueOrDefault(field.Key, string.Empty)" ValueChanged="@(v => SetField(field.Key, v))" Immediate="true" InputType="inputType" Lines="@(field.Kind == AdminUserFieldKind.MultilineText ? 4 : 1)" MaxLength="@(maxLength ?? 524288)" Label="@label" Required="field.Required" Error="@(error is not null)" ErrorText="@error" Class="@css" />
         }
     };
 

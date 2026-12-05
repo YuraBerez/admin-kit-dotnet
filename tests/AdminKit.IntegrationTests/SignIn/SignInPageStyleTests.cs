@@ -1,5 +1,6 @@
 using System.Text;
 using AdminKit.IntegrationTests.Infrastructure;
+using AdminKit.Shell;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.Extensions.DependencyInjection;
@@ -16,6 +17,7 @@ namespace AdminKit.IntegrationTests.SignIn;
 public sealed class SignInPageStyleTests(PostgresFixture postgres) : IClassFixture<PostgresFixture>
 {
     private const string ProductName = "Acme Admin";
+    private const string Brand = "#0F766E";
 
     private static readonly Lazy<int> Install = new(() => Microsoft.Playwright.Program.Main(["install", "chromium"]));
 
@@ -23,7 +25,7 @@ public sealed class SignInPageStyleTests(PostgresFixture postgres) : IClassFixtu
         "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"32\" height=\"32\"><rect width=\"32\" height=\"32\" rx=\"6\" fill=\"#594ae2\"/></svg>"));
 
     // Returns the style problems of the page; an empty list is a pass. The primary colour is the
-    // button background of the colour scheme (MudBlazor default theme, the dark value for dark mode).
+    // button background of the colour scheme: the host brand colour (AdminTheme, light or dark).
     // The page runs with reduced motion, so no colour transition is in progress when it is read.
     private const string StyleProblems = """
         ([productName, primary]) => {
@@ -119,7 +121,7 @@ public sealed class SignInPageStyleTests(PostgresFixture postgres) : IClassFixtu
         foreach (var scheme in new[] { ColorScheme.Light, ColorScheme.Dark })
         {
             await page.EmulateMediaAsync(new PageEmulateMediaOptions { ColorScheme = scheme, ReducedMotion = ReducedMotion.Reduce });
-            var primary = scheme == ColorScheme.Dark ? "rgb(139, 128, 240)" : "rgb(89, 74, 226)";
+            var primary = Rgb(scheme == ColorScheme.Dark ? Theme.DarkPrimary : Theme.LightPrimary);
             foreach (var width in new[] { 360, 1280 })
             {
                 await page.SetViewportSizeAsync(width, 800);
@@ -130,6 +132,11 @@ public sealed class SignInPageStyleTests(PostgresFixture postgres) : IClassFixtu
 
         Assert.True(problems.Count == 0, $"/{name}: {string.Join(" | ", problems)}");
     }
+
+    private static AdminTheme Theme { get; } = new(Brand);
+
+    private static string Rgb(string hex) =>
+        $"rgb({Convert.ToInt32(hex[1..3], 16)}, {Convert.ToInt32(hex[3..5], 16)}, {Convert.ToInt32(hex[5..7], 16)})";
 
     private static async Task SubmitPasswordAsync(Run run)
     {
@@ -144,7 +151,7 @@ public sealed class SignInPageStyleTests(PostgresFixture postgres) : IClassFixtu
         Assert.Equal(0, Install.Value);
         var host = await SignInHost.CreateAsync(
             postgres,
-            options: new Dictionary<string, string> { ["ProductName"] = ProductName, ["LogoUrl"] = Logo },
+            options: new Dictionary<string, string> { ["ProductName"] = ProductName, ["LogoUrl"] = Logo, ["PrimaryColor"] = Brand },
             kestrel: true);
         byte[]? secret = null;
         if (admin != AdminSetup.None)

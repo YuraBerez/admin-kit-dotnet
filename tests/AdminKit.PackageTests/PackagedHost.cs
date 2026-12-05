@@ -104,6 +104,8 @@ public sealed class PackagedHost : IAsyncLifetime
                 o.TotpIssuer = "Example Admin";
                 o.ApplyMigrationsOnStart = true;
                 o.AllowUnpersistedDataProtectionKeys = true;
+                o.ProductName = builder.Configuration["Brand:ProductName"] ?? "AdminKit";
+                o.PrimaryColor = builder.Configuration["Brand:PrimaryColor"];
             });
             var app = builder.Build();
             app.MapAdminKit("/admin");
@@ -116,11 +118,25 @@ public sealed class PackagedHost : IAsyncLifetime
     }
 
     /// <summary>Starts the built host and returns the status of <paramref name="path"/>.</summary>
-    public static async Task<HttpStatusCode> GetStatusAsync(string dir, string connectionString, string path)
+    public static Task<HttpStatusCode> GetStatusAsync(string dir, string connectionString, string path) =>
+        RunHostAsync(dir, connectionString, new Dictionary<string, string>(), async origin =>
+        {
+            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
+            using var response = await http.GetAsync(new Uri(origin + path));
+            return response.StatusCode;
+        });
+
+    /// <summary>
+    /// Starts the built host with the extra <paramref name="settings"/>, waits until it answers and
+    /// runs <paramref name="use"/> with its origin (<c>http://127.0.0.1:port</c>).
+    /// </summary>
+    public static async Task<T> RunHostAsync<T>(string dir, string connectionString, IReadOnlyDictionary<string, string> settings, Func<string, Task<T>> use)
     {
+        ArgumentNullException.ThrowIfNull(settings);
+        ArgumentNullException.ThrowIfNull(use);
         var port = FreePort();
         var dll = Path.Combine(dir, "bin", "Release", "net10.0", "Host.dll");
-        using var host = Process.Start(new ProcessStartInfo("dotnet", ["exec", dll])
+        var start = new ProcessStartInfo("dotnet", ["exec", dll])
         {
             WorkingDirectory = dir,
             RedirectStandardOutput = true,
@@ -131,12 +147,19 @@ public sealed class PackagedHost : IAsyncLifetime
                 ["ASPNETCORE_ENVIRONMENT"] = "Development",
                 ["ConnectionStrings__AdminKit"] = connectionString,
             },
-        })!;
+        };
+        foreach (var (key, value) in settings)
+        {
+            start.Environment[key] = value;
+        }
+
+        using var host = Process.Start(start)!;
         var log = new StringBuilder();
         host.OutputDataReceived += (_, e) => log.AppendLine(e.Data);
         host.ErrorDataReceived += (_, e) => log.AppendLine(e.Data);
         host.BeginOutputReadLine();
         host.BeginErrorReadLine();
+        var origin = $"http://127.0.0.1:{port}";
         try
         {
             using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
@@ -145,8 +168,8 @@ public sealed class PackagedHost : IAsyncLifetime
             {
                 try
                 {
-                    using var response = await http.GetAsync(new Uri($"http://127.0.0.1:{port}{path}"));
-                    return response.StatusCode;
+                    using var response = await http.GetAsync(new Uri(origin + "/admin/login"));
+                    return await use(origin);
                 }
                 catch (HttpRequestException)
                 {

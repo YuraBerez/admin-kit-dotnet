@@ -21,7 +21,7 @@
    deleted here. The services check every rule again. Not a contract. *@
 <AdminPage Title="@(_admin?.DisplayName ?? L["AdminsTitle"])">
   <Actions>
-    <MudButton Href="admins" Variant="Variant.Text" Class="adminkit-admin-back">@L["AdminsBack"]</MudButton>
+    <MudButton Href="admins" Variant="Variant.Outlined" Class="adminkit-admin-back">@L["AdminsBack"]</MudButton>
   </Actions>
   <ChildContent>
     @if (_error is not null)
@@ -35,7 +35,7 @@
     @if (_link is not null)
     {
       <MudText Typo="Typo.body2" Class="mt-4">@L["LinkShownOnce", AdminList.Time(_linkExpires)]</MudText>
-      <MudTextField T="string" Value="@_link" ReadOnly="true" Label="@L["ResetLink"]" Class="adminkit-reset-link" />
+      <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" T="string" Value="@_link" ReadOnly="true" Label="@L["ResetLink"]" Class="adminkit-reset-link" />
       <MudButton Variant="Variant.Outlined" OnClick="CopyAsync" Class="adminkit-link-copy mt-2">@(_copied ? L["LinkCopied"] : L["LinkCopy"])</MudButton>
     }
     @if (!_loaded)
@@ -72,7 +72,7 @@
         <MudAlert Severity="Severity.Warning" Class="adminkit-admin-confirm">@L[ConfirmKey(pending), _admin.DisplayName]</MudAlert>
         <div class="adminkit-page-actions mt-2">
           <MudButton Variant="Variant.Filled" Color="Color.Error" OnClick="RunConfirmedAsync" Disabled="_busy" Class="adminkit-admin-confirm-yes">@L[ActionKey(pending)]</MudButton>
-          <MudButton Variant="Variant.Text" OnClick="@(() => _confirm = null)" Class="adminkit-admin-confirm-no">@L["Cancel"]</MudButton>
+          <MudButton Variant="Variant.Outlined" OnClick="@(() => _confirm = null)" Class="adminkit-admin-confirm-no">@L["Cancel"]</MudButton>
         </div>
       }
       else

@@ -7,6 +7,8 @@
 @inject IOptions<AdminKitOptions> Options
 @* The layout of the static sign-in pages: plain HTML, no MudBlazor and no circuit. The styles are
    the "Static sign-in pages" section of adminkit.css. Not a contract. *@
+@* The primary tokens from AdminKitOptions.PrimaryColor (a validated #RRGGBB, so the markup is safe). *@
+@((MarkupString)new AdminTheme(Options.Value.PrimaryColor).SignInStyle)
 <div class="adminkit-signin">
   <header class="adminkit-signin-header">
     @if (Options.Value.LogoUrl is { } logo)

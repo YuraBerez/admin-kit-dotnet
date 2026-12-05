@@ -34,10 +34,10 @@
   <AdminPage Title="@Values.Label(_type, _type.DisplayName)">
     <MudGrid Spacing="2" Class="adminkit-users-filters">
       <MudItem xs="12" md="4">
-        <MudTextField T="string" Value="_search" ValueChanged="SearchChangedAsync" DebounceInterval="300" MaxLength="AdminUserQuery.MaxSearchLength" Clearable="true" Label="@L["UsersSearch"]" Class="adminkit-users-search" />
+        <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" T="string" Value="_search" ValueChanged="SearchChangedAsync" DebounceInterval="300" MaxLength="AdminUserQuery.MaxSearchLength" Clearable="true" Label="@L["UsersSearch"]" Class="adminkit-users-search" />
       </MudItem>
       <MudItem xs="12" sm="6" md="2">
-        <MudSelect T="string" Value="_view.Status" ValueChanged="StatusChangedAsync" Label="@L["UsersStatus"]" Class="adminkit-users-status">
+        <MudSelect Variant="Variant.Outlined" Margin="Margin.Dense" T="string" Value="_view.Status" ValueChanged="StatusChangedAsync" Label="@L["UsersStatus"]" Class="adminkit-users-status">
           <MudSelectItem T="string" Value="@string.Empty">@L["UsersAny"]</MudSelectItem>
           <MudSelectItem T="string" Value="@StatusActive">@L["UsersActive"]</MudSelectItem>
           <MudSelectItem T="string" Value="@StatusBlocked">@L["UsersBlocked"]</MudSelectItem>
@@ -48,11 +48,11 @@
         <MudItem xs="12" sm="6" md="2">
           @if (field.Kind == AdminUserFieldKind.Text)
           {
-            <MudTextField T="string" Value="@_textFilters.GetValueOrDefault(field.Key)" ValueChanged="@(v => TextFilterChangedAsync(field.Key, v))" DebounceInterval="300" MaxLength="AdminUserQuery.MaxSearchLength" Clearable="true" Label="@Values.Label(_type, field.Label)" Class="adminkit-users-filter" data-filter="@field.Key" />
+            <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" T="string" Value="@_textFilters.GetValueOrDefault(field.Key)" ValueChanged="@(v => TextFilterChangedAsync(field.Key, v))" DebounceInterval="300" MaxLength="AdminUserQuery.MaxSearchLength" Clearable="true" Label="@Values.Label(_type, field.Label)" Class="adminkit-users-filter" data-filter="@field.Key" />
           }
           else
           {
-            <MudSelect T="string" Value="@_view.Filters.GetValueOrDefault(field.Key, string.Empty)" ValueChanged="@(v => FilterChangedAsync(field.Key, v))" Label="@Values.Label(_type, field.Label)" Class="adminkit-users-filter" data-filter="@field.Key">
+            <MudSelect Variant="Variant.Outlined" Margin="Margin.Dense" T="string" Value="@_view.Filters.GetValueOrDefault(field.Key, string.Empty)" ValueChanged="@(v => FilterChangedAsync(field.Key, v))" Label="@Values.Label(_type, field.Label)" Class="adminkit-users-filter" data-filter="@field.Key">
               <MudSelectItem T="string" Value="@string.Empty">@L["UsersAny"]</MudSelectItem>
               @if (field.Kind == AdminUserFieldKind.Boolean)
               {
@@ -81,7 +81,7 @@
     {
       <MudAlert Severity="Severity.Error" Class="adminkit-users-error mt-4">
         @_error
-        <MudButton Variant="Variant.Text" Size="Size.Small" OnClick="LoadAsync" Class="adminkit-users-retry">@L["UsersRetry"]</MudButton>
+        <MudButton Variant="Variant.Outlined" Size="Size.Small" OnClick="LoadAsync" Class="adminkit-users-retry">@L["UsersRetry"]</MudButton>
       </MudAlert>
     }
     else if (_list is null)
@@ -156,7 +156,7 @@
         <MudButton Variant="Variant.Outlined" Size="Size.Small" Disabled="@(_view.Page <= 1)" OnClick="@(() => PageChangedAsync(_view.Page - 1))" Class="adminkit-users-previous">@L["UsersPrevious"]</MudButton>
         <MudText Typo="Typo.body2" Class="adminkit-users-page">@PageText()</MudText>
         <MudButton Variant="Variant.Outlined" Size="Size.Small" Disabled="@(!HasNext())" OnClick="@(() => PageChangedAsync(_view.Page + 1))" Class="adminkit-users-next">@L["UsersNext"]</MudButton>
-        <MudSelect T="int" Value="_view.Size" ValueChanged="SizeChangedAsync" Label="@L["UsersPageSize"]" Dense="true" Class="adminkit-users-size">
+        <MudSelect Variant="Variant.Outlined" Margin="Margin.Dense" T="int" Value="_view.Size" ValueChanged="SizeChangedAsync" Label="@L["UsersPageSize"]" Dense="true" Class="adminkit-users-size">
           @foreach (var size in PageSizes)
           {
             <MudSelectItem T="int" Value="@size">@size</MudSelectItem>

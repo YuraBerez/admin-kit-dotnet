@@ -15,31 +15,36 @@
    (the 404 page) gets no menu. A denied action (AdminForbiddenException) shows a message, keeps
    the circuit and checks the page again; a missing two-factor step sends the browser to the
    step-up page, which comes back to this page. Not a contract. *@
-<MudThemeProvider />
+@* One theme from AdminKitOptions.PrimaryColor: the light palette, then the dark palette under
+   prefers-color-scheme (AdminDarkThemeStyle), so the system setting picks it without a script. *@
+<MudThemeProvider Theme="Theme.Theme" ObserveSystemDarkModeChange="false" />
+<DynamicComponent Type="typeof(AdminDarkThemeStyle)" Parameters="DarkTheme" />
 @* The keeper is internal: rendered by type, so it is not a public component. *@
 <DynamicComponent Type="typeof(AdminSessionKeeper)" />
 <MudPopoverProvider />
-<MudLayout>
-  <MudAppBar Elevation="1">
+<MudLayout Class="adminkit-shell">
+  <MudAppBar Elevation="0" Class="adminkit-appbar">
     @if (_signedIn)
     {
-      <MudIconButton Icon="@Icons.Material.Filled.Menu" Color="Color.Inherit" Edge="Edge.Start" OnClick="ToggleDrawer" aria-label="@L["MenuToggle"]" />
+      <MudIconButton Icon="@Icons.Material.Filled.Menu" Color="Color.Inherit" Edge="Edge.Start" OnClick="ToggleDrawer" aria-label="@L["MenuToggle"]" Class="adminkit-menu-toggle" />
     }
-    @if (Options.Value.LogoUrl is { } logo)
-    {
-      <img class="adminkit-logo" src="@logo" alt="" />
-    }
-    <MudText Typo="Typo.h6" HtmlTag="span" Class="adminkit-product">@Options.Value.ProductName</MudText>
+    <a href="" class="adminkit-brand">
+      @if (Options.Value.LogoUrl is { } logo)
+      {
+        <img class="adminkit-logo" src="@logo" alt="" />
+      }
+      <span class="adminkit-product">@Options.Value.ProductName</span>
+    </a>
     <MudSpacer />
     @if (_signedIn)
     {
-      <MudButton Href="profile" Color="Color.Inherit" Variant="Variant.Text" Class="adminkit-user" title="@L["ProfileTitle"]">@_userName</MudButton>
-      <MudButton Href="logout" Color="Color.Inherit" Variant="Variant.Text" Class="adminkit-signout">@L["SignOutButton"]</MudButton>
+      <MudButton Href="profile" Color="Color.Inherit" Variant="Variant.Text" StartIcon="@Icons.Material.Outlined.AccountCircle" Class="adminkit-user" title="@L["ProfileTitle"]"><span class="adminkit-user-name">@_userName</span></MudButton>
+      <MudButton Href="logout" Color="Color.Inherit" Variant="Variant.Outlined" Size="Size.Small" Class="adminkit-signout">@L["SignOutButton"]</MudButton>
     }
   </MudAppBar>
   @if (_signedIn)
   {
-    <MudDrawer @bind-Open="_drawerOpen" ClipMode="DrawerClipMode.Always" Elevation="1">
+    <MudDrawer @bind-Open="_drawerOpen" ClipMode="DrawerClipMode.Always" Elevation="0" Class="adminkit-drawer">
       <AdminNavMenu />
     </MudDrawer>
   }
@@ -80,9 +85,19 @@
     private string? _userName;
     private bool _signedIn;
     private ErrorBoundary? _errorBoundary;
+    private AdminTheme? _theme;
 
     [CascadingParameter]
     private Task<AuthenticationState>? AuthenticationState { get; set; }
+
+    private AdminTheme Theme => _theme ??= new AdminTheme(Options.Value.PrimaryColor);
+
+    private Dictionary<string, object> DarkTheme => new()
+    {
+        [nameof(MudThemeProvider.Theme)] = Theme.Theme,
+        [nameof(MudThemeProvider.IsDarkMode)] = true,
+        [nameof(MudThemeProvider.ObserveSystemDarkModeChange)] = false,
+    };
 
     /// <inheritdoc />
     protected override async Task OnParametersSetAsync()

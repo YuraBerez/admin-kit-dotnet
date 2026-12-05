@@ -1195,9 +1195,21 @@ same rule.
 The product name (`AdminKitOptions.ProductName`, default "AdminKit") and the optional logo
 (`AdminKitOptions.LogoUrl`) are options, not strings: the sign-in header, the app bar and the
 browser tab title (`{0} - {1}`) read them. The static sign-in pages use plain HTML forms styled by
-the "Static sign-in pages" section of `adminkit.css` (MudBlazor default theme colours, dark mode
-through `prefers-color-scheme`); MudBlazor's reset removes the border and background of native
-inputs and buttons, so that section sets them all.
+the "Static sign-in pages" section of `adminkit.css` (dark mode through `prefers-color-scheme`);
+MudBlazor's reset removes the border and background of native inputs and buttons, so that section
+sets them all.
+
+The theme: `AdminTheme` (internal) makes one `MudTheme` from the brand colour
+(`AdminKitOptions.PrimaryColor`, default `#4F46E5`): neutral surfaces, an app bar with the surface
+colour and a bottom border, and a light and a dark palette. The brand colour gets a light-mode and
+a dark-mode variant with enough contrast. `AdminLayout` renders the light palette with
+`MudThemeProvider` and the dark palette with `AdminDarkThemeStyle` under
+`@media (prefers-color-scheme: dark)`, so the system setting selects it without a script, also on
+the static pages and before the circuit starts. The sign-in layout writes the same primary
+colours as `--adminkit-primary*` tokens. The rest of the look (flat bordered cards and tables,
+page header, menu, role editor cards) is the shell section of `adminkit.css`. Browser tests check
+each page at 360 and 1280 px in light and dark mode (`SignInPageStyleTests`,
+`ShellPageStyleTests`, and the packed-package host in `PackagedHostTests`).
 
 The shell strings are in `Resources/AdminKitStrings.resx` (neutral = English), read through
 `IStringLocalizer<AdminKitStrings>`. `[assembly: ResourceLocation("Resources")]` and

@@ -11,7 +11,13 @@
 <PageTitle>@(L["PageTitle", Title, Options.Value.ProductName])</PageTitle>
 <div class="adminkit-page">
   <div class="adminkit-page-header">
-    <MudText Typo="Typo.h4" HtmlTag="h1">@Title</MudText>
+    <div class="adminkit-page-heading">
+      <MudText Typo="Typo.h4" HtmlTag="h1">@Title</MudText>
+      @if (!string.IsNullOrEmpty(Subtitle))
+      {
+        <MudText Typo="Typo.body2" HtmlTag="p" Class="adminkit-page-subtitle">@Subtitle</MudText>
+      }
+    </div>
     @if (Actions is not null)
     {
       <div class="adminkit-page-actions">@Actions</div>
@@ -24,6 +30,10 @@
     /// <summary>The page title. It is also the title of the browser tab.</summary>
     [Parameter, EditorRequired]
     public string Title { get; set; } = string.Empty;
+
+    /// <summary>An optional line under the title that says what the page is for.</summary>
+    [Parameter]
+    public string? Subtitle { get; set; }
 
     /// <summary>Buttons or links next to the title, for example "Add".</summary>
     [Parameter]

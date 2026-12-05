@@ -307,4 +307,30 @@ public sealed class AdminKitOptionsValidatorTests
         Assert.True(result.Failed);
         Assert.Contains(nameof(AdminKitOptions.LogoUrl), result.FailureMessage, StringComparison.Ordinal);
     }
+
+    [Theory]
+    [InlineData("#0F766E")]
+    [InlineData("#abcdef")]
+    public void A_primary_color_in_hex_passes(string color)
+    {
+        var options = new AdminKitOptions { TotpIssuer = "Example Admin", PrimaryColor = color }.UseNpgsql(Valid);
+
+        Assert.True(_validator.Validate(null, options).Succeeded);
+    }
+
+    [Theory]
+    [InlineData("0F766E")]
+    [InlineData("#FFF")]
+    [InlineData("#0F766E80")]
+    [InlineData("#GGGGGG")]
+    [InlineData("red")]
+    [InlineData("#0F766E;}body{x:y")]
+    [InlineData("")]
+    public void A_primary_color_that_is_not_hex_fails(string color)
+    {
+        var result = _validator.Validate(null, new AdminKitOptions { TotpIssuer = "Example Admin", PrimaryColor = color }.UseNpgsql(Valid));
+
+        Assert.True(result.Failed);
+        Assert.Contains(nameof(AdminKitOptions.PrimaryColor), result.FailureMessage, StringComparison.Ordinal);
+    }
 }

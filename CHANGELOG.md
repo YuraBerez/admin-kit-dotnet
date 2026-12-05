@@ -6,6 +6,30 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `AdminKitOptions.PrimaryColor` (`#RRGGBB`, optional, default `#4F46E5`): the brand colour of
+  the shell and the sign-in pages. AdminKit makes the dark-mode variant and corrects a colour with
+  too little contrast. Another format stops the start.
+- `AdminPage.Subtitle`: an optional line under the page title.
+
+### Changed
+
+- The admin shell and the pages after sign-in have a new design instead of the MudBlazor
+  defaults: one theme from the brand colour with neutral surfaces, light and dark from the system
+  setting (also on static pages, with no light flash); an app bar with the surface colour, a
+  bottom border, the logo and the product name; a menu with section headers and a clear selected
+  state; a page header with title, subtitle and actions; flat cards and tables with thin
+  borders; outlined inputs and secondary buttons; buttons without upper case.
+- Role editor: the permissions are cards per module. The editable form shows a check box row for
+  each permission with its description, a "sensitive" badge and a selected count; a read-only
+  role shows its permissions as chips, not as a bulleted list.
+- The sign-in pages use the same neutral colours and font as the shell.
+- Browser tests (Playwright) for the pages after sign-in (dashboard, admins, admin details,
+  invite, roles, role editor, read-only role, audit log, users, user details, 404) at 360 and
+  1280 px in light and dark mode, and for the sign-in and 404 pages of a host built from the
+  packed package.
+
 ## [0.2.2] - 2026-12-05
 
 ### Added
