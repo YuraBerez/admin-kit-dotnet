@@ -64,6 +64,34 @@ builder.Services.AddAdminKit(o => o.UseNpgsql(connectionString))
 }
 ```
 
+## The module project
+
+A module is a class library. Pages, tabs and widgets are Razor components, so the library uses
+the Razor SDK. A complete working module is in
+[`samples/AdminKit.Sample.Module`](../samples/AdminKit.Sample.Module); the host that registers it
+is [`samples/AdminKit.Sample`](../samples/AdminKit.Sample).
+
+```xml
+<Project Sdk="Microsoft.NET.Sdk.Razor">
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="AdminKit" Version="[0.1.0, 0.2.0)" />
+  </ItemGroup>
+</Project>
+```
+
+- A library with no pages (for example one that only adds permissions and actions) needs only
+  `AdminKit.Abstractions`. A page uses the shell component `AdminKit.Components.AdminPage`
+  (`Title`, optional `Actions`, content), which is in the `AdminKit` package.
+- Start every `.razor` file with its own `@using` lines. Set `@namespace` when the folder name
+  is not the namespace you want.
+- Keep the module class and the pages in the same assembly, and call
+  `AddPages(typeof(MyModule).Assembly)`. The host registers the module with `AddModule<T>()`.
+- A page, a tab and a widget get their services with `@inject`. Register the services in
+  `Configure` with `builder.Services`.
+- `AddMenuGroup(id, title, icon, order)` creates a group;
+  `AddMenuItem<TPage>(title, group, icon, order)` adds a page to it. A title is a resource key (see `UseStrings`) or a plain text.
+
 ## Rules
 
 1. **ID.** Lowercase, `^[a-z][a-z0-9_]*$`, at most 50 characters, unique. It is the first

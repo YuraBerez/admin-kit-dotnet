@@ -14,6 +14,12 @@ All notable changes are listed here. The format follows
 
 ### Added
 
+- Sample host and getting-started guide (#10): `samples/AdminKit.Sample` is a runnable host on
+  the docker-compose PostgreSQL with one custom module (`samples/AdminKit.Sample.Module`: page,
+  menu item, permissions, user tab, dashboard widget, action) and two user types (`customer` on an
+  EF Core table with edit, email change, password reset and block; `partner` in memory, block
+  only), seeded in Development. New `docs/getting-started.md`; `docs/modules.md` gets a section on
+  the module project.
 - App users (#8, part 1): the user store contract in `AdminKit.Abstractions`
   (`IAdminUserStore` with `SearchAsync` and `FindAsync`, the optional capability interfaces
   `IAdminUserProfileStore`, `IAdminUserEmailStore`, `IAdminUserPasswordStore`,

@@ -1,4 +1,7 @@
 using AdminKit;
+using AdminKit.Sample;
+using AdminKit.Sample.Orders;
+using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -7,14 +10,37 @@ string ConnectionString() => builder.Configuration.GetConnectionString("AdminKit
     ?? throw new InvalidOperationException("The connection string 'AdminKit' is not set.");
 
 builder.Services.AddSingleton(_ => NpgsqlDataSource.Create(ConnectionString()));
+
+// The sample application's own data: a DbContext in its own schema, separate from the admin schema.
+builder.Services.AddDbContext<SampleDbContext>(o => o.UseNpgsql(ConnectionString()));
+builder.Services.AddSingleton<PartnerDirectory>();
+
 builder.Services.AddAdminKit(o =>
 {
     o.UseNpgsql(ConnectionString());
     o.TotpIssuer = "AdminKit Sample";
-});
 
-// Outside Development, persist the Data Protection keys (for example PersistKeysToFileSystem on a
-// shared volume), or AdminKit stops the start: TOTP secrets and admin cookies need the keys.
+    // Development only: the sample applies its AdminKit migrations at start. In production, run
+    // "admin-kit migrate" as a separate step (see docs/getting-started.md).
+    o.ApplyMigrationsOnStart = builder.Environment.IsDevelopment();
+
+    // Keep the Data Protection keys (TOTP secrets, admin cookies) in the admin schema, so that they
+    // survive a restart. A host can use PersistKeysTo... on its own storage instead.
+    o.StoreDataProtectionKeysInAdminSchema();
+})
+    // One custom module: a page, a menu item, two permissions, a user tab, a widget and an action.
+    .AddModule<SampleModule>()
+    // Two app user types, each with its own store. "customer" supports edit, email change,
+    // password reset and block; "partner" supports block only.
+    .AddUserStore<CustomerStore>("customer", t =>
+    {
+        t.DisplayName = "Customers";
+        foreach (var field in CustomerStore.Fields)
+        {
+            t.Fields.Add(field);
+        }
+    })
+    .AddUserStore<PartnerStore>("partner", t => t.DisplayName = "Partners");
 
 var app = builder.Build();
 
@@ -24,9 +50,12 @@ if (await app.RunAdminKitCommandsAsync(args))
     return;
 }
 
+// The sample tables, and sample data in Development.
+await SampleData.InitializeAsync(app.Services, seed: app.Environment.IsDevelopment(), app.Lifetime.ApplicationStopping);
+
 app.MapAdminKit();
 
-// The admin shell is under /admin. Until sign-in exists (#4) it redirects to its login page.
+// The admin is under /admin. A request without an admin session goes to its login page.
 app.MapGet("/", () => Results.Redirect("/admin/"));
 
 // Returns 200 when the PostgreSQL database answers.

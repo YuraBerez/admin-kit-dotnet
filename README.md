@@ -35,7 +35,7 @@ PostgreSQL database, behind its own authentication.
 
 ## Documentation
 
-See [docs/](docs/README.md).
+Start with the [getting-started guide](docs/getting-started.md). All documents: [docs/](docs/README.md).
 
 ## Development
 
