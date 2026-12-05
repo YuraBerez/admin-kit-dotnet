@@ -598,3 +598,10 @@ PR 2 and PR 3 only need PR 1, so they can be reviewed in parallel.
   `billing_`, created by the test); the package `StoreBilling.Entitlements.EntityFrameworkCore`
   is in the test host only (section 12). (7) `AdminKit.IntegrationTests` gets
   `InternalsVisibleTo` to call `BillingService` in a circuit scope, as the users tests do.
+- PR 2 review round: (1) The catalog save follows section 9: the audited operation creates the
+  child scope and starts the timeout, so the timeout covers only the store and a timeout writes
+  its `failed` entry (the cancel exception type) before the save throws. (2) The add, change and
+  remove forms are the component `CatalogEditForm`; the page gives it a `CatalogEditRequest`
+  (catalog, start values, reload, close) as a cascading value, because a public component cannot
+  have a parameter of an internal type. The component is public as the pages are
+  (`[EditorBrowsable(Never)]`, its lines in `PublicAPI.Unshipped.txt`).
