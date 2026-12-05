@@ -100,6 +100,61 @@ public sealed class CatalogEditPageTests : BunitContext, IAsyncLifetime
     }
 
     [Fact]
+    public async Task Stripe_shows_Stripe_labels_and_no_offer_field_and_saves_the_product_and_price()
+    {
+        Render<MudPopoverProvider>();
+        var page = RenderPage();
+        page.Find(".adminkit-billing-add-product").Click();
+
+        await page.InvokeAsync(() => page.FindComponent<MudSelect<Store>>().Instance.ValueChanged.InvokeAsync(Store.Stripe));
+
+        Assert.Contains("Product ID (prod_", page.Find(".adminkit-billing-input-product").TextContent, StringComparison.Ordinal);
+        Assert.Contains("Price ID (price_", page.Find(".adminkit-billing-input-plan").TextContent, StringComparison.Ordinal);
+        Assert.Empty(page.FindAll(".adminkit-billing-input-offer"));
+        page.Find(".adminkit-billing-input-product input").Input("prod_A");
+        page.Find(".adminkit-billing-input-plan input").Input("price_M");
+        page.Find(".adminkit-billing-ref[data-ref=basic] input").Change(true);
+        page.Find(".adminkit-billing-save").Click();
+
+        page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll(".adminkit-billing-notice")));
+        var product = (await _store.GetCatalogAsync()).Products.Single(p => p.Product.ProductId == "prod_A");
+        Assert.Equal(new ProductRef { Store = Store.Stripe, ProductId = "prod_A", PlanId = "price_M", OfferId = null }, product.Product);
+    }
+
+    [Fact]
+    public async Task A_Stripe_add_with_a_price_ID_as_product_ID_shows_the_hint_and_saves_nothing()
+    {
+        Render<MudPopoverProvider>();
+        var page = RenderPage();
+        page.Find(".adminkit-billing-add-product").Click();
+        await page.InvokeAsync(() => page.FindComponent<MudSelect<Store>>().Instance.ValueChanged.InvokeAsync(Store.Stripe));
+
+        page.Find(".adminkit-billing-input-product input").Input("price_M");
+        page.Find(".adminkit-billing-save").Click();
+
+        Assert.Contains("This is a price ID. Enter the product ID (prod_", page.Find(".adminkit-billing-form").TextContent, StringComparison.Ordinal);
+        Assert.Equal(0, _store.Saves);
+    }
+
+    [Fact]
+    public async Task A_switch_to_Stripe_clears_the_offer_so_the_add_is_not_refused()
+    {
+        Render<MudPopoverProvider>();
+        var page = RenderPage();
+        page.Find(".adminkit-billing-add-product").Click();
+        await page.InvokeAsync(() => page.FindComponent<MudSelect<Store>>().Instance.ValueChanged.InvokeAsync(Store.GooglePlay));
+        page.Find(".adminkit-billing-input-product input").Input("prod_A");
+        page.Find(".adminkit-billing-input-offer input").Input("intro");
+
+        await page.InvokeAsync(() => page.FindComponent<MudSelect<Store>>().Instance.ValueChanged.InvokeAsync(Store.Stripe));
+        page.Find(".adminkit-billing-ref[data-ref=basic] input").Change(true);
+        page.Find(".adminkit-billing-save").Click();
+
+        page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll(".adminkit-billing-notice")));
+        Assert.Null((await _store.GetCatalogAsync()).Products.Single(p => p.Product.ProductId == "prod_A").Product.OfferId);
+    }
+
+    [Fact]
     public async Task An_entitlement_change_keeps_the_key_and_saves_the_features()
     {
         var page = RenderPage();
@@ -152,7 +207,7 @@ public sealed class CatalogEditPageTests : BunitContext, IAsyncLifetime
         var page = RenderPage();
         page.FindAll(".adminkit-billing-product")[2].QuerySelector(".adminkit-billing-remove")!.Click();
 
-        Assert.Contains("Remove price_basic?", page.Find(".adminkit-billing-remove-confirm").TextContent, StringComparison.Ordinal);
+        Assert.Contains("Remove prod_basic?", page.Find(".adminkit-billing-remove-confirm").TextContent, StringComparison.Ordinal);
         page.Find(".adminkit-billing-remove-run").Click();
 
         page.WaitForAssertion(() => Assert.Equal(2, page.FindAll(".adminkit-billing-product").Count));

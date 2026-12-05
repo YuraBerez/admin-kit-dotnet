@@ -35,6 +35,12 @@ internal enum CatalogInputError
     /// <summary>The product ID is empty or longer than 200 characters.</summary>
     ProductId,
 
+    /// <summary>A Stripe add has a price ID (<c>price_...</c>) as the product ID.</summary>
+    StripePriceAsProduct,
+
+    /// <summary>A Stripe add has an offer ID; Stripe has no offers, so the row would never match.</summary>
+    StripeOffer,
+
     /// <summary>The plan ID is longer than 200 characters.</summary>
     PlanId,
 
@@ -156,6 +162,20 @@ internal static class CatalogChanges
             if (Trim(change.OfferId) is { Length: > MaxTextLength })
             {
                 return CatalogInputError.OfferId;
+            }
+
+            // Only an add: an older Stripe row with a price ID as product ID stays editable.
+            if (change.Store == Store.Stripe && change.Op == CatalogChangeOp.Add)
+            {
+                if (Trim(change.ProductId)!.StartsWith("price_", StringComparison.Ordinal))
+                {
+                    return CatalogInputError.StripePriceAsProduct;
+                }
+
+                if (Trim(change.OfferId) is not null)
+                {
+                    return CatalogInputError.StripeOffer;
+                }
             }
         }
         else if (!IsKey(change.Key))

@@ -6,6 +6,13 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Subscriptions module: Stripe in the catalog form. The product ID is the Stripe product
+  (`prod_...`) and the plan ID is the Stripe price (`price_...`); the offer field is hidden. An add
+  with a `price_...` product ID or with an offer ID is refused. Stripe purchases show in the
+  purchases card and give access by the same rules as the other stores (#13).
+
 ## [0.2.2] - 2026-12-05
 
 ### Added

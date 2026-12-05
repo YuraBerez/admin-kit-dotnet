@@ -49,7 +49,7 @@ public sealed class CatalogChangeTests
         Assert.Equal("monthly", added.Products[3].Product.PlanId);
         Assert.Null(added.Products[3].Product.OfferId);
 
-        var changed = Applied(Product(CatalogChangeOp.Change, Store.Stripe, "price_basic", null, null, "basic", "premium") with { DisplayName = "Web" });
+        var changed = Applied(Product(CatalogChangeOp.Change, Store.Stripe, "prod_basic", "price_basic_monthly", null, "basic", "premium") with { DisplayName = "Web" });
         Assert.Equal(["basic", "premium"], changed.Products[2].EntitlementKeys);
         Assert.Equal("Web", changed.Products[2].DisplayName);
 
@@ -185,6 +185,43 @@ public sealed class CatalogChangeTests
         Assert.Equal(
             """{"kind":"entitlement","op":"remove","item":{"key":"basic","displayName":null,"features":["no_ads"]}}""",
             System.Text.Json.JsonSerializer.Serialize(CatalogChanges.Shape(Entitlement(CatalogChangeOp.Remove, "basic"), CatalogChanges.Find(Current, Entitlement(CatalogChangeOp.Remove, "basic")))));
+    }
+
+    [Fact]
+    public void A_Stripe_product_add_writes_the_product_and_the_price_with_no_offer()
+    {
+        var added = Applied(Product(CatalogChangeOp.Add, Store.Stripe, "prod_A", "price_M", null, "basic"));
+
+        Assert.Equal(new ProductRef { Store = Store.Stripe, ProductId = "prod_A", PlanId = "price_M", OfferId = null }, added.Products[3].Product);
+    }
+
+    [Fact]
+    public void A_Stripe_add_with_a_price_ID_as_the_product_ID_is_refused()
+    {
+        Assert.Equal(CatalogInputError.StripePriceAsProduct, CatalogChanges.Check(Product(CatalogChangeOp.Add, Store.Stripe, " price_M", null, null), null));
+        Assert.Null(CatalogChanges.Check(Product(CatalogChangeOp.Add, Store.AppStore, "price_M", null, null), null));
+        Assert.Null(CatalogChanges.Check(Product(CatalogChangeOp.Add, Store.Stripe, "prod_A", "price_M", null), null));
+    }
+
+    [Fact]
+    public void A_Stripe_add_with_an_offer_ID_is_refused()
+    {
+        Assert.Equal(CatalogInputError.StripeOffer, CatalogChanges.Check(Product(CatalogChangeOp.Add, Store.Stripe, "prod_A", null, "intro"), null));
+        Assert.Null(CatalogChanges.Check(Product(CatalogChangeOp.Add, Store.GooglePlay, "premium", null, "intro"), null));
+        Assert.Null(CatalogChanges.Check(Product(CatalogChangeOp.Add, Store.Stripe, "prod_A", null, "  "), null));
+    }
+
+    [Fact]
+    public void A_Stripe_row_with_a_price_ID_as_product_ID_can_still_change_and_be_removed()
+    {
+        var legacy = EntitlementCatalog.Create([new FeatureDefinition("f")], [new EntitlementDefinition("basic") { FeatureKeys = ["f"] }], [new ProductMapping(new ProductRef { Store = Store.Stripe, ProductId = "price_old" }) { EntitlementKeys = ["basic"] }]);
+        var change = Product(CatalogChangeOp.Change, Store.Stripe, "price_old", null, null, "basic") with { DisplayName = "Old" };
+        var remove = Product(CatalogChangeOp.Remove, Store.Stripe, "price_old", null, null);
+
+        Assert.Null(CatalogChanges.Check(change, null));
+        Assert.Null(CatalogChanges.Check(remove, null));
+        Assert.Equal(CatalogSaveStatus.Saved, CatalogChanges.Apply(legacy, CatalogChanges.Normalize(change)).Result.Status);
+        Assert.Equal(CatalogSaveStatus.Saved, CatalogChanges.Apply(legacy, CatalogChanges.Normalize(remove)).Result.Status);
     }
 
     private static CatalogChange Feature(CatalogChangeOp op, string key) => new(CatalogItemKind.Feature, op) { Key = key };

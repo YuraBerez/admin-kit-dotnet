@@ -180,6 +180,26 @@
     <value>Enter a product ID of 1 to 200 characters.</value>
     <comment>Field error.</comment>
   </data>
+  <data name="BillingStripeProductId" xml:space="preserve">
+    <value>Product ID (prod_…)</value>
+    <comment>Field label for a Stripe product. Keep the prod_ prefix.</comment>
+  </data>
+  <data name="BillingStripePriceId" xml:space="preserve">
+    <value>Price ID (price_…, empty means any price)</value>
+    <comment>Field label for a Stripe price. Keep the price_ prefix.</comment>
+  </data>
+  <data name="BillingStripePriceHelp" xml:space="preserve">
+    <value>Copy it from the price in the Stripe Dashboard.</value>
+    <comment>Helper text of the Stripe price field.</comment>
+  </data>
+  <data name="BillingInvalidStripeProductId" xml:space="preserve">
+    <value>This is a price ID. Enter the product ID (prod_…) and put the price ID in Price ID.</value>
+    <comment>Field error: a Stripe add has a price_ ID as the product ID.</comment>
+  </data>
+  <data name="BillingInvalidStripeOffer" xml:space="preserve">
+    <value>Stripe has no offers. Remove the offer ID.</value>
+    <comment>Form error: a Stripe add has an offer ID. The offer field is hidden for Stripe, so this shows only if a value stays from another store.</comment>
+  </data>
   <data name="BillingInvalidLength" xml:space="preserve">
     <value>Use at most 200 characters.</value>
     <comment>Field error.</comment>
