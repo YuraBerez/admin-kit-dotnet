@@ -22,7 +22,7 @@
 | Validation: EF model metadata, DataAnnotations, field rules, a custom validator | 6 |
 | Optional write hook `IAdminEntityHandler<TEntity>` for hosts with their own command rules | 7 |
 | Permissions per entity and operation: read, create, update, delete, export | 4 |
-| Audit of every write with a before/after diff of the changed fields; sensitive fields redacted | 8 |
+| Audit of every write: changed field names by default, values only per field on opt-in; sensitive members masked everywhere | 8 |
 | Row and bulk actions on entities (action runner with a second target type) | 9 |
 | CSV export: streamed, CSV-injection safe, audited | 10 |
 | Field kinds: text, number, Boolean, enum, date/time, Guid, JSON, reference, computed pair (lat/lng) | 5.2 |
@@ -102,7 +102,8 @@ builder.Services.AddAdminKit(o => o.UseNpgsql(cs))
         e.Field("location",
             get: p => p.Location == null ? null : new AdminLatLng(p.Location.Y, p.Location.X),
             set: (p, v) => p.Location = v is null ? null : new Point(v.Value.Lng, v.Value.Lat) { SRID = 4326 });
-        e.Field(p => p.InternalNote).Sensitive();      // audited as ***
+        e.Field(p => p.InternalNote).Sensitive();      // member-wide: masked in list, detail, audit; never exported, searched, filtered or sorted
+        e.Field(p => p.Status).AuditValues();          // opt-in: audit stores the old and new value of this field
 
         e.Children(p => p.Translations, c => { c.Column(t => t.Language); c.Column(t => t.Title); });
         e.SoftDelete(p => p.DeletedAt);                // delete sets the time; list hides it
@@ -129,6 +130,14 @@ Rules for the option methods:
   computed field gives its key.
 - A computed `get` must translate to SQL when it is a column with `Sort`, `Filter` or `Search`
   (start check S1 in section 12). A computed field without `set` is read-only.
+- **Sensitivity belongs to the member, not to one registration.** `.Sensitive()` on a field (or
+  on a column, or on `e.Sensitive(p => p.Member)`) marks the member key as sensitive for every
+  use: `Column`, `Filter`, `Search`, `Sort`, the form, the detail page, the export and the audit.
+  Rules: the list shows `***` for the member and the list projection does not load it; the detail
+  and the form show the value only to an admin with `update`; the export never has it; the audit
+  never has its value (see section 8). `Search`, `Filter` and `Sort` on a sensitive member are
+  start checks (E9), because they let an admin with `read` guess the value. A member that is
+  sensitive on one registration and plain on another is also an E9 error.
 - A field without `set` access (no public setter, a key, a store-generated value) is read-only on
   the form and is never in a write.
 
@@ -211,7 +220,7 @@ The kind comes from the CLR type and the EF property; the host can set it.
 ### 6.1 Detail and form
 
 - Detail: header (title from `e.Title`), field values, child tables, the row action bar.
-  Fields with `.Sensitive()` show `***` unless the admin has `update`.
+  Sensitive members show `***` unless the admin has `update` (section 3, sensitivity rule).
 - Form: one input per field, in registration order. The form sends only the changed fields.
   Edit and create share one page component.
 
@@ -241,7 +250,14 @@ In a child scope, inside `WriteAroundAsync` (section 8):
 - Create: `new TEntity()` (a public parameterless constructor is a start check when `Create` is
   on; else the host uses a handler), apply, validate, `Add`, `SaveChangesAsync`. The key comes
   from the database or the host default; the result entry has it as `target_id`.
-- Delete: load by key → `Remove` (or the soft-delete setter) → `SaveChangesAsync`. A foreign key
+- **Scope guard (all write paths).** Every write and delete target is found first through the
+  read pipeline base: host query filters → `e.Query` → soft-delete filter (not deleted), by key.
+  When the row is not found, the call stops with `failed` / `not_found` before any handler call,
+  setter or `Remove`. This is the same rule as `GuardedWriteAsync` in `AdminUserService`: a key
+  from the URL cannot reach a row outside the scope. It applies to update, delete, restore (the
+  deleted row is found by the soft-delete filter that `restore` names, still inside `e.Query`),
+  the `IAdminEntityHandler` path (section 7) and every runner target (section 9).
+- Delete: load by key (scope guard) → `Remove` (or the soft-delete setter) → `SaveChangesAsync`. A foreign key
   violation (`23503`) gives `failed` / `in_use` and a clear message.
 - The host's own `SaveChanges` overrides, interceptors and domain event dispatch run as usual,
   because AdminKit uses the host context.
@@ -290,11 +306,16 @@ public sealed class AdminEntityResult   // Success(id) | NotFound() | Invalid(er
 - `e.UseHandler<THandler>()` registers `THandler` keyed scoped by the entity key. When a handler
   is registered, AdminKit never writes through the `DbContext` for that entity. Reads still use
   the `DbContext` (list, detail, export).
+- Before a handler method runs, AdminKit applies the scope guard (section 6.3): it reads the row
+  by key through the base scope; a missing or soft-deleted row gives `not_found` and the handler
+  is not called. For create there is no row to find. The handler can rely on this check but must
+  still keep its own rules.
 - AdminKit does steps 1 to 4 of the validation, the permission check, the audit wrapper, the
   timeout and the child scope; the handler does the rest (its own validation returns
   `Invalid`). `Values` holds only registered, changed, validated fields.
 - The handler gets `IAdminContext` by injection (actor, IP, correlation ID).
-- `before`/`after` for the audit: AdminKit reads the registered fields of the row before the call
+- `before`/`after` for the audit (only fields with `AuditValues()`; other changed fields give
+  names only): AdminKit reads the registered fields of the row before the call
   and again after a success (two reads, outside the host transaction, so a parallel write can
   show in the diff; documented).
 - Only the enabled operations are called. A handler for an entity with `Update` only implements
@@ -308,11 +329,16 @@ public sealed class AdminEntityResult   // Success(id) | NotFound() | Invalid(er
 - Action: `entities.<key>.create|update|delete|restore`; target type `entities.<key>`; target ID
   the key as invariant text; the reason (optional for create and update, required for delete and
   for actions with `RequiresReason`).
-- Diff shape: `before` and `after` are `{ "changed": [keys], "values": { key: value } }` with the
-  changed fields only; create has `after` only, delete has `before` only (all fields). Values
-  pass the existing redactor: `.Sensitive()` fields and `[AdminAuditRedact]` members are `***`;
-  the name rules of the redactor apply to field keys; the 16 KB limit applies. JSON fields are
-  stored as JSON, computed fields by their key (Q4).
+- Diff shape (as `AuditValues` is false by default in the users module): by default `after` is
+  `{ "changed": [keys] }` with the names of the changed fields and no values. A field with
+  `.AuditValues()` (opt-in for each field) also stores `values: { key: value }` for that field in
+  `before` and `after`. Create: `after.changed` has the set field names. Update: names of
+  changed fields. **Delete: the target ID and the row title (`e.Title`) only**, no field
+  names or values. Host entities can hold personal data and the audit table is append-only with
+  long retention, so no value is stored without an opt-in. `.AuditValues()` on a sensitive member
+  is a start check (E9). Opted-in values still pass the existing redactor (`[AdminAuditRedact]`
+  members and the name rules are `***`); the 16 KB limit applies. JSON fields are stored as
+  JSON, computed fields by their key (Q4). The title is not a sensitive member (E9 checks it).
 - Failure reasons: `not_found`, `invalid (<keys>)`, `conflict`, `in_use`, `rejected`, or the
   exception type name. Validation failures from step 1 to 4 write nothing (no write was tried).
 - Export: one entry `entities.<key>.export` (`WriteAroundAsync`) with `after`
@@ -328,6 +354,9 @@ public sealed class AdminEntityResult   // Success(id) | NotFound() | Invalid(er
 - `e.AddAction(definition)` adds an action to the entity (ID `entities.<key>.<verb>`). A module
   can add one with `IAdminModuleBuilder.AddAction<AdminEntityRef>` and `EntityKey` set; the ID
   then starts with its module ID.
+- Each target of a row or bulk action passes the scope guard (section 6.3) before the action
+  handler runs: an ID outside `e.Query`, or soft-deleted, is `failed` / `not_found` for that
+  target and the handler is not called.
 - Built-in: `entities.<key>.delete` as a bulk action (permission `delete`, confirmation,
   reason), and `restore` (section 6.4).
 - The runner rules stay: at most 100 targets, the permission per target on the database path,
@@ -346,11 +375,15 @@ public sealed class AdminEntityResult   // Success(id) | NotFound() | Invalid(er
 - The endpoint (admin cookie scheme, `AdminKit` policy) uses up the ticket, checks the permission
   again, and streams `text/csv; charset=utf-8` with a BOM: `AsNoTracking().AsAsyncEnumerable()`
   over the same pipeline as the list (no paging), the export columns (default: list columns; a
-  `.Sensitive()` field never), `Content-Disposition: attachment; filename="<key>-<utc>.csv"`,
+  sensitive member never), `Content-Disposition: attachment; filename="<key>-<utc>.csv"`,
   `Cache-Control: no-store`.
 - RFC 4180 quoting. CSV injection (OWASP): a cell that starts with `=`, `+`, `-`, `@`, tab or
-  carriage return gets a leading `'`. Numbers and dates are written by AdminKit in invariant
-  format, so a negative number is not text with a prefix: only text cells get the prefix.
+  carriage return gets a leading `'`. The rule is by cell origin, not by CLR type: every cell
+  that is not a number or a date that AdminKit itself formatted gets the check. This covers text
+  columns, reference display text (the target `display` value), computed string values, enum
+  names, JSON text and child text. Numbers and dates are written by AdminKit in invariant
+  format, so a negative number is not text with a prefix. A computed value that the host
+  returns as a number is formatted by AdminKit; one that is a string gets the prefix rule.
 - Limit: `e.ExportMaxRows` (default 100,000, at most 1,000,000); the file then ends and the audit
   `after` has `"truncated": true`. The timeout is `e.ExportTimeout` (default 5 minutes).
 
@@ -366,6 +399,7 @@ public sealed class AdminEntityResult   // Success(id) | NotFound() | Invalid(er
 | E6 | `SoftDelete` member type; a filter name exists in the model when given |
 | E7 | `MenuGroup` is registered; action IDs, permissions and `EntityKey` (V13, V15, wider V14) |
 | E8 | Handler type implements `IAdminEntityHandler<TEntity>` |
+| E9 | A sensitive member (section 3) has no `Search`, `Filter`, `Sort`, export column or `AuditValues()` registration, in any registration of the entity; `Title` is not a sensitive member |
 
 The model checks read `context.Model` in a scope at start (no database query). A computed column
 with `Sort`, `Filter` or `Search` is checked for translation by `ToQueryString()` on a sample
@@ -393,8 +427,10 @@ query (no database round trip; spike S1).
 
 - PR 3 and PR 4 can run in parallel after PR 2 (disjoint files except `PublicAPI.Unshipped.txt`
   and `CHANGELOG.md`).
-- Tests per PR: unit (expression compile, filters, CSV writer and injection rule, diff and
-  redaction), bUnit (grid, form, field kinds, permission hides buttons), integration with a
+- Tests per PR: unit (expression compile, filters, CSV writer and injection rule, diff
+  (names only by default, opt-in values, delete title only), sensitive-member masking and E9, scope
+  guard `not_found` for update, delete, handler and runner targets, CSV injection for reference and
+  computed text, redaction), bUnit (grid, form, field kinds, permission hides buttons), integration with a
   test-only host `DbContext` in schema `app` of the Testcontainers database (Guid and int keys,
   enum, `jsonb`, owned type, child collection, named soft-delete filter, `xmin` token, a pair
   field without a spatial library), deny matrix for every entity page, action and the export,
@@ -413,7 +449,7 @@ query (no database round trip; spike S1).
 | Q1 | Package: `AdminKit` or a new `AdminKit.EntityFrameworkCore`? | **`AdminKit`**: it already has EF Core and MudBlazor (ADR-0008), so a package adds no isolation, only one more version to align. Contracts without EF types in `AdminKit.Abstractions` (ADR-0011) |
 | Q2 | Registration on `AdminKitBuilder` (built-in module `entities`, permissions `entities.<key>.*`) or per host module (`<module>.<key>.*`)? | **`AdminKitBuilder`**: `IAdminModuleBuilder` is in Abstractions and cannot name `DbContext`; one route prefix avoids route clashes. Module-scoped entities later, without a break |
 | Q3 | Audit: attempted + result around the host write, or one transaction with the host write? | **Attempted + result** (`WriteAroundAsync`). A shared transaction needs the same database, a role with rights on both schemas and a host context on the AdminKit connection; possible opt-in later |
-| Q4 | Audit values of changed fields by default, or only for opted-in fields (users module)? | **All changed values**, minus `.Sensitive()`, `[AdminAuditRedact]` and the redactor name rules |
+| Q4 | Audit values of changed fields by default, or only for opted-in fields (users module)? | **Changed field names only**; values per field with `.AuditValues()` (same default as the users module `AuditValues` = false); delete stores the ID and the title only; sensitive members never have values |
 | Q5 | Default operations | **Read only**; the host enables writes and export |
 | Q6 | Export | **Sensitive permission, ticket endpoint, 100,000 rows** |
 | Q7 | Large tables | **Exact count by default, `AdminEntityCount.None` per entity; offset paging**; keyset paging in a later issue |

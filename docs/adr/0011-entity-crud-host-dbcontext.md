@@ -34,7 +34,13 @@ Option 3 with audit (b).
 - The registered fields are an allowlist. AdminKit never reads or writes another member.
 - `TContext` is resolved in a new DI scope per operation. AdminKit never ignores the host's query
   filters, except a soft-delete filter that the host names.
+- Every write, delete and action target is found through the base scope (`e.Query`, not
+  soft-deleted) first; a missing row is `not_found` and no handler is called.
 - With a handler, AdminKit validates, checks the permission and audits, and the handler writes.
+- Sensitivity belongs to the member: masked in list and detail, never exported, searched,
+  filtered, sorted or audited by value (start check).
+- The audit stores changed field names by default, values only for fields with `.AuditValues()`,
+  and the ID and title only for a delete.
 - AdminKit adds no table, no migration and no package dependency. A spatial type maps through a
   computed field in host code; AdminKit references no spatial library.
 
