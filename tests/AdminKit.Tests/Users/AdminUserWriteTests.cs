@@ -176,10 +176,17 @@ public sealed class AdminUserWriteTests
         kit.Data.Gate = new TaskCompletionSource();
 
         var call = kit.Users.UpdateProfileAsync(kit.Type("customer"), Ada, new Dictionary<string, object?> { ["score"] = 9L }, null);
+
+        // The store holds the call at the gate, so the timeout timer exists. Only then the clock moves.
+        await SpinUntilAsync(() => !kit.Data.Calls.IsEmpty);
         kit.Time.Advance(TimeSpan.FromSeconds(5));
 
         var ex = await Assert.ThrowsAsync<AdminUserStoreException>(() => call);
         Assert.True(ex.TimedOut);
+
+        // The call returns when the timeout fires; the cancelled write then writes its failed audit
+        // entry. The scope ends after that, so wait for the scope instead of racing the entry.
+        await SpinUntilAsync(() => kit.Data.Disposed == 1);
         var failure = Assert.Single(kit.Audit.Entries).Failure;
         Assert.EndsWith("CanceledException", failure, StringComparison.Ordinal);
         Assert.Equal(0, kit.Data.Writes);
@@ -195,6 +202,15 @@ public sealed class AdminUserWriteTests
         Assert.Equal("not_found", AdminUserAudit.Result(type, AdminUserResult.NotFound(), "after").Reason);
         Assert.Equal("invalid", AdminUserAudit.Result(type, AdminUserResult.Invalid(new Dictionary<string, string> { ["x"] = "m" }), null).Reason);
         Assert.Null(AdminUserAudit.Result(type, AdminUserResult.Conflict("message"), "after").After);
+    }
+
+    private static async Task SpinUntilAsync(Func<bool> condition)
+    {
+        // No wall-clock assumption: yield until the condition holds; the test timeout ends a hang.
+        while (!condition())
+        {
+            await Task.Yield();
+        }
     }
 
     private static string Json(object? value) => value is null ? string.Empty : AdminAuditRedactor.ToJson(value, out _) ?? JsonSerializer.Serialize(value);

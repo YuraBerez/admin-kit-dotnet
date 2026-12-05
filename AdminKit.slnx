@@ -18,5 +18,6 @@
   </Folder>
   <Folder Name="/samples/">
     <Project Path="samples/AdminKit.Sample/AdminKit.Sample.csproj" />
+    <Project Path="samples/AdminKit.Sample.Module/AdminKit.Sample.Module.csproj" />
   </Folder>
 </Solution>

@@ -1,0 +1,68 @@
+using System.Collections.Concurrent;
+
+namespace AdminKit.Sample.Orders;
+
+/// <summary>One order of a customer.</summary>
+/// <param name="Id">The order number.</param>
+/// <param name="CustomerId">The ID of the customer in the customer user store.</param>
+/// <param name="Total">The amount.</param>
+/// <param name="IsOpen">True until the order is shipped.</param>
+public sealed record SampleOrder(int Id, string CustomerId, decimal Total, bool IsOpen);
+
+/// <summary>
+/// The data of the sample module: orders and flagged customers, in memory. A real module reads its
+/// own tables. Every method that reads or changes data checks the permission itself, because a
+/// component can be used on any page (rules 8 and 12 in docs/modules.md).
+/// </summary>
+public sealed class SampleOrderBook(IAdminAuthorization authorization)
+{
+    private static readonly IReadOnlyList<SampleOrder> Orders =
+    [
+        new(1001, "1", 24.90m, false),
+        new(1002, "1", 112.00m, true),
+        new(1003, "2", 8.50m, true),
+        new(1004, "3", 310.25m, false),
+        new(1005, "3", 45.00m, true),
+    ];
+
+    private static readonly ConcurrentDictionary<string, bool> Flagged = new(StringComparer.Ordinal);
+
+    /// <summary>Lists the orders of one customer.</summary>
+    /// <param name="customerId">The customer ID.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>The orders, oldest first.</returns>
+    public async Task<IReadOnlyList<SampleOrder>> ListAsync(string customerId, CancellationToken cancellationToken)
+    {
+        await authorization.EnsurePermissionAsync(SampleModule.ReadPermission, cancellationToken).ConfigureAwait(false);
+        return [.. Orders.Where(o => o.CustomerId == customerId)];
+    }
+
+    /// <summary>Counts the orders that are not shipped.</summary>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>The number of open orders.</returns>
+    public async Task<int> CountOpenAsync(CancellationToken cancellationToken)
+    {
+        await authorization.EnsurePermissionAsync(SampleModule.ReadPermission, cancellationToken).ConfigureAwait(false);
+        return Orders.Count(o => o.IsOpen);
+    }
+
+    /// <summary>Tells whether a customer is flagged.</summary>
+    /// <param name="customerId">The customer ID.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>True when flagged.</returns>
+    public async Task<bool> IsFlaggedAsync(string customerId, CancellationToken cancellationToken)
+    {
+        await authorization.EnsurePermissionAsync(SampleModule.ReadPermission, cancellationToken).ConfigureAwait(false);
+        return Flagged.ContainsKey(customerId);
+    }
+
+    /// <summary>Flags a customer for review.</summary>
+    /// <param name="customerId">The customer ID.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>False when the customer was already flagged.</returns>
+    public async Task<bool> FlagAsync(string customerId, CancellationToken cancellationToken)
+    {
+        await authorization.EnsurePermissionAsync(SampleModule.FlagPermission, cancellationToken).ConfigureAwait(false);
+        return Flagged.TryAdd(customerId, true);
+    }
+}
