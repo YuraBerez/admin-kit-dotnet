@@ -1,0 +1,24 @@
+@using AdminKit.Components
+@using Microsoft.AspNetCore.Components
+@namespace AdminKit.Sample.Orders
+@page "/sample/orders"
+@attribute [AdminPermission(SampleModule.ReadPermission)]
+@inject SampleOrderBook Orders
+
+<AdminPage Title="Orders">
+  <p>This page belongs to the sample module. The menu item shows only for an admin who may open it.</p>
+  @if (_open is null)
+  {
+    <p>Loading...</p>
+  }
+  else
+  {
+    <p>Open orders: <strong>@_open</strong></p>
+  }
+</AdminPage>
+
+@code {
+    private int? _open;
+
+    protected override async Task OnInitializedAsync() => _open = await Orders.CountOpenAsync(CancellationToken.None);
+}

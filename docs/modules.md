@@ -64,6 +64,34 @@ builder.Services.AddAdminKit(o => o.UseNpgsql(connectionString))
 }
 ```
 
+## The module project
+
+A module is a class library. Pages, tabs and widgets are Razor components, so the library uses
+the Razor SDK. A complete working module is in
+[`samples/AdminKit.Sample.Module`](../samples/AdminKit.Sample.Module); the host that registers it
+is [`samples/AdminKit.Sample`](../samples/AdminKit.Sample).
+
+```xml
+<Project Sdk="Microsoft.NET.Sdk.Razor">
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="AdminKit" Version="[0.1.0, 0.2.0)" />
+  </ItemGroup>
+</Project>
+```
+
+- A library with no pages (for example one that only adds permissions and actions) needs only
+  `AdminKit.Abstractions`. A page uses the shell component `AdminKit.Components.AdminPage`
+  (`Title`, optional `Actions`, content), which is in the `AdminKit` package.
+- Start every `.razor` file with its own `@using` lines. Set `@namespace` when the folder name
+  is not the namespace you want.
+- Keep the module class and the pages in the same assembly, and call
+  `AddPages(typeof(MyModule).Assembly)`. The host registers the module with `AddModule<T>()`.
+- A page, a tab and a widget get their services with `@inject`. Register the services in
+  `Configure` with `builder.Services`.
+- `AddMenuGroup(id, title, icon, order)` creates a group;
+  `AddMenuItem<TPage>(title, group, icon, order)` adds a page to it. A title is a resource key (see `UseStrings`) or a plain text.
+
 ## Rules
 
 1. **ID.** Lowercase, `^[a-z][a-z0-9_]*$`, at most 50 characters, unique. It is the first
@@ -85,8 +113,14 @@ builder.Services.AddAdminKit(o => o.UseNpgsql(connectionString))
    The item shows only when the admin may open the page. A group ID is `<module id>` or
    `<module id>.<name>`. Your items can join a group of another module, or the core group
    `admin`, by its ID.
-6. **Text.** Call `UseStrings<TResources>()` and use resource keys for titles and descriptions.
-   A key that is not in the resources shows as it is.
+6. **Text.** Every title and description (permission, menu item, tab, widget, action) is a
+   resource key or a plain text. Plain text works with no setup (the sample module uses it).
+   For a translated module, `UseStrings<TResources>()` takes a marker type: an empty class
+   (for example `public sealed class SupportStrings;`) with a `.resx` file for it in the module
+   assembly (`SupportStrings.resx`, plus `SupportStrings.<culture>.resx` for each language).
+   AdminKit reads it through `IStringLocalizer<TResources>`, so the standard ASP.NET Core
+   localization rules find the file. The text `"PermissionTicketsRead"` in the example is a key of that file. A key that
+   is not in the resources shows as it is, so a missing translation shows the key.
 7. **No overrides.** You cannot replace a route, a permission or a group of another module: a
    clash stops the start. Do not register your own `IAdminAuthorization`, `IAdminAuditLog` or
    `IAdminContext`, and do not change the `AdminKit` authorization policy: the start fails.
