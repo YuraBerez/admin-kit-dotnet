@@ -57,6 +57,15 @@ public sealed class AdminKitOptions
     /// </summary>
     public string? LogoUrl { get; set; }
 
+    /// <summary>
+    /// The brand colour of the admin as <c>#RRGGBB</c>, for example <c>"#0F766E"</c>: primary
+    /// buttons, links, the selected menu entry and focus rings, in the shell and on the sign-in
+    /// pages. AdminKit makes the dark-mode variant itself, and makes a colour with too little
+    /// contrast darker (light mode) or lighter (dark mode). Another format stops the start. The
+    /// default is null: the AdminKit indigo (<c>#4F46E5</c>).
+    /// </summary>
+    public string? PrimaryColor { get; set; }
+
     /// <summary>Session lifetimes.</summary>
     public AdminSessionOptions Session { get; } = new();
 

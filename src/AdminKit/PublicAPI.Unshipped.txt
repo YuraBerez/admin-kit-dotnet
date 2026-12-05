@@ -1,1 +1,5 @@
 #nullable enable
+AdminKit.AdminKitOptions.PrimaryColor.get -> string?
+AdminKit.AdminKitOptions.PrimaryColor.set -> void
+AdminKit.Components.AdminPage.Subtitle.get -> string?
+AdminKit.Components.AdminPage.Subtitle.set -> void

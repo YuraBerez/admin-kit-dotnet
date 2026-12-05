@@ -15,7 +15,7 @@
 @* The menu from the internal registry, without the entries whose page the admin may not open
    (convenience only: the page checks again). It filters again after a committed role change.
    Not a contract. *@
-<MudNavMenu>
+<MudNavMenu Class="adminkit-nav">
   @foreach (var group in _groups)
   {
     if (group.Title is null)

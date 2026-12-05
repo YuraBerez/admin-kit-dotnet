@@ -50,6 +50,27 @@ public sealed class AdminLayoutTests : ShellTestContext
     }
 
     [Fact]
+    public void The_theme_has_the_brand_colour_in_light_mode_and_a_dark_palette_for_the_system_setting()
+    {
+        Services.AddSingleton(Microsoft.Extensions.Options.Options.Create(new AdminKitOptions
+        {
+            TotpIssuer = "Example Admin",
+            PrimaryColor = "#0F766E",
+        }));
+        var theme = new AdminTheme("#0F766E");
+
+        var layout = RenderThrowing(AdminForbiddenReason.MissingPermission);
+
+        var light = layout.Find("style.mud-theme-provider").TextContent;
+        Assert.Contains("--mud-palette-primary: rgba(15,118,110,1);", light, StringComparison.Ordinal);
+        Assert.Contains("--mud-palette-appbar-background: rgba(255,255,255,1);", light, StringComparison.Ordinal);
+        var dark = layout.Find("style.adminkit-dark-theme").TextContent;
+        Assert.StartsWith("@media (prefers-color-scheme: dark){", dark, StringComparison.Ordinal);
+        Assert.Contains("--mud-palette-primary: " + Rgba(theme.DarkPrimary) + ";", dark, StringComparison.Ordinal);
+        Assert.Contains("--mud-palette-surface: rgba(24,24,27,1);", dark, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Without_a_logo_url_the_app_bar_has_no_image()
     {
         var layout = RenderThrowing(AdminForbiddenReason.MissingPermission);
@@ -111,6 +132,9 @@ public sealed class AdminLayoutTests : ShellTestContext
 
         Assert.Equal(0, requests);
     }
+
+    private static string Rgba(string hex) =>
+        $"rgba({Convert.ToInt32(hex[1..3], 16)},{Convert.ToInt32(hex[3..5], 16)},{Convert.ToInt32(hex[5..7], 16)},1)";
 
     private IRenderedComponent<LayoutView> RenderThrowing(AdminForbiddenReason reason) =>
         Render<LayoutView>(p => p

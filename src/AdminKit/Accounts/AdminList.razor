@@ -13,7 +13,7 @@
 @inject IStringLocalizer<AdminKitStrings> L
 @* The admins and the open invitations (with "Revoke"). The service checks admins.manage again.
    Not a contract. *@
-<AdminPage Title="@L["AdminsTitle"]">
+<AdminPage Title="@L["AdminsTitle"]" Subtitle="@L["AdminsSubtitle"]">
   <Actions>
     <MudButton Href="admins/invite" Variant="Variant.Filled" Color="Color.Primary" Class="adminkit-admin-invite">@L["AdminInvite"]</MudButton>
   </Actions>
@@ -81,7 +81,7 @@
                   @if (_confirmRevoke == invitation.Id)
                   {
                     <MudButton Variant="Variant.Filled" Color="Color.Error" Size="Size.Small" OnClick="@(() => RevokeAsync(invitation.Id))" Disabled="_busy" Class="adminkit-invitation-revoke-yes">@L["InvitationRevoke"]</MudButton>
-                    <MudButton Variant="Variant.Text" Size="Size.Small" OnClick="@(() => _confirmRevoke = null)" Class="adminkit-invitation-revoke-no">@L["Cancel"]</MudButton>
+                    <MudButton Variant="Variant.Outlined" Size="Size.Small" OnClick="@(() => _confirmRevoke = null)" Class="adminkit-invitation-revoke-no">@L["Cancel"]</MudButton>
                   }
                   else
                   {

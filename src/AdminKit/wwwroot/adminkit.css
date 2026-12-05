@@ -1,22 +1,375 @@
-/* AdminKit shell styles. MudBlazor gives the rest. */
+/* AdminKit styles. The shell colours come from the MudBlazor theme that AdminKit builds
+   (AdminTheme: --mud-palette-* variables, light and dark under prefers-color-scheme); the static
+   sign-in pages use the --adminkit-* tokens below, with the same neutral colours. */
+
+/* ---- Shell: app bar, drawer, content ---- */
+
+.adminkit-shell {
+  background: var(--mud-palette-background);
+}
+
+.adminkit-appbar.mud-appbar {
+  border-bottom: 1px solid var(--mud-palette-lines-default);
+  box-shadow: none;
+}
+
+.adminkit-appbar .mud-toolbar {
+  gap: 0.5rem;
+  padding-left: 1rem;
+  padding-right: 1rem;
+}
+
+.adminkit-brand {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  color: inherit;
+  text-decoration: none;
+}
+
+.adminkit-brand .adminkit-product {
+  overflow: hidden;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.adminkit-brand:focus-visible {
+  outline: 2px solid var(--mud-palette-primary);
+  outline-offset: 4px;
+  border-radius: 4px;
+}
+
+.adminkit-user .adminkit-user-name {
+  display: inline-block;
+  max-width: 16rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 600px) {
+  .adminkit-appbar .mud-toolbar {
+    padding-left: 0.5rem;
+    padding-right: 0.5rem;
+  }
+
+  .adminkit-user .adminkit-user-name {
+    display: none;
+  }
+
+  .adminkit-user .mud-button-icon-start {
+    margin: 0;
+  }
+}
+
+.adminkit-drawer.mud-drawer {
+  border-right: 1px solid var(--mud-palette-lines-default);
+  box-shadow: none;
+}
+
+.adminkit-nav {
+  padding: 0.75rem 0.5rem;
+}
+
+.adminkit-nav .mud-nav-link {
+  min-height: 2.25rem;
+  margin: 1px 0;
+  padding: 0.375rem 0.75rem;
+  border-radius: 6px;
+  align-items: center;
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.adminkit-nav .mud-nav-link .mud-nav-link-icon {
+  font-size: 1.25rem;
+  color: var(--mud-palette-drawer-icon);
+}
+
+.adminkit-nav a.mud-nav-link:hover:not(.active) {
+  background: var(--mud-palette-action-default-hover);
+}
+
+.adminkit-nav a.mud-nav-link.active {
+  background: color-mix(in srgb, var(--mud-palette-primary) 12%, transparent);
+  color: var(--mud-palette-primary);
+}
+
+.adminkit-nav a.mud-nav-link.active .mud-nav-link-icon {
+  color: var(--mud-palette-primary);
+}
+
+/* A group title is a section header: small, muted, no icon. */
+.adminkit-nav .mud-nav-group {
+  margin-top: 1rem;
+}
+
+.adminkit-nav .mud-nav-group > .mud-nav-link {
+  min-height: 1.75rem;
+  color: var(--mud-palette-text-secondary);
+  font-size: 0.6875rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.adminkit-nav .mud-nav-group > .mud-nav-link .mud-nav-link-icon {
+  display: none;
+}
+
+.adminkit-nav .mud-nav-group > .mud-nav-link .mud-nav-link-text {
+  font-weight: 600;
+}
+
+.adminkit-nav .mud-nav-group .mud-navmenu .mud-nav-link {
+  padding-left: 0.75rem;
+  padding-inline-start: 0.75rem;
+}
+
+.adminkit-content {
+  padding-top: 2rem;
+  padding-bottom: 3rem;
+}
+
+@media (max-width: 600px) {
+  .adminkit-content {
+    padding-top: 1.25rem;
+  }
+}
+
+/* ---- Page: header, sections, cards, tables ---- */
 
 .adminkit-page-header {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 1rem;
   margin-bottom: 1.5rem;
 }
 
-.adminkit-page-actions {
+.adminkit-page-heading {
+  min-width: 0;
+}
+
+.adminkit-page-heading h1 {
+  overflow-wrap: anywhere;
+}
+
+.adminkit-page-subtitle.mud-typography {
+  margin-top: 0.25rem;
+  color: var(--mud-palette-text-secondary);
+}
+
+.adminkit-page-actions,
+.adminkit-form-actions {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 0.5rem;
 }
 
-.adminkit-content {
-  padding-top: 1.5rem;
-  padding-bottom: 1.5rem;
+.adminkit-form-actions {
+  margin-top: 1.5rem;
+}
+
+.adminkit-page h2.mud-typography,
+.adminkit-section-title.mud-typography {
+  margin-top: 2rem;
+  margin-bottom: 0.75rem;
+}
+
+.adminkit-page > h2.mud-typography:first-child {
+  margin-top: 0;
+}
+
+/* Every surface in a page is flat with a thin border: papers, tables, cards. */
+.adminkit-page .mud-paper:not(.mud-alert),
+.adminkit-page .mud-table,
+.adminkit-card {
+  border: 1px solid var(--mud-palette-lines-default);
+  border-radius: 10px;
+  background: var(--mud-palette-surface);
+  box-shadow: none;
+}
+
+.adminkit-card {
+  padding: 1rem 1.25rem;
+}
+
+.adminkit-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin: -0.25rem 0 0.5rem;
+}
+
+.adminkit-card-header h3 {
+  margin: 0;
+}
+
+.adminkit-count {
+  flex: none;
+  padding: 0 0.5rem;
+  border-radius: 999px;
+  background: var(--mud-palette-background-gray);
+  color: var(--mud-palette-text-secondary);
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1.5rem;
+}
+
+.adminkit-page .mud-table {
+  overflow: hidden;
+}
+
+.adminkit-page .mud-simple-table table thead th {
+  background: var(--mud-palette-background);
+  color: var(--mud-palette-text-secondary);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.adminkit-page .mud-simple-table table th,
+.adminkit-page .mud-simple-table table td {
+  padding: 0.625rem 1rem;
+}
+
+.adminkit-page .mud-simple-table table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.adminkit-page .mud-table + .mud-table,
+.adminkit-page .mud-alert + .mud-table,
+.adminkit-page .mud-alert + .mud-alert {
+  margin-top: 1rem;
+}
+
+.adminkit-page .mud-grid + .mud-table,
+.adminkit-page .mud-grid + .mud-alert {
+  margin-top: 1rem;
+}
+
+/* Flat buttons, as the surfaces. */
+.adminkit-shell .mud-button-filled,
+.adminkit-shell .mud-button-filled:hover,
+.adminkit-shell .mud-button-filled:active {
+  box-shadow: none;
+}
+
+/* Secondary buttons: a neutral border instead of the text colour. */
+.adminkit-page .mud-button-outlined:not(.mud-button-outlined-primary, .mud-button-outlined-secondary, .mud-button-outlined-tertiary, .mud-button-outlined-info, .mud-button-outlined-success, .mud-button-outlined-warning, .mud-button-outlined-error),
+.adminkit-appbar .mud-button-outlined {
+  border-color: var(--mud-palette-lines-inputs);
+}
+
+.adminkit-page .mud-alert {
+  margin-bottom: 1rem;
+  border-radius: 8px;
+}
+
+.adminkit-page .mud-input-control {
+  margin-top: 0;
+}
+
+.adminkit-empty {
+  padding: 2.5rem 1rem;
+  border: 1px dashed var(--mud-palette-lines-inputs);
+  border-radius: 10px;
+  color: var(--mud-palette-text-secondary);
+  text-align: center;
+}
+
+.adminkit-version.mud-typography {
+  display: block;
+  margin-top: 2rem;
+  color: var(--mud-palette-text-secondary);
+}
+
+.adminkit-widget-title.mud-typography {
+  margin-bottom: 0.75rem;
+}
+
+/* Small status badges, for example "sensitive". */
+.adminkit-badge {
+  display: inline-block;
+  padding: 0 0.5rem;
+  border-radius: 999px;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  line-height: 1.25rem;
+  white-space: nowrap;
+}
+
+.adminkit-badge-warning {
+  background: color-mix(in srgb, var(--mud-palette-warning) 16%, transparent);
+  color: var(--mud-palette-warning);
+}
+
+/* ---- Role editor: one card per module ---- */
+
+.adminkit-module-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr));
+  gap: 1rem;
+}
+
+.adminkit-role-details {
+  max-width: 40rem;
+}
+
+.adminkit-picker-permission {
+  display: flex;
+  flex-direction: column;
+  padding: 0.375rem 0;
+  border-top: 1px solid var(--mud-palette-lines-default);
+}
+
+.adminkit-picker-permission .mud-checkbox .mud-typography {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+
+.adminkit-picker-text {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding-left: 2.25rem;
+  color: var(--mud-palette-text-secondary);
+}
+
+/* The permissions of a read-only role: chips, not a bulleted list. */
+.adminkit-role-permissions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.adminkit-role-permissions li {
+  max-width: 100%;
+  padding: 0.125rem 0.625rem;
+  border: 1px solid var(--mud-palette-lines-default);
+  border-radius: 999px;
+  background: var(--mud-palette-background);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.75rem;
+  line-height: 1.5rem;
+  overflow-wrap: anywhere;
+}
+
+.adminkit-role-description,
+.adminkit-role-admins {
+  color: var(--mud-palette-text-secondary);
 }
 
 /* Reconnect UI: Blazor sets the components-reconnect-* classes on #components-reconnect-modal. */
@@ -34,8 +387,8 @@
   inset: auto 0 0 0;
   z-index: 2000;
   padding: 0.75rem 1rem;
-  background: #424242;
-  color: #fff;
+  background: #18181b;
+  color: #fafafa;
   text-align: center;
 }
 
@@ -62,24 +415,27 @@
 }
 
 /* Static sign-in pages: plain HTML forms, no MudBlazor inputs. MudBlazor.min.css resets inputs and
-   buttons (no border, no background), so every control gets its full style here. The colours are
-   the MudBlazor default theme of the shell; dark mode follows prefers-color-scheme. */
+   buttons (no border, no background), so every control gets its full style here. The neutral
+   colours are the ones of the shell theme; the primary tokens come from AdminKitOptions.PrimaryColor
+   (a <style> element of the sign-in layout; the values here are the defaults). Dark mode follows
+   prefers-color-scheme. */
 .adminkit-signin {
-  --adminkit-primary: #594ae2;
-  --adminkit-primary-hover: #4636d4;
+  --adminkit-primary: #4f46e5;
+  --adminkit-primary-hover: #463eca;
   --adminkit-on-primary: #ffffff;
-  --adminkit-background: #f5f5f7;
+  --adminkit-background: #fafafa;
   --adminkit-surface: #ffffff;
-  --adminkit-text: #212121;
-  --adminkit-text-secondary: #5f6368;
-  --adminkit-border: #8a8a8f;
-  --adminkit-border-hover: #424242;
-  --adminkit-readonly: #f0f0f2;
-  --adminkit-error: #b3261e;
-  --adminkit-error-background: #fdecea;
-  --adminkit-notice: #0b5394;
-  --adminkit-notice-background: #e8f0fe;
-  --adminkit-shadow: 0 1px 2px rgba(0, 0, 0, 0.06), 0 4px 16px rgba(0, 0, 0, 0.08);
+  --adminkit-text: #18181b;
+  --adminkit-text-secondary: #52525b;
+  --adminkit-border: #8a8a93;
+  --adminkit-border-hover: #3f3f46;
+  --adminkit-card-border: #e4e4e7;
+  --adminkit-readonly: #f4f4f5;
+  --adminkit-error: #b91c1c;
+  --adminkit-error-background: #fef2f2;
+  --adminkit-notice: #1d4ed8;
+  --adminkit-notice-background: #eff6ff;
+  --adminkit-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 8px 24px rgba(0, 0, 0, 0.06);
   box-sizing: border-box;
   min-height: 100vh;
   display: flex;
@@ -89,28 +445,29 @@
   padding: 2rem 1rem;
   background: var(--adminkit-background);
   color: var(--adminkit-text);
-  font-family: Roboto, Helvetica, Arial, sans-serif;
-  font-size: 1rem;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  font-size: 0.9375rem;
   line-height: 1.5;
 }
 
 @media (prefers-color-scheme: dark) {
   .adminkit-signin {
-    --adminkit-primary: #8b80f0;
-    --adminkit-primary-hover: #a39af4;
-    --adminkit-on-primary: #14121f;
-    --adminkit-background: #1a1a21;
-    --adminkit-surface: #26262f;
-    --adminkit-text: #ececf1;
-    --adminkit-text-secondary: #b4b4c0;
-    --adminkit-border: #7c7c88;
-    --adminkit-border-hover: #c4c4cc;
-    --adminkit-readonly: #30303a;
-    --adminkit-error: #ffb4ab;
-    --adminkit-error-background: #3d1f1d;
-    --adminkit-notice: #a8c7fa;
-    --adminkit-notice-background: #1d2a3d;
-    --adminkit-shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 4px 16px rgba(0, 0, 0, 0.4);
+    --adminkit-primary: #7b74ec;
+    --adminkit-primary-hover: #8f89ef;
+    --adminkit-on-primary: #09090b;
+    --adminkit-background: #0f0f11;
+    --adminkit-surface: #18181b;
+    --adminkit-text: #f4f4f5;
+    --adminkit-text-secondary: #a1a1aa;
+    --adminkit-border: #71717a;
+    --adminkit-border-hover: #d4d4d8;
+    --adminkit-card-border: #27272a;
+    --adminkit-readonly: #27272a;
+    --adminkit-error: #fca5a5;
+    --adminkit-error-background: #3b1515;
+    --adminkit-notice: #93c5fd;
+    --adminkit-notice-background: #172554;
+    --adminkit-shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 24px rgba(0, 0, 0, 0.4);
   }
 }
 
@@ -126,9 +483,9 @@
   justify-content: center;
   max-width: 100%;
   margin-bottom: 1.5rem;
-  font-size: 1.375rem;
-  font-weight: 500;
-  letter-spacing: 0.0075em;
+  font-size: 1.25rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
   overflow-wrap: anywhere;
 }
 
@@ -137,6 +494,7 @@
   max-width: 26rem;
   padding: 2rem;
   background: var(--adminkit-surface);
+  border: 1px solid var(--adminkit-card-border);
   border-radius: 12px;
   box-shadow: var(--adminkit-shadow);
   overflow-wrap: anywhere;
@@ -155,8 +513,9 @@
 
 .adminkit-signin-card h1 {
   margin: 0 0 0.5rem;
-  font-size: 1.5rem;
-  font-weight: 500;
+  font-size: 1.375rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
   line-height: 1.3;
 }
 
@@ -218,8 +577,6 @@
   color: var(--adminkit-on-primary);
   font: inherit;
   font-weight: 500;
-  letter-spacing: 0.02857em;
-  text-transform: uppercase;
   cursor: pointer;
   transition: background-color 0.15s, border-color 0.15s;
 }

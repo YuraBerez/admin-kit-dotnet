@@ -36,4 +36,20 @@ public sealed class AdminPageTests : ShellTestContext
 
         Assert.Empty(page.FindAll(".adminkit-page-actions"));
     }
+
+    [Fact]
+    public void Renders_the_subtitle_under_the_title()
+    {
+        var page = Render<AdminPage>(p => p.Add(x => x.Title, "Users").Add(x => x.Subtitle, "The accounts of the app."));
+
+        Assert.Equal("The accounts of the app.", page.Find(".adminkit-page-heading .adminkit-page-subtitle").TextContent.Trim());
+    }
+
+    [Fact]
+    public void Without_a_subtitle_there_is_no_subtitle_element()
+    {
+        var page = Render<AdminPage>(p => p.Add(x => x.Title, "Users"));
+
+        Assert.Empty(page.FindAll(".adminkit-page-subtitle"));
+    }
 }

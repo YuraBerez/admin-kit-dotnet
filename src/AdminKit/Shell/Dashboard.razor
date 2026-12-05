@@ -18,7 +18,7 @@
 @inject AdminPermissionsChanged Changes
 @* The start page with the widgets of the modules that the admin may see (a widget without its
    permission is not rendered at all), each in its own error boundary. Not a contract. *@
-<AdminPage Title="@L["Dashboard"]">
+<AdminPage Title="@L["Dashboard"]" Subtitle="@L["DashboardSubtitle"]">
   @if (_widgets.Count == 0)
   {
     <MudText Typo="Typo.body1" Class="adminkit-empty">@L["DashboardEmpty"]</MudText>

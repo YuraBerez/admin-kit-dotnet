@@ -24,7 +24,7 @@
    Not a contract. *@
 <AdminPage Title="@Title">
   <Actions>
-    <MudButton Href="roles" Variant="Variant.Text" Class="adminkit-role-back">@L["RoleBack"]</MudButton>
+    <MudButton Href="roles" Variant="Variant.Outlined" Class="adminkit-role-back">@L["RoleBack"]</MudButton>
   </Actions>
   <ChildContent>
     @if (_error is not null)
@@ -53,35 +53,44 @@
       {
         <MudAlert Severity="Severity.Warning" Class="adminkit-role-conflict">@L["RoleConflictWarning", _role.Name]</MudAlert>
       }
-      <MudTextField T="string" @bind-Value="_name" Label="@L["RoleName"]" MaxLength="64" Required="true" Class="adminkit-role-name" />
-      <MudTextField T="string" @bind-Value="_description" Label="@L["RoleDescription"]" Lines="2" Class="adminkit-role-description" />
-      <MudText Typo="Typo.h6" HtmlTag="h2" Class="mt-6">@L["RolePermissions"]</MudText>
+      <section class="adminkit-card adminkit-role-details">
+        <MudTextField T="string" @bind-Value="_name" Label="@L["RoleName"]" MaxLength="64" Required="true" Variant="Variant.Outlined" Margin="Margin.Dense" Class="adminkit-role-name" />
+        <MudTextField T="string" @bind-Value="_description" Label="@L["RoleDescription"]" Lines="2" Variant="Variant.Outlined" Margin="Margin.Dense" Class="adminkit-role-description mt-3" />
+      </section>
+      <MudText Typo="Typo.h6" HtmlTag="h2" Class="adminkit-section-title">@L["RolePermissions"]</MudText>
       if (_grantable.Count == 0)
       {
         <MudText Typo="Typo.body2" Class="adminkit-picker-empty">@L["RoleNoGrantablePermissions"]</MudText>
       }
-      foreach (var module in _grantable.GroupBy(p => p.ModuleId))
-      {
-        <div class="adminkit-picker-module">
-          <MudText Typo="Typo.subtitle1" HtmlTag="h3">@ModuleText.ModuleName(module.Key)</MudText>
-          @foreach (var permission in module)
-          {
-            <div class="adminkit-picker-permission" data-permission="@permission.Name">
-              <MudCheckBox T="bool" Value="@_selected.Contains(permission.Name)" ValueChanged="@(v => Toggle(permission.Name, v))" Label="@permission.Name" />
-              <MudText Typo="Typo.caption" HtmlTag="span">@ModuleText.Description(permission)</MudText>
-              @if (permission.Sensitive)
-              {
-                <MudText Typo="Typo.caption" HtmlTag="span" Color="Color.Warning" Class="adminkit-picker-sensitive">@L["PermissionSensitive"]</MudText>
-              }
-            </div>
-          }
-        </div>
-      }
+      <div class="adminkit-module-grid">
+        @foreach (var module in _grantable.GroupBy(p => p.ModuleId))
+        {
+          <section class="adminkit-card adminkit-picker-module">
+            <header class="adminkit-card-header">
+              <MudText Typo="Typo.subtitle1" HtmlTag="h3">@ModuleText.ModuleName(module.Key)</MudText>
+              <span class="adminkit-count">@L["RolePermissionsSelected", module.Count(p => _selected.Contains(p.Name)), module.Count()]</span>
+            </header>
+            @foreach (var permission in module)
+            {
+              <div class="adminkit-picker-permission" data-permission="@permission.Name">
+                <MudCheckBox T="bool" Value="@_selected.Contains(permission.Name)" ValueChanged="@(v => Toggle(permission.Name, v))" Color="Color.Primary" Dense="true" Label="@permission.Name" />
+                <div class="adminkit-picker-text">
+                  <MudText Typo="Typo.caption" HtmlTag="span">@ModuleText.Description(permission)</MudText>
+                  @if (permission.Sensitive)
+                  {
+                    <span class="adminkit-badge adminkit-badge-warning adminkit-picker-sensitive">@L["PermissionSensitive"]</span>
+                  }
+                </div>
+              </div>
+            }
+          </section>
+        }
+      </div>
       if (UnknownPermissions is { Count: > 0 } unknown)
       {
         <MudAlert Severity="Severity.Info" Class="adminkit-role-unknown">@L["RoleUnknownPermissions", string.Join(", ", unknown)]</MudAlert>
       }
-      <div class="adminkit-page-actions mt-6">
+      <div class="adminkit-form-actions">
         <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync" Disabled="_busy" Class="adminkit-role-save">@L["RoleSave"]</MudButton>
         @if (_role is not null)
         {
@@ -228,22 +237,27 @@
             <MudText Typo="Typo.body1" Class="adminkit-role-description">@role.Description</MudText>
         }
         <MudText Typo="Typo.body2" Class="adminkit-role-admins">@L["RoleAssignedCount", role.AdminCount]</MudText>
-        <MudText Typo="Typo.h6" HtmlTag="h2" Class="mt-6">@L["RolePermissions"]</MudText>
-        foreach (var module in role.Permissions.GroupBy(p => Registry.Find(p)?.ModuleId ?? p.Split('.')[0]))
-        {
-            <div class="adminkit-picker-module">
-              <MudText Typo="Typo.subtitle1" HtmlTag="h3">@ModuleText.ModuleName(module.Key)</MudText>
-              <ul class="adminkit-role-permissions">
-                @foreach (var permission in module)
-                {
-                    <li data-permission="@permission">@permission</li>
-                }
-              </ul>
-            </div>
-        }
+        <MudText Typo="Typo.h6" HtmlTag="h2" Class="adminkit-section-title">@L["RolePermissions"]</MudText>
+        <div class="adminkit-module-grid">
+          @foreach (var module in role.Permissions.GroupBy(p => Registry.Find(p)?.ModuleId ?? p.Split('.')[0]))
+          {
+              <section class="adminkit-card adminkit-picker-module">
+                <header class="adminkit-card-header">
+                  <MudText Typo="Typo.subtitle1" HtmlTag="h3">@ModuleText.ModuleName(module.Key)</MudText>
+                  <span class="adminkit-count">@module.Count()</span>
+                </header>
+                <ul class="adminkit-role-permissions">
+                  @foreach (var permission in module)
+                  {
+                      <li data-permission="@permission">@permission</li>
+                  }
+                </ul>
+              </section>
+          }
+        </div>
         if (role.RemovedFromCode)
         {
-            <div class="adminkit-page-actions mt-6">
+            <div class="adminkit-form-actions">
               <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="ConvertAsync" Disabled="_busy" Class="adminkit-role-convert">@L["RoleConvert"]</MudButton>
               @DeleteButton(role)
             </div>
@@ -256,7 +270,7 @@
         {
             <MudAlert Severity="Severity.Warning" Class="adminkit-role-delete-confirm">@L["RoleDeleteConfirm", role.Name]</MudAlert>
             <MudButton Variant="Variant.Filled" Color="Color.Error" OnClick="DeleteAsync" Disabled="_busy" Class="adminkit-role-delete-yes">@L["RoleDeleteConfirmButton"]</MudButton>
-            <MudButton Variant="Variant.Text" OnClick="@(() => _confirmDelete = false)" Class="adminkit-role-delete-no">@L["Cancel"]</MudButton>
+            <MudButton Variant="Variant.Outlined" OnClick="@(() => _confirmDelete = false)" Class="adminkit-role-delete-no">@L["Cancel"]</MudButton>
         }
         else
         {

@@ -65,6 +65,11 @@ internal sealed class AdminKitOptionsValidator : IValidateOptions<AdminKitOption
         {
             failures.Add("AdminKitOptions.LogoUrl must be a root path of the own origin, for example \"/brand/logo.svg\", or a data:image/ URL. The admin CSP loads images only from the same origin and data:.");
         }
+
+        if (options.PrimaryColor is not null && !Shell.AdminTheme.IsHexColor(options.PrimaryColor))
+        {
+            failures.Add("AdminKitOptions.PrimaryColor must be a colour in the form #RRGGBB, for example o.PrimaryColor = \"#0F766E\".");
+        }
     }
 
     // A root path ("/x", not "//host" or "/\\host") or a data: image. The CSP (img-src 'self' data:) blocks the rest.

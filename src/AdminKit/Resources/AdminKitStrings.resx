@@ -1317,4 +1317,24 @@
     <value>{0} (UTC)</value>
     <comment>Label of a date and time field in the profile edit form; {0} is the field label. The value is in UTC.</comment>
   </data>
+  <data name="DashboardSubtitle" xml:space="preserve">
+    <value>An overview of the modules that you can see.</value>
+    <comment>The line under the dashboard title.</comment>
+  </data>
+  <data name="AdminsSubtitle" xml:space="preserve">
+    <value>The people who can sign in to the admin, and the open invitations.</value>
+    <comment>The line under the admins page title.</comment>
+  </data>
+  <data name="RolesSubtitle" xml:space="preserve">
+    <value>The roles give permissions to admins.</value>
+    <comment>The line under the roles page title.</comment>
+  </data>
+  <data name="AuditSubtitle" xml:space="preserve">
+    <value>Every admin action and sign-in, newest first.</value>
+    <comment>The line under the audit log title.</comment>
+  </data>
+  <data name="RolePermissionsSelected" xml:space="preserve">
+    <value>{0} of {1} selected</value>
+    <comment>The count of selected permissions in one module of the role editor; {0} is the selected count, {1} the total.</comment>
+  </data>
 </root>
