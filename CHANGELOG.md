@@ -6,11 +6,13 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
-### Changed
+## [0.1.0] - 2026-12-05
 
-- **Breaking (unshipped API):** `AddAdminKit(...)` returns `AdminKitBuilder` instead of
-  `IServiceCollection`. Code that chained on the result (`services.AddAdminKit(...).AddX()`)
-  uses `.Services` (`services.AddAdminKit(...).Services.AddX()`).
+First release. Packages: `AdminKit`, `AdminKit.Abstractions`, `AdminKit.Identity`.
+Embedded admin panel for ASP.NET Core (net10.0, PostgreSQL): admin sign-in with MFA, lockout
+and step-up; permission-based roles; audit log; module API (pages, menu, permissions, user tabs,
+dashboard widgets, actions); app user management through `IAdminUserStore`, with a ready store
+for ASP.NET Core Identity. Getting started: [docs/getting-started.md](docs/getting-started.md).
 
 ### Added
 
@@ -337,33 +339,5 @@ All notable changes are listed here. The format follows
   navigations (GET or HEAD, `navigate`, `document`). So a same-site page on another origin, which
   gets the `SameSite=Strict` cookie, cannot use an admin session in the background.
 
-### Changed
-
-- **Upgrade:** run `admin-kit migrate --grant-to <runtime-role>` (or set `MigrationsGrantTo`)
-  after this version: without `INSERT` on the new `audit_entries` table the host does not start.
-  The start check also runs without `ApplyMigrationsOnStart`, so a host now needs the database at
-  start, and a host without the `Audit` migration does not start.
-- Audit actions and actors of the sign-in code: a successful password sign-in and a sign-out have
-  the admin (ID and display name) as the actor, and the MFA enrollment action is
-  `admins.mfa.enroll` (`succeeded` or `failed`), not `auth.mfa.enrolled` and `auth.mfa.enroll`.
-- `AdminKitOptions.TotpIssuer` is required: a host without it does not start.
-- The admin cookie renews (sliding idle limit, stamp check, keep-alive) only on a request with
-  `Sec-Fetch-Site` absent, `same-origin` or `none`. A navigation from another origin is signed in
-  but does not extend the session. The keep-alive from another origin now gets 403 (was 400).
-
-### Fixed
-
-- `AdminKit.Identity`: a host with `AddDefaultTokenProviders` and AdminKit's Data Protection
-  setup crashed at start (the start checks built `UserManager<TUser>`, whose token providers
-  resolve Data Protection, which reads `AdminKitOptions` while they are validated). The start
-  checks now read the Identity user store.
-- Hosts that apply migrations at the same time no longer fail when more than one migration is
-  pending: the migration holds an advisory lock for the whole run.
-- `/setup` sometimes failed with "The renderer does not have a component with ID ..." instead
-  of 404 (#54): on a GET after the first SuperAdmin exists, and on a POST when a SuperAdmin
-  appeared between the page check and the setup. When the check or the setup completed at once,
-  the page added a named form in the same render batch in which `NotFound` disposed the page.
-  The hidden form now renders only for a POST, and after `NotFound` the page does not render
-  again.
-
-[Unreleased]: https://github.com/YuraBerez/admin-kit-dotnet/commits/main
+[Unreleased]: https://github.com/YuraBerez/admin-kit-dotnet/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/YuraBerez/admin-kit-dotnet/releases/tag/v0.1.0
