@@ -24,8 +24,24 @@ All notable changes are listed here. The format follows
   example `026` or a `Guid` in upper case is "not found"); prefix search on the normalized user
   name and email or the exact ID; filters, sort and paging; a user is blocked when its lockout
   ends in the year 9999 or later. Start checks for the mappings, the filter (it must not read a
-  member that the store writes), the senders, the token providers and lockout support. The
-  store is read-only in this release step; the writes come in part 2.
+  member that the store writes), the senders, the token providers and lockout support.
+- `AdminKit.Identity` (#9, part 2: writes): the store implements every capability. Profile
+  edit in one save (a new security stamp when the user name changes; a duplicate or invalid user
+  name shows on the field; a stale version is a conflict). Change email: a token to the host's
+  `SendEmailChangeConfirmation` and a notice without a token to `NotifyOldEmail`; nothing is
+  saved until the user confirms. Password reset: a token to `SendPasswordReset`, only to a
+  confirmed email or phone number. Block and unblock through lockout and a new security stamp,
+  then the optional `OnBlockChanged`. New `AdminIdentityCallbackException`: a host callback that
+  throws gives this exception without the original text, inner exception or data (they can hold
+  the token). The built-in field labels and the store messages are in the package strings
+  (`identity.*` keys). Guide: `docs/identity.md`.
+
+### Fixed
+
+- `AdminKit.Identity`: a host with `AddDefaultTokenProviders` and AdminKit's Data Protection
+  setup crashed at start (the start checks built `UserManager<TUser>`, whose token providers
+  resolve Data Protection, which reads `AdminKitOptions` while they are validated). The start
+  checks now read the Identity user store.
 - App users (#8, part 1): the user store contract in `AdminKit.Abstractions`
   (`IAdminUserStore` with `SearchAsync` and `FindAsync`, the optional capability interfaces
   `IAdminUserProfileStore`, `IAdminUserEmailStore`, `IAdminUserPasswordStore`,

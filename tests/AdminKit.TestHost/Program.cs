@@ -55,11 +55,12 @@ public sealed class Program
     /// <c>pathbase</c> (<c>UsePathBase("/app")</c>); <c>auth-before</c> (<c>UseAuthorization</c> before the
     /// map); <c>blazor</c> (own Blazor app at the root); <c>blazor-identity</c> (plus Identity cookies
     /// and a revalidating provider); <c>localized</c> (host <c>ResourcesPath = "Translations"</c>, request
-    /// culture <c>uk</c>); <c>map-twice</c>.
+    /// culture <c>uk</c>); <c>map-twice</c>; <c>identity-users</c> (like <c>plain</c>, plus the user
+    /// types <c>customer</c> and <c>partner</c> over ASP.NET Core Identity, see <see cref="HostIdentityTokens"/>).
     /// </summary>
     public static readonly IReadOnlySet<string> Scenarios = new HashSet<string>(StringComparer.Ordinal)
     {
-        "plain", "fallback", "jwt", "jwt-single", "jwt-implicit", "pathbase", "auth-before", "blazor", "blazor-identity", "localized", "map-twice",
+        "plain", "fallback", "jwt", "jwt-single", "jwt-implicit", "pathbase", "auth-before", "blazor", "blazor-identity", "localized", "map-twice", "identity-users",
     };
 
     private const string CountSettingsSql = "SELECT count(*) FROM admin.settings";
@@ -171,6 +172,10 @@ public sealed class Program
                 break;
             case "localized":
                 services.AddLocalization(o => o.ResourcesPath = "Translations");
+                break;
+            case "identity-users":
+                HostIdentityTokens.Add(services, adminKit, configuration.GetConnectionString("AdminKit")
+                    ?? throw new InvalidOperationException("The scenario identity-users needs ConnectionStrings:AdminKit."));
                 break;
         }
 

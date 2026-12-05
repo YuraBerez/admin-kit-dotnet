@@ -670,3 +670,32 @@ lines.
   `EF.Property(u, "Name")`; a name that is not a constant fails I12. A custom `Search` that
   returns null throws `InvalidOperationException`, which AdminKit logs and audits as a store
   failure (users plan, section 9).
+- PR 2 (implementation, writes). Deviations from the text above:
+  - The start checks I8, I9 and I11 read the Identity `IUserStore<TUser>` (and
+    `IServiceProviderIsService` for the `UserManager<TUser>` registration), not a resolved
+    `UserManager<TUser>`. The `UserManager` constructor builds the token providers, which resolve
+    Data Protection, and AdminKit's Data Protection setup reads `IOptions<AdminKitOptions>`, which
+    the start checks validate: in a real host with `AddDefaultTokenProviders` this recursed until
+    the process crashed. The PR 1 tests did not see it because their host replaces Data
+    Protection. `UserManager.Supports*` are the same `Store is I...Store` checks, so the rules do
+    not change. Regression test: a Data Protection provider that throws when resolved.
+  - The guide is its own page, `docs/identity.md`; the "User stores" part of `docs/modules.md`
+    links to it (section 13 put the part inside the module guide).
+  - Message keys: `identity.field.type`, `identity.field.not_editable` (a change of a field that
+    is not editable), `identity.user_name.duplicate`, `identity.user_name.invalid`,
+    `identity.email.same` (the change email to the current address; section 7 step 1 named no
+    key), `identity.email.in_use` and `identity.reset.no_address`. `DuplicateEmail` from a save
+    maps to `Conflict("identity.email.in_use")`. The labels of the built-in fields are the keys
+    `identity.field.<key>`. The registration calls `Type.UseStrings<AdminIdentityStrings>()`
+    before `configure`; a host that sets its own strings copies the `identity.*` keys.
+  - The email-in-use check runs only when `IdentityOptions.User.RequireUniqueEmail` is on, as
+    section 7 says; with the Identity default (off) an address in use is accepted, and the test
+    pins it.
+  - There is no token check between `SendEmailChangeConfirmation` and `NotifyOldEmail`: a sent
+    confirmation is always followed by the notice.
+  - The session test host is a minimal `WebApplication` on `TestServer`
+    (`Microsoft.AspNetCore.TestHost`, test only), not `WebApplicationFactory`; the block goes
+    through the AdminKit store of a separate container on the same database.
+  - `CheckPasswordSignInAsync` in the store block test is `UserManager.IsLockedOutAsync` (the
+    check that `SignInManager` makes); the session test does a real `PasswordSignInAsync` that is
+    refused while the user is blocked.

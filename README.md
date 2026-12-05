@@ -19,7 +19,8 @@ PostgreSQL database, behind its own authentication.
 - Audit log of admin actions.
 - Module API (`IAdminModule`) to add pages, navigation and permissions.
 - Users module: manage one or more user types of your application through `IAdminUserStore`.
-- ASP.NET Core Identity adapter.
+- ASP.NET Core Identity adapter (`AdminKit.Identity`): user types over `UserManager<TUser>` with
+  profile edit, change email, password reset and block ([guide](docs/identity.md)).
 
 ## Packages
 
@@ -27,6 +28,7 @@ PostgreSQL database, behind its own authentication.
 |---|---|
 | `AdminKit` | The host: `AddAdminKit`, `MapAdminKit`, the admin UI and database |
 | `AdminKit.Abstractions` | Host libraries and modules: contracts only, no package dependencies |
+| `AdminKit.Identity` | Hosts with app users in ASP.NET Core Identity: a ready user store |
 
 ## Requirements
 

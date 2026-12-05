@@ -12,12 +12,13 @@ namespace AdminKit;
 /// (docs/plans/identity.md, section 5). It holds no state: AdminKit resolves it in a new scope for
 /// every call.
 /// </summary>
-internal sealed class AdminIdentityUserStore<TUser, TKey> : IAdminUserStore
+internal sealed class AdminIdentityUserStore<TUser, TKey> : IAdminUserProfileStore, IAdminUserEmailStore, IAdminUserPasswordStore, IAdminUserBlockStore
     where TUser : IdentityUser<TKey>
     where TKey : IEquatable<TKey>
 {
     /// <summary>The capability interfaces that this store implements; the registration masks the capabilities with it.</summary>
-    public const AdminUserCapabilities Implemented = AdminUserCapabilities.None;
+    public const AdminUserCapabilities Implemented =
+        AdminUserCapabilities.EditProfile | AdminUserCapabilities.ChangeEmail | AdminUserCapabilities.ResetPassword | AdminUserCapabilities.Block;
 
     /// <summary>A lockout that ends on or after this time is a block, not a lockout after failed sign-ins (section 9).</summary>
     public static readonly DateTimeOffset BlockedFrom = new(9999, 1, 1, 0, 0, 0, TimeSpan.Zero);
@@ -30,10 +31,12 @@ internal sealed class AdminIdentityUserStore<TUser, TKey> : IAdminUserStore
 
     private readonly UserManager<TUser> _userManager;
     private readonly AdminIdentityTypeSettings<TUser> _settings;
+    private readonly IServiceProvider _services;
 
     public AdminIdentityUserStore([ServiceKey] string key, UserManager<TUser> userManager, IServiceProvider services)
     {
         _userManager = userManager;
+        _services = services;
         _settings = services.GetRequiredKeyedService<AdminIdentityTypeSettings<TUser>>(key);
     }
 
@@ -131,6 +134,247 @@ internal sealed class AdminIdentityUserStore<TUser, TKey> : IAdminUserStore
             Values = _settings.Fields.ToDictionary(f => f.Field.Key, f => f.Get(user), StringComparer.Ordinal),
             Version = user.ConcurrencyStamp,
         };
+    }
+
+    // Writes (section 7): lookup through the filter, checks, change, one save, callbacks. UserManager
+    // takes no cancellation token, so every step checks the token first; nothing checks it after the
+    // save. No write logs, returns or throws a token.
+
+    public async Task<AdminUserResult> UpdateProfileAsync(AdminUserProfileChange change, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(change);
+        cancellationToken.ThrowIfCancellationRequested();
+        var user = await FindUserAsync(change.UserId, cancellationToken).ConfigureAwait(false);
+        if (user is null)
+        {
+            return AdminUserResult.NotFound();
+        }
+
+        if (change.Version is not null && !string.Equals(change.Version, user.ConcurrencyStamp, StringComparison.Ordinal))
+        {
+            return AdminUserResult.Conflict();
+        }
+
+        var errors = new Dictionary<string, string>(StringComparer.Ordinal);
+        var newStamp = false;
+        foreach (var (key, value) in change.Changes)
+        {
+            if (_settings.Field(key) is not { Field.Editable: true } field)
+            {
+                errors[key] = AdminIdentityStrings.FieldNotEditable;
+            }
+            else if (!field.TrySet(user, value, out var changed))
+            {
+                errors[key] = AdminIdentityStrings.FieldType;
+            }
+            else if (changed && field.MemberName is nameof(IdentityUser.UserName))
+            {
+                newStamp = true;
+            }
+            else if (changed && field.MemberName is nameof(IdentityUser.PhoneNumber))
+            {
+                // A new number is not confirmed: a reset can go only to a number that the user confirmed (Q7).
+                user.PhoneNumberConfirmed = false;
+                newStamp = true;
+            }
+        }
+
+        if (errors.Count > 0)
+        {
+            return AdminUserResult.Invalid(errors); // Nothing is saved: the scope ends with the call.
+        }
+
+        // One save: UpdateUserAsync runs the validators, the normalized names and the concurrency check.
+        cancellationToken.ThrowIfCancellationRequested();
+        var result = newStamp && _userManager.SupportsUserSecurityStamp
+            ? await _userManager.UpdateSecurityStampAsync(user).ConfigureAwait(false)
+            : await _userManager.UpdateAsync(user).ConfigureAwait(false);
+        return Map(result);
+    }
+
+    public async Task<AdminUserResult> RequestEmailChangeAsync(AdminUserEmailChange change, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(change);
+        var send = _settings.SendEmailChangeConfirmation
+            ?? throw new InvalidOperationException($"The user type '{_settings.Key}' has no SendEmailChangeConfirmation.");
+        cancellationToken.ThrowIfCancellationRequested();
+        var user = await FindUserAsync(change.UserId, cancellationToken).ConfigureAwait(false);
+        if (user is null)
+        {
+            return AdminUserResult.NotFound();
+        }
+
+        var newEmail = change.NewEmail;
+        if (user.Email is { } current && string.Equals(_userManager.NormalizeEmail(current), _userManager.NormalizeEmail(newEmail), StringComparison.Ordinal))
+        {
+            return AdminUserResult.Conflict(AdminIdentityStrings.EmailSame);
+        }
+
+        // An email is unique in the Identity table, so the lookup is on all users of TUser. The
+        // result does not say which user or type has the address.
+        if (_userManager.Options.User.RequireUniqueEmail)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (await _userManager.FindByEmailAsync(newEmail).ConfigureAwait(false) is not null)
+            {
+                return AdminUserResult.Conflict(AdminIdentityStrings.EmailInUse);
+            }
+        }
+
+        // Nothing is saved: the email changes when the user opens the link and the host calls ChangeEmailAsync.
+        cancellationToken.ThrowIfCancellationRequested();
+        var token = await _userManager.GenerateChangeEmailTokenAsync(user, newEmail).ConfigureAwait(false);
+        await InvokeAsync(
+            nameof(AdminIdentityUserOptions<TUser>.SendEmailChangeConfirmation),
+            ct => send(new AdminIdentityEmailChangeContext<TUser> { Services = _services, User = user, NewEmail = newEmail, Token = token }, ct),
+            cancellationToken).ConfigureAwait(false);
+
+        // No token check between the two callbacks: a sent confirmation is always followed by the notice.
+        if (_settings.NotifyOldEmail is { } notify && !_settings.SkipOldEmailNotice && !string.IsNullOrEmpty(user.Email))
+        {
+            var oldEmail = user.Email;
+            await InvokeAsync(
+                nameof(AdminIdentityUserOptions<TUser>.NotifyOldEmail),
+                ct => notify(new AdminIdentityEmailChangeNoticeContext<TUser> { Services = _services, User = user, OldEmail = oldEmail, NewEmail = newEmail }, ct),
+                cancellationToken).ConfigureAwait(false);
+        }
+
+        return AdminUserResult.Success();
+    }
+
+    public async Task<AdminUserResult> SendPasswordResetAsync(AdminUserPasswordReset request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var send = _settings.SendPasswordReset
+            ?? throw new InvalidOperationException($"The user type '{_settings.Key}' has no SendPasswordReset.");
+        cancellationToken.ThrowIfCancellationRequested();
+        var user = await FindUserAsync(request.UserId, cancellationToken).ConfigureAwait(false);
+        if (user is null)
+        {
+            return AdminUserResult.NotFound();
+        }
+
+        // Only a confirmed address: an admin cannot set an address or a confirmation (Q7), so an
+        // admin cannot point a reset to an address of their own.
+        var email = user.EmailConfirmed && !string.IsNullOrEmpty(user.Email) ? user.Email : null;
+        var phone = user.PhoneNumberConfirmed && !string.IsNullOrEmpty(user.PhoneNumber) ? user.PhoneNumber : null;
+        if (email is null && phone is null)
+        {
+            return AdminUserResult.Rejected(AdminIdentityStrings.ResetNoAddress);
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        var token = await _userManager.GeneratePasswordResetTokenAsync(user).ConfigureAwait(false);
+        await InvokeAsync(
+            nameof(AdminIdentityUserOptions<TUser>.SendPasswordReset),
+            ct => send(new AdminIdentityPasswordResetContext<TUser> { Services = _services, User = user, Token = token, ConfirmedEmail = email, ConfirmedPhoneNumber = phone }, ct),
+            cancellationToken).ConfigureAwait(false);
+        return AdminUserResult.Success();
+    }
+
+    public async Task<AdminUserResult> SetBlockedAsync(AdminUserBlockChange change, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(change);
+        cancellationToken.ThrowIfCancellationRequested();
+        var user = await FindUserAsync(change.UserId, cancellationToken).ConfigureAwait(false);
+        if (user is null)
+        {
+            return AdminUserResult.NotFound();
+        }
+
+        if (IsBlocked(user) == change.Blocked)
+        {
+            return AdminUserResult.Conflict(); // Already blocked, or not blocked.
+        }
+
+        if (change.Blocked)
+        {
+            // Without LockoutEnabled, SignInManager ignores LockoutEnd.
+            user.LockoutEnabled = true;
+            user.LockoutEnd = DateTimeOffset.MaxValue;
+        }
+        else
+        {
+            // LockoutEnabled stays true (Q9).
+            user.LockoutEnd = null;
+            user.AccessFailedCount = 0;
+        }
+
+        // One save; the new stamp makes the host's stamp validation refuse the old cookies.
+        cancellationToken.ThrowIfCancellationRequested();
+        var result = Map(await _userManager.UpdateSecurityStampAsync(user).ConfigureAwait(false));
+        if (result.Succeeded && _settings.OnBlockChanged is { } onChanged)
+        {
+            // The block is saved even when the callback throws; the callback must be idempotent.
+            await InvokeAsync(
+                nameof(AdminIdentityUserOptions<TUser>.OnBlockChanged),
+                ct => onChanged(new AdminIdentityBlockContext<TUser> { Services = _services, User = user, Blocked = change.Blocked }, ct),
+                cancellationToken).ConfigureAwait(false);
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// Runs a host callback. Any exception becomes an <see cref="AdminIdentityCallbackException"/>
+    /// without the original text, inner exception or data (they can hold the token). A cancel of the
+    /// call's own token goes out as it is.
+    /// </summary>
+    private static async Task InvokeAsync(string callbackName, Func<CancellationToken, Task> callback, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await (callback(cancellationToken) ?? Task.CompletedTask).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            throw new AdminIdentityCallbackException(callbackName, ex.GetType().FullName ?? ex.GetType().Name);
+        }
+    }
+
+    /// <summary>The result of a failed Identity save (section 8). A description can name the user, so it goes only to <see cref="AdminUserResult.Message"/>.</summary>
+    private static AdminUserResult Map(IdentityResult result)
+    {
+        if (result.Succeeded)
+        {
+            return AdminUserResult.Success();
+        }
+
+        var errors = result.Errors.ToList();
+        if (errors.Exists(e => e.Code == nameof(IdentityErrorDescriber.ConcurrencyFailure)))
+        {
+            return AdminUserResult.Conflict();
+        }
+
+        if (errors.Exists(e => e.Code == nameof(IdentityErrorDescriber.DuplicateEmail)))
+        {
+            return AdminUserResult.Conflict(AdminIdentityStrings.EmailInUse);
+        }
+
+        var fieldErrors = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var error in errors)
+        {
+            if (error.Code == nameof(IdentityErrorDescriber.DuplicateUserName))
+            {
+                fieldErrors["user_name"] = AdminIdentityStrings.UserNameDuplicate;
+            }
+            else if (error.Code == nameof(IdentityErrorDescriber.InvalidUserName))
+            {
+                fieldErrors["user_name"] = AdminIdentityStrings.UserNameInvalid;
+            }
+        }
+
+        if (fieldErrors.Count > 0)
+        {
+            return AdminUserResult.Invalid(fieldErrors);
+        }
+
+        var message = string.Join(" ", errors.Select(e => string.IsNullOrWhiteSpace(e.Description) ? e.Code : e.Description).Where(t => !string.IsNullOrWhiteSpace(t)));
+        return AdminUserResult.Rejected(message.Length > 0 ? message : nameof(IdentityResult.Failed));
     }
 
     /// <summary>The user of this type with this ID, or null. The first step of every read by ID and of every write.</summary>

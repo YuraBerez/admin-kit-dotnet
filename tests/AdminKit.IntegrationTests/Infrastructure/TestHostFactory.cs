@@ -33,7 +33,12 @@ public sealed class LogSink : ILoggerProvider
 {
     private readonly ConcurrentQueue<(LogLevel Level, string Category, string Message)> _entries = new();
 
+    private readonly ConcurrentQueue<string> _exceptions = new();
+
     public IReadOnlyCollection<(LogLevel Level, string Category, string Message)> Entries => _entries;
+
+    /// <summary>The full text (<see cref="Exception.ToString"/>) of every logged exception.</summary>
+    public IReadOnlyCollection<string> Exceptions => _exceptions;
 
     public ILogger CreateLogger(string categoryName) => new Logger(this, categoryName);
 
@@ -48,7 +53,13 @@ public sealed class LogSink : ILoggerProvider
 
         public bool IsEnabled(LogLevel logLevel) => true;
 
-        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
             sink._entries.Enqueue((logLevel, category, formatter(state, exception)));
+            if (exception is not null)
+            {
+                sink._exceptions.Enqueue(exception.ToString());
+            }
+        }
     }
 }

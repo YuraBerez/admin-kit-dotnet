@@ -208,6 +208,9 @@ public sealed class CustomerStore(ShopDbContext db) : IAdminUserStore, IAdminUse
     characters); a profile edit has an optional one. The reason goes to the audit as it is: tell
     admins to write a ticket reference, not personal data.
 
+For users in ASP.NET Core Identity, the package `AdminKit.Identity` gives a ready store with
+these rules built in: see [ASP.NET Core Identity users](identity.md).
+
 ## Trust model
 
 A module runs with full process trust. Its `Configure` can register any service, and its
