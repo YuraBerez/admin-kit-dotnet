@@ -1,0 +1,122 @@
+using AdminKit.Authorization;
+using Microsoft.EntityFrameworkCore.Metadata;
+
+namespace AdminKit.Entities;
+
+/// <summary>The verbs of the permissions <c>entities.&lt;key&gt;.&lt;verb&gt;</c>.</summary>
+internal static class AdminEntityVerbs
+{
+    public const string Read = "read";
+    public const string Create = "create";
+    public const string Update = "update";
+    public const string Delete = "delete";
+    public const string Export = "export";
+
+    /// <summary>The operations in permission order, with their verb, description key and default roles and sensitivity.</summary>
+    public static readonly IReadOnlyList<(AdminEntityOperations Operation, string Verb, string Description, AdminBuiltInRoles GrantTo, bool Sensitive)> All =
+    [
+        (AdminEntityOperations.Read, Read, "PermissionEntitiesRead", AdminBuiltInRoles.Admin | AdminBuiltInRoles.Manager, false),
+        (AdminEntityOperations.Create, Create, "PermissionEntitiesCreate", AdminBuiltInRoles.Admin, false),
+        (AdminEntityOperations.Update, Update, "PermissionEntitiesUpdate", AdminBuiltInRoles.Admin, false),
+        (AdminEntityOperations.Delete, Delete, "PermissionEntitiesDelete", AdminBuiltInRoles.Admin, false),
+        (AdminEntityOperations.Export, Export, "PermissionEntitiesExport", AdminBuiltInRoles.Admin, true),
+    ];
+}
+
+/// <summary>
+/// A registered host entity: a copy of its options, taken at registration, and the typed runtime
+/// (<see cref="AdminEntity{TContext, TEntity}"/>) that reads it through the host <c>DbContext</c>.
+/// </summary>
+internal abstract class AdminEntity
+{
+    private protected AdminEntity(string key, Type contextType, Type entityType)
+    {
+        Key = key;
+        ContextType = contextType;
+        EntityType = entityType;
+    }
+
+    /// <summary>The key: the route segment and the permission scope.</summary>
+    public string Key { get; }
+
+    public Type ContextType { get; }
+
+    public Type EntityType { get; }
+
+    public string DisplayName { get; private protected set; } = string.Empty;
+
+    public Type? Strings { get; private protected set; }
+
+    public string? Icon { get; private protected set; }
+
+    public int Order { get; private protected set; }
+
+    public string? MenuGroup { get; private protected set; }
+
+    public AdminEntityOperations Operations { get; private protected set; }
+
+    public AdminEntityCount Count { get; private protected set; }
+
+    public TimeSpan Timeout { get; private protected set; }
+
+    public IReadOnlyList<AdminEntityMember> Columns { get; private protected set; } = [];
+
+    public IReadOnlyList<AdminEntityMember> Fields { get; private protected set; } = [];
+
+    public IReadOnlyList<AdminEntityChildSet> Children { get; private protected set; } = [];
+
+    /// <summary>The keys that <c>e.Sensitive(...)</c> marked.</summary>
+    public IReadOnlySet<string> SensitiveKeys { get; private protected set; } = new HashSet<string>();
+
+    /// <summary>The keys that the title reads, or empty without a title.</summary>
+    public IReadOnlySet<string> TitleReads { get; private protected set; } = new HashSet<string>();
+
+    public IReadOnlyDictionary<AdminEntityOperations, (AdminBuiltInRoles GrantTo, bool Sensitive)> PermissionOverrides { get; private protected set; } =
+        new Dictionary<AdminEntityOperations, (AdminBuiltInRoles, bool)>();
+
+    /// <summary>The errors of the option calls.</summary>
+    public IReadOnlyList<string> RegistrationErrors { get; private protected set; } = [];
+
+    /// <summary>The fields of the detail page: the registered fields, or the columns without fields.</summary>
+    public IReadOnlyList<AdminEntityMember> DetailMembers => Fields.Count > 0 ? Fields : Columns;
+
+    /// <summary>"Entity 'key' (EntityType)", the start of every error line of this entity.</summary>
+    public string Name => $"Entity '{Key}' ({EntityType.FullName})";
+
+    /// <summary>The permission <c>entities.&lt;key&gt;.&lt;verb&gt;</c>.</summary>
+    public string Permission(string verb) => $"{AdminEntityCatalog.ModuleId}.{Key}.{verb}";
+
+    public bool Has(AdminEntityOperations operation) => (Operations & operation) == operation;
+
+    public AdminEntityMember? Column(string? key) => Columns.FirstOrDefault(c => string.Equals(c.Key, key, StringComparison.Ordinal));
+
+    /// <summary>Checks the registration against the EF model of the context (E2, E3) and sets the JSON kinds. No database query.</summary>
+    public abstract void CheckModel(IServiceProvider services, List<string> errors);
+
+    /// <summary>One page of rows. The query was checked by the service.</summary>
+    public abstract Task<AdminEntityPage> QueryAsync(IServiceProvider services, AdminEntityQuery query, CancellationToken cancellationToken);
+
+    /// <summary>The row with the key, or null. <paramref name="sensitive"/>: load the values of sensitive members.</summary>
+    public abstract Task<AdminEntityRecord?> FindAsync(IServiceProvider services, string id, bool sensitive, CancellationToken cancellationToken);
+}
+
+/// <summary>A child collection of an entity, shown read-only on the detail page.</summary>
+internal abstract class AdminEntityChildSet(string key, string label)
+{
+    /// <summary>The most rows that the detail page shows.</summary>
+    public const int Limit = 200;
+
+    public string Key { get; } = key;
+
+    public string Label { get; set; } = label;
+
+    public List<AdminEntityMember> Columns { get; } = [];
+
+    public abstract Type ChildType { get; }
+
+    /// <summary>The name of the collection navigation.</summary>
+    public abstract string Navigation { get; }
+
+    /// <summary>The rows of the child collection of the one row of <paramref name="one"/> (an <c>IQueryable&lt;TEntity&gt;</c>).</summary>
+    public abstract Task<AdminEntityChildRows> LoadAsync(IQueryable one, IModel model, CancellationToken cancellationToken);
+}

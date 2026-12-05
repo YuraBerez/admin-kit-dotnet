@@ -44,7 +44,8 @@ through contracts that the host implements (`IAdminUserStore`, modules, register
 │ AdminKit — Razor Class Library                                       │
 │  AddAdminKit · MapAdminKit · shell (layout, menu, dashboard)         │
 │  admin auth (cookie, TOTP, lockout, setup) · roles · audit           │
-│  users module · wrapper components · AdminKitDbContext (schema admin)│
+│  users module · entities (host DbContext) · wrapper components       │
+│  AdminKitDbContext (schema admin)                                    │
 │  deps: MudBlazor, Npgsql EF Core provider, QR encoder (ADR-0008)     │
 └───────────────┬──────────────────────────────────────┬───────────────┘
 ┌───────────────┴───────────────────┐ ┌────────────────┴──────────────────┐
@@ -1186,6 +1187,65 @@ store, not `UserManager`, because the `UserManager` constructor builds the token
 Data Protection reads `AdminKitOptions` during their validation. Guide:
 [identity.md](identity.md).
 
+### Entities
+
+The host registers its own EF Core entities in code (#14, ADR-0011, host guide
+[entities.md](entities.md), plan [plans/entity-crud.md](plans/entity-crud.md)). PR 1 of #14 has the
+reads: the registration, the start checks, the list and the detail page. Writes, actions, CSV
+export and the write handler follow.
+
+```csharp
+builder.Services.AddAdminKit(o => o.UseNpgsql(cs))
+    .AddEntity<ShopDbContext, Product>("product", e =>
+    {
+        e.DisplayName = "Products";
+        e.Column(p => p.Name).Search().Sort();
+        e.Column(p => p.Status).Filter();
+        e.Field(p => p.PurchasePrice).Sensitive();
+    });
+```
+
+- The built-in `entities` module is configured inside `AddAdminKit` with no entity. Each
+  `AddEntity` call adds to it at once: one permission per enabled operation
+  (`entities.<key>.read|create|update|delete|export`; default operations: `Read` only), the menu
+  group Data (first entity without `MenuGroup`) and a menu link `entities/<key>` that shows with
+  `entities.<key>.read`. A call after the container is built throws.
+- **Definitions.** `AdminEntity` (internal) is a copy of the options with the typed runtime
+  `AdminEntity<TContext, TEntity>`. The registered members are expressions over the entity: the
+  allowlist of what AdminKit reads. `AdminEntityCatalog` (singleton, frozen with the module
+  catalog) checks the rules without the EF model (E1 key and options, E7 menu group, E9 sensitive
+  members) when it is built, and the rules against the EF model of each context (E2 context and
+  key, E3 members and kinds, computed members with a sort, filter or search translate to SQL) in
+  the options validation on start. Both go into the one `OptionsValidationException`. The model
+  checks read `context.Model` and `ToQueryString()`; they make no database query.
+- **Pages.** `/entities/{entity}` and `/entities/{entity}/details?id=...` have the internal rule
+  `AdminPageAccess.Entity`: the route view checks `entities.<key>.read` with the key from the
+  catalog (exact ordinal match). An unknown key (also another case) shows the not-found content.
+  A check without route values denies.
+- **Reads.** `AdminEntityService` (internal) is the only path from the pages to the host data.
+  It checks the query (page, size, search length, filters and a sort on registered columns with
+  values of their type) before the permission, then `entities.<key>.read`, then reads in a new DI
+  scope with the admin context of the circuit, a token linked to the caller's token and
+  `e.Timeout`. It stops waiting at the timeout also when the provider ignores the token. The
+  context comes from the scope (`AddDbContext`, `AddDbContextPool`), else from
+  `IDbContextFactory<TContext>`. The pipeline: `Set<TEntity>().AsNoTracking()` → host query
+  filters (never ignored) → `e.Query` → search (`ILIKE` with `%`, `_` and `\` escaped, OR over the
+  search columns) → filters → count (`AdminEntityCount.Exact`) → sort (+ the key as the last sort)
+  → `Skip`/`Take(size + 1)` → a projection to an `object[]` of the key and the columns. Filter
+  and search values are query parameters (a captured box), never SQL text.
+- **Sensitive members.** Sensitivity belongs to the member key. The list projection puts no
+  sensitive member in the SQL and shows `***`; the detail projection reads it only for an admin
+  with `entities.<key>.update`. A computed member that reads a sensitive member is sensitive.
+  E9 rejects a search, filter or sort on a sensitive member and a title that reads one.
+- **Detail page.** The title, the fields (the columns when there are no fields) and the
+  read-only child tables. A child table reads `SelectMany` over the navigation of the one row in
+  the base scope, ordered by the child key, at most 200 rows.
+- **List state.** The query string holds the choice, Boolean, number and date filters
+  (`f.<key>`, `f.<key>.min`, `f.<key>.max`), the sort and the page. The search text and the text
+  and ID filters stay in component state. A value that does not parse for its column is not
+  applied.
+- AdminKit adds no table and no migration in schema `admin` for entities.
+
 ## UI text
 
 The UI is in English in 0.x. Every string is in `.resx` resources and is read through
@@ -1337,7 +1397,8 @@ Blazor's own `frame-ancestors 'self'` policy of the interactive server endpoint 
 | Deny matrix | Integration | For every registered page, action and admin endpoint: a caller without the permission is denied, and a sensitive permission without MFA is denied (#5) |
 | Start checks | Integration | A routable page without `[AdminPermission]` fails the start |
 | Security | Integration + browser | Scheme isolation both ways (T2), host endpoint selection (T3), cookie flags, headers, antiforgery, audit triggers (`UPDATE`, `DELETE`, `TRUNCATE`), no CSP violation on the main pages |
-| UI styles | Integration + browser | Every static sign-in page in Chromium (Playwright) at 360 and 1280 px, light and dark: `adminkit.css` is loaded, every input and button has a border or background, padding, the theme font and the theme button colour, no horizontal overflow, the header shows `AdminKitOptions.ProductName` and the logo. No screenshot comparison |
+| UI styles | Integration + browser | Every static sign-in page in Chromium (Playwright) at 360 and 1280 px, light and dark: `adminkit.css` is loaded, every input and button has a border or background, padding, the theme font and the theme button colour, no horizontal overflow, the header shows `AdminKitOptions.ProductName` and the logo. The pages after sign-in, also the entity list and detail page, get the same checks. No screenshot comparison |
+| Entities | Unit + integration | Registration and start checks against an Npgsql model without a database; the query pipeline against test contexts in schema `app` of the Testcontainers database (a pooled context and a context factory; Guid and int keys, enum as text, `jsonb`, an owned type, a child collection, a base scope, `timestamp without time zone`, a timeout) |
 | Migrations | Integration | No pending model changes; migrations apply on an empty database and again with no changes |
 
 Tests use `TimeProvider` fakes for lockout, expiry and TOTP time steps. CI runs them on every

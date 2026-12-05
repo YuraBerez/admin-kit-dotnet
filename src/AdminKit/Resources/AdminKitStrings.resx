@@ -1337,4 +1337,100 @@
     <value>{0} of {1} selected</value>
     <comment>The count of selected permissions in one module of the role editor; {0} is the selected count, {1} the total.</comment>
   </data>
+  <data name="ModuleEntities" xml:space="preserve">
+    <value>Data</value>
+    <comment>Module name of the host entities.</comment>
+  </data>
+  <data name="MenuEntities" xml:space="preserve">
+    <value>Data</value>
+    <comment>Menu group of the host entities.</comment>
+  </data>
+  <data name="PermissionEntitiesRead" xml:space="preserve">
+    <value>{0}: read the rows</value>
+    <comment>Permission description; {0} is the entity name, for example Products.</comment>
+  </data>
+  <data name="PermissionEntitiesCreate" xml:space="preserve">
+    <value>{0}: add rows</value>
+    <comment>Permission description; {0} is the entity name.</comment>
+  </data>
+  <data name="PermissionEntitiesUpdate" xml:space="preserve">
+    <value>{0}: change rows</value>
+    <comment>Permission description; {0} is the entity name.</comment>
+  </data>
+  <data name="PermissionEntitiesDelete" xml:space="preserve">
+    <value>{0}: delete rows</value>
+    <comment>Permission description; {0} is the entity name.</comment>
+  </data>
+  <data name="PermissionEntitiesExport" xml:space="preserve">
+    <value>{0}: export the rows as CSV</value>
+    <comment>Permission description; {0} is the entity name.</comment>
+  </data>
+  <data name="EntitiesSearch" xml:space="preserve">
+    <value>Search</value>
+    <comment>Search box of an entity list.</comment>
+  </data>
+  <data name="EntitiesAny" xml:space="preserve">
+    <value>Any</value>
+    <comment>Filter value that does not filter.</comment>
+  </data>
+  <data name="EntitiesFrom" xml:space="preserve">
+    <value>{0} from</value>
+    <comment>Lower limit of a range filter; {0} is the column name.</comment>
+  </data>
+  <data name="EntitiesTo" xml:space="preserve">
+    <value>{0} to</value>
+    <comment>Upper limit of a range filter; {0} is the column name.</comment>
+  </data>
+  <data name="EntitiesInvalid" xml:space="preserve">
+    <value>Not a valid value</value>
+    <comment>Error of a filter input with text that does not parse.</comment>
+  </data>
+  <data name="EntitiesEmpty" xml:space="preserve">
+    <value>No rows.</value>
+    <comment>An entity list or child table without rows.</comment>
+  </data>
+  <data name="EntitiesRetry" xml:space="preserve">
+    <value>Try again</value>
+    <comment>Button after a failed load.</comment>
+  </data>
+  <data name="EntitiesTimeout" xml:space="preserve">
+    <value>The database did not answer in time.</value>
+    <comment>Error of an entity page after the timeout.</comment>
+  </data>
+  <data name="EntitiesFailed" xml:space="preserve">
+    <value>The rows could not be loaded.</value>
+    <comment>Error of an entity page after a failed database call.</comment>
+  </data>
+  <data name="EntitiesPrevious" xml:space="preserve">
+    <value>Previous</value>
+    <comment>Paging button.</comment>
+  </data>
+  <data name="EntitiesNext" xml:space="preserve">
+    <value>Next</value>
+    <comment>Paging button.</comment>
+  </data>
+  <data name="EntitiesPageSize" xml:space="preserve">
+    <value>Per page</value>
+    <comment>Page size of an entity list.</comment>
+  </data>
+  <data name="EntitiesPageOf" xml:space="preserve">
+    <value>Page {0} of {1} ({2} rows)</value>
+    <comment>Paging text with a total; {0} page, {1} pages, {2} rows.</comment>
+  </data>
+  <data name="EntitiesPageN" xml:space="preserve">
+    <value>Page {0}</value>
+    <comment>Paging text without a total; {0} page.</comment>
+  </data>
+  <data name="EntitiesBack" xml:space="preserve">
+    <value>Back to the list</value>
+    <comment>Link from an entity detail page to the list.</comment>
+  </data>
+  <data name="EntityNotFound" xml:space="preserve">
+    <value>The row was not found.</value>
+    <comment>Entity detail page for an ID that the entity does not have.</comment>
+  </data>
+  <data name="EntityChildrenMore" xml:space="preserve">
+    <value>Only the first {0} rows are shown.</value>
+    <comment>Under a child table with more rows than the limit; {0} is the limit.</comment>
+  </data>
 </root>

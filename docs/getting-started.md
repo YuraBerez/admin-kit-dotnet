@@ -113,6 +113,10 @@ in-memory list, block only), and a third type `member` over ASP.NET Core Identit
 [ASP.NET Core Identity](#aspnet-core-identity)). The rules for stores are in
 [modules.md](modules.md#user-stores).
 
+To show your own EF Core entities (a list with search, filters and paging, and a detail page),
+chain `.AddEntity<TContext, TEntity>(key, e => ...)`. AdminKit reads them through your context and
+adds no table. See [entities.md](entities.md); the sample registers the entity `product`.
+
 To add your own pages, tabs, widgets and actions, write a module and register it with
 `.AddModule<T>()`. See [modules.md](modules.md). The sample has one module in
 [`samples/AdminKit.Sample.Module`](../samples/AdminKit.Sample.Module).

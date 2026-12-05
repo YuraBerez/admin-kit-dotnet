@@ -16,7 +16,7 @@ internal static class AdminReservedIds
     public static FrozenSet<string> All { get; } = new[]
     {
         // Built-in modules.
-        "roles", "admins", "settings", "audit", "users",
+        "roles", "admins", "settings", "audit", "users", "entities",
 
         // Core group and audit prefixes without a module.
         AdminGroup, "auth", "setup",

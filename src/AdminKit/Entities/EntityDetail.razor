@@ -1,0 +1,160 @@
+@page "/entities/{entity}/details"
+@using System.ComponentModel
+@using AdminKit.Authorization
+@using AdminKit.Components
+@using AdminKit.Entities
+@using Microsoft.AspNetCore.Components
+@using Microsoft.AspNetCore.Components.Web
+@using Microsoft.Extensions.Localization
+@using MudBlazor
+@namespace AdminKit.Shell
+@attribute [EditorBrowsable(EditorBrowsableState.Never)]
+@attribute [AdminEntityPermission(AdminEntityVerbs.Read)]
+@inject IAdminEntityService Rows
+@inject AdminEntityCatalog Catalog
+@inject AdminEntityValues Values
+@inject IStringLocalizer<AdminKitStrings> L
+@* One row of a host entity: the title, the fields and the read-only child tables. The route view
+   checked entities.<entity>.read with the registered key; the service checks it again. The ID
+   comes from the query string. A row outside the base scope of the entity is not found. A
+   sensitive member shows as *** unless the admin may update the entity. Every value is text with
+   Razor encoding; a JSON value is preformatted text. Not a contract. *@
+@if (_entity is not null)
+{
+  <AdminPage Title="@(_record?.Title ?? Values.Label(_entity, _entity.DisplayName))" Subtitle="@(_record is null ? null : Values.Label(_entity, _entity.DisplayName))">
+    <Actions>
+      <MudButton Href="@(AdminEntityCatalog.ModuleId + "/" + _entity.Key)" Variant="Variant.Outlined" Class="adminkit-entity-back">@L["EntitiesBack"]</MudButton>
+    </Actions>
+    <ChildContent>
+      @if (_error is not null)
+      {
+        <MudAlert Severity="Severity.Error" Class="adminkit-entity-error">
+          @_error
+          <MudButton Variant="Variant.Outlined" Size="Size.Small" OnClick="LoadAsync" Class="adminkit-entity-retry">@L["EntitiesRetry"]</MudButton>
+        </MudAlert>
+      }
+      else if (!_loaded)
+      {
+        <MudProgressLinear Indeterminate="true" />
+      }
+      else if (_record is null)
+      {
+        <MudText Typo="Typo.body1" Class="adminkit-entity-not-found">@L["EntityNotFound"]</MudText>
+      }
+      else
+      {
+        <MudSimpleTable Dense="true" Class="adminkit-entity-fields">
+          <tbody>
+            @foreach (var field in FieldRows(_record))
+            {
+              <tr data-field="@field.Member.Key">
+                <th>@Values.Label(_entity, field.Member.Label)</th>
+                <td>
+                  @if (field.Json)
+                  {
+                    <pre class="adminkit-entity-json">@field.Text</pre>
+                  }
+                  else
+                  {
+                    @field.Text
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </MudSimpleTable>
+
+        @foreach (var children in _record.Children)
+        {
+          <div class="adminkit-entity-children mt-6" data-children="@children.Set.Key">
+            <MudText Typo="Typo.h6" HtmlTag="h2">@Values.Label(_entity, children.Set.Label)</MudText>
+            @if (children.Rows.Count == 0)
+            {
+              <MudText Typo="Typo.body2" Class="adminkit-entity-children-empty">@L["EntitiesEmpty"]</MudText>
+            }
+            else
+            {
+              <MudSimpleTable Dense="true" Class="mt-2">
+                <thead>
+                  <tr>
+                    @foreach (var column in children.Set.Columns)
+                    {
+                      <th>@Values.Label(_entity, column.Label)</th>
+                    }
+                  </tr>
+                </thead>
+                <tbody>
+                  @foreach (var row in children.Rows)
+                  {
+                    <tr class="adminkit-entity-child-row">
+                      @foreach (var text in ChildCells(children.Set, row))
+                      {
+                        <td>@text</td>
+                      }
+                    </tr>
+                  }
+                </tbody>
+              </MudSimpleTable>
+              @if (children.More)
+              {
+                <MudText Typo="Typo.body2" Class="adminkit-entity-children-more mt-2">@L["EntityChildrenMore", AdminEntityChildSet.Limit]</MudText>
+              }
+            }
+          </div>
+        }
+      }
+    </ChildContent>
+  </AdminPage>
+}
+
+@code {
+    private AdminEntity? _entity;
+    private AdminEntityRecord? _record;
+    private bool _loaded;
+    private string? _error;
+
+    // A JSON value is preformatted text; a masked or empty one is not.
+    private IEnumerable<(AdminEntityMember Member, string Text, bool Json)> FieldRows(AdminEntityRecord record) =>
+        _entity!.DetailMembers.Select((m, i) => (m, Values.Format(_entity, m, record.Values[i], list: false),
+            m.Kind == AdminEntityKind.Json && record.Values[i] is not null && !ReferenceEquals(record.Values[i], AdminEntityValues.Masked)));
+
+    private IEnumerable<string> ChildCells(AdminEntityChildSet set, IReadOnlyList<object?> row) =>
+        set.Columns.Select((c, i) => Values.Format(_entity!, c, row[i], list: true));
+
+    /// <summary>The entity key from the route.</summary>
+    [Parameter]
+    public string Entity { get; set; } = string.Empty;
+
+    /// <summary>The key of the row, as invariant text.</summary>
+    [SupplyParameterFromQuery(Name = "id")]
+    public string? Id { get; set; }
+
+    /// <inheritdoc />
+    protected override async Task OnParametersSetAsync()
+    {
+        _entity = Catalog.Find(Entity);
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _loaded = false;
+        _error = null;
+        _record = null;
+        if (_entity is null)
+        {
+            return;
+        }
+
+        try
+        {
+            _record = Id is null ? null : await Rows.FindAsync(_entity, Id);
+        }
+        catch (AdminEntityException ex)
+        {
+            _error = ex.TimedOut ? L["EntitiesTimeout"] : L["EntitiesFailed"];
+        }
+
+        _loaded = true;
+    }
+}

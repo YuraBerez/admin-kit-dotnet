@@ -91,7 +91,7 @@ public sealed class ShellPageStyleTests(PostgresFixture postgres) : IClassFixtur
         await using var host = await SignInHost.CreateAsync(
             postgres,
             options: new Dictionary<string, string> { ["ProductName"] = ProductName, ["LogoUrl"] = Logo, ["PrimaryColor"] = Brand },
-            extra: new Dictionary<string, string?> { ["AdminKit:TestModule"] = "true", ["AdminKit:UserStores"] = "true" },
+            extra: new Dictionary<string, string?> { ["AdminKit:TestModule"] = "true", ["AdminKit:UserStores"] = "true", ["AdminKit:Entities"] = "true" },
             kestrel: true);
         var secret = await host.EnableTotpAsync(await host.CreateAdminAsync());
         await host.CreateAdminAsync("second@example.com");
@@ -132,6 +132,11 @@ public sealed class ShellPageStyleTests(PostgresFixture postgres) : IClassFixtur
         await page.ClickAsync(".adminkit-user-link");
         await page.Locator(".adminkit-user-header").First.WaitForAsync();
         await CheckAsync(page, "user-detail");
+        await OpenAsync(page, origin, "entities/product", ".adminkit-entities");
+        await CheckAsync(page, "entity-list");
+        await page.ClickAsync(".adminkit-entity-link");
+        await page.Locator(".adminkit-entity-fields").First.WaitForAsync();
+        await CheckAsync(page, "entity-detail");
 
         // The static 404 page has the same theme, without a circuit.
         await page.GotoAsync(origin + "/admin/no-such-page");

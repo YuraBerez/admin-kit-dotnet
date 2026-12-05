@@ -77,6 +77,31 @@ builder.Services.AddAdminKit(o =>
         o.NotifyOldEmail = (c, ct) => c.Services.GetRequiredService<SampleMailer>().SendEmailChangeNoticeAsync(c.User, ct);
         o.SendPasswordReset = (c, ct) => c.Services.GetRequiredService<SampleMailer>().SendPasswordResetAsync(c.User, c.ConfirmedEmail, c.ConfirmedPhoneNumber, c.Token, ct);
     })
+    // A host entity: a list with search, filters, sort and paging, and a detail page with the
+    // variants, read through SampleDbContext (guide: docs/entities.md). The purchase price is
+    // sensitive: the list shows ***, the detail page only to admins that may update products.
+    .AddEntity<SampleDbContext, Product>("product", e =>
+    {
+        e.DisplayName = "Products";
+        e.Operations = AdminEntityOperations.Read | AdminEntityOperations.Update;
+        e.Title(p => p.Name);
+        e.Column(p => p.Name).Search().Sort();
+        e.Column(p => p.Status).Filter();
+        e.Column(p => p.Price).Sort().Filter(AdminFilterKind.Range);
+        e.Column(p => p.UpdatedAt).DefaultSort(descending: true).Filter();
+        e.Field(p => p.Name);
+        e.Field(p => p.Status);
+        e.Field(p => p.Price);
+        e.Field(p => p.PurchasePrice).Sensitive();
+        e.Field(p => p.Attributes);
+        e.Field(p => p.UpdatedAt);
+        e.Children(p => p.Variants, c =>
+        {
+            c.Label = "Variants";
+            c.Column(v => v.Sku, "SKU");
+            c.Column(v => v.Stock);
+        });
+    })
     // The billing module: the catalog page, the dead-letter page, and the "Subscriptions" tab on
     // the customer detail page (customers are StoreBilling subjects of type "user").
     .AddStoreBilling(b => b.MapUserType("customer").UseDeadLetters<SampleDeadLetterStore>());

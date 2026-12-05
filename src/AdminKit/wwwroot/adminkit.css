@@ -682,3 +682,17 @@
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 1.05rem;
 }
+
+/* ---- Entities ---- */
+.adminkit-entity-json {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.8125rem;
+}
+
+.adminkit-entities-paging .adminkit-entities-size {
+  flex: 0 0 8rem;
+  max-width: 8rem;
+}

@@ -79,13 +79,14 @@ internal sealed partial class AdminPermissionEvaluator(
     /// Checks the access rule of a routable page with its route values. A per-type page needs a
     /// signed-in admin, a route value <c>type</c> that is exactly (ordinal) a registered user type
     /// key, else it is not found, and the permission <c>users.&lt;key&gt;.&lt;verb&gt;</c> built from
-    /// the registered key.
+    /// the registered key. A per-entity page does the same with the route value <c>entity</c> and
+    /// the permission <c>entities.&lt;key&gt;.&lt;verb&gt;</c>.
     /// </summary>
     public async Task<AdminPageDecision> CheckPageAsync(ClaimsPrincipal? user, bool isMfaSession, Type page, IReadOnlyDictionary<string, object?> routeValues, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(page);
         ArgumentNullException.ThrowIfNull(routeValues);
-        if (RuleOf(page) is not { Access: AdminPageAccess.UserType } rule)
+        if (RuleOf(page) is not { Access: AdminPageAccess.UserType or AdminPageAccess.Entity } rule)
         {
             return AdminPageDecision.From(await CheckPageAsync(user, isMfaSession, page, cancellationToken).ConfigureAwait(false));
         }
@@ -95,12 +96,15 @@ internal sealed partial class AdminPermissionEvaluator(
             return AdminPageDecision.From(AdminForbiddenReason.NotSignedIn);
         }
 
-        if (!routeValues.TryGetValue("type", out var value) || value is not string text || !registry.UserTypes.TryGetValue(text, out var key))
+        var (parameter, keys, module) = rule.Access == AdminPageAccess.Entity
+            ? ("entity", registry.Entities, Entities.AdminEntityCatalog.ModuleId)
+            : ("type", registry.UserTypes, Users.AdminUserTypeCatalog.ModuleId);
+        if (!routeValues.TryGetValue(parameter, out var value) || value is not string text || !keys.TryGetValue(text, out var key))
         {
             return AdminPageDecision.NotFound;
         }
 
-        var permission = $"{Users.AdminUserTypeCatalog.ModuleId}.{key}.{rule.UserTypeVerb}";
+        var permission = $"{module}.{key}.{rule.UserTypeVerb}";
         return AdminPageDecision.From(await CheckAsync(user, isMfaSession, permission, cancellationToken).ConfigureAwait(false));
     }
 

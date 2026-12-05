@@ -33,7 +33,10 @@ namespace AdminKit.TestHost;
 /// customer store timeout), <c>AdminKit:Billing</c> (the billing module with the user type <c>customer</c>
 /// mapped: <c>true</c> with the in-memory StoreBilling store and its editable catalog, <c>ef</c> with the
 /// EF Core store over <see cref="TestBillingDbContext"/> (the test creates its tables), <c>in-code</c>
-/// with only the in-code catalog, <c>module-only</c> without StoreBilling), <c>Jwt:Key</c> (base64),
+/// with only the in-code catalog, <c>module-only</c> without StoreBilling), <c>AdminKit:Entities</c>
+/// (the entities <c>product</c> and <c>ledger_entry</c> of <see cref="TestShop"/>; the host creates and
+/// seeds their tables in the schema <c>app</c>; <c>AdminKit:EntityDelaySeconds</c> delays every ledger
+/// query and <c>AdminKit:EntityTimeoutSeconds</c> sets the ledger timeout), <c>Jwt:Key</c> (base64),
 /// <c>AdminKit:CodeRoles:&lt;name&gt;</c> (a code role with comma-separated permissions),
 /// <c>AdminKit:AllowUnpersistedDataProtectionKeys</c>, <c>AdminKit:SkipAuditStartCheck</c> (a host
 /// without a database), <c>PersistKeys</c> (default true),
@@ -157,6 +160,12 @@ public sealed class Program
                 .AddUserStore<ReadOnlyUserStore>("partner", t => t.DisplayName = "Partners");
         }
 
+        var entities = configuration.GetValue<bool>("AdminKit:Entities");
+        if (entities)
+        {
+            TestShop.Add(services, adminKit, configuration);
+        }
+
         if (configuration["AdminKit:Billing"] is { Length: > 0 } billing && billing != "false")
         {
             // The tab of a mapped user type needs a registered user type (V17), so the mapping comes with the user stores.
@@ -255,6 +264,11 @@ public sealed class Program
         if (await app.RunAdminKitCommandsAsync(args))
         {
             return;
+        }
+
+        if (entities)
+        {
+            await TestShop.InitializeAsync(app.Services);
         }
 
         app.Use((context, next) =>

@@ -44,6 +44,14 @@ public sealed class DenyMatrixTests(PostgresFixture postgres) : IClassFixture<Po
         new(typeof(UserDetail), "/users/partner/details?id=p-1", "partner"),
         new(typeof(UserDetail), "/users/vendor/details?id=c-1", "vendor"),
         new(typeof(UserDetail), "/users/Customer/details?id=c-1", "Customer"),
+        new(typeof(EntityList), "/entities/product", Entity: "product"),
+        new(typeof(EntityList), "/entities/ledger_entry?f.booked_on.min=2026-11-01&page=2", Entity: "ledger_entry"),
+        new(typeof(EntityList), "/entities/unknown", Entity: "unknown"),
+        new(typeof(EntityList), "/entities/Product", Entity: "Product"),
+        new(typeof(EntityDetail), "/entities/product/details?id=00000000-0000-0000-0000-000000000001", Entity: "product"),
+        new(typeof(EntityDetail), "/entities/ledger_entry/details?id=1", Entity: "ledger_entry"),
+        new(typeof(EntityDetail), "/entities/unknown/details?id=1", Entity: "unknown"),
+        new(typeof(EntityDetail), "/entities/Product/details?id=1", Entity: "Product"),
         new(typeof(CatalogPage), "/billing/catalog"),
         new(typeof(DeadLettersPage), "/billing/dead-letters"),
     ];
@@ -61,8 +69,8 @@ public sealed class DenyMatrixTests(PostgresFixture postgres) : IClassFixture<Po
 
     internal static readonly IReadOnlyDictionary<string, string?> UserStores = new Dictionary<string, string?> { ["AdminKit:UserStores"] = "true" };
 
-    /// <summary>The user stores and the billing module (in-memory StoreBilling store), so the matrix also covers the billing pages.</summary>
-    internal static readonly IReadOnlyDictionary<string, string?> UserStoresAndBilling = new Dictionary<string, string?> { ["AdminKit:UserStores"] = "true", ["AdminKit:Billing"] = "true" };
+    /// <summary>The user stores, the billing module (in-memory StoreBilling store) and the test entities, so the matrix also covers the billing and entity pages.</summary>
+    internal static readonly IReadOnlyDictionary<string, string?> UserStoresAndBilling = new Dictionary<string, string?> { ["AdminKit:UserStores"] = "true", ["AdminKit:Billing"] = "true", ["AdminKit:Entities"] = "true" };
 
     [Fact]
     public async Task The_host_default_policy_is_not_combined_into_a_permission_page()

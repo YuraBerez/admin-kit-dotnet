@@ -13,7 +13,7 @@ namespace AdminKit.Modules;
 internal static class AdminBuiltInModules
 {
     /// <summary>The built-in modules, in their fixed order.</summary>
-    public static IReadOnlyList<IAdminModule> Create() => [new RolesModule(), new AdminsModule(), new SettingsModule(), new AuditModule(), new UsersModule()];
+    public static IReadOnlyList<IAdminModule> Create() => [new RolesModule(), new AdminsModule(), new SettingsModule(), new AuditModule(), new UsersModule(), new EntitiesModule()];
 
     /// <summary>The permissions of the built-in modules (a throwaway set; for tests and seams).</summary>
     public static IReadOnlyList<AdminPermissionDefinition> Permissions { get; } = BuildPermissions();
@@ -84,6 +84,19 @@ internal static class AdminBuiltInModules
         public string Id => Users.AdminUserTypeCatalog.ModuleId;
 
         public string DisplayName => "ModuleUsers";
+
+        public void Configure(IAdminModuleBuilder module) => module.UseStrings<AdminKitStrings>();
+    }
+
+    /// <summary>
+    /// Entities: the host entities. It records nothing itself; every <c>AddEntity</c> call adds the
+    /// permissions, the menu group and the menu link of an entity (<see cref="AdminModuleSet.AddEntity"/>).
+    /// </summary>
+    private sealed class EntitiesModule : IAdminModule
+    {
+        public string Id => Entities.AdminEntityCatalog.ModuleId;
+
+        public string DisplayName => "ModuleEntities";
 
         public void Configure(IAdminModuleBuilder module) => module.UseStrings<AdminKitStrings>();
     }

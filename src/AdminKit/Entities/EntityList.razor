@@ -1,0 +1,483 @@
+@page "/entities/{entity}"
+@using System.ComponentModel
+@using AdminKit.Authorization
+@using AdminKit.Components
+@using AdminKit.Entities
+@using Microsoft.AspNetCore.Components
+@using Microsoft.AspNetCore.Components.Routing
+@using Microsoft.AspNetCore.Components.Web
+@using Microsoft.Extensions.Localization
+@using MudBlazor
+@namespace AdminKit.Shell
+@attribute [EditorBrowsable(EditorBrowsableState.Never)]
+@attribute [AdminEntityPermission(AdminEntityVerbs.Read)]
+@implements IDisposable
+@inject IAdminEntityService Rows
+@inject AdminEntityCatalog Catalog
+@inject AdminEntityValues Values
+@inject NavigationManager Navigation
+@inject IStringLocalizer<AdminKitStrings> L
+@* The rows of one host entity. The route view checked entities.<entity>.read with the registered
+   key; the service checks it again on every call. The query string holds only the Choice,
+   Boolean, number and date filters, the sort and the page: the search text and the text and ID
+   filters can hold personal data, and a GET of the page is in request logs, so they stay in
+   component state. A filter value that does not parse for its column is not applied. Every value
+   is text with Razor encoding; a sensitive member shows as ***. Not a contract. *@
+@if (_entity is not null)
+{
+  <AdminPage Title="@Values.Label(_entity, _entity.DisplayName)">
+    <MudGrid Spacing="2" Class="adminkit-entity-filters">
+      @if (CanSearch)
+      {
+        <MudItem xs="12" md="4">
+          <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" T="string" Value="_search" ValueChanged="SearchChangedAsync" DebounceInterval="300" MaxLength="AdminEntityQuery.MaxSearchLength" Clearable="true" Label="@L["EntitiesSearch"]" Class="adminkit-entity-search" />
+        </MudItem>
+      }
+      @foreach (var column in FilterColumns)
+      {
+        @if (column.FilterKind == AdminFilterKind.Range)
+        {
+          <MudItem xs="6" sm="3" md="2">
+            <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" T="string" Value="@Draft(column.Key + MinSuffix)" ValueChanged="@(v => UrlFilterChangedAsync(column, column.Key + MinSuffix, v))" DebounceInterval="500" Clearable="true" Label="@L["EntitiesFrom", Label(column)]" Placeholder="@Hint(column)" Error="@Invalid(column, Draft(column.Key + MinSuffix))" ErrorText="@L["EntitiesInvalid"]" Class="adminkit-entity-filter" data-filter="@(column.Key + MinSuffix)" />
+          </MudItem>
+          <MudItem xs="6" sm="3" md="2">
+            <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" T="string" Value="@Draft(column.Key + MaxSuffix)" ValueChanged="@(v => UrlFilterChangedAsync(column, column.Key + MaxSuffix, v))" DebounceInterval="500" Clearable="true" Label="@L["EntitiesTo", Label(column)]" Placeholder="@Hint(column)" Error="@Invalid(column, Draft(column.Key + MaxSuffix))" ErrorText="@L["EntitiesInvalid"]" Class="adminkit-entity-filter" data-filter="@(column.Key + MaxSuffix)" />
+          </MudItem>
+        }
+        else if (column.Kind is AdminEntityKind.Choice or AdminEntityKind.Boolean)
+        {
+          <MudItem xs="12" sm="6" md="2">
+            <MudSelect Variant="Variant.Outlined" Margin="Margin.Dense" T="string" Value="@(_view.Raw(column.Key) ?? string.Empty)" ValueChanged="@(v => UrlFilterChangedAsync(column, column.Key, v))" Label="@Label(column)" Class="adminkit-entity-filter" data-filter="@column.Key">
+              <MudSelectItem T="string" Value="@string.Empty">@L["EntitiesAny"]</MudSelectItem>
+              @if (column.Kind == AdminEntityKind.Boolean)
+              {
+                <MudSelectItem T="string" Value="@BoolTrue">@L["UserValueYes"]</MudSelectItem>
+                <MudSelectItem T="string" Value="@BoolFalse">@L["UserValueNo"]</MudSelectItem>
+              }
+              else
+              {
+                @foreach (var name in Enum.GetNames(column.Underlying))
+                {
+                  <MudSelectItem T="string" Value="@name">@Values.Label(_entity, name)</MudSelectItem>
+                }
+              }
+            </MudSelect>
+          </MudItem>
+        }
+        else if (InUrl(column))
+        {
+          <MudItem xs="12" sm="6" md="2">
+            <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" T="string" Value="@Draft(column.Key)" ValueChanged="@(v => UrlFilterChangedAsync(column, column.Key, v))" DebounceInterval="500" Clearable="true" Label="@Label(column)" Error="@Invalid(column, Draft(column.Key))" ErrorText="@L["EntitiesInvalid"]" Class="adminkit-entity-filter" data-filter="@column.Key" />
+          </MudItem>
+        }
+        else
+        {
+          <MudItem xs="12" sm="6" md="2">
+            <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" T="string" Value="@_textFilters.GetValueOrDefault(column.Key)" ValueChanged="@(v => TextFilterChangedAsync(column.Key, v))" DebounceInterval="300" MaxLength="AdminEntityQuery.MaxSearchLength" Clearable="true" Label="@Label(column)" Error="@Invalid(column, _textFilters.GetValueOrDefault(column.Key))" ErrorText="@L["EntitiesInvalid"]" Class="adminkit-entity-filter" data-filter="@column.Key" />
+          </MudItem>
+        }
+      }
+    </MudGrid>
+
+    @if (_error is not null)
+    {
+      <MudAlert Severity="Severity.Error" Class="adminkit-entities-error mt-4">
+        @_error
+        <MudButton Variant="Variant.Outlined" Size="Size.Small" OnClick="LoadAsync" Class="adminkit-entities-retry">@L["EntitiesRetry"]</MudButton>
+      </MudAlert>
+    }
+    else if (_page is null)
+    {
+      <MudProgressLinear Indeterminate="true" Class="mt-4" />
+    }
+    else if (_page.Rows.Count == 0)
+    {
+      <MudText Typo="Typo.body1" Class="adminkit-entities-empty mt-4">@L["EntitiesEmpty"]</MudText>
+    }
+    else
+    {
+      <MudSimpleTable Dense="true" Hover="true" Class="adminkit-entities mt-4">
+        <thead>
+          <tr>
+            @foreach (var column in _entity.Columns)
+            {
+              <th>@Header(column)</th>
+            }
+          </tr>
+        </thead>
+        <tbody>
+          @foreach (var row in _page.Rows)
+          {
+            <tr @key="row.Id" class="adminkit-entity-row" data-id="@row.Id">
+              @foreach (var cell in Cells(row))
+              {
+                <td data-column="@cell.Column.Key">
+                  @if (cell.First)
+                  {
+                    <MudLink Href="@DetailHref(_entity, row.Id)" Class="adminkit-entity-link">@cell.Text</MudLink>
+                  }
+                  else
+                  {
+                    @cell.Text
+                  }
+                </td>
+              }
+            </tr>
+          }
+        </tbody>
+      </MudSimpleTable>
+    }
+
+    @if (_page is not null && _error is null)
+    {
+      <div class="adminkit-entities-paging d-flex flex-wrap align-center gap-2 mt-4">
+        <MudButton Variant="Variant.Outlined" Size="Size.Small" Disabled="@(_view.Page <= 1)" OnClick="@(() => PageChangedAsync(_view.Page - 1))" Class="adminkit-entities-previous">@L["EntitiesPrevious"]</MudButton>
+        <MudText Typo="Typo.body2" Class="adminkit-entities-page">@PageText()</MudText>
+        <MudButton Variant="Variant.Outlined" Size="Size.Small" Disabled="@(!HasNext())" OnClick="@(() => PageChangedAsync(_view.Page + 1))" Class="adminkit-entities-next">@L["EntitiesNext"]</MudButton>
+        <MudSelect Variant="Variant.Outlined" Margin="Margin.Dense" T="int" Value="_view.Size" ValueChanged="SizeChangedAsync" Label="@L["EntitiesPageSize"]" Dense="true" Class="adminkit-entities-size">
+          @foreach (var size in PageSizes)
+          {
+            <MudSelectItem T="int" Value="@size">@size</MudSelectItem>
+          }
+        </MudSelect>
+      </div>
+    }
+  </AdminPage>
+}
+
+@code {
+    internal const string BoolTrue = "true";
+    internal const string BoolFalse = "false";
+    internal const string MinSuffix = ".min";
+    internal const string MaxSuffix = ".max";
+
+    /// <summary>The page sizes of the list.</summary>
+    internal static readonly int[] PageSizes = [25, 50, 100];
+
+    private AdminEntity? _entity;
+    private UrlView _view = UrlView.Default;
+    private string? _search;
+    private Dictionary<string, string> _textFilters = new(StringComparer.Ordinal);
+
+    // URL filter text that does not parse: shown with an error, never in the URL or the query.
+    private Dictionary<string, string> _drafts = new(StringComparer.Ordinal);
+    private AdminEntityPage? _page;
+    private string? _error;
+    private CancellationTokenSource? _load;
+    private int _version;
+
+    private bool CanSearch => _entity!.Columns.Any(c => c.Searchable);
+
+    private IEnumerable<AdminEntityMember> FilterColumns => _entity!.Columns.Where(c => c.FilterKind is not null);
+
+    private string Label(AdminEntityMember column) => Values.Label(_entity!, column.Label);
+
+    private IEnumerable<(AdminEntityMember Column, string Text, bool First)> Cells(AdminEntityRow row) =>
+        _entity!.Columns.Select((c, i) => (c, Values.Format(_entity, c, row.Values[i], list: true), i == 0));
+
+    /// <summary>The entity key from the route.</summary>
+    [Parameter]
+    public string Entity { get; set; } = string.Empty;
+
+    /// <summary>The link to the detail page of a row (the ID goes in the query string).</summary>
+    internal static string DetailHref(AdminEntity entity, string id) =>
+        $"{AdminEntityCatalog.ModuleId}/{entity.Key}/details?id={Uri.EscapeDataString(id)}";
+
+    /// <summary>True when the filter of the column is in the query string (not text or an ID).</summary>
+    internal static bool InUrl(AdminEntityMember column) => column.Kind is not (AdminEntityKind.Text or AdminEntityKind.Id);
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        Navigation.LocationChanged -= OnLocationChanged;
+        _load?.Cancel();
+        _load?.Dispose();
+    }
+
+    /// <inheritdoc />
+    protected override void OnInitialized() => Navigation.LocationChanged += OnLocationChanged;
+
+    /// <inheritdoc />
+    protected override async Task OnParametersSetAsync()
+    {
+        var entity = Catalog.Find(Entity);
+        if (!ReferenceEquals(entity, _entity))
+        {
+            // Another entity: the component state (search, text filters) belongs to the old one.
+            _entity = entity;
+            _search = null;
+            _textFilters = new(StringComparer.Ordinal);
+            _drafts = new(StringComparer.Ordinal);
+            _page = null;
+        }
+
+        if (_entity is null)
+        {
+            return;
+        }
+
+        _view = UrlView.Parse(_entity, new Uri(Navigation.Uri).Query);
+        await LoadAsync();
+    }
+
+    // Back and forward change only the query string: the page reads it again.
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e) => _ = InvokeAsync(async () =>
+    {
+        if (_entity is null || !IsListOf(_entity, e.Location))
+        {
+            return;
+        }
+
+        var view = UrlView.Parse(_entity, new Uri(e.Location).Query);
+        if (view != _view)
+        {
+            _view = view;
+            await LoadAsync();
+            StateHasChanged();
+        }
+    });
+
+    private bool IsListOf(AdminEntity entity, string location) =>
+        string.Equals(new Uri(location).AbsolutePath, new Uri(Navigation.ToAbsoluteUri(AdminEntityCatalog.ModuleId + "/" + entity.Key).AbsoluteUri).AbsolutePath, StringComparison.Ordinal);
+
+    /// <summary>The query of the current state; a value that does not parse is no filter.</summary>
+    internal AdminEntityQuery BuildQuery()
+    {
+        var filters = new Dictionary<string, AdminEntityFilterValue>(StringComparer.Ordinal);
+        foreach (var column in _entity!.Columns.Where(c => c.FilterKind is not null))
+        {
+            if (column.FilterKind == AdminFilterKind.Range)
+            {
+                var min = AdminEntityValues.Parse(column, _view.Raw(column.Key + MinSuffix));
+                var max = AdminEntityValues.Parse(column, _view.Raw(column.Key + MaxSuffix), upper: true);
+                if (min is not null || max is not null)
+                {
+                    filters[column.Key] = new AdminEntityFilterValue(null, min, max);
+                }
+
+                continue;
+            }
+
+            var raw = InUrl(column) ? _view.Raw(column.Key) : _textFilters.GetValueOrDefault(column.Key);
+            if (AdminEntityValues.Parse(column, raw) is { } value)
+            {
+                filters[column.Key] = new AdminEntityFilterValue(value);
+            }
+        }
+
+        var search = _search?.Trim();
+        return new AdminEntityQuery
+        {
+            Search = string.IsNullOrEmpty(search) ? null : search,
+            Filters = filters,
+            SortBy = _view.Sort,
+            SortDescending = _view.Sort is not null && _view.Descending,
+            PageIndex = _view.Page - 1,
+            PageSize = _view.Size,
+        };
+    }
+
+    private Task LoadAsync() => LoadAsync(keep: false);
+
+    private async Task LoadAsync(bool keep)
+    {
+        if (_entity is null)
+        {
+            return;
+        }
+
+        var version = ++_version;
+        _load?.Cancel();
+        _load?.Dispose();
+        _load = new CancellationTokenSource();
+        var token = _load.Token;
+        _error = null;
+        if (!keep)
+        {
+            _page = null;
+        }
+
+        try
+        {
+            var page = await Rows.SearchAsync(_entity, BuildQuery(), token);
+            if (version == _version)
+            {
+                _page = page;
+            }
+        }
+        catch (AdminEntityException ex)
+        {
+            // A stale load that fails is dropped: an escaped exception would end the circuit.
+            if (version == _version)
+            {
+                _error = ex.TimedOut ? L["EntitiesTimeout"] : L["EntitiesFailed"];
+            }
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            // A newer load or the end of the page.
+        }
+    }
+
+    private async Task ChangeViewAsync(UrlView view)
+    {
+        _view = view;
+        Navigation.NavigateTo(_view.ToUri(Navigation, _entity!));
+        await LoadAsync();
+    }
+
+    private async Task SearchChangedAsync(string? value)
+    {
+        _search = value;
+        await ChangeViewAsync(_view with { Page = 1 });
+    }
+
+    private async Task TextFilterChangedAsync(string key, string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            _textFilters.Remove(key);
+        }
+        else
+        {
+            _textFilters[key] = value;
+        }
+
+        await ChangeViewAsync(_view with { Page = 1 });
+    }
+
+    private string? Draft(string name) => _drafts.GetValueOrDefault(name) ?? _view.Raw(name);
+
+    private Task UrlFilterChangedAsync(AdminEntityMember column, string name, string? value)
+    {
+        if (Invalid(column, value))
+        {
+            _drafts[name] = value!;
+            return Task.CompletedTask;
+        }
+
+        _drafts.Remove(name);
+        var filters = new SortedDictionary<string, string>(_view.Filters, StringComparer.Ordinal);
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            filters.Remove(name);
+        }
+        else
+        {
+            filters[name] = value.Trim();
+        }
+
+        return ChangeViewAsync(_view with { Filters = filters, Page = 1 });
+    }
+
+    private Task SortChangedAsync(string key) =>
+        ChangeViewAsync(_view with { Sort = key, Descending = string.Equals(_view.Sort, key, StringComparison.Ordinal) && !_view.Descending, Page = 1 });
+
+    private Task PageChangedAsync(int page) => ChangeViewAsync(_view with { Page = Math.Max(1, page) });
+
+    private Task SizeChangedAsync(int size) => ChangeViewAsync(_view with { Size = PageSizes.Contains(size) ? size : PageSizes[0], Page = 1 });
+
+    private bool HasNext() => _page is { } page && (page.TotalCount is { } total ? (long)_view.Page * _view.Size < total : page.HasMore);
+
+    private string PageText() => _page?.TotalCount is { } total
+        ? L["EntitiesPageOf", _view.Page, Math.Max(1, (total + _view.Size - 1) / _view.Size), total]
+        : L["EntitiesPageN", _view.Page];
+
+    private static bool Invalid(AdminEntityMember column, string? raw) => !string.IsNullOrWhiteSpace(raw) && AdminEntityValues.Parse(column, raw) is null;
+
+    private static string? Hint(AdminEntityMember column) => column.Kind switch
+    {
+        AdminEntityKind.DateTime => "yyyy-MM-dd HH:mm",
+        AdminEntityKind.Date => "yyyy-MM-dd",
+        AdminEntityKind.Time => "HH:mm",
+        _ => null,
+    };
+
+    private RenderFragment Header(AdminEntityMember column)
+    {
+        var title = Values.Label(_entity!, column.Label);
+        if (!column.Sortable)
+        {
+            return builder => builder.AddContent(0, title);
+        }
+
+        return __builder =>
+        {
+            var icon = !string.Equals(_view.Sort, column.Key, StringComparison.Ordinal) ? null : _view.Descending ? Icons.Material.Filled.ArrowDownward : Icons.Material.Filled.ArrowUpward;
+            <MudButton Variant="Variant.Text" Size="Size.Small" EndIcon="@icon" OnClick="@(() => SortChangedAsync(column.Key))" Class="adminkit-entities-sort" data-sort="@column.Key">@title</MudButton>
+        };
+    }
+
+    /// <summary>
+    /// The part of the list state that is in the query string: the filters of the URL kinds
+    /// (<c>f.&lt;key&gt;</c>, <c>f.&lt;key&gt;.min</c>, <c>f.&lt;key&gt;.max</c>) as the admin typed them,
+    /// the sort (<c>sort</c>, <c>dir=desc</c>), the page (1-based) and the page size. A value that does
+    /// not fit the entity is ignored.
+    /// </summary>
+    internal sealed record UrlView(SortedDictionary<string, string> Filters, string? Sort, bool Descending, int Page, int Size)
+    {
+        public const string FilterPrefix = "f.";
+
+        public static UrlView Default { get; } = new(new(StringComparer.Ordinal), null, false, 1, PageSizes[0]);
+
+        public string? Raw(string name) => Filters.GetValueOrDefault(name);
+
+        public static UrlView Parse(AdminEntity entity, string query)
+        {
+            var values = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(query);
+            string? One(string key) => values.TryGetValue(key, out var v) && v.Count == 1 ? v[0] : null;
+
+            var filters = new SortedDictionary<string, string>(StringComparer.Ordinal);
+            foreach (var column in entity.Columns.Where(c => c.FilterKind is not null && InUrl(c)))
+            {
+                var names = column.FilterKind == AdminFilterKind.Range ? new[] { column.Key + MinSuffix, column.Key + MaxSuffix } : [column.Key];
+                foreach (var name in names)
+                {
+                    if (One(FilterPrefix + name) is { } value && AdminEntityValues.Parse(column, value) is not null)
+                    {
+                        filters[name] = value.Trim();
+                    }
+                }
+            }
+
+            var sort = One("sort");
+            if (sort is not null && entity.Column(sort) is not { Sortable: true })
+            {
+                sort = null;
+            }
+
+            var page = int.TryParse(One("page"), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var p) && p >= 1 && p <= AdminEntityService.MaxPageIndex + 1 ? p : 1;
+            var size = int.TryParse(One("size"), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var s) && PageSizes.Contains(s) ? s : PageSizes[0];
+            return new UrlView(filters, sort, sort is not null && One("dir") == "desc", page, size);
+        }
+
+        /// <summary>The list URL of this state; it has no search text and no text or ID filter.</summary>
+        public string ToUri(NavigationManager navigation, AdminEntity entity)
+        {
+            var parameters = new Dictionary<string, object?>(StringComparer.Ordinal)
+            {
+                ["sort"] = Sort,
+                ["dir"] = Sort is not null && Descending ? "desc" : null,
+                ["page"] = Page > 1 ? Page : null,
+                ["size"] = Size != PageSizes[0] ? Size : null,
+            };
+
+            // A filter that was removed must leave the URL: every possible name is set (null removes it).
+            foreach (var column in entity.Columns.Where(c => c.FilterKind is not null && InUrl(c)))
+            {
+                foreach (var name in column.FilterKind == AdminFilterKind.Range ? new[] { column.Key + MinSuffix, column.Key + MaxSuffix } : [column.Key])
+                {
+                    parameters[FilterPrefix + name] = Filters.GetValueOrDefault(name);
+                }
+            }
+
+            return navigation.GetUriWithQueryParameters(navigation.ToAbsoluteUri(AdminEntityCatalog.ModuleId + "/" + entity.Key).AbsoluteUri, parameters);
+        }
+
+        public bool Equals(UrlView? other) =>
+            other is not null && Sort == other.Sort && Descending == other.Descending && Page == other.Page && Size == other.Size
+            && Filters.Count == other.Filters.Count && Filters.All(f => other.Filters.TryGetValue(f.Key, out var v) && v == f.Value);
+
+        public override int GetHashCode() => HashCode.Combine(Sort, Descending, Page, Size, Filters.Count);
+    }
+}

@@ -1,5 +1,6 @@
 using System.Net;
 using AdminKit.Authorization;
+using AdminKit.Entities;
 using AdminKit.Modules;
 using AdminKit.Users;
 using Microsoft.Extensions.DependencyInjection;
@@ -8,7 +9,8 @@ namespace AdminKit.IntegrationTests.Infrastructure;
 
 /// <summary>A routable admin page and a URL that opens it (relative to the admin prefix).</summary>
 /// <param name="UserType">For a per-type page: the <c>type</c> route value of the URL (registered or not).</param>
-internal sealed record DenyCase(Type Page, string Url, string? UserType = null);
+/// <param name="Entity">For a per-entity page: the <c>entity</c> route value of the URL (registered or not).</param>
+internal sealed record DenyCase(Type Page, string Url, string? UserType = null, string? Entity = null);
 
 /// <summary>
 /// Checks every routable admin page against its access rule with real requests. It fails when a
@@ -34,6 +36,16 @@ internal static class AdminDenyMatrix
             Assert.True(userTypes.Types.All(t => types.Contains(t.Key)), $"{page.Name}: a deny-matrix case is missing for a registered user type.");
             Assert.Contains(types, t => t is not null && userTypes.Find(t) is null && userTypes.Find(t.ToLowerInvariant()) is null);
             Assert.Contains(types, t => t is not null && userTypes.Find(t) is null && userTypes.Find(t.ToLowerInvariant()) is not null);
+        }
+
+        // A per-entity page needs a case per registered entity, an unknown key and a registered key in another case.
+        var entities = host.Services.GetRequiredService<AdminEntityCatalog>();
+        foreach (var page in registry.Pages.Values.Where(r => r.Access == AdminPageAccess.Entity).Select(r => r.Page))
+        {
+            var keys = cases.Where(c => c.Page == page).Select(c => c.Entity).ToList();
+            Assert.True(entities.Entities.All(e => keys.Contains(e.Key)), $"{page.Name}: a deny-matrix case is missing for a registered entity.");
+            Assert.Contains(keys, k => k is not null && entities.Find(k) is null && entities.Find(k.ToLowerInvariant()) is null);
+            Assert.Contains(keys, k => k is not null && entities.Find(k) is null && entities.Find(k.ToLowerInvariant()) is not null);
         }
 
         using var client = host.Client();
@@ -69,6 +81,12 @@ internal static class AdminDenyMatrix
             if (rule.Access == AdminPageAccess.UserType)
             {
                 await UserTypeCaseAsync(host, client, db, prefix, url, @case, rule, userTypes, because);
+                continue;
+            }
+
+            if (rule.Access == AdminPageAccess.Entity)
+            {
+                await EntityCaseAsync(host, client, db, url, @case, rule, entities, because);
                 continue;
             }
 
@@ -162,6 +180,36 @@ internal static class AdminDenyMatrix
             var tabOnly = await BodyAsync(client, url, host.AdminCookie(await RoleRows.AdminWithAsync(db, [.. tabs]), mfa: true), because + " (tab permissions only)");
             AssertDeniedContent(tabOnly, because + " (tab permissions only)");
         }
+    }
+
+    // As a per-type page: the route view checks entities.<key>.<verb> and shows the access-denied or not-found content.
+    private static async Task EntityCaseAsync(TestHostFactory host, HttpClient client, string db, string url, DenyCase @case, AdminPageRule rule, AdminEntityCatalog entities, string because)
+    {
+        if (entities.Find(@case.Entity) is not { } entity)
+        {
+            var body = await BodyAsync(client, url, host.AdminCookie(await RoleRows.SuperAdminAsync(db), mfa: true), because + " (unknown entity)");
+            Assert.True(body.Contains("adminkit-route-not-found", StringComparison.Ordinal), $"{because}: an unknown entity must show the not-found content.");
+            Assert.DoesNotContain("adminkit-route-denied", body, StringComparison.Ordinal);
+            return;
+        }
+
+        var permission = entity.Permission(rule.UserTypeVerb!);
+        var other = entities.Entities.First(e => e.Key != entity.Key).Permission(rule.UserTypeVerb!);
+        foreach (var (cookie, who) in new[]
+        {
+            (host.AdminCookie(Guid.NewGuid(), mfa: true), "no roles"),
+            (host.AdminCookie(await RoleRows.AdminWithAsync(db, other), mfa: true), "other entity"),
+        })
+        {
+            var denied = await BodyAsync(client, url, cookie, $"{because} ({who})");
+            Assert.True(
+                denied.Contains("adminkit-route-denied", StringComparison.Ordinal) && !denied.Contains("adminkit-entity-row", StringComparison.Ordinal) && !denied.Contains("adminkit-entity-fields", StringComparison.Ordinal),
+                $"{because} ({who}): expected the access-denied content and no row.");
+        }
+
+        var opened = await BodyAsync(client, url, host.AdminCookie(await RoleRows.AdminWithAsync(db, permission), mfa: true), because + " (holder)");
+        Assert.DoesNotContain("adminkit-route-denied", opened, StringComparison.Ordinal);
+        Assert.DoesNotContain("adminkit-route-not-found", opened, StringComparison.Ordinal);
     }
 
     private static async Task<string> BodyAsync(HttpClient client, string url, string cookie, string because)

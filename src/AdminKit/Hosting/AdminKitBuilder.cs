@@ -1,5 +1,7 @@
+using AdminKit.Entities;
 using AdminKit.Modules;
 using AdminKit.Users;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace AdminKit;
@@ -82,6 +84,48 @@ public sealed class AdminKitBuilder
 
         _modules.AddUserType(AdminUserType.Create(key, typeof(TStore), options));
         Services.AddKeyedScoped<IAdminUserStore, TStore>(key);
+        return this;
+    }
+
+    /// <summary>
+    /// Registers a host entity for the admin. It records at once, in the built-in module
+    /// <c>entities</c>: one permission per enabled operation (<c>entities.&lt;key&gt;.read</c>,
+    /// <c>.create</c>, <c>.update</c>, <c>.delete</c>, <c>.export</c>), the menu link of the entity
+    /// (group Data, or <see cref="AdminEntityOptions{TEntity}.MenuGroup"/>), and the pages
+    /// <c>/entities/&lt;key&gt;</c>. Every read resolves <typeparamref name="TContext"/> in a new DI
+    /// scope, so <c>AddDbContext</c>, <c>AddDbContextPool</c> and <c>AddDbContextFactory</c> all work.
+    /// AdminKit adds no table and no migration for the entity. The rules are checked when the host
+    /// starts, also against the EF model of the context.
+    /// </summary>
+    /// <typeparam name="TContext">The host context that maps the entity.</typeparam>
+    /// <typeparam name="TEntity">The entity type, with exactly one key property of type <see cref="Guid"/>, <see cref="int"/>, <see cref="long"/> or <see cref="string"/>.</typeparam>
+    /// <param name="key">The entity key: <c>^[a-z][a-z0-9_]*$</c>, 1 to 40 characters, unique among the entities.</param>
+    /// <param name="configure">Sets the display name, the columns, the fields and the other options. It runs at once.</param>
+    /// <returns>This builder.</returns>
+    /// <exception cref="InvalidOperationException">Configure threw (the inner exception), or the service provider is already built.</exception>
+    public AdminKitBuilder AddEntity<TContext, TEntity>(string key, Action<AdminEntityOptions<TEntity>> configure)
+        where TContext : DbContext
+        where TEntity : class
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        ArgumentNullException.ThrowIfNull(configure);
+        if (_modules.IsFrozen)
+        {
+            throw new InvalidOperationException(
+                $"AddEntity(\"{key}\") was called after the service provider was built. Add every entity before builder.Build().");
+        }
+
+        var options = new AdminEntityOptions<TEntity>();
+        try
+        {
+            configure(options);
+        }
+        catch (Exception ex)
+        {
+            throw new InvalidOperationException($"AddEntity(\"{key}\"): configure threw an exception. See the inner exception.", ex);
+        }
+
+        _modules.AddEntity(new AdminEntity<TContext, TEntity>(key, options));
         return this;
     }
 }
