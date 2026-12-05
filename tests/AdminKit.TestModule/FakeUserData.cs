@@ -9,6 +9,15 @@ public sealed record FakeUser(string Type, string Id, string DisplayName, string
 {
     /// <summary>The field values.</summary>
     public IReadOnlyDictionary<string, object?> Values { get; init; } = new Dictionary<string, object?>();
+
+    /// <summary>The new email of a change that waits for confirmation.</summary>
+    public string? PendingEmail { get; init; }
+
+    /// <summary>The last sign-in.</summary>
+    public DateTimeOffset? LastSignInAt { get; init; }
+
+    /// <summary>The concurrency token.</summary>
+    public string? Version { get; init; }
 }
 
 /// <summary>What a store saw in its <see cref="IAdminContext"/> during a call.</summary>
@@ -54,6 +63,15 @@ public sealed class FakeUserData
     /// <summary>The count of write calls.</summary>
     public int Writes { get; set; }
 
+    /// <summary>The requests of the write calls that reached the store write (after its find), in order.</summary>
+    public ConcurrentQueue<object> Requests { get; } = new();
+
+    /// <summary>When set, a write of a known user returns this result instead of a success.</summary>
+    public AdminUserResult? WriteResult { get; set; }
+
+    /// <summary>The result of a write of a known user by user ID; before <see cref="WriteResult"/>.</summary>
+    public ConcurrentDictionary<string, AdminUserResult> ResultFor { get; } = new(StringComparer.Ordinal);
+
     /// <summary>The count of store instances.</summary>
     public int Created => Volatile.Read(ref _created);
 
@@ -65,7 +83,13 @@ public sealed class FakeUserData
     {
         var data = new FakeUserData();
         var created = new DateTimeOffset(2026, 1, 2, 3, 4, 0, TimeSpan.Zero);
-        data.Users.Add(new FakeUser("customer", "c-1", "Ada Customer", "ada@example.com", CreatedAt: created) { Values = new Dictionary<string, object?> { ["plan"] = "pro", ["verified"] = true, ["website"] = "https://example.com/ada" } });
+        data.Users.Add(new FakeUser("customer", "c-1", "Ada Customer", "ada@example.com", CreatedAt: created)
+        {
+            Values = new Dictionary<string, object?> { ["plan"] = "pro", ["verified"] = true, ["website"] = "https://example.com/ada", ["score"] = 7L },
+            PendingEmail = "ada.new@example.com",
+            LastSignInAt = created.AddDays(3),
+            Version = "v1",
+        });
         data.Users.Add(new FakeUser("customer", "c/2+x", "Bob Customer", "bob@example.com", IsBlocked: true, CreatedAt: created.AddDays(1)) { Values = new Dictionary<string, object?> { ["plan"] = "free", ["verified"] = false, ["website"] = "javascript:alert(1)" } });
         data.Users.Add(new FakeUser("partner", "p-1", "Pat Partner", "pat@example.com", CreatedAt: created));
         data.Users.Add(new FakeUser("partner", "p|2", "Quinn Partner", "quinn@example.com", CreatedAt: created));

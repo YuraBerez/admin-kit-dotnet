@@ -55,8 +55,8 @@ internal sealed class AdminModuleSet(IServiceCollection services)
 
     /// <summary>
     /// Records a user type and adds its definitions to the built-in module <c>users</c> after that
-    /// module's <c>Configure</c> returned: the permissions of its capabilities, the menu group
-    /// Users (first type) and the menu link of the type. A type with a key that is not valid or
+    /// module's <c>Configure</c> returned: the permissions and the actions of its capabilities,
+    /// the menu group Users (first type) and the menu link of the type. A type with a key that is not valid or
     /// already used adds no definition; the user type catalog reports it on start.
     /// </summary>
     public void AddUserType(AdminUserType type)
@@ -103,6 +103,11 @@ internal sealed class AdminModuleSet(IServiceCollection services)
         if (type.Has(AdminUserCapabilities.Block))
         {
             AddPermission(users, type, AdminUserVerbs.Block, "PermissionUsersBlock", AdminBuiltInRoles.Admin, sensitive: true);
+        }
+
+        foreach (var action in AdminUserActions.For(type))
+        {
+            users.Actions.Add(AdminModuleBuilder.Registration(action, users.Id));
         }
 
         users.MenuLinks.Add(new AdminMenuLinkDefinition(

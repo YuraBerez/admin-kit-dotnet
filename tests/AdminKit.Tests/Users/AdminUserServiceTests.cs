@@ -213,6 +213,19 @@ public sealed class AdminUserServiceTests
     }
 
     [Fact]
+    public async Task A_repeated_id_in_a_page_is_skipped_with_a_warning()
+    {
+        await using var kit = new UserTestKit().AllowRead("customer");
+        kit.Data.ExtraItems = [new AdminUserSummary { Id = "c-1", DisplayName = "Ada again" }, new AdminUserSummary { Id = "C-1", DisplayName = "Other case" }];
+
+        var list = await kit.Users.SearchAsync(kit.Type("customer"), new AdminUserQuery());
+
+        Assert.Equal(["c-1", "c/2+x", "C-1"], list.Items.Select(u => u.Id));
+        Assert.Equal("Ada Customer", list.Items[0].DisplayName);
+        Assert.Single(kit.Logs.Entries, e => e.EventId == 123);
+    }
+
+    [Fact]
     public async Task The_read_only_store_reads_and_a_search_passes_the_checked_query()
     {
         await using var kit = new UserTestKit().AllowRead("customer").AllowRead("readonly");

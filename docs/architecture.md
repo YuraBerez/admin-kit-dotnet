@@ -1089,8 +1089,8 @@ builder.Services.AddAdminKit(o => o.UseNpgsql(cs))
 
 - The built-in `users` module is configured inside `AddAdminKit` with no user type. Each
   `AddUserStore` call adds to it at once: the permission `users.<key>.read` and one permission
-  per capability, the menu group Users (first type) and a menu link `users/<key>` that shows
-  with `users.<key>.read`. The store is a keyed scoped `IAdminUserStore`; AdminKit never resolves
+  per capability, the actions of the capabilities, the menu group Users (first type) and a menu
+  link `users/<key>` that shows with `users.<key>.read`. The store is a keyed scoped `IAdminUserStore`; AdminKit never resolves
   it unkeyed. A call after the container is built throws.
 - The capabilities are the capability interfaces of the store type.
   `AdminUserTypeOptions.Capabilities` can turn one off; a flag that the type does not implement
@@ -1101,7 +1101,8 @@ builder.Services.AddAdminKit(o => o.UseNpgsql(cs))
 - Start checks (with the module checks, in one `OptionsValidationException`): the key rule
   (`^[a-z][a-z0-9_]*$`, 1 to 40 characters, unique, not an AdminKit audit target type), the
   display name, the capabilities, the field rules (key, label, kind, filter kinds, choices,
-  `MaxLength`, `Pattern`, `Min` and `Max`) and `StoreTimeout` (1 second to 5 minutes).
+  `MaxLength`, `Pattern`, `Min` and `Max`) and `StoreTimeout` (1 second to 5 minutes). The user
+  type of a module user tab or action must be a registered type.
 - **Pages.** `/users/{type}` lists the users of a type; `/users/{type}/details?id=...` shows one
   user (#8 PR 2). The ID is in the query string because the router decodes a path segment two
   times: an ID with the text `%2F` would arrive as another ID (spike S2). The pages have the
@@ -1119,7 +1120,42 @@ builder.Services.AddAdminKit(o => o.UseNpgsql(cs))
   token and `StoreTimeout` (default 30 seconds). It stops waiting at the timeout also when the
   store ignores the token; the scope of that call is disposed when the call ends. A store
   exception is logged (user type, operation, user ID; never search text or field values) and
-  the page shows a general error. Items without an ID or display name are skipped.
+  the page shows a general error. Items without an ID or display name, and a repeated ID in a page, are skipped with a warning.
+- **Detail page.** `/users/{type}/details?id=...` renders the header, the profile, the controls
+  and the user tabs (`AdminUserTabs` with `AdminUserRef(type, id)`) only after `FindAsync` of that
+  type's store returned the user; otherwise it shows "not found" and no tab gets the user. The
+  "Edit" button needs `users.<key>.edit` and the capability; the "Change email" button needs the
+  capability and `users.<key>.change_email`, and it shows also when only the MFA step is missing
+  (the write then goes to the step-up page through the layout). The email change is an inline
+  form on the page. The edit form uses text inputs (dates `yyyy-MM-dd`, times in UTC) and lists
+  for Boolean and Choice fields; it sends only the changed fields.
+- **Writes.** `AdminUserService.UpdateProfileAsync` and `RequestEmailChangeAsync` check the input
+  first (field rules per kind, the email, the reason: invalid input is refused before any
+  permission check, store call or audit entry), then `users.<key>.read` and the write permission
+  in a short unit of work (the database path), then run in one child scope:
+  `IAdminAuditLog.WriteAroundAsync` of that scope around a `FindAsync` guard and the store write.
+  When the guard does not find the user, the write method is not called and the audit has
+  `failed` / `not_found`. The result mapper writes `succeeded` with the `after` shape, or
+  `failed` with `not_found`, `invalid (<declared field keys>)`, `conflict` or `rejected`. A store
+  exception or a timeout is `failed` with the exception type name. Shapes: profile edit
+  `{ "changed": [keys], "values": {key: value} }` (values only for `AuditValues` fields) before and
+  after; email change after `{ "pendingConfirmation": true, "oldAddressNotified": bool }`. The
+  audit never holds an email address or the store message.
+- **Actions.** Per type, with the capability: `users.<key>.block` and `users.<key>.unblock`
+  (permission `users.<key>.block`, row and bulk) and `users.<key>.reset_password` (permission
+  `users.<key>.reset_password`, row only: a bulk reset sends many messages and looks like
+  phishing to users). Each has `UserType = <key>`, a confirmation and a required reason. They run
+  through the module action runner (permission per target on the database path, bulk limit 100,
+  one attempted and one result entry per target); the action calls
+  `AdminUserService.SetBlockedAsync` or `SendPasswordResetAsync`, which check `users.<key>.read`
+  and the action permission again and call the store with the `FindAsync` guard in a child scope,
+  without a second audit entry. The result entry has `after` `{ "blocked": bool }` for block and
+  unblock, and the failure reason is the error code (`not_found`, `invalid`, `conflict`,
+  `rejected`) or the store's exception type; the admin sees the store message or a general text,
+  and the store message is never audited. A store result has no success message, so a block
+  shows a general text. The list has a selection column and a bulk action bar, and a row action
+  bar per user; the detail page has the row action bar under the header. Both show only the
+  actions whose permission the admin has.
 - **Type scope.** A store sees and changes only users of its own type. One store class that
   serves several keys reads its key with `[ServiceKey]` and filters by it.
 - A `Url` field value renders as a link only for an absolute `http`, `https` or `mailto` URI.

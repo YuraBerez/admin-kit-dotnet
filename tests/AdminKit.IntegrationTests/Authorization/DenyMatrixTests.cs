@@ -39,6 +39,10 @@ public sealed class DenyMatrixTests(PostgresFixture postgres) : IClassFixture<Po
         new(typeof(UserList), "/users/partner?status=blocked&page=2", "partner"),
         new(typeof(UserList), "/users/vendor", "vendor"),
         new(typeof(UserList), "/users/Customer", "Customer"),
+        new(typeof(UserDetail), "/users/customer/details?id=c-1", "customer"),
+        new(typeof(UserDetail), "/users/partner/details?id=p-1", "partner"),
+        new(typeof(UserDetail), "/users/vendor/details?id=c-1", "vendor"),
+        new(typeof(UserDetail), "/users/Customer/details?id=c-1", "Customer"),
     ];
 
     [Fact]

@@ -25,7 +25,8 @@ namespace AdminKit.TestHost;
 /// <c>ConnectionStrings:AdminKitMigrations</c>, <c>AdminKit:ApplyMigrationsOnStart</c>,
 /// <c>AdminKit:MigrationsGrantTo</c>, <c>AdminKit:Prefix</c>, <c>AdminKit:TestModule</c> (adds the
 /// module <c>TestAdminModule</c>), <c>AdminKit:UserStores</c> (adds the user types <c>customer</c> and
-/// <c>partner</c> over the seeded <c>FakeUserData</c>), <c>Jwt:Key</c> (base64),
+/// <c>partner</c> over the seeded <c>FakeUserData</c>; <c>AdminKit:UserStoreTimeoutSeconds</c> sets the
+/// customer store timeout), <c>Jwt:Key</c> (base64),
 /// <c>AdminKit:CodeRoles:&lt;name&gt;</c> (a code role with comma-separated permissions),
 /// <c>AdminKit:AllowUnpersistedDataProtectionKeys</c>, <c>AdminKit:SkipAuditStartCheck</c> (a host
 /// without a database), <c>PersistKeys</c> (default true),
@@ -139,6 +140,7 @@ public sealed class Program
                 .AddUserStore<FakeUserStore>("customer", t =>
                 {
                     t.DisplayName = "Customers";
+                    t.StoreTimeout = TimeSpan.FromSeconds(configuration.GetValue("AdminKit:UserStoreTimeoutSeconds", 30));
                     foreach (var field in FakeUserTypes.CustomerFields)
                     {
                         t.Fields.Add(field);

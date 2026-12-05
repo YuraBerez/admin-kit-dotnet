@@ -1,0 +1,519 @@
+@page "/users/{type}/details"
+@using System.ComponentModel
+@using AdminKit.Authorization
+@using AdminKit.Components
+@using AdminKit.Users
+@using Microsoft.AspNetCore.Components
+@using Microsoft.AspNetCore.Components.Web
+@using Microsoft.Extensions.Localization
+@using MudBlazor
+@namespace AdminKit.Shell
+@attribute [EditorBrowsable(EditorBrowsableState.Never)]
+@attribute [AdminUserTypePermission(AdminUserVerbs.Read)]
+@implements IDisposable
+@inject IAdminUserService Users
+@inject AdminUserTypeCatalog Catalog
+@inject AdminUserValues Values
+@inject AdminAuthorization Access
+@inject IStringLocalizer<AdminKitStrings> L
+@* One user of a type: the header with the row actions, the profile with the edit form, the email
+   change and the user tabs. The route view checked users.<type>.read with the registered key; the service checks
+   every call again (writes on the database path). The ID comes from the query string (spike S2).
+   The header, the profile, the controls and the tabs render only after the store of this type
+   found the user (type scope). The forms run the same checks as the service. A denied write
+   (AdminForbiddenException, also a missing MFA step) is not caught: the layout handles it and
+   sends the browser to the step-up page. Every value is text with Razor encoding; a Url value is
+   a link only for http, https and mailto. Not a contract. *@
+@if (_type is not null)
+{
+  <AdminPage Title="@(_user?.DisplayName ?? Values.Label(_type, _type.DisplayName))">
+    <Actions>
+      <MudButton Href="@ListHref(_type)" Variant="Variant.Text" Class="adminkit-user-back">@L["UsersBack"]</MudButton>
+      @if (_user is not null && _canChangeEmail && !_emailOpen)
+      {
+        <MudButton Variant="Variant.Outlined" OnClick="OpenEmail" Disabled="_busy" Class="adminkit-user-change-email">@L["UserChangeEmail"]</MudButton>
+      }
+    </Actions>
+    <ChildContent>
+      @if (_message is not null)
+      {
+        <MudAlert Severity="_severity" Class="adminkit-user-message mb-4">
+          @_message
+          @if (_offerReload)
+          {
+            <MudButton Variant="Variant.Text" Size="Size.Small" OnClick="ReloadAsync" Class="adminkit-user-reload">@L["UserReload"]</MudButton>
+          }
+        </MudAlert>
+      }
+      @if (_loadError is not null)
+      {
+        <MudAlert Severity="Severity.Error" Class="adminkit-user-error">
+          @_loadError
+          <MudButton Variant="Variant.Text" Size="Size.Small" OnClick="ReloadAsync" Class="adminkit-user-retry">@L["UsersRetry"]</MudButton>
+        </MudAlert>
+      }
+      else if (!_loaded)
+      {
+        <MudProgressLinear Indeterminate="true" />
+      }
+      else if (_user is null)
+      {
+        <MudText Typo="Typo.body1" Class="adminkit-user-not-found">@L["UserNotFound"]</MudText>
+      }
+      else
+      {
+        <MudSimpleTable Dense="true" Class="adminkit-user-header">
+          <tbody>
+            <tr>
+              <th>@L["Email"]</th>
+              <td>
+                <span class="adminkit-user-email">@_user.Email</span>
+                @if (_user.PendingEmail is { Length: > 0 } pending)
+                {
+                  <MudChip T="string" Size="Size.Small" Color="Color.Info" Class="adminkit-user-pending ml-2">@L["UserEmailPending", pending]</MudChip>
+                }
+              </td>
+            </tr>
+            @if (_user.EmailConfirmed is { } confirmed)
+            {
+              <tr><th>@L["UserEmailConfirmed"]</th><td class="adminkit-user-confirmed">@(confirmed ? L["UserValueYes"] : L["UserValueNo"])</td></tr>
+            }
+            <tr>
+              <th>@L["UsersStatus"]</th>
+              <td>
+                @if (_user.IsBlocked)
+                {
+                  <MudChip T="string" Size="Size.Small" Color="Color.Error" Class="adminkit-user-blocked">@L["UsersBlocked"]</MudChip>
+                }
+                else
+                {
+                  <MudChip T="string" Size="Size.Small" Class="adminkit-user-active">@L["UsersActive"]</MudChip>
+                }
+              </td>
+            </tr>
+            <tr><th>@L["UsersCreated"]</th><td>@AdminUserValues.Time(_user.CreatedAt)</td></tr>
+            <tr><th>@L["UserLastSignIn"]</th><td>@AdminUserValues.Time(_user.LastSignInAt)</td></tr>
+          </tbody>
+        </MudSimpleTable>
+
+        @ActionBar
+
+        @if (_emailOpen)
+        {
+          <div class="adminkit-user-email-form mt-4">
+            <MudText Typo="Typo.h6" HtmlTag="h2">@L["UserChangeEmail"]</MudText>
+            <MudText Typo="Typo.body2" Class="adminkit-user-email-text">@L["UserChangeEmailText"]</MudText>
+            @if (!_type.NotifiesOldEmail)
+            {
+              <MudText Typo="Typo.body2" Class="adminkit-user-email-old">@L["UserChangeEmailOldNotTold"]</MudText>
+            }
+            <MudTextField T="string" Value="_newEmail" ValueChanged="@(v => _newEmail = v)" Immediate="true" MaxLength="AdminUserEdits.MaxEmailLength" Label="@L["UserNewEmail"]" Error="@(_emailError is not null)" ErrorText="@_emailError" Class="adminkit-user-new-email" />
+            <MudTextField T="string" Value="_emailReason" ValueChanged="@(v => _emailReason = v)" Immediate="true" MaxLength="AdminUserEdits.MaxReasonLength" Label="@L["UserReason"]" Error="@(_emailReasonError is not null)" ErrorText="@_emailReasonError" Class="adminkit-user-email-reason" />
+            <div class="mt-2">
+              <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="RequestEmailChangeAsync" Disabled="_busy" Class="adminkit-user-email-run mr-2">@L["UserChangeEmailRun"]</MudButton>
+              <MudButton Variant="Variant.Text" OnClick="CloseEmail" Disabled="_busy" Class="adminkit-user-email-cancel">@L["Cancel"]</MudButton>
+            </div>
+          </div>
+        }
+
+        <MudText Typo="Typo.h6" HtmlTag="h2" Class="mt-6">@L["UserProfile"]</MudText>
+        @if (_type.Fields.Count == 0)
+        {
+          <MudText Typo="Typo.body2" Class="adminkit-user-no-fields">@L["UserNoFields"]</MudText>
+        }
+        else if (!_editing)
+        {
+          <MudSimpleTable Dense="true" Class="adminkit-user-profile">
+            <tbody>
+              @foreach (var field in _type.Fields)
+              {
+                <tr data-field="@field.Key"><th>@Values.Label(_type, field.Label)</th><td>@Value(field, _user.Values.GetValueOrDefault(field.Key))</td></tr>
+              }
+            </tbody>
+          </MudSimpleTable>
+          @if (_canEdit)
+          {
+            <MudButton Variant="Variant.Outlined" OnClick="OpenEdit" Disabled="_busy" Class="adminkit-user-edit mt-2">@L["UserEdit"]</MudButton>
+          }
+        }
+        else
+        {
+          <div class="adminkit-user-edit-form">
+            @foreach (var field in _type.Fields.Where(f => f.Editable))
+            {
+              @Input(field)
+            }
+            <MudTextField T="string" Value="_editReason" ValueChanged="@(v => _editReason = v)" Immediate="true" MaxLength="AdminUserEdits.MaxReasonLength" Label="@L["UserReasonOptional"]" Error="@(_editReasonError is not null)" ErrorText="@_editReasonError" Class="adminkit-user-edit-reason" />
+            <div class="mt-2">
+              <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync" Disabled="@(_busy || !HasChanges())" Class="adminkit-user-save mr-2">@L["Save"]</MudButton>
+              <MudButton Variant="Variant.Text" OnClick="CloseEdit" Disabled="_busy" Class="adminkit-user-edit-cancel">@L["Cancel"]</MudButton>
+            </div>
+          </div>
+        }
+
+        @Tabs
+      }
+    </ChildContent>
+  </AdminPage>
+}
+
+@code {
+    private AdminUserType? _type;
+    private AdminUserDetails? _user;
+    private AdminUserRef? _ref;
+    private bool _loaded;
+    private string? _loadError;
+    private bool _canEdit;
+    private bool _canChangeEmail;
+    private bool _busy;
+    private string? _message;
+    private Severity _severity;
+    private bool _offerReload;
+    private CancellationTokenSource? _load;
+
+    // The edit form: the text of each editable field, the text that the loaded user gave, the errors by field.
+    private bool _editing;
+    private Dictionary<string, string> _form = new(StringComparer.Ordinal);
+    private Dictionary<string, string> _original = new(StringComparer.Ordinal);
+    private Dictionary<string, string> _fieldErrors = new(StringComparer.Ordinal);
+    private string? _editReason;
+    private string? _editReasonError;
+
+    // The email change.
+    private bool _emailOpen;
+    private string? _newEmail;
+    private string? _emailReason;
+    private string? _emailError;
+    private string? _emailReasonError;
+
+    /// <summary>The user type key from the route.</summary>
+    [Parameter]
+    public string Type { get; set; } = string.Empty;
+
+    /// <summary>The user ID from the query string (<c>?id=</c>, percent-encoded).</summary>
+    [SupplyParameterFromQuery(Name = "id")]
+    public string? Id { get; set; }
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        _load?.Cancel();
+        _load?.Dispose();
+    }
+
+    /// <inheritdoc />
+    protected override async Task OnParametersSetAsync()
+    {
+        _type = Catalog.Find(Type);
+        _user = null;
+        _ref = null;
+        _loaded = false;
+        _message = null;
+        _offerReload = false;
+        CloseEdit();
+        CloseEmail();
+        if (_type is not null)
+        {
+            await LoadAsync();
+        }
+    }
+
+    private static string ListHref(AdminUserType type) => AdminUserTypeCatalog.ModuleId + "/" + type.Key;
+
+    // AdminUserTabs is internal, so it is not a markup tag. It gets the user only after the store of this type found it.
+    private RenderFragment Tabs => builder =>
+    {
+        if (_ref is null)
+        {
+            return;
+        }
+
+        builder.OpenComponent<AdminUserTabs>(0);
+        builder.SetKey(_ref);
+        builder.AddComponentParameter(1, nameof(AdminUserTabs.User), _ref);
+        builder.CloseComponent();
+    };
+
+    // AdminActionBar is internal too: the row actions of the user (block, unblock, reset password, module actions).
+    // Keyed by the user, so a reload after a run keeps the bar and its result.
+    private RenderFragment ActionBar => builder =>
+    {
+        if (_ref is null)
+        {
+            return;
+        }
+
+        builder.OpenComponent<AdminActionBar>(0);
+        builder.SetKey(_ref);
+        builder.AddComponentParameter(1, nameof(AdminActionBar.Targets), (IReadOnlyList<AdminUserRef>)[_ref]);
+        builder.AddComponentParameter(2, nameof(AdminActionBar.OnCompleted), EventCallback.Factory.Create(this, AfterActionAsync));
+        builder.CloseComponent();
+    };
+
+    // An action changed the user (for example the status): load it again, without closing the bar.
+    private Task AfterActionAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        var type = _type!;
+        _load?.Cancel();
+        _load?.Dispose();
+        _load = new CancellationTokenSource();
+        var token = _load.Token;
+        _loadError = null;
+        try
+        {
+            _user = await Users.FindAsync(type, Id ?? string.Empty, token);
+        }
+        catch (AdminUserStoreException ex)
+        {
+            _user = null;
+            _loadError = ex.TimedOut ? L["UsersTimeout"] : L["UserLoadFailed"];
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            // A newer load or the end of the page.
+            return;
+        }
+
+        _loaded = true;
+        _ref = _user is null ? null : new AdminUserRef(type.Key, _user.Id);
+        _canEdit = _user is not null && type.Has(AdminUserCapabilities.EditProfile) && type.Fields.Any(f => f.Editable)
+            && await Access.HasPermissionAsync(type.Permission(AdminUserVerbs.Edit), token);
+
+        // Shown also when only the MFA step is missing: the click then goes to the step-up page.
+        _canChangeEmail = _user is not null && type.Has(AdminUserCapabilities.ChangeEmail)
+            && await Access.CheckAsync(type.Permission(AdminUserVerbs.ChangeEmail), token) is null or AdminForbiddenReason.MfaRequired;
+    }
+
+    private async Task ReloadAsync()
+    {
+        _message = null;
+        _offerReload = false;
+        CloseEdit();
+        CloseEmail();
+        await LoadAsync();
+    }
+
+    private void OpenEdit()
+    {
+        _message = null;
+        _original = _type!.Fields.Where(f => f.Editable).ToDictionary(f => f.Key, f => AdminUserEdits.ToText(f, _user!.Values.GetValueOrDefault(f.Key)), StringComparer.Ordinal);
+        _form = new Dictionary<string, string>(_original, StringComparer.Ordinal);
+        _fieldErrors = new(StringComparer.Ordinal);
+        _editReason = null;
+        _editReasonError = null;
+        _editing = true;
+    }
+
+    private void CloseEdit()
+    {
+        _editing = false;
+        _fieldErrors = new(StringComparer.Ordinal);
+        _editReason = null;
+        _editReasonError = null;
+    }
+
+    private void OpenEmail()
+    {
+        _message = null;
+        _newEmail = null;
+        _emailReason = null;
+        _emailError = null;
+        _emailReasonError = null;
+        _emailOpen = true;
+    }
+
+    private void CloseEmail()
+    {
+        _emailOpen = false;
+        _newEmail = null;
+        _emailReason = null;
+        _emailError = null;
+        _emailReasonError = null;
+    }
+
+    private bool HasChanges() => _form.Any(f => !string.Equals(f.Value, _original.GetValueOrDefault(f.Key), StringComparison.Ordinal));
+
+    /// <summary>The changed fields as values of their kinds; the fields that fail a check go to <paramref name="errors"/>.</summary>
+    internal Dictionary<string, object?> Changes(Dictionary<string, string> errors)
+    {
+        var changes = new Dictionary<string, object?>(StringComparer.Ordinal);
+        foreach (var field in _type!.Fields.Where(f => f.Editable))
+        {
+            var text = _form.GetValueOrDefault(field.Key);
+            if (string.Equals(text, _original.GetValueOrDefault(field.Key), StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            if (!AdminUserEdits.TryParse(field, text, out var value))
+            {
+                errors[field.Key] = FieldError(field, AdminUserEdits.FieldInvalid);
+            }
+            else if (AdminUserEdits.Check(field, value) is { } error)
+            {
+                errors[field.Key] = FieldError(field, error);
+            }
+            else
+            {
+                changes[field.Key] = value;
+            }
+        }
+
+        return changes;
+    }
+
+    private string FieldError(AdminUserField field, string key) => L[key, AdminUserEdits.MaxLength(field)].Value;
+
+    private async Task SaveAsync()
+    {
+        var errors = new Dictionary<string, string>(StringComparer.Ordinal);
+        var changes = Changes(errors);
+        _fieldErrors = errors;
+        _editReasonError = AdminUserEdits.CheckReason(_editReason, required: false, out _) is { } reasonError ? L[reasonError].Value : null;
+        if (errors.Count > 0 || _editReasonError is not null || changes.Count == 0)
+        {
+            return;
+        }
+
+        var type = _type!;
+        var user = _user!;
+        await WriteAsync(() => Users.UpdateProfileAsync(type, user, changes, _editReason), "UserProfileSaved", CloseEdit);
+    }
+
+    private async Task RequestEmailChangeAsync()
+    {
+        var email = _newEmail?.Trim();
+        _emailError = AdminUserEdits.CheckEmail(email, _user!.Email) is { } emailError ? L[emailError].Value : null;
+        _emailReasonError = AdminUserEdits.CheckReason(_emailReason, required: true, out _) is { } reasonError ? L[reasonError].Value : null;
+        if (_emailError is not null || _emailReasonError is not null)
+        {
+            return;
+        }
+
+        var type = _type!;
+        var user = _user;
+        var reason = _emailReason!;
+        await WriteAsync(() => Users.RequestEmailChangeAsync(type, user, email!, reason), "UserEmailChangeRequested", CloseEmail);
+    }
+
+    // A store result or error shows as a message; field errors of declared fields show on their inputs.
+    private async Task WriteAsync(Func<Task<AdminUserResult>> write, string doneKey, Action close)
+    {
+        _busy = true;
+        _message = null;
+        _offerReload = false;
+        AdminUserResult result;
+        try
+        {
+            result = await write();
+        }
+        catch (AdminUserStoreException ex)
+        {
+            Show(Severity.Error, ex.TimedOut ? L["UserWriteTimeout"] : L["UserWriteFailed"], reload: ex.TimedOut);
+            return;
+        }
+        finally
+        {
+            _busy = false;
+        }
+
+        var type = _type!;
+        switch (result.Error)
+        {
+            case AdminUserError.None:
+                close();
+                Show(Severity.Success, L[doneKey], reload: false);
+                await LoadAsync();
+                break;
+            case AdminUserError.NotFound:
+                Show(Severity.Error, L["UserWriteNotFound"], reload: true);
+                break;
+            case AdminUserError.Invalid:
+                foreach (var (key, message) in result.FieldErrors)
+                {
+                    if (_editing && type.Field(key) is { Editable: true })
+                    {
+                        _fieldErrors[key] = Values.Label(type, message);
+                    }
+                }
+
+                Show(Severity.Error, StoreText(result.Message, "UserWriteInvalid"), reload: false);
+                break;
+            case AdminUserError.Conflict:
+                Show(Severity.Error, StoreText(result.Message, "UserWriteConflict"), reload: true);
+                break;
+            default:
+                Show(Severity.Error, StoreText(result.Message, "UserWriteRejected"), reload: false);
+                break;
+        }
+    }
+
+    private string StoreText(string? message, string fallback) => string.IsNullOrWhiteSpace(message) ? L[fallback] : Values.Label(_type!, message);
+
+    private void Show(Severity severity, string message, bool reload)
+    {
+        _severity = severity;
+        _message = message;
+        _offerReload = reload;
+    }
+
+    private void SetField(string key, string? value)
+    {
+        _form[key] = value ?? string.Empty;
+        _fieldErrors.Remove(key);
+    }
+
+    private RenderFragment Input(AdminUserField field) => __builder =>
+    {
+        // A time is stored and shown in UTC; the label says so, so a local time is not saved as UTC.
+        var label = field.Kind == AdminUserFieldKind.DateTime ? L["UserFieldUtc", Values.Label(_type!, field.Label)].Value : Values.Label(_type!, field.Label);
+        var error = _fieldErrors.GetValueOrDefault(field.Key);
+        var css = "adminkit-user-input adminkit-user-input-" + field.Key;
+        if (field.Kind is AdminUserFieldKind.Boolean or AdminUserFieldKind.Choice)
+        {
+            <MudSelect T="string" Value="@_form.GetValueOrDefault(field.Key, string.Empty)" ValueChanged="@(v => SetField(field.Key, v))" Label="@label" Required="field.Required" Error="@(error is not null)" ErrorText="@error" Class="@css">
+              <MudSelectItem T="string" Value="@string.Empty">@AdminUserValues.Empty</MudSelectItem>
+              @if (field.Kind == AdminUserFieldKind.Boolean)
+              {
+                <MudSelectItem T="string" Value="@("true")">@L["UserValueYes"]</MudSelectItem>
+                <MudSelectItem T="string" Value="@("false")">@L["UserValueNo"]</MudSelectItem>
+              }
+              else
+              {
+                @foreach (var choice in field.Choices)
+                {
+                  <MudSelectItem T="string" Value="@choice.Value">@Values.Label(_type!, choice.Label)</MudSelectItem>
+                }
+              }
+            </MudSelect>
+        }
+        else
+        {
+            var inputType = field.Kind switch
+            {
+                AdminUserFieldKind.Date => InputType.Date,
+                AdminUserFieldKind.DateTime => InputType.DateTimeLocal,
+                AdminUserFieldKind.Url => InputType.Url,
+                AdminUserFieldKind.Phone => InputType.Telephone,
+                _ => InputType.Text,
+            };
+            int? maxLength = AdminUserTypeCatalog.IsTextKind(field.Kind) ? AdminUserEdits.MaxLength(field) : null;
+            <MudTextField T="string" Value="@_form.GetValueOrDefault(field.Key, string.Empty)" ValueChanged="@(v => SetField(field.Key, v))" Immediate="true" InputType="inputType" Lines="@(field.Kind == AdminUserFieldKind.MultilineText ? 4 : 1)" MaxLength="@(maxLength ?? 524288)" Label="@label" Required="field.Required" Error="@(error is not null)" ErrorText="@error" Class="@css" />
+        }
+    };
+
+    private RenderFragment Value(AdminUserField field, object? value) => __builder =>
+    {
+        var text = Values.Format(_type!, field, value);
+        if (field.Kind == AdminUserFieldKind.Url && AdminUserValues.SafeLink(value) is { } uri)
+        {
+            <a href="@uri.AbsoluteUri" target="_blank" rel="noopener noreferrer nofollow" class="adminkit-user-url">@text</a>
+        }
+        else
+        {
+            @text
+        }
+    };
+}

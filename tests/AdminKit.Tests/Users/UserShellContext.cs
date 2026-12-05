@@ -2,6 +2,7 @@ using AdminKit.Authorization;
 using AdminKit.Modules;
 using AdminKit.TestModule;
 using AdminKit.Tests.Authorization;
+using AdminKit.Tests.Modules;
 using AdminKit.Tests.Shell;
 using AdminKit.Users;
 using Microsoft.Extensions.DependencyInjection;
@@ -23,8 +24,55 @@ internal sealed class FakeUserService : IAdminUserService
         return Throw is { } exception ? Task.FromException<AdminUserList>(exception) : Task.FromResult(List(type, query));
     }
 
-    public Task<AdminUserDetails?> FindAsync(AdminUserType type, string userId, CancellationToken cancellationToken = default) =>
-        Task.FromResult<AdminUserDetails?>(null);
+    public List<(string Type, string UserId)> Finds { get; } = [];
+
+    /// <summary>The user that a find returns, by ID (null: not found).</summary>
+    public Func<AdminUserType, string, AdminUserDetails?> Find { get; set; } = (_, _) => null;
+
+    public Exception? FindThrows { get; set; }
+
+    public List<(AdminUserDetails User, IReadOnlyDictionary<string, object?> Changes, string? Reason)> ProfileChanges { get; } = [];
+
+    public List<(AdminUserDetails User, string NewEmail, string Reason)> EmailChanges { get; } = [];
+
+    /// <summary>The result of a write.</summary>
+    public AdminUserResult WriteResult { get; set; } = AdminUserResult.Success();
+
+    /// <summary>Thrown by a write when set.</summary>
+    public Exception? WriteThrows { get; set; }
+
+    public Task<AdminUserDetails?> FindAsync(AdminUserType type, string userId, CancellationToken cancellationToken = default)
+    {
+        Finds.Add((type.Key, userId));
+        return FindThrows is { } exception ? Task.FromException<AdminUserDetails?>(exception) : Task.FromResult(Find(type, userId));
+    }
+
+    public Task<AdminUserResult> UpdateProfileAsync(AdminUserType type, AdminUserDetails loaded, IReadOnlyDictionary<string, object?> changes, string? reason, CancellationToken cancellationToken = default)
+    {
+        ProfileChanges.Add((loaded, changes, reason));
+        return WriteThrows is { } exception ? Task.FromException<AdminUserResult>(exception) : Task.FromResult(WriteResult);
+    }
+
+    public Task<AdminUserResult> RequestEmailChangeAsync(AdminUserType type, AdminUserDetails loaded, string newEmail, string reason, CancellationToken cancellationToken = default)
+    {
+        EmailChanges.Add((loaded, newEmail, reason));
+        return WriteThrows is { } exception ? Task.FromException<AdminUserResult>(exception) : Task.FromResult(WriteResult);
+    }
+
+    /// <summary>The action writes: (type, user ID, operation, reason).</summary>
+    public List<(string Type, string UserId, string Operation, string Reason)> ActionWrites { get; } = [];
+
+    public Task<AdminUserResult> SetBlockedAsync(AdminUserType type, string userId, bool blocked, string reason, CancellationToken cancellationToken = default)
+    {
+        ActionWrites.Add((type.Key, userId, blocked ? "block" : "unblock", reason));
+        return WriteThrows is { } exception ? Task.FromException<AdminUserResult>(exception) : Task.FromResult(WriteResult);
+    }
+
+    public Task<AdminUserResult> SendPasswordResetAsync(AdminUserType type, string userId, string reason, CancellationToken cancellationToken = default)
+    {
+        ActionWrites.Add((type.Key, userId, "reset_password", reason));
+        return WriteThrows is { } exception ? Task.FromException<AdminUserResult>(exception) : Task.FromResult(WriteResult);
+    }
 }
 
 /// <summary>The shell context with the user types <c>customer</c> (fields) and <c>partner</c>, their read permissions and a fake user service.</summary>
@@ -47,6 +95,33 @@ public abstract class UserShellContext : ShellTestContext
         Services.AddSingleton(Registry());
         Services.AddSingleton<IAdminUserService>(UserService);
         Services.AddSingleton<AdminUserValues>();
+
+        // The action bars: the real runner with the real unit on the fake database and an in-memory audit.
+        Services.AddSingleton<IAdminUnitOfWork>(sp => sp.GetRequiredService<AdminKit.Data.AdminUnitOfWork>());
+        Services.AddSingleton<IAdminAuditLog>(Audit);
+        Services.AddScoped<AdminActionRunner>();
+    }
+
+    internal FakeAuditLog Audit { get; } = new();
+
+    /// <summary>Uses a module catalog with the built-in actions of the user types (customer: block, unblock, reset password; partner: none).</summary>
+    internal AdminModuleCatalog UseUserActions()
+    {
+        var set = new AdminModuleSet(new ServiceCollection());
+        foreach (var module in AdminBuiltInModules.Create())
+        {
+            set.Add(module, isBuiltIn: true);
+        }
+
+        foreach (var type in Catalog.Types)
+        {
+            set.AddUserType(type);
+        }
+
+        var catalog = AdminModuleCatalog.Build(set.Freeze(), null);
+        Assert.Empty(catalog.Errors);
+        Services.AddSingleton(catalog);
+        return catalog;
     }
 
     internal AdminUserTypeCatalog Catalog { get; }
@@ -58,7 +133,10 @@ public abstract class UserShellContext : ShellTestContext
             .. AdminBuiltInModules.Permissions,
             .. EvaluatorKit.TestPermissions,
             new("users.customer.read", "users", "PermissionUsersRead", AdminBuiltInRoles.Admin | AdminBuiltInRoles.Manager),
+            new("users.customer.edit", "users", "PermissionUsersEdit", AdminBuiltInRoles.Admin),
+            new("users.customer.change_email", "users", "PermissionUsersChangeEmail", AdminBuiltInRoles.Admin, Sensitive: true),
             new("users.customer.block", "users", "PermissionUsersBlock", AdminBuiltInRoles.Admin, Sensitive: true),
+            new("users.customer.reset_password", "users", "PermissionUsersResetPassword", AdminBuiltInRoles.Admin, Sensitive: true),
             new("users.partner.read", "users", "PermissionUsersRead", AdminBuiltInRoles.Admin | AdminBuiltInRoles.Manager),
         ],
         [],

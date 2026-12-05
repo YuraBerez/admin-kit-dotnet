@@ -148,6 +148,20 @@ internal static class AdminDenyMatrix
         var opened = await BodyAsync(client, url, host.AdminCookie(holder, mfa: true), because + " (holder)");
         Assert.DoesNotContain("adminkit-route-denied", opened, StringComparison.Ordinal);
         Assert.DoesNotContain("adminkit-route-not-found", opened, StringComparison.Ordinal);
+
+        // The user tabs of the detail page: a tab renders only with its own permission, also for a holder of the page.
+        var tabs = host.Services.GetRequiredService<AdminModuleCatalog>().UserTabs
+            .Where(t => t.Tab.UserType is null || t.Tab.UserType == type.Key).Select(t => t.Tab.Permission).Distinct().ToList();
+        if (@case.Page == typeof(AdminKit.Shell.UserDetail) && tabs.Count > 0)
+        {
+            Assert.True(opened.Contains("adminkit-user-header", StringComparison.Ordinal), $"{because}: the holder must see the user.");
+            Assert.False(opened.Contains("adminkit-user-tabs", StringComparison.Ordinal), $"{because}: a tab rendered without its permission.");
+            var withTabs = await RoleRows.AdminWithAsync(db, [permission, .. tabs]);
+            var tabbed = await BodyAsync(client, url, host.AdminCookie(withTabs, mfa: true), because + " (holder with the tab permissions)");
+            Assert.True(tabbed.Contains("adminkit-user-tabs", StringComparison.Ordinal), $"{because}: the tabs must render with their permissions.");
+            var tabOnly = await BodyAsync(client, url, host.AdminCookie(await RoleRows.AdminWithAsync(db, [.. tabs]), mfa: true), because + " (tab permissions only)");
+            AssertDeniedContent(tabOnly, because + " (tab permissions only)");
+        }
     }
 
     private static async Task<string> BodyAsync(HttpClient client, string url, string cookie, string because)
@@ -158,7 +172,12 @@ internal static class AdminDenyMatrix
     }
 
     private static void AssertDeniedContent(string body, string because) =>
-        Assert.True(body.Contains("adminkit-route-denied", StringComparison.Ordinal) && !body.Contains("adminkit-user-row", StringComparison.Ordinal), $"{because}: expected the access-denied content and no user.");
+        Assert.True(
+            body.Contains("adminkit-route-denied", StringComparison.Ordinal)
+                && !body.Contains("adminkit-user-row", StringComparison.Ordinal)
+                && !body.Contains("adminkit-user-header", StringComparison.Ordinal)
+                && !body.Contains("adminkit-user-tabs", StringComparison.Ordinal),
+            $"{because}: expected the access-denied content and no user.");
 
     private static async Task AssertOpensAsync(HttpClient client, string url, string cookie, string because, bool checkContent = true, bool allowAdminRedirect = false)
     {

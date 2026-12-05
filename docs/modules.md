@@ -174,6 +174,39 @@ public sealed class CustomerStore(ShopDbContext db) : IAdminUserStore, IAdminUse
    it, the list pages with `HasMore`.
 7. **Personal data.** AdminKit never logs the search text, filter values or field values, and
    never puts the search text or a Text filter value in a URL. Do the same in the store.
+8. **Writes.** AdminKit calls `FindAsync` in the same scope before every write and skips the
+   write when it returns null. `UpdateProfileAsync` gets only the changed editable fields, with
+   values that passed the field rules, and `Version` from the details that the form showed:
+   return `AdminUserResult.Conflict()` for a stale version. `RequestEmailChangeAsync` gets a
+   trimmed, syntax-checked address that differs from the current one; send the confirmation to
+   the new address and change the email only after the user confirms it. Set
+   `NotifiesOldEmail` when the store also tells the old address.
+9. **Results.** Return `NotFound`, `Invalid` (with messages by field key; they show on the
+   fields), `Conflict` or `Rejected` instead of throwing. `Message` and the field messages are a
+   strings key or text for the admin; they are never audited. An exception is audited as
+   `failed` with its type name and the admin sees a general error.
+10. **Block and unblock.** With `IAdminUserBlockStore`, AdminKit registers the actions
+    `users.<key>.block` and `users.<key>.unblock` (permission `users.<key>.block`, MFA session).
+    They show on each row of the list, in the bulk bar of the list selection (at most 100 users
+    in one run) and on the detail page. `SetBlockedAsync` gets the user ID, `Blocked` and the
+    admin's reason. Stop sign-in and end what the user can still do (sessions, refresh tokens,
+    jobs) in the store: AdminKit only shows the general text "The user is blocked". Return
+    `Conflict()` when the user is already blocked (or not blocked, for an unblock); the admin
+    sees "already in this state" and the audit has `failed` / `conflict`. In a bulk run each
+    user has its own permission check, store call and audit entries, and a failed user does not
+    stop the others.
+11. **Password reset.** With `IAdminUserPasswordStore`, AdminKit registers the row action
+    `users.<key>.reset_password` (MFA session; no bulk run). `SendPasswordResetAsync` gets the
+    user ID and the reason. Create the reset token and send the message to the address that the
+    user confirmed; the token never goes back to AdminKit. Return `Rejected(message)` when you
+    cannot send (for example no confirmed address).
+12. **Actions of host modules.** A module can add its own actions on users with
+    `AddAction<AdminUserRef>` (rule 14 in [Rules](#rules)). Set `UserType` to a registered user type key,
+    or null for every type; a key that no `AddUserStore` registers stops the start. The bars of
+    the user pages show module actions next to the built-in ones.
+13. **Reasons.** Block, unblock, reset password and change email need a reason (1 to 1,000
+    characters); a profile edit has an optional one. The reason goes to the audit as it is: tell
+    admins to write a ticket reference, not personal data.
 
 ## Trust model
 
