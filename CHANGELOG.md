@@ -36,12 +36,12 @@ All notable changes are listed here. The format follows
   the token). The built-in field labels and the store messages are in the package strings
   (`identity.*` keys). Guide: `docs/identity.md`.
 
-### Fixed
-
-- `AdminKit.Identity`: a host with `AddDefaultTokenProviders` and AdminKit's Data Protection
-  setup crashed at start (the start checks built `UserManager<TUser>`, whose token providers
-  resolve Data Protection, which reads `AdminKitOptions` while they are validated). The start
-  checks now read the Identity user store.
+- Sample host and getting-started guide (#10): `samples/AdminKit.Sample` is a runnable host on
+  the docker-compose PostgreSQL with one custom module (`samples/AdminKit.Sample.Module`: page,
+  menu item, permissions, user tab, dashboard widget, action) and two user types (`customer` on an
+  EF Core table with edit, email change, password reset and block; `partner` in memory, block
+  only), seeded in Development. New `docs/getting-started.md`; `docs/modules.md` gets a section on
+  the module project.
 - App users (#8, part 1): the user store contract in `AdminKit.Abstractions`
   (`IAdminUserStore` with `SearchAsync` and `FindAsync`, the optional capability interfaces
   `IAdminUserProfileStore`, `IAdminUserEmailStore`, `IAdminUserPasswordStore`,
@@ -349,6 +349,10 @@ All notable changes are listed here. The format follows
 
 ### Fixed
 
+- `AdminKit.Identity`: a host with `AddDefaultTokenProviders` and AdminKit's Data Protection
+  setup crashed at start (the start checks built `UserManager<TUser>`, whose token providers
+  resolve Data Protection, which reads `AdminKitOptions` while they are validated). The start
+  checks now read the Identity user store.
 - Hosts that apply migrations at the same time no longer fail when more than one migration is
   pending: the migration holds an advisory lock for the whole run.
 - `/setup` sometimes failed with "The renderer does not have a component with ID ..." instead
