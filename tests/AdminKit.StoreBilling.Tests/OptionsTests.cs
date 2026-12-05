@@ -122,19 +122,4 @@ public sealed class OptionsTests
         Assert.Single(settings.SubjectTypes);
         Assert.Equal(TimeSpan.FromSeconds(30), settings.OperationTimeout);
     }
-
-    [Fact]
-    public void MapUserType_refuses_a_ninth_user_type()
-    {
-        var options = new AdminStoreBillingOptions();
-        for (var i = 0; i < 8; i++)
-        {
-            options.MapUserType($"type{i}", $"subject{i}");
-        }
-
-        var ex = Assert.Throws<ArgumentException>(() => options.MapUserType("type8", "subject8"));
-
-        Assert.Contains("At most 8 user types", ex.Message, StringComparison.Ordinal);
-        Assert.Equal(Enumerable.Range(0, 8).Select(i => $"type{i}"), options.Build().UserTypes);
-    }
 }

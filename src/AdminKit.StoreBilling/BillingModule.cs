@@ -27,9 +27,10 @@ internal sealed class BillingModule(BillingSettings settings) : IAdminModule
             .AddPages(typeof(BillingModule).Assembly)
             .AddMenuGroup(ModuleId, "BillingTitle", Icons.Material.Outlined.CardMembership, 1200)
             .AddMenuItem<CatalogPage>("BillingCatalogTitle", ModuleId, order: 1);
-        for (var i = 0; i < settings.UserTypes.Count; i++)
+        foreach (var userType in settings.UserTypes)
         {
-            SubscriptionsTabSlots.AddTab(builder, i, settings.UserTypes[i]);
+            // A component is a tab once per user type (AdminKit V16); V17 checks each mapped type.
+            builder.AddUserTab<SubscriptionsTab>("BillingSubscriptionsTab", BillingPermissions.Read, userType);
         }
 
         builder.Services.AddSingleton(settings);
