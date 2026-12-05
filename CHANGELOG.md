@@ -12,7 +12,6 @@ All notable changes are listed here. The format follows
   the shell and the sign-in pages. AdminKit makes the dark-mode variant and corrects a colour with
   too little contrast. Another format stops the start.
 - `AdminPage.Subtitle`: an optional line under the page title.
-
 - Subscriptions module: Stripe in the catalog form. The product ID is the Stripe product
   (`prod_...`) and the plan ID is the Stripe price (`price_...`); the offer field is hidden. An add
   with a `price_...` product ID or with an offer ID is refused. Stripe purchases show in the
