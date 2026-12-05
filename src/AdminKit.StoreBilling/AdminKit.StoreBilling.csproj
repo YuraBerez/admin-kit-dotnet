@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk.Razor">
+
+  <PropertyGroup>
+    <Description>Subscriptions module for AdminKit: the admin UI over StoreBilling.Entitlements (catalog of products, entitlements and features; subscriptions and manual access per user).</Description>
+    <PackageTags>$(PackageTags);subscriptions;in-app-purchases;entitlements</PackageTags>
+    <!-- ADR-0010: the generated BuildRenderTree of a page is nullable-oblivious; the router needs public pages. -->
+    <NoWarn>$(NoWarn);RS0041</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <!-- ADR-0008: AdminKit, and StoreBilling.Entitlements (it brings the StoreBilling core package). No store SDK.
+       The SDK is 0.x, so a minor version can break: a new minor version is a reviewed change. -->
+  <ItemGroup>
+    <PackageReference Include="StoreBilling.Entitlements" Version="[0.2.0, 0.3.0)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\AdminKit\AdminKit.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="AdminKit.StoreBilling.Tests" />
+    <InternalsVisibleTo Include="AdminKit.IntegrationTests" />
+  </ItemGroup>
+
+</Project>

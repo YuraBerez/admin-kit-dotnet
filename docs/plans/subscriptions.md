@@ -224,11 +224,12 @@ Start checks:
 | B3 | Two user types map to one subject type: refused (one subject space would show the grants of one user type on the tab of another) | at the call |
 | B4 | `OperationTimeout` out of range | at the call |
 | V17 | The `userType` of each tab is a registered user type (existing check, no new code) | AdminKit start |
-| B5 | `IEntitlementService` and `IEntitlementStore` are registered (`IServiceProviderIsService`) | host start (`ValidateOnStart` of `AdminStoreBillingOptions`) |
+| B5 | `IEntitlementService` and `IEntitlementStore` are registered (`IServiceProviderIsService`) | host start (an `IValidateOptions<AdminKitOptions>`, with the AdminKit start checks) |
 | B6 | No `IEntitlementCatalogStore`: no failure; an Information log "catalog is read-only in the admin" | host start |
 
 B5 tells the host to call `services.AddStoreBilling().AddEntitlements(...)` with a store. The
-check needs the built container, so it is an options validator, not a module definition check.
+check needs the built container, so it is an options validator, not a module definition check. It
+validates `AdminKitOptions`, so its error goes into the one start exception of AdminKit.
 
 ## 5. Permissions
 
@@ -476,8 +477,13 @@ SDK with `UseInMemoryStore()` and a small catalog. A second scenario uses
 (`MapUserType`, `UseDeadLetters<TStore>`, `OperationTimeout`), `IAdminBillingDeadLetterStore`,
 `AdminBillingDeadLetterQuery`, `AdminBillingDeadLetterList`, `AdminBillingDeadLetter`.
 
-Internal: `BillingModule`, `BillingService`, the pages, the tab, the view models, the mappers,
-`BillingStrings`. Public `.razor` components: none.
+Public `.razor` components: the pages (`CatalogPage`, later the dead-letter page). The Blazor
+router finds pages only among exported types, so they are public with `[EditorBrowsable(Never)]`
+and their lines in `PublicAPI.Unshipped.txt`; they are not a contract (ADR-0010, amended for this
+package).
+
+Internal: `BillingModule`, `BillingService`, the tab, the view models, the mappers,
+`BillingStrings`.
 
 No change to the public API of `AdminKit` or `AdminKit.Abstractions`.
 
@@ -563,3 +569,87 @@ PR 2 and PR 3 only need PR 1, so they can be reviewed in parallel.
   operation and the grant data goes into the success result (sections 7, 8); the grant form
   blocks a double submit and reloads the grants after a write timeout (section 9, R9). Q1
   decided: Stripe rows are shown and edited as plain rows; Stripe-only screens stay in #13.
+- PR 1 (implementation): deviations from the plan text. (1) The pages are public `.razor`
+  components, not internal: the Blazor router finds pages only among exported types. As the
+  AdminKit pages, they have `[EditorBrowsable(Never)]` and their lines in `PublicAPI.Unshipped.txt`;
+  ADR-0010 is amended so that `src/AdminKit.StoreBilling` also sets `NoWarn RS0041` (section 13).
+  (2) B5 and B6 run as an `IValidateOptions<AdminKitOptions>` (as the AdminKit and Identity start
+  checks), not as `ValidateOnStart` of `AdminStoreBillingOptions`, so their errors go into the one
+  start exception (section 4). (3) The test host uses the setting `AdminKit:Billing` (`true`,
+  `in-code`, `module-only`), not a `Scenario` value: `Scenario` selects the host pipeline
+  (section 12). (4) `UseDeadLetters<TStore>()` comes with PR 4 and the user tab with PR 3, so
+  `MapUserType` only records the mapping in PR 1 (no V17 check yet). (5) The options constructor
+  is internal: only `AddStoreBilling` creates the options.
+- PR 2 (implementation): sections 4 (B5 row) and 13 now state the PR 1 decisions. Deviations and
+  details: (1) A change of a product keeps its tuple (store, product, plan, offer), as a key of an
+  entitlement or a feature: the change form edits the display name and the entitlements; another
+  tuple is a remove and an add (section 6). (2) The service reads the stored catalog
+  (`IEntitlementCatalogStore.GetCatalogAsync`) after the permission check and before the audit
+  entry: that read gives the audit `before` row. A version that is not the page's version is a
+  `conflict` in the audited operation, without an SDK save (section 7). (3) Only the form checks
+  (lengths, key rule, reason) are input checks without an audit entry. The checks that need the
+  catalog (row not found, key or tuple already there, remove while referenced, unknown reference,
+  `EntitlementCatalog.Create` refusal) run in the audited operation and give `failed` with
+  `not_found` or `invalid` (sections 7, 8). (4) A failed result entry has the mapper code as its
+  reason (`conflict`, `not_found`, `invalid`); the attempted entry keeps the admin reason (merged
+  `WriteAroundAsync` behavior). (5) After a write timeout the page closes the form and loads the
+  catalog again, with the "may have happened" text (section 9). (6) The EF Core scenario is the
+  test host setting `AdminKit:Billing` = `ef` with a `TestBillingDbContext` (tables prefix
+  `billing_`, created by the test); the package `StoreBilling.Entitlements.EntityFrameworkCore`
+  is in the test host only (section 12). (7) `AdminKit.IntegrationTests` gets
+  `InternalsVisibleTo` to call `BillingService` in a circuit scope, as the users tests do.
+- PR 2 review round: (1) The catalog save follows section 9: the audited operation creates the
+  child scope and starts the timeout, so the timeout covers only the store and a timeout writes
+  its `failed` entry (the cancel exception type) before the save throws. (2) The add, change and
+  remove forms are the component `CatalogEditForm`; the page gives it a `CatalogEditRequest`
+  (catalog, start values, reload, close) as a cascading value, because a public component cannot
+  have a parameter of an internal type. The component is public as the pages are
+  (`[EditorBrowsable(Never)]`, its lines in `PublicAPI.Unshipped.txt`).
+- PR 3 (implementation): deviations and details. (1) AdminKit registers a component type once in
+  a slot, so one `AddUserTab<SubscriptionsTab>` for each mapped user type (section 4) fails with
+  two or more mapped types. The first mapped type gets `SubscriptionsTab`, each next one a
+  private derived type, and `MapUserType` refuses a ninth user type. V17 now checks every mapped
+  user type (start failure when it is not registered). (2) The tab is a public `.razor` component
+  with `[EditorBrowsable(Never)]` and its lines in `PublicAPI.Unshipped.txt`, as the pages: Razor
+  makes a component public; it is not a contract (section 13). Its title key is
+  `BillingSubscriptionsTab`. (3) The service maps the SDK data to view models before the UI
+  (`AccessView`, `StoreGrantRow`, `ManualGrantRow`): no `StoreGrant` with a Google Play token or
+  an account token reaches the tab. A Google Play key shorter than 12 characters shows no
+  characters (section 10). (4) The entitlement check of a grant is not a separate input check:
+  the form offers only catalog keys, and the SDK refusal in the audited operation gives
+  `failed` / `invalid` (section 7). The grant audit has `{ entitlement, startsAt, endsAt }` in the
+  attempted entry and `{ grantId, entitlement, startsAt, endsAt }` in the success result (the ID
+  exists only after the SDK call). (5) A revoke of a grant that is already revoked is `conflict`
+  without an SDK call; an unmapped user type is "not found" without an audit entry. (6) The start
+  and end fields are text in `yyyy-MM-dd HH:mm` (UTC); the end defaults to 30 days. (7) The test
+  host maps `customer` only with `AdminKit:UserStores` = `true`, because a tab needs a registered
+  user type. (8) The plan's "two grants from one circuit use two `DbContext` instances" test is
+  covered by the PR 1 child-scope unit tests (every call has its own scope); no separate
+  integration test.
+- PR 3 review round: (1) replaces PR 3 deviation 1. AdminKit now keys the duplicate tab check
+  (V16) on the component and the user type: a component is a tab once per user type, and a
+  registration for every user type (null) stays its only registration. `BillingModule` calls
+  `AddUserTab<SubscriptionsTab>` once for each mapped user type; the derived slot types and the
+  limit of 8 mapped user types are gone. V17 still checks each mapped user type. (2) The grant
+  and the revoke follow section 9 as the catalog save (PR 2 review round): the audited operation
+  creates the child scope and starts the timeout.
+- PR 4 (implementation): deviations and details. (1) The contract has two public constants,
+  `AdminBillingDeadLetterQuery.MaxPageSize` (100) and `AdminBillingDeadLetter.MaxIdLength` (200),
+  so a host can use the limits of section 3. (2) A second `UseDeadLetters` call throws
+  `InvalidOperationException` (one dead-letter store). (3) The service maps the items to internal
+  rows before the page: `LastError` is cut to 2,000 characters there, a negative `TotalCount` is
+  null, and the warnings for skipped and extra items are log events 1220 and 1221 (section 9).
+  (4) The store filter and the page stay in component state, not in the query string. (5) With a
+  store, the page shows the requeue text above the table; without one, "Dead letters are not set
+  up" names `UseDeadLetters` (section 6). (6) The test host registers its dead-letter store in
+  every `AdminKit:Billing` mode except `module-only`; the deny matrix has the dead-letter page.
+  (7) The sample host registers StoreBilling with the in-memory store, a small catalog and a
+  sample dead-letter store, but maps no user type: the sample on this base has no app user type
+  yet (the sample host PR for #10 adds `customer`). A comment shows `.MapUserType("customer")`;
+  the line is added when both are merged. (8) The host guide is `docs/store-billing.md`
+  (section 15). Gap G5 has no SDK issue yet; the guide lists it as a known limit.
+- PR 4 review round: (1) The page catches a failure of a superseded load (not only a cancel), so
+  it does not end the circuit; only the newest load shows its error. (2) The service cuts
+  `NotificationId` to `AdminBillingDeadLetter.MaxIdLength` (200) characters, as it cuts
+  `LastError`. (3) The sample host PR (#10) is merged, so the sample maps `customer`
+  (`.MapUserType("customer")`); this closes PR 4 deviation 7.

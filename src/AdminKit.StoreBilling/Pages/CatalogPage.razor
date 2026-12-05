@@ -1,0 +1,287 @@
+@page "/billing/catalog"
+@using System.ComponentModel
+@using AdminKit.Components
+@using AdminKit.StoreBilling
+@using Microsoft.AspNetCore.Components
+@using Microsoft.AspNetCore.Components.Web
+@using Microsoft.Extensions.Localization
+@using MudBlazor
+@using global::StoreBilling
+@using global::StoreBilling.Entitlements
+@namespace AdminKit.StoreBilling.Pages
+@attribute [EditorBrowsable(EditorBrowsableState.Never)]
+@attribute [AdminPermission(BillingPermissions.Read)]
+@implements IDisposable
+@inject BillingService Billing
+@inject IAdminAuthorization Access
+@inject IStringLocalizer<BillingStrings> L
+@* The catalog of the host: products, entitlements and features (docs/plans/subscriptions.md,
+   section 6). Without an IEntitlementCatalogStore the catalog comes from the host code, and the
+   page says so. With a catalog store and billing.catalog, each panel has inline forms to add,
+   change and remove a row; one change is one save with the version check of the page. Every
+   value is text with Razor encoding. The page is public only because the router needs a public
+   type; it is not a contract. *@
+<AdminPage Title="@L["BillingCatalogTitle"]">
+  @if (_notice is not null)
+  {
+    <MudAlert Severity="_noticeSeverity" Class="adminkit-billing-notice mt-4">@_notice</MudAlert>
+  }
+  @if (_error is not null)
+  {
+    <MudAlert Severity="Severity.Error" Class="adminkit-billing-error mt-4">
+      @_error
+      @if (_canRetry)
+      {
+        <MudButton Variant="Variant.Text" Size="Size.Small" OnClick="LoadAsync" Class="adminkit-billing-retry">@L["BillingRetry"]</MudButton>
+      }
+    </MudAlert>
+  }
+  else if (_view is null)
+  {
+    <MudProgressLinear Indeterminate="true" Class="adminkit-billing-loading mt-4" />
+  }
+  else
+  {
+    var catalog = _view.Catalog;
+    <MudText Typo="Typo.body2" Class="adminkit-billing-version">@L["BillingCatalogVersion", catalog.Version]</MudText>
+    @if (!_view.Editable)
+    {
+      <MudAlert Severity="Severity.Info" Class="adminkit-billing-readonly mt-2">@L["BillingCatalogReadOnly"]</MudAlert>
+    }
+
+    <MudText Typo="Typo.h6" HtmlTag="h2" Class="mt-6">@L["BillingProducts"]</MudText>
+    @AddButton(CatalogItemKind.Product, "adminkit-billing-add-product")
+    @EditForm(CatalogItemKind.Product)
+    @if (catalog.Products.Count == 0)
+    {
+      <MudText Typo="Typo.body1" Class="adminkit-billing-empty">@L["BillingProductsEmpty"]</MudText>
+    }
+    else
+    {
+      <MudSimpleTable Dense="true" Hover="true" Class="adminkit-billing-products">
+        <thead>
+          <tr>
+            <th>@L["BillingStore"]</th>
+            <th>@L["BillingProductId"]</th>
+            <th>@L["BillingPlanId"]</th>
+            <th>@L["BillingOfferId"]</th>
+            <th>@L["BillingDisplayName"]</th>
+            <th>@L["BillingEntitlements"]</th>
+            @if (_canEdit)
+            {
+              <th></th>
+            }
+          </tr>
+        </thead>
+        <tbody>
+          @foreach (var product in catalog.Products)
+          {
+            <tr class="adminkit-billing-product" data-product="@product.Product.ProductId">
+              <td>@product.Product.Store</td>
+              <td>@product.Product.ProductId</td>
+              <td>@AnyOr(product.Product.PlanId)</td>
+              <td>@AnyOr(product.Product.OfferId)</td>
+              <td>@product.DisplayName</td>
+              <td>@string.Join(", ", product.EntitlementKeys)</td>
+              @RowButtons(() => OpenChange(product), () => OpenRemove(product))
+            </tr>
+          }
+        </tbody>
+      </MudSimpleTable>
+    }
+
+    <MudText Typo="Typo.h6" HtmlTag="h2" Class="mt-6">@L["BillingEntitlements"]</MudText>
+    @AddButton(CatalogItemKind.Entitlement, "adminkit-billing-add-entitlement")
+    @EditForm(CatalogItemKind.Entitlement)
+    @if (catalog.Entitlements.Count == 0)
+    {
+      <MudText Typo="Typo.body1" Class="adminkit-billing-empty">@L["BillingEntitlementsEmpty"]</MudText>
+    }
+    else
+    {
+      <MudSimpleTable Dense="true" Hover="true" Class="adminkit-billing-entitlements">
+        <thead>
+          <tr>
+            <th>@L["BillingKey"]</th>
+            <th>@L["BillingDisplayName"]</th>
+            <th>@L["BillingFeatures"]</th>
+            <th>@L["BillingProductCount"]</th>
+            @if (_canEdit)
+            {
+              <th></th>
+            }
+          </tr>
+        </thead>
+        <tbody>
+          @foreach (var entitlement in catalog.Entitlements)
+          {
+            <tr class="adminkit-billing-entitlement" data-key="@entitlement.Key">
+              <td>@entitlement.Key</td>
+              <td>@entitlement.DisplayName</td>
+              <td>@string.Join(", ", entitlement.FeatureKeys)</td>
+              <td class="adminkit-billing-product-count">@ProductCount(catalog, entitlement.Key)</td>
+              @RowButtons(() => OpenChange(entitlement), () => OpenRemove(CatalogItemKind.Entitlement, entitlement.Key))
+            </tr>
+          }
+        </tbody>
+      </MudSimpleTable>
+    }
+
+    <MudText Typo="Typo.h6" HtmlTag="h2" Class="mt-6">@L["BillingFeatures"]</MudText>
+    @AddButton(CatalogItemKind.Feature, "adminkit-billing-add-feature")
+    @EditForm(CatalogItemKind.Feature)
+    @if (catalog.Features.Count == 0)
+    {
+      <MudText Typo="Typo.body1" Class="adminkit-billing-empty">@L["BillingFeaturesEmpty"]</MudText>
+    }
+    else
+    {
+      <MudSimpleTable Dense="true" Hover="true" Class="adminkit-billing-features">
+        <thead>
+          <tr>
+            <th>@L["BillingKey"]</th>
+            <th>@L["BillingDisplayName"]</th>
+            <th>@L["BillingEntitlementCount"]</th>
+            @if (_canEdit)
+            {
+              <th></th>
+            }
+          </tr>
+        </thead>
+        <tbody>
+          @foreach (var feature in catalog.Features)
+          {
+            <tr class="adminkit-billing-feature" data-key="@feature.Key">
+              <td>@feature.Key</td>
+              <td>@feature.DisplayName</td>
+              <td class="adminkit-billing-entitlement-count">@EntitlementCount(catalog, feature.Key)</td>
+              @RowButtons(() => OpenChange(feature), () => OpenRemove(CatalogItemKind.Feature, feature.Key))
+            </tr>
+          }
+        </tbody>
+      </MudSimpleTable>
+    }
+  }
+</AdminPage>
+
+@code {
+    private readonly CancellationTokenSource _disposed = new();
+    private BillingCatalogView? _view;
+    private string? _error;
+    private bool _canRetry;
+    private bool _canEdit;
+    private string? _notice;
+    private Severity _noticeSeverity;
+    private CatalogEditRequest? _edit;
+
+    /// <inheritdoc />
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _view = null;
+        _error = null;
+        try
+        {
+            var view = await Billing.GetCatalogAsync(_disposed.Token);
+            _canEdit = view.Editable && await Access.HasPermissionAsync(BillingPermissions.Catalog, _disposed.Token);
+            _view = view;
+        }
+        catch (AdminForbiddenException)
+        {
+            (_error, _canRetry) = (L["BillingForbidden"], false);
+        }
+        catch (BillingException ex)
+        {
+            (_error, _canRetry) = (ex.TimedOut ? L["BillingReadTimeout"] : L["BillingReadFailed"], true);
+        }
+        catch (OperationCanceledException) when (_disposed.IsCancellationRequested)
+        {
+            // The page is gone.
+        }
+    }
+
+    private RenderFragment AddButton(CatalogItemKind kind, string css) => _canEdit
+        ? @<MudButton Variant="Variant.Outlined" Size="Size.Small" Disabled="@(_edit is not null)" OnClick="@(() => OpenAdd(kind))" Class="@($"{css} mb-2")">@L["BillingAdd"]</MudButton>
+        : @<text></text>;
+
+    private RenderFragment RowButtons(Action change, Action remove) => _canEdit
+        ? @<td>
+            <MudButton Variant="Variant.Text" Size="Size.Small" Disabled="@(_edit is not null)" OnClick="change" Class="adminkit-billing-edit">@L["BillingChange"]</MudButton>
+            <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Error" Disabled="@(_edit is not null)" OnClick="remove" Class="adminkit-billing-remove">@L["BillingRemove"]</MudButton>
+          </td>
+        : @<text></text>;
+
+    private RenderFragment EditForm(CatalogItemKind kind) => _edit is { } edit && edit.Start.Kind == kind
+        ? @<CascadingValue Value="edit" IsFixed="true" @key="edit"><CatalogEditForm /></CascadingValue>
+        : @<text></text>;
+
+    private void OpenAdd(CatalogItemKind kind) => Open(new CatalogChange(kind, CatalogChangeOp.Add));
+
+    private void OpenChange(ProductMapping product) => Open(new CatalogChange(CatalogItemKind.Product, CatalogChangeOp.Change)
+    {
+        Store = product.Product.Store,
+        ProductId = product.Product.ProductId,
+        PlanId = product.Product.PlanId,
+        OfferId = product.Product.OfferId,
+        DisplayName = product.DisplayName,
+        References = product.EntitlementKeys,
+    });
+
+    private void OpenChange(EntitlementDefinition entitlement) => Open(new CatalogChange(CatalogItemKind.Entitlement, CatalogChangeOp.Change)
+    {
+        Key = entitlement.Key,
+        DisplayName = entitlement.DisplayName,
+        References = entitlement.FeatureKeys,
+    });
+
+    private void OpenChange(FeatureDefinition feature) => Open(new CatalogChange(CatalogItemKind.Feature, CatalogChangeOp.Change)
+    {
+        Key = feature.Key,
+        DisplayName = feature.DisplayName,
+    });
+
+    private void OpenRemove(ProductMapping product) => Open(new CatalogChange(CatalogItemKind.Product, CatalogChangeOp.Remove)
+    {
+        Store = product.Product.Store,
+        ProductId = product.Product.ProductId,
+        PlanId = product.Product.PlanId,
+        OfferId = product.Product.OfferId,
+    });
+
+    private void OpenRemove(CatalogItemKind kind, string key) => Open(new CatalogChange(kind, CatalogChangeOp.Remove) { Key = key });
+
+    private void Open(CatalogChange start)
+    {
+        _notice = null;
+        _edit = new CatalogEditRequest(
+            _view!.Catalog,
+            start,
+            EventCallback.Factory.Create<(string Notice, Severity Severity)>(this, r => ReloadAsync(r.Notice, r.Severity)),
+            EventCallback.Factory.Create(this, () => _edit = null));
+    }
+
+    private async Task ReloadAsync(string notice, Severity severity)
+    {
+        _edit = null;
+        await LoadAsync();
+        (_notice, _noticeSeverity) = (notice, severity);
+    }
+
+    private RenderFragment AnyOr(string? value) => value is null
+        ? @<span class="adminkit-billing-any">@L["BillingAny"]</span>
+        : @<span>@value</span>;
+
+    private static int ProductCount(EntitlementCatalog catalog, string entitlement) =>
+        catalog.Products.Count(p => p.EntitlementKeys.Contains(entitlement, StringComparer.Ordinal));
+
+    private static int EntitlementCount(EntitlementCatalog catalog, string feature) =>
+        catalog.Entitlements.Count(e => e.FeatureKeys.Contains(feature, StringComparer.Ordinal));
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        _disposed.Cancel();
+        _disposed.Dispose();
+    }
+}

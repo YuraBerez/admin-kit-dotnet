@@ -23,6 +23,9 @@ builder.Services.AddIdentityCore<Member>()
     .AddDefaultTokenProviders();
 builder.Services.AddSingleton<SampleMailer>();
 
+// StoreBilling with the in-memory entitlements store and a small catalog (see SampleBilling.cs).
+builder.Services.AddSampleStoreBilling();
+
 builder.Services.AddAdminKit(o =>
 {
     o.UseNpgsql(ConnectionString());
@@ -73,7 +76,10 @@ builder.Services.AddAdminKit(o =>
         o.SendEmailChangeConfirmation = (c, ct) => c.Services.GetRequiredService<SampleMailer>().SendEmailChangeAsync(c.User, c.NewEmail, c.Token, ct);
         o.NotifyOldEmail = (c, ct) => c.Services.GetRequiredService<SampleMailer>().SendEmailChangeNoticeAsync(c.User, ct);
         o.SendPasswordReset = (c, ct) => c.Services.GetRequiredService<SampleMailer>().SendPasswordResetAsync(c.User, c.ConfirmedEmail, c.ConfirmedPhoneNumber, c.Token, ct);
-    });
+    })
+    // The billing module: the catalog page, the dead-letter page, and the "Subscriptions" tab on
+    // the customer detail page (customers are StoreBilling subjects of type "user").
+    .AddStoreBilling(b => b.MapUserType("customer").UseDeadLetters<SampleDeadLetterStore>());
 
 var app = builder.Build();
 

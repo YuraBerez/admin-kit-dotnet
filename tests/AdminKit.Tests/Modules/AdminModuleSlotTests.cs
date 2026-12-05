@@ -67,6 +67,29 @@ public sealed class AdminModuleSlotTests
     }
 
     [Fact]
+    public void V16_a_tab_component_is_a_tab_once_per_user_type()
+    {
+        var catalog = ModuleKit.Build(
+            ModuleKit.Shop(b => b
+                .AddUserTab<CustomerOnlyTab>("Customer", "shop.read", userType: "customer")
+                .AddUserTab<CustomerOnlyTab>("Partner", "shop.read", userType: "partner")
+                .AddUserTab<CustomerOnlyTab>("Customer again", "shop.read", userType: "customer")
+                .AddUserTab<OrdersTab>("Orders", "shop.read")
+                .AddUserTab<OrdersTab>("Orders for customers", "shop.read", userType: "customer")),
+            new LambdaModule("stock", b => b
+                .AddPermission("stock.read", "Read", AdminBuiltInRoles.None)
+                .AddUserTab<NotesTab>("Partner stock", "stock.read", userType: "partner")
+                .AddUserTab<NotesTab>("All stock", "stock.read")));
+
+        AssertError(catalog, $"Module 'shop' ({typeof(LambdaModule).FullName}): the user tab {typeof(CustomerOnlyTab).FullName} is registered twice.");
+        AssertError(catalog, $"Module 'shop' ({typeof(LambdaModule).FullName}): the user tab {typeof(OrdersTab).FullName} is registered twice.");
+        AssertError(catalog, $"Module 'stock' ({typeof(LambdaModule).FullName}): the user tab {typeof(NotesTab).FullName} is registered twice.");
+        Assert.Equal(
+            [(typeof(CustomerOnlyTab), "customer"), (typeof(CustomerOnlyTab), "partner"), (typeof(NotesTab), "partner"), (typeof(OrdersTab), (string?)null)],
+            catalog.UserTabs.Select(t => (t.Tab.Component, t.Tab.UserType)).OrderBy(t => t.Component.Name).ThenBy(t => t.UserType));
+    }
+
+    [Fact]
     public void V16_the_same_component_may_be_a_tab_and_a_widget()
     {
         var catalog = ModuleKit.Build(ModuleKit.Shop(b => b.AddUserTab<OrdersTab>("Orders", "shop.read").AddDashboardWidget<OrdersTab>("Orders", "shop.read")));

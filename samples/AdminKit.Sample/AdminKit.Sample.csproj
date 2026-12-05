@@ -14,6 +14,7 @@
     <ProjectReference Include="..\..\src\AdminKit\AdminKit.csproj" />
     <ProjectReference Include="..\..\src\AdminKit.Identity\AdminKit.Identity.csproj" />
     <ProjectReference Include="..\AdminKit.Sample.Module\AdminKit.Sample.Module.csproj" />
+    <ProjectReference Include="..\..\src\AdminKit.StoreBilling\AdminKit.StoreBilling.csproj" />
   </ItemGroup>
 
 </Project>

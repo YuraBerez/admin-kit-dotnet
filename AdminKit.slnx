@@ -3,6 +3,7 @@
     <Project Path="src/AdminKit.Identity/AdminKit.Identity.csproj" />
     <Project Path="src/AdminKit/AdminKit.csproj" />
     <Project Path="src/AdminKit.Abstractions/AdminKit.Abstractions.csproj" />
+    <Project Path="src/AdminKit.StoreBilling/AdminKit.StoreBilling.csproj" />
   </Folder>
   <Folder Name="/tools/">
     <Project Path="tools/AdminKit.DesignHost/AdminKit.DesignHost.csproj" />
@@ -10,6 +11,7 @@
   <Folder Name="/tests/">
     <Project Path="tests/AdminKit.Identity.Tests/AdminKit.Identity.Tests.csproj" />
     <Project Path="tests/AdminKit.IntegrationTests/AdminKit.IntegrationTests.csproj" />
+    <Project Path="tests/AdminKit.StoreBilling.Tests/AdminKit.StoreBilling.Tests.csproj" />
     <Project Path="tests/AdminKit.TestHost/AdminKit.TestHost.csproj" />
     <Project Path="tests/AdminKit.TestModule/AdminKit.TestModule.csproj" />
     <Project Path="tests/AdminKit.Tests/AdminKit.Tests.csproj" />

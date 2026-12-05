@@ -55,3 +55,13 @@ the MudBlazor component (for example the `mud-table` class), not a plain element
   has no `_Imports` type.
 - A nullable-oblivious member in hand-written C# in the Razor project is not caught by RS0041.
   The nullable compiler warnings (errors) still catch nullable mistakes in that code.
+
+## Amendment (2026-12-05, #12)
+
+The Razor page package `src/AdminKit.StoreBilling` also sets `<NoWarn>$(NoWarn);RS0041</NoWarn>`
+in its own project file, for the same reason. Its pages are `.razor` components, and the Blazor
+router finds pages only among the exported (public) types of an assembly, so a module page is
+public even when it is not a contract. As in `src/AdminKit`, such a page has
+`[EditorBrowsable(EditorBrowsableState.Never)]`, says "not a contract" in its comment, and keeps
+its generated lines in the `PublicAPI` files (RS0016 and RS0017 stay on). No other project and no
+other rule is suppressed.

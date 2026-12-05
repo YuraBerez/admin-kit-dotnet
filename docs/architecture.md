@@ -419,8 +419,8 @@ give a counted attempt back or keep a consumed recovery code.
 
 - Migrations are forward-only. A shipped migration never changes.
 - History tables are in schema `admin`: `admin.__migrations_history` for `AdminKitDbContext`, and
-  `admin.__migrations_history_<module>` for each package with its own context (for example
-  `admin.__migrations_history_billing`). They never share the host's history table.
+  `admin.__migrations_history_<module>` for each package with its own context. They never share
+  the host's history table. (`AdminKit.StoreBilling` has no context and no migrations.)
 - The host applies migrations with a startup option or with a command of its own executable:
 
 ```csharp
@@ -640,13 +640,27 @@ with the migration `Admins`, so the migrations must run before the first request
 
 ### Subscriptions data (v0.2)
 
-`AdminKit.StoreBilling` is the admin UI for `StoreBilling.Entitlements`
-([store-billing-dotnet#37](https://github.com/YuraBerez/store-billing-dotnet/issues/37)). The
-catalog mapping (product → entitlement → feature) and the manual grants (user type, user ID,
-entitlement, start, end, reason, granted by, revoked at, revoked by) follow that model.
-`StoreBilling.Entitlements` combines manual grants with store purchases when the app checks
-access. If it stores this data itself, `AdminKit.StoreBilling` adds no tables of its own; if it
-needs storage from the host, the tables use the prefix `billing_`.
+`AdminKit.StoreBilling` is the admin UI for `StoreBilling.Entitlements` (version range
+`[0.2.0, 0.3.0)`, ADR-0008). Host guide: [store-billing.md](store-billing.md).
+
+- **No tables, no migrations.** StoreBilling stores the catalog (product → entitlement → feature),
+  the store grants and the manual grants in the host's own store (in memory, or in the host
+  `DbContext` with `StoreBilling.Entitlements.EntityFrameworkCore`). AdminKit writes only audit
+  entries.
+- **Subject mapping.** `MapUserType(userType, subjectType)` maps an AdminKit user type to one
+  StoreBilling subject type: `AdminUserRef(userType, userId)` →
+  `EntitlementSubject(subjectType, userId)`. The subject ID is the AdminKit user ID; two user
+  types cannot share a subject type.
+- **Access rules stay in StoreBilling.** The tab shows `IEntitlementService.GetAccessAsync`, and
+  the state of a row comes from the SDK model. Manual grants and store purchases are combined in
+  the SDK.
+- **One path to the SDK.** The internal `BillingService` checks the permission first, runs each
+  SDK or dead-letter call in a child DI scope with `OperationTimeout`, and wraps every write in
+  `IAdminAuditLog.WriteAroundAsync`.
+- **Dead-letter contract.** StoreBilling keeps no notifications, so the host owns the inbox and
+  its dead-letter queue. The optional read contract `IAdminBillingDeadLetterStore` (`ListAsync`
+  with a store filter and paging; items without a payload member) is registered with
+  `UseDeadLetters<TStore>()` and shown read-only on `/billing/dead-letters`.
 
 ## Permissions
 
@@ -980,7 +994,7 @@ each line, together with the permission and page errors:
 | V13 | An action ID is `<module id>.[<scope>.]<verb>` (2 to 4 segments, at most 100 characters, the first segment the module ID) and unique; the title is not empty; `RunAsync` is set; the scope has `Row` or `Bulk` and nothing else |
 | V14 | The action target type is `AdminUserRef` (0.1) |
 | V15 | The permission of an action, tab or widget is registered (by any module) |
-| V16 | A tab or widget component is not abstract, not routable and registered once per slot; a tab has a public `[Parameter] AdminUserRef User`; the title is not empty |
+| V16 | A tab or widget component is not abstract, not routable and registered once per slot (a tab once per user type; a tab for every user type is its only registration); a tab has a public `[Parameter] AdminUserRef User`; the title is not empty |
 | V17 | A tab or action `userType` is null or matches `^[a-z][a-z0-9_]*$` (#8 adds "is a registered user type") |
 | V18 | Page attributes and permissions (permission registry and page scanner) |
 | V19 | `IAdminAuthorization`, `IAdminAuditLog` and `IAdminContext` are the AdminKit types and the `AdminKit` policy is unchanged (checked by the start service, because it resolves services) |

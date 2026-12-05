@@ -37,8 +37,9 @@ Option 3:
 - `AdminKit.Identity`: `AdminKit`, and through it `AdminKit.Abstractions` and EF Core (amended
   2026-12-05, see below). Identity is in the shared framework.
 - `AdminKit.StoreBilling`: `AdminKit`, the `StoreBilling` core package and
-  `StoreBilling.Entitlements`. The host adds the store packages it uses (App Store, Google Play,
-  Stripe). AdminKit does not reference a store SDK or Stripe.net.
+  `StoreBilling.Entitlements`, version range `[0.2.0, 0.3.0)` (amended 2026-12-05, see below).
+  The host adds the store packages it uses (App Store, Google Play, Stripe). AdminKit does not
+  reference a store SDK or Stripe.net.
 - Not used: mediator libraries, object mappers, validation libraries, `Newtonsoft.Json`. JSON uses
   `System.Text.Json`.
 - A new dependency needs an ADR. NuGetAudit and the CI vulnerable-package check cover transitive
@@ -60,3 +61,13 @@ Option 3:
 The package adds no NuGet package of its own: `UserManager<TUser>`, `IdentityUser<TKey>` and the
 token providers are in the shared framework `Microsoft.AspNetCore.App`. The EF Core Identity
 store (`Microsoft.AspNetCore.Identity.EntityFrameworkCore`) is a test-only reference.
+
+## Amendment (2026-12-05, #12)
+
+`AdminKit.StoreBilling` references `StoreBilling.Entitlements` with the version range
+`[0.2.0, 0.3.0)` ([subscriptions.md](../plans/subscriptions.md), section 2). The package brings
+the `StoreBilling` core package, so the project file has one `PackageReference`. The SDK is 0.x,
+so a minor version can break its API: a new SDK minor version is a reviewed AdminKit change, not
+an automatic update. Both SDK packages target `net8.0;net10.0`; their `Microsoft.Extensions.*` 8.x
+references unify with the shared framework of `net10.0`. The EF Core store
+(`StoreBilling.Entitlements.EntityFrameworkCore`) is a test-only reference when a test needs it.

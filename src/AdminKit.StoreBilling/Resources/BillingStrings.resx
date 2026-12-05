@@ -1,0 +1,539 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+    <data name="BillingTitle" xml:space="preserve">
+    <value>Billing</value>
+    <comment>Module name and menu group.</comment>
+  </data>
+  <data name="BillingCatalogTitle" xml:space="preserve">
+    <value>Catalog</value>
+    <comment>Title of the catalog page and its menu item.</comment>
+  </data>
+  <data name="BillingPermissionRead" xml:space="preserve">
+    <value>See the billing catalog, the subscriptions of users and the dead letters</value>
+    <comment>Permission description of billing.read.</comment>
+  </data>
+  <data name="BillingPermissionGrant" xml:space="preserve">
+    <value>Grant and revoke manual access to paid features</value>
+    <comment>Permission description of billing.grant.</comment>
+  </data>
+  <data name="BillingPermissionCatalog" xml:space="preserve">
+    <value>Change the billing catalog: products, entitlements and features</value>
+    <comment>Permission description of billing.catalog.</comment>
+  </data>
+  <data name="BillingCatalogVersion" xml:space="preserve">
+    <value>Catalog version: {0}</value>
+    <comment>Header of the catalog page. {0}: the version text of the catalog.</comment>
+  </data>
+  <data name="BillingCatalogReadOnly" xml:space="preserve">
+    <value>The catalog comes from the application code. Change it there.</value>
+    <comment>Shown when the host has no catalog store.</comment>
+  </data>
+  <data name="BillingProducts" xml:space="preserve">
+    <value>Products</value>
+    <comment>Panel title.</comment>
+  </data>
+  <data name="BillingEntitlements" xml:space="preserve">
+    <value>Entitlements</value>
+    <comment>Panel title and column header.</comment>
+  </data>
+  <data name="BillingFeatures" xml:space="preserve">
+    <value>Features</value>
+    <comment>Panel title and column header.</comment>
+  </data>
+  <data name="BillingProductsEmpty" xml:space="preserve">
+    <value>No products are mapped.</value>
+    <comment>Empty products panel.</comment>
+  </data>
+  <data name="BillingEntitlementsEmpty" xml:space="preserve">
+    <value>No entitlements are defined.</value>
+    <comment>Empty entitlements panel.</comment>
+  </data>
+  <data name="BillingFeaturesEmpty" xml:space="preserve">
+    <value>No features are defined.</value>
+    <comment>Empty features panel.</comment>
+  </data>
+  <data name="BillingStore" xml:space="preserve">
+    <value>Store</value>
+    <comment>Column header.</comment>
+  </data>
+  <data name="BillingProductId" xml:space="preserve">
+    <value>Product ID</value>
+    <comment>Column header.</comment>
+  </data>
+  <data name="BillingPlanId" xml:space="preserve">
+    <value>Plan ID</value>
+    <comment>Column header.</comment>
+  </data>
+  <data name="BillingOfferId" xml:space="preserve">
+    <value>Offer ID</value>
+    <comment>Column header.</comment>
+  </data>
+  <data name="BillingDisplayName" xml:space="preserve">
+    <value>Display name</value>
+    <comment>Column header.</comment>
+  </data>
+  <data name="BillingKey" xml:space="preserve">
+    <value>Key</value>
+    <comment>Column header.</comment>
+  </data>
+  <data name="BillingProductCount" xml:space="preserve">
+    <value>Products</value>
+    <comment>Column header: the count of products that map to the entitlement.</comment>
+  </data>
+  <data name="BillingEntitlementCount" xml:space="preserve">
+    <value>Entitlements</value>
+    <comment>Column header: the count of entitlements that use the feature.</comment>
+  </data>
+  <data name="BillingAny" xml:space="preserve">
+    <value>Any</value>
+    <comment>An empty plan or offer ID: the mapping matches every value.</comment>
+  </data>
+  <data name="BillingRetry" xml:space="preserve">
+    <value>Try again</value>
+    <comment>Button after a failed read.</comment>
+  </data>
+  <data name="BillingReadFailed" xml:space="preserve">
+    <value>The billing data could not be loaded.</value>
+    <comment>A read failed. The details go to the log only.</comment>
+  </data>
+  <data name="BillingReadTimeout" xml:space="preserve">
+    <value>The billing data did not load in time.</value>
+    <comment>A read did not finish in the operation timeout.</comment>
+  </data>
+  <data name="BillingForbidden" xml:space="preserve">
+    <value>You do not have the permission to see the billing data.</value>
+    <comment>The read was denied.</comment>
+  </data>
+  <data name="BillingAdd" xml:space="preserve">
+    <value>Add</value>
+    <comment>Button above a catalog panel.</comment>
+  </data>
+  <data name="BillingChange" xml:space="preserve">
+    <value>Change</value>
+    <comment>Row button of a catalog row.</comment>
+  </data>
+  <data name="BillingRemove" xml:space="preserve">
+    <value>Remove</value>
+    <comment>Row button of a catalog row, and the confirm button of a remove.</comment>
+  </data>
+  <data name="BillingSave" xml:space="preserve">
+    <value>Save</value>
+    <comment>Save button of a catalog form.</comment>
+  </data>
+  <data name="BillingCancel" xml:space="preserve">
+    <value>Cancel</value>
+    <comment>Cancel button of a catalog form.</comment>
+  </data>
+  <data name="BillingReasonOptional" xml:space="preserve">
+    <value>Reason (optional)</value>
+    <comment>Audit reason field of a catalog change.</comment>
+  </data>
+  <data name="BillingEmptyIsAny" xml:space="preserve">
+    <value>Empty means any.</value>
+    <comment>Helper text of the plan ID and offer ID fields.</comment>
+  </data>
+  <data name="BillingKeyRule" xml:space="preserve">
+    <value>1 to 64 lower-case letters, digits, '.', '_' or '-'. Starts with a letter or a digit.</value>
+    <comment>Helper text of the key field.</comment>
+  </data>
+  <data name="BillingKeyFixed" xml:space="preserve">
+    <value>The key does not change after it is added. To rename it, remove it and add a new key: grants of the old key then stop giving access.</value>
+    <comment>Text in the entitlement and feature forms.</comment>
+  </data>
+  <data name="BillingProductFixed" xml:space="preserve">
+    <value>The store, product ID, plan ID and offer ID do not change. To change them, remove the product and add it again.</value>
+    <comment>Text in the change form of a product.</comment>
+  </data>
+  <data name="BillingChangeWarning" xml:space="preserve">
+    <value>This changes access for every user with a matching purchase.</value>
+    <comment>Warning in every catalog form.</comment>
+  </data>
+  <data name="BillingRemoveConfirm" xml:space="preserve">
+    <value>Remove {0}?</value>
+    <comment>Remove confirmation. {0}: the key or the product ID.</comment>
+  </data>
+  <data name="BillingRemoveEntitlementWarning" xml:space="preserve">
+    <value>Manual grants and purchases of this entitlement stop giving access.</value>
+    <comment>Warning when an entitlement is removed.</comment>
+  </data>
+  <data name="BillingFeatureInUse" xml:space="preserve">
+    <value>Used by entitlement {0}. Remove the feature from it first.</value>
+    <comment>A feature remove is refused. {0}: the keys of the entitlements.</comment>
+  </data>
+  <data name="BillingEntitlementInUse" xml:space="preserve">
+    <value>Used by product {0}. Remove the entitlement from it first.</value>
+    <comment>An entitlement remove is refused. {0}: the product IDs.</comment>
+  </data>
+  <data name="BillingInvalidProductId" xml:space="preserve">
+    <value>Enter a product ID of 1 to 200 characters.</value>
+    <comment>Field error.</comment>
+  </data>
+  <data name="BillingInvalidLength" xml:space="preserve">
+    <value>Use at most 200 characters.</value>
+    <comment>Field error.</comment>
+  </data>
+  <data name="BillingInvalidKey" xml:space="preserve">
+    <value>Use 1 to 64 lower-case letters, digits, '.', '_' or '-'. Start with a letter or a digit.</value>
+    <comment>Field error.</comment>
+  </data>
+  <data name="BillingInvalidReason" xml:space="preserve">
+    <value>Use at most 500 characters.</value>
+    <comment>Field error.</comment>
+  </data>
+  <data name="BillingDuplicateProduct" xml:space="preserve">
+    <value>This store, product ID, plan ID and offer ID are already in the catalog.</value>
+    <comment>Save error.</comment>
+  </data>
+  <data name="BillingDuplicateKey" xml:space="preserve">
+    <value>This key is already in the catalog.</value>
+    <comment>Save error.</comment>
+  </data>
+  <data name="BillingUnknownReference" xml:space="preserve">
+    <value>{0} is no longer in the catalog. Cancel and load the catalog again.</value>
+    <comment>Save error. {0}: the key.</comment>
+  </data>
+  <data name="BillingCatalogInvalid" xml:space="preserve">
+    <value>The catalog refused the change: {0}</value>
+    <comment>Save error. {0}: the text of StoreBilling.</comment>
+  </data>
+  <data name="BillingItemGone" xml:space="preserve">
+    <value>The item is no longer in the catalog. The catalog was loaded again.</value>
+    <comment>Notice after a change of a removed row.</comment>
+  </data>
+  <data name="BillingCatalogStale" xml:space="preserve">
+    <value>The catalog changed. It was loaded again; make your change again.</value>
+    <comment>Notice after a stale save.</comment>
+  </data>
+  <data name="BillingCatalogSaved" xml:space="preserve">
+    <value>Saved. Other application instances use the change within the catalog cache time (EntitlementOptions.CatalogCacheDuration, default 30 seconds).</value>
+    <comment>Notice after a save.</comment>
+  </data>
+  <data name="BillingWriteTimeout" xml:space="preserve">
+    <value>The change did not finish in time. It may have happened; load the data again to check.</value>
+    <comment>Notice after a write timeout.</comment>
+  </data>
+  <data name="BillingWriteFailed" xml:space="preserve">
+    <value>The change failed. Try again.</value>
+    <comment>Save error.</comment>
+  </data>
+  <data name="BillingWriteForbidden" xml:space="preserve">
+    <value>You do not have the permission to change the catalog.</value>
+    <comment>Save error.</comment>
+  </data>
+  <data name="BillingSubscriptionsTab" xml:space="preserve">
+    <value>Subscriptions</value>
+    <comment>Title of the user tab.</comment>
+  </data>
+  <data name="BillingAccessNow" xml:space="preserve">
+    <value>Access now</value>
+    <comment>Card title.</comment>
+  </data>
+  <data name="BillingStorePurchases" xml:space="preserve">
+    <value>Store purchases</value>
+    <comment>Card title.</comment>
+  </data>
+  <data name="BillingManualGrants" xml:space="preserve">
+    <value>Manual grants</value>
+    <comment>Card title.</comment>
+  </data>
+  <data name="BillingAccessEmpty" xml:space="preserve">
+    <value>This user has no access now.</value>
+    <comment>Empty access card.</comment>
+  </data>
+  <data name="BillingStorePurchasesEmpty" xml:space="preserve">
+    <value>This user has no store purchases.</value>
+    <comment>Empty purchases card.</comment>
+  </data>
+  <data name="BillingManualGrantsEmpty" xml:space="preserve">
+    <value>This user has no manual grants.</value>
+    <comment>Empty grants card.</comment>
+  </data>
+  <data name="BillingNotMapped" xml:space="preserve">
+    <value>Subscriptions are not set up for this user type.</value>
+    <comment>The user type has no mapping.</comment>
+  </data>
+  <data name="BillingUnknownKeys" xml:space="preserve">
+    <value>Grants name entitlements that are not in the catalog: {0}</value>
+    <comment>Warning on the access card. {0}: the keys.</comment>
+  </data>
+  <data name="BillingEntitlement" xml:space="preserve">
+    <value>Entitlement</value>
+    <comment>Column.</comment>
+  </data>
+  <data name="BillingEndsAt" xml:space="preserve">
+    <value>End</value>
+    <comment>Column.</comment>
+  </data>
+  <data name="BillingStartsAt" xml:space="preserve">
+    <value>Start</value>
+    <comment>Column.</comment>
+  </data>
+  <data name="BillingNoEnd" xml:space="preserve">
+    <value>No end</value>
+    <comment>An access or a grant without an end.</comment>
+  </data>
+  <data name="BillingSource" xml:space="preserve">
+    <value>Source</value>
+    <comment>Column.</comment>
+  </data>
+  <data name="BillingSourceStore" xml:space="preserve">
+    <value>Store purchase</value>
+    <comment>Access source.</comment>
+  </data>
+  <data name="BillingSourceManual" xml:space="preserve">
+    <value>Manual grant</value>
+    <comment>Access source.</comment>
+  </data>
+  <data name="BillingEnvironment" xml:space="preserve">
+    <value>Environment</value>
+    <comment>Column.</comment>
+  </data>
+  <data name="BillingSandbox" xml:space="preserve">
+    <value>Sandbox</value>
+    <comment>Chip of a sandbox purchase.</comment>
+  </data>
+  <data name="BillingKind" xml:space="preserve">
+    <value>Kind</value>
+    <comment>Column.</comment>
+  </data>
+  <data name="BillingState" xml:space="preserve">
+    <value>State</value>
+    <comment>Column.</comment>
+  </data>
+  <data name="BillingExpires" xml:space="preserve">
+    <value>Expires</value>
+    <comment>Column.</comment>
+  </data>
+  <data name="BillingGraceEnds" xml:space="preserve">
+    <value>Grace period end</value>
+    <comment>Column.</comment>
+  </data>
+  <data name="BillingGivesAccess" xml:space="preserve">
+    <value>Gives access</value>
+    <comment>Column.</comment>
+  </data>
+  <data name="BillingReplaced" xml:space="preserve">
+    <value>Replaced</value>
+    <comment>Column and value.</comment>
+  </data>
+  <data name="BillingObserved" xml:space="preserve">
+    <value>Observed</value>
+    <comment>Column.</comment>
+  </data>
+  <data name="BillingUpdated" xml:space="preserve">
+    <value>Updated</value>
+    <comment>Column.</comment>
+  </data>
+  <data name="BillingStoreKey" xml:space="preserve">
+    <value>Store key</value>
+    <comment>Column.</comment>
+  </data>
+  <data name="BillingGooglePlayKey" xml:space="preserve">
+    <value>Google Play purchase …{0}</value>
+    <comment>A masked Google Play purchase token. {0}: its last 4 characters.</comment>
+  </data>
+  <data name="BillingGooglePlayKeyHidden" xml:space="preserve">
+    <value>Google Play purchase</value>
+    <comment>A Google Play purchase token that is too short to show a part.</comment>
+  </data>
+  <data name="BillingYes" xml:space="preserve">
+    <value>Yes</value>
+    <comment>Boolean value.</comment>
+  </data>
+  <data name="BillingNo" xml:space="preserve">
+    <value>No</value>
+    <comment>Boolean value.</comment>
+  </data>
+  <data name="BillingReason" xml:space="preserve">
+    <value>Reason</value>
+    <comment>Column and field.</comment>
+  </data>
+  <data name="BillingGrantedBy" xml:space="preserve">
+    <value>Granted by</value>
+    <comment>Column.</comment>
+  </data>
+  <data name="BillingRevokedBy" xml:space="preserve">
+    <value>Revoked</value>
+    <comment>Column: who, when and why.</comment>
+  </data>
+  <data name="BillingStateActive" xml:space="preserve">
+    <value>Active</value>
+    <comment>Manual grant state.</comment>
+  </data>
+  <data name="BillingStateScheduled" xml:space="preserve">
+    <value>Scheduled</value>
+    <comment>Manual grant state.</comment>
+  </data>
+  <data name="BillingStateEnded" xml:space="preserve">
+    <value>Ended</value>
+    <comment>Manual grant state.</comment>
+  </data>
+  <data name="BillingStateRevoked" xml:space="preserve">
+    <value>Revoked</value>
+    <comment>Manual grant state.</comment>
+  </data>
+  <data name="BillingPrevious" xml:space="preserve">
+    <value>Previous</value>
+    <comment>Paging button.</comment>
+  </data>
+  <data name="BillingNext" xml:space="preserve">
+    <value>Next</value>
+    <comment>Paging button.</comment>
+  </data>
+  <data name="BillingGrantAccess" xml:space="preserve">
+    <value>Grant access</value>
+    <comment>Button that opens the grant form, and its submit button.</comment>
+  </data>
+  <data name="BillingRevoke" xml:space="preserve">
+    <value>Revoke</value>
+    <comment>Button of a grant row, and the submit button of the revoke form.</comment>
+  </data>
+  <data name="BillingStartHelp" xml:space="preserve">
+    <value>UTC, yyyy-MM-dd HH:mm. Empty: now.</value>
+    <comment>Help of the start field.</comment>
+  </data>
+  <data name="BillingEndChoice" xml:space="preserve">
+    <value>End</value>
+    <comment>Select of the end.</comment>
+  </data>
+  <data name="BillingEndNone" xml:space="preserve">
+    <value>No end</value>
+    <comment>End choice.</comment>
+  </data>
+  <data name="BillingEndDays" xml:space="preserve">
+    <value>{0} days</value>
+    <comment>End choice. {0}: a number of days.</comment>
+  </data>
+  <data name="BillingEndDate" xml:space="preserve">
+    <value>A date</value>
+    <comment>End choice.</comment>
+  </data>
+  <data name="BillingEndDateField" xml:space="preserve">
+    <value>End (UTC, yyyy-MM-dd HH:mm)</value>
+    <comment>Field of the end date.</comment>
+  </data>
+  <data name="BillingReasonRequired" xml:space="preserve">
+    <value>Reason (required)</value>
+    <comment>Field label.</comment>
+  </data>
+  <data name="BillingNoEndConfirm" xml:space="preserve">
+    <value>This access has no end. It stays until someone revokes it.</value>
+    <comment>Confirmation of a grant without an end.</comment>
+  </data>
+  <data name="BillingInvalidEntitlement" xml:space="preserve">
+    <value>Select an entitlement.</value>
+    <comment>Field error.</comment>
+  </data>
+  <data name="BillingInvalidStart" xml:space="preserve">
+    <value>Use a time that is now or later, in the format yyyy-MM-dd HH:mm (UTC).</value>
+    <comment>Field error.</comment>
+  </data>
+  <data name="BillingInvalidEnd" xml:space="preserve">
+    <value>Use a time after the start, in the format yyyy-MM-dd HH:mm (UTC).</value>
+    <comment>Field error.</comment>
+  </data>
+  <data name="BillingInvalidGrantReason" xml:space="preserve">
+    <value>Write a reason of 1 to 500 characters.</value>
+    <comment>Field error.</comment>
+  </data>
+  <data name="BillingNoEndNotConfirmed" xml:space="preserve">
+    <value>Confirm that this access has no end.</value>
+    <comment>Field error.</comment>
+  </data>
+  <data name="BillingGranted" xml:space="preserve">
+    <value>Access granted.</value>
+    <comment>Notice after a grant.</comment>
+  </data>
+  <data name="BillingRevoked" xml:space="preserve">
+    <value>The grant is revoked.</value>
+    <comment>Notice after a revoke.</comment>
+  </data>
+  <data name="BillingRevokeConfirm" xml:space="preserve">
+    <value>Revoke the grant of {0}? The access from this grant stops now.</value>
+    <comment>Revoke confirmation. {0}: the entitlement key.</comment>
+  </data>
+  <data name="BillingGrantGone" xml:space="preserve">
+    <value>The grant is not a grant of this user, or it is gone. The data was loaded again.</value>
+    <comment>Revoke result: not found.</comment>
+  </data>
+  <data name="BillingAlreadyRevoked" xml:space="preserve">
+    <value>The grant is already revoked. The data was loaded again.</value>
+    <comment>Revoke result: conflict.</comment>
+  </data>
+  <data name="BillingEntitlementGone" xml:space="preserve">
+    <value>The entitlement is no longer in the catalog.</value>
+    <comment>Grant result: the SDK refused the entitlement.</comment>
+  </data>
+  <data name="BillingGrantForbidden" xml:space="preserve">
+    <value>You do not have the permission to grant or revoke access.</value>
+    <comment>Write error.</comment>
+  </data>
+  <data name="BillingCatalogLoadFailed" xml:space="preserve">
+    <value>The catalog could not be loaded, so access cannot be granted now.</value>
+    <comment>The grant form needs the catalog.</comment>
+  </data>
+  <data name="BillingDeadLettersTitle" xml:space="preserve">
+    <value>Dead letters</value>
+    <comment>Menu item and page title: store notifications that the host could not process.</comment>
+  </data>
+  <data name="BillingDeadLettersHint" xml:space="preserve">
+    <value>These store notifications failed too many times. Fix the cause, then requeue the notification with your own tools.</value>
+    <comment>Dead-letter page: the admin cannot requeue here.</comment>
+  </data>
+  <data name="BillingDeadLettersNotSetUp" xml:space="preserve">
+    <value>Dead letters are not set up. The application must register a dead-letter store (UseDeadLetters).</value>
+    <comment>Dead-letter page without a host store.</comment>
+  </data>
+  <data name="BillingDeadLettersEmpty" xml:space="preserve">
+    <value>No dead letters.</value>
+    <comment>Dead-letter page: the queue is empty.</comment>
+  </data>
+  <data name="BillingAllStores" xml:space="preserve">
+    <value>All stores</value>
+    <comment>Store filter: no filter.</comment>
+  </data>
+  <data name="BillingReceivedAt" xml:space="preserve">
+    <value>Received</value>
+    <comment>Column: when the host received the notification (UTC).</comment>
+  </data>
+  <data name="BillingNotificationId" xml:space="preserve">
+    <value>Notification ID</value>
+    <comment>Column: the store notification ID.</comment>
+  </data>
+  <data name="BillingAttempts" xml:space="preserve">
+    <value>Attempts</value>
+    <comment>Column: count of processing attempts.</comment>
+  </data>
+  <data name="BillingDeadLetteredAt" xml:space="preserve">
+    <value>Dead lettered</value>
+    <comment>Column: when the notification moved to the dead-letter queue (UTC).</comment>
+  </data>
+  <data name="BillingLastError" xml:space="preserve">
+    <value>Last error</value>
+    <comment>Column: the error text of the host.</comment>
+  </data>
+  <data name="BillingPageOf" xml:space="preserve">
+    <value>Page {0} of {1} ({2} items)</value>
+    <comment>Paging. {0} page, {1} pages, {2} items.</comment>
+  </data>
+  <data name="BillingPageN" xml:space="preserve">
+    <value>Page {0}</value>
+    <comment>Paging without a total count. {0} page.</comment>
+  </data>
+  <data name="BillingPageSize" xml:space="preserve">
+    <value>Rows per page</value>
+    <comment>Paging: page size select.</comment>
+  </data>
+</root>

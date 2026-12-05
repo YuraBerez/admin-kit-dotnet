@@ -6,6 +6,64 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- New package `AdminKit.StoreBilling` (#12, part 1): the subscriptions module, the admin UI
+  over `StoreBilling.Entitlements` (version range `[0.2.0, 0.3.0)`). The host registers
+  StoreBilling itself (`services.AddStoreBilling().AddEntitlements(...)` with a store) and adds
+  the module with `AdminKitBuilder.AddStoreBilling(b => b.MapUserType("customer"))`.
+  `AdminStoreBillingOptions`: `MapUserType(userType, subjectType)` (the subject ID is the AdminKit
+  user ID; two user types cannot share a subject type) and `OperationTimeout` (1 second to 5
+  minutes, default 30 seconds). The module `billing` adds the permissions `billing.read` (Admin,
+  Manager), `billing.grant` (Admin, needs MFA) and `billing.catalog` (no default role, needs MFA),
+  the menu group Billing and the read-only catalog page `/billing/catalog` (products, entitlements
+  and features of the host catalog; without an `IEntitlementCatalogStore` it says that the catalog
+  comes from the application code). Every StoreBilling call runs in its own scope with the
+  timeout. The start fails without `IEntitlementService` and `IEntitlementStore`.
+- Subscriptions (#12, part 2): catalog edits. With an `IEntitlementCatalogStore` and
+  `billing.catalog` (MFA), the catalog page has inline forms to add, change and remove a product
+  (store, product ID, optional plan and offer ID, display name, entitlements), an entitlement
+  (key, display name, features) or a feature, with an optional reason. A key and a product tuple
+  do not change after the add. A remove is refused while a reference exists. One change is one
+  save through `SaveCatalogAsync` with the version that the page showed: a stale version saves
+  nothing, loads the catalog again and asks for the change again. Every change is audited as
+  `billing.catalog.update` (target `billing_catalog`) with the row before and after, and the
+  results `succeeded`, or `failed` with `conflict`, `not_found` or `invalid`.
+- Subscriptions (#12, part 3): the "Subscriptions" tab on the user detail page of each mapped
+  user type (`billing.read`). Three cards load after the first render, each with its own
+  loading, empty and error state: access now (active entitlements with end and source, features,
+  a warning for entitlements that are not in the catalog), store purchases (store, environment,
+  kind, products, state, expiry, grace period, "gives access", "replaced", times and the store
+  key; a Google Play purchase token shows only its last 4 characters, and the account token is
+  never shown, logged or audited) and manual grants (state active, scheduled, ended or revoked),
+  25 rows a page. With `billing.grant` (MFA), inline forms grant an entitlement (start now or
+  later, end after 7, 30, 90 or 365 days, on a date, or no end with a confirmation; required
+  reason of 1 to 500 characters) and revoke an active or scheduled grant (required reason).
+  `GrantedBy` and `RevokedBy` are `admin:<admin ID>`. A revoke first finds the grant among the
+  user's own grants, so the grant of another user is `not_found`. The writes are audited on the
+  user as `billing.grants.create` and `billing.grants.revoke`. The submit button is disabled
+  while a write runs, and after a write timeout the grants load again before the next submit.
+  `MapUserType` now needs a registered user type (the start fails otherwise).
+- Subscriptions (#12, part 4): the dead-letter view. The host implements
+  `IAdminBillingDeadLetterStore` (`ListAsync` with `AdminBillingDeadLetterQuery`: store filter,
+  zero-based page, page size 1 to 100; returns `AdminBillingDeadLetterList` with
+  `AdminBillingDeadLetter` items, which have no payload member) over its own notification inbox
+  and registers it with `AdminStoreBillingOptions.UseDeadLetters<TStore>()` (scoped, once). The
+  menu group Billing then gets "Dead letters": the page `/billing/dead-letters` (`billing.read`)
+  shows received at, store, environment, kind, notification ID (first 200 characters), attempts,
+  dead lettered at and the last error (first 2,000 characters, plain text), with a store filter
+  and paging (25, 50, 100; `HasMore` when the store gives no total count). View only: no requeue or discard. Items
+  with an empty or too long ID are skipped and extra items are dropped, with a warning. Without a
+  dead-letter store the page says that dead letters are not set up. New host guide
+  `docs/store-billing.md`; the sample host registers StoreBilling with the in-memory store and a
+  sample dead-letter store, and maps its `customer` user type (the "Subscriptions" tab).
+
+### Changed
+
+- `AddUserTab<TComponent>`: a component is a tab once per user type (start check V16). A module
+  can register one tab component for several user types; a registration for every user type
+  (`userType: null`) stays the only registration of that component.
+
 ## [0.1.0] - 2026-12-05
 
 First release. Packages: `AdminKit`, `AdminKit.Abstractions`, `AdminKit.Identity`.

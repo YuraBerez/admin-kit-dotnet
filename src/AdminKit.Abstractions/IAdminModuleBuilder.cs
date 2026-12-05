@@ -75,7 +75,9 @@ public interface IAdminModuleBuilder
     /// </summary>
     /// <typeparam name="TComponent">
     /// A component that is not abstract and has no route, with a public <c>[Parameter]</c> property
-    /// <c>User</c> of type <see cref="AdminUserRef"/>. A component is a tab once.
+    /// <c>User</c> of type <see cref="AdminUserRef"/>. A component is a tab once per user type: it
+    /// can be registered for several user types, but a registration for every user type (null) is
+    /// its only one.
     /// </typeparam>
     /// <param name="title">A key of the module strings or a plain text; not empty.</param>
     /// <param name="permission">A registered permission (of any module).</param>

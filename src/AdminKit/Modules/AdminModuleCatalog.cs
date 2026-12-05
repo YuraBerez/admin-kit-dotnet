@@ -337,7 +337,7 @@ internal sealed partial class AdminModuleCatalog
         var permissions = modules.SelectMany(m => m.Permissions).Select(p => p.Name).ToHashSet(StringComparer.Ordinal);
         var tabs = new List<AdminUserTabEntry>();
         var widgets = new List<AdminWidgetEntry>();
-        var tabTypes = new HashSet<Type>();
+        var tabTypes = new Dictionary<Type, List<string?>>();
         var widgetTypes = new HashSet<Type>();
         foreach (var module in modules)
         {
@@ -345,7 +345,8 @@ internal sealed partial class AdminModuleCatalog
             {
                 var count = errors.Count;
                 var part = $"the user tab {tab.Component.FullName}";
-                CheckSlot(module, part, tab.Component, tab.Title, tab.Permission, permissions, tabTypes, errors);
+                var once = AddTab(tabTypes, tab.Component, tab.UserType);
+                CheckSlot(module, part, tab.Component, tab.Title, tab.Permission, permissions, once, "Register a tab component once for each user type, or once for every user type (null).", errors);
                 if (!HasUserParameter(tab.Component))
                 {
                     errors.Add($"{module.Name}: {part} has no public [Parameter] property 'User' of type {typeof(AdminUserRef).FullName}.");
@@ -366,7 +367,8 @@ internal sealed partial class AdminModuleCatalog
             {
                 var widget = module.Widgets[position];
                 var count = errors.Count;
-                CheckSlot(module, $"the dashboard widget {widget.Component.FullName}", widget.Component, widget.Title, widget.Permission, permissions, widgetTypes, errors);
+                var once = widgetTypes.Add(widget.Component);
+                CheckSlot(module, $"the dashboard widget {widget.Component.FullName}", widget.Component, widget.Title, widget.Permission, permissions, once, "Register a component once in a slot.", errors);
                 if (errors.Count == count)
                 {
                     widgets.Add(new AdminWidgetEntry(widget, module, FormattableString.Invariant($"{module.Id}.{position}")));
@@ -443,7 +445,7 @@ internal sealed partial class AdminModuleCatalog
         return [.. actions.OrderBy(a => a.Action.Order).ThenBy(a => a.Action.Title, StringComparer.Ordinal).ThenBy(a => a.Module.Order)];
     }
 
-    private static void CheckSlot(AdminModuleEntry module, string part, Type component, string title, string permission, HashSet<string> permissions, HashSet<Type> registered, List<string> errors)
+    private static void CheckSlot(AdminModuleEntry module, string part, Type component, string title, string permission, HashSet<string> permissions, bool once, string twiceHint, List<string> errors)
     {
         if (string.IsNullOrWhiteSpace(title))
         {
@@ -465,10 +467,32 @@ internal sealed partial class AdminModuleCatalog
             errors.Add($"{module.Name}: {part} is routable ([Route]). A tab or a widget is not a page; remove the route.");
         }
 
-        if (!registered.Add(component))
+        if (!once)
         {
-            errors.Add($"{module.Name}: {part} is registered twice. Register a component once in a slot.");
+            errors.Add($"{module.Name}: {part} is registered twice. {twiceHint}");
         }
+    }
+
+    /// <summary>
+    /// Records a user tab: a component is a tab once per user type. A registration for every user
+    /// type (null) is exclusive, so that one component never shows twice for one user type.
+    /// </summary>
+    /// <returns>False when the registration overlaps an earlier one of the same component.</returns>
+    private static bool AddTab(Dictionary<Type, List<string?>> registered, Type component, string? userType)
+    {
+        if (!registered.TryGetValue(component, out var userTypes))
+        {
+            registered[component] = [userType];
+            return true;
+        }
+
+        if (userType is null || userTypes.Contains(null) || userTypes.Contains(userType))
+        {
+            return false;
+        }
+
+        userTypes.Add(userType);
+        return true;
     }
 
     /// <summary>
