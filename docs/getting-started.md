@@ -59,8 +59,10 @@ An app user type is a kind of user of your application (for example `customer`).
 serves one type. The store reads and changes the users; AdminKit adds the list, the detail page,
 the permissions and the audit.
 
+Chain the stores on the `AddAdminKit(...)` call from step 2. Do not call `AddAdminKit` again.
+
 ```csharp
-builder.Services.AddAdminKit(o => o.UseNpgsql(connectionString))
+builder.Services.AddAdminKit(/* as in step 2 */)
     .AddUserStore<CustomerStore>("customer", t => t.DisplayName = "Customers")
     .AddUserStore<PartnerStore>("partner", t => t.DisplayName = "Partners");
 ```
@@ -116,9 +118,16 @@ When the SuperAdmin is locked out, `admin-kit unlock`, `admin-kit reset-mfa` and
 
 ## 6. Run the sample
 
+In the first terminal, start PostgreSQL and the host. The host keeps running:
+
 ```bash
 docker compose up -d            # PostgreSQL on 127.0.0.1:5432 (ADMINKIT_PG_PORT changes the port)
 dotnet run --project samples/AdminKit.Sample
+```
+
+In a second terminal, while the host runs, create the setup token:
+
+```bash
 dotnet run --project samples/AdminKit.Sample -- admin-kit setup-token
 ```
 
@@ -146,8 +155,10 @@ sensitive and goes to nobody: a SuperAdmin has it, or you give it to a custom ro
   [Host and IP allowlist](architecture.md#host-and-ip-allowlist).
 - **Data Protection keys.** TOTP secrets and admin cookies need persisted keys. Outside
   Development the start fails without them. Use `PersistKeysTo...` on your own storage, or
-  `o.StoreDataProtectionKeysInAdminSchema()` (add a `ProtectKeysWith...` method so the keys are
-  encrypted at rest). See [the key check](architecture.md#data-protection-keys-persistence-check).
+  `o.StoreDataProtectionKeysInAdminSchema()`. Both need a `ProtectKeysWith...` method (a
+  certificate or a key service), so the keys are encrypted at rest: with the keys in the same
+  database, a copy of the database would hold the keys and the secrets. The sample skips this for
+  local use only, and AdminKit logs a warning. See [the key check](architecture.md#data-protection-keys-persistence-check).
 - **Multi-factor.** MFA is required by default. Sensitive permissions (block, change email,
   reset password, and any permission you mark `sensitive`) need a session that passed a TOTP step.
 - **No secrets in the repository.** Keep the connection string in user secrets or the environment

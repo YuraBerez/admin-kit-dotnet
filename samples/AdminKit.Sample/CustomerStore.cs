@@ -103,11 +103,14 @@ public sealed partial class CustomerStore(SampleDbContext db, ILogger<CustomerSt
             return AdminUserResult.NotFound();
         }
 
-        // The form shows the version it loaded; a different value means another admin saved first.
-        if (change.Version != customer.Version.ToString(CultureInfo.InvariantCulture))
+        // The form shows the version it loaded. EF Core writes "WHERE Version = <that value>", so a
+        // save that another admin made first changes no row and gives a conflict (see SaveAsync).
+        if (!int.TryParse(change.Version, NumberStyles.None, CultureInfo.InvariantCulture, out var loadedVersion))
         {
             return AdminUserResult.Conflict();
         }
+
+        db.Entry(customer).Property(c => c.Version).OriginalValue = loadedVersion;
 
         // Only the changed fields arrive, and only editable ones that passed the field rules.
         foreach (var (key, value) in change.Changes)
@@ -126,9 +129,8 @@ public sealed partial class CustomerStore(SampleDbContext db, ILogger<CustomerSt
             }
         }
 
-        customer.Version++;
-        await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        return AdminUserResult.Success();
+        customer.Version = loadedVersion + 1;
+        return await SaveAsync(cancellationToken).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
@@ -150,8 +152,7 @@ public sealed partial class CustomerStore(SampleDbContext db, ILogger<CustomerSt
         // the customer confirms. The sample keeps the address as pending.
         customer.PendingEmail = change.NewEmail;
         customer.Version++;
-        await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        return AdminUserResult.Success();
+        return await SaveAsync(cancellationToken).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
@@ -187,12 +188,25 @@ public sealed partial class CustomerStore(SampleDbContext db, ILogger<CustomerSt
         // A real store also ends the sessions and refresh tokens of the customer.
         customer.IsBlocked = change.Blocked;
         customer.Version++;
-        await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        return AdminUserResult.Success();
+        return await SaveAsync(cancellationToken).ConfigureAwait(false);
     }
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Sample: a password reset message would go to customer {CustomerId}.")]
     private partial void LogPasswordReset(string customerId);
+
+    private async Task<AdminUserResult> SaveAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+            return AdminUserResult.Success();
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            // The row changed (or was deleted) since it was loaded.
+            return AdminUserResult.Conflict();
+        }
+    }
 
     private static string Id(Customer customer) => customer.Id.ToString(CultureInfo.InvariantCulture);
 

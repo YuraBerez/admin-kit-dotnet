@@ -113,8 +113,14 @@ is [`samples/AdminKit.Sample`](../samples/AdminKit.Sample).
    The item shows only when the admin may open the page. A group ID is `<module id>` or
    `<module id>.<name>`. Your items can join a group of another module, or the core group
    `admin`, by its ID.
-6. **Text.** Call `UseStrings<TResources>()` and use resource keys for titles and descriptions.
-   A key that is not in the resources shows as it is.
+6. **Text.** Every title and description (permission, menu item, tab, widget, action) is a
+   resource key or a plain text. Plain text works with no setup (the sample module uses it).
+   For a translated module, `UseStrings<TResources>()` takes a marker type: an empty class
+   (for example `public sealed class SupportStrings;`) with a `.resx` file for it in the module
+   assembly (`SupportStrings.resx`, plus `SupportStrings.<culture>.resx` for each language).
+   AdminKit reads it through `IStringLocalizer<TResources>`, so the standard ASP.NET Core
+   localization rules find the file. The text `"PermissionTicketsRead"` in the example is a key of that file. A key that
+   is not in the resources shows as it is, so a missing translation shows the key.
 7. **No overrides.** You cannot replace a route, a permission or a group of another module: a
    clash stops the start. Do not register your own `IAdminAuthorization`, `IAdminAuditLog` or
    `IAdminContext`, and do not change the `AdminKit` authorization policy: the start fails.

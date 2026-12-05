@@ -24,8 +24,11 @@ builder.Services.AddAdminKit(o =>
     // "admin-kit migrate" as a separate step (see docs/getting-started.md).
     o.ApplyMigrationsOnStart = builder.Environment.IsDevelopment();
 
-    // Keep the Data Protection keys (TOTP secrets, admin cookies) in the admin schema, so that they
-    // survive a restart. A host can use PersistKeysTo... on its own storage instead.
+    // For local use only: the Data Protection keys (TOTP secrets, admin cookies) stay in the admin
+    // schema, so they survive a restart. They are not encrypted, so a copy of the database holds the
+    // keys and the data they protect (AdminKit logs a warning). In production, add a
+    // services.AddDataProtection().ProtectKeysWith...(...) call (a certificate or a key service),
+    // or use PersistKeysTo... on your own protected storage.
     o.StoreDataProtectionKeysInAdminSchema();
 })
     // One custom module: a page, a menu item, two permissions, a user tab, a widget and an action.

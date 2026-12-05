@@ -7,6 +7,7 @@ using AdminKit.Security;
 using AdminKit.TestModule;
 using AdminKit.Users;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Time.Testing;
 
 namespace AdminKit.IntegrationTests.Users;
 
@@ -131,7 +132,11 @@ public sealed class UserDetailPageTests(PostgresFixture postgres) : IClassFixtur
     public async Task A_throwing_store_and_a_timed_out_store_write_failed_with_the_exception_type()
     {
         var db = await MigratedDatabaseAsync();
-        await using var host = Host(db, timeoutSeconds: 1);
+
+        // A fake clock: the store timeout fires only when the test moves the clock, so a slow
+        // database write cannot trip it.
+        var time = new FakeTimeProvider(DateTimeOffset.UtcNow);
+        await using var host = Host(db, timeoutSeconds: 1, services: s => s.AddSingleton<TimeProvider>(time));
         var data = host.Services.GetRequiredService<FakeUserData>();
         var admin = await RoleRows.AdminWithAsync(db, AllCustomer);
         await using var scope = Circuit(host, admin);
@@ -144,7 +149,17 @@ public sealed class UserDetailPageTests(PostgresFixture postgres) : IClassFixtur
         var failed = await Assert.ThrowsAsync<AdminUserStoreException>(() => users.UpdateProfileAsync(customer, ada, change, "first"));
         data.Throw = null;
         data.Gate = new TaskCompletionSource();
-        var timedOut = await Assert.ThrowsAsync<AdminUserStoreException>(() => users.UpdateProfileAsync(customer, ada, change, "second"));
+        var callsBefore = data.Calls.Count;
+        var timedOutCall = users.UpdateProfileAsync(customer, ada, change, "second");
+
+        // The store holds the call at the gate, so the timeout timer runs. Only then the clock moves.
+        while (data.Calls.Count == callsBefore)
+        {
+            await Task.Yield();
+        }
+
+        time.Advance(TimeSpan.FromSeconds(2));
+        var timedOut = await Assert.ThrowsAsync<AdminUserStoreException>(() => timedOutCall);
         data.Gate.SetResult();
 
         Assert.False(failed.TimedOut);
@@ -171,7 +186,7 @@ public sealed class UserDetailPageTests(PostgresFixture postgres) : IClassFixtur
         }
     }
 
-    private static TestHostFactory Host(string db, AdminMfaPolicy? mfa = null, int? timeoutSeconds = null)
+    private static TestHostFactory Host(string db, AdminMfaPolicy? mfa = null, int? timeoutSeconds = null, Action<IServiceCollection>? services = null)
     {
         var extra = new Dictionary<string, string?>(DenyMatrixTests.UserStores);
         if (timeoutSeconds is { } seconds)
@@ -179,7 +194,7 @@ public sealed class UserDetailPageTests(PostgresFixture postgres) : IClassFixtur
             extra["AdminKit:UserStoreTimeoutSeconds"] = seconds.ToString(System.Globalization.CultureInfo.InvariantCulture);
         }
 
-        return PipelineHost.Create("plain", connectionString: db, testModule: true, mfa: mfa, extra: extra);
+        return PipelineHost.Create("plain", connectionString: db, testModule: true, mfa: mfa, extra: extra, services: services);
     }
 
     /// <summary>A DI scope with a signed-in admin, as a circuit.</summary>

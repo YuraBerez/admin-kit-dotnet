@@ -21,6 +21,7 @@ public sealed class SampleDbContext(DbContextOptions<SampleDbContext> options) :
             customer.Property(c => c.PendingEmail).HasMaxLength(320);
             customer.Property(c => c.Phone).HasMaxLength(50);
             customer.Property(c => c.Plan).HasMaxLength(20);
+            customer.Property(c => c.Version).IsConcurrencyToken();
             customer.HasIndex(c => c.Email).IsUnique();
         });
     }
