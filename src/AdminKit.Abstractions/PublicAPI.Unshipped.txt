@@ -1,37 +1,4 @@
 #nullable enable
-AdminKit.AdminEntityOperations
-AdminKit.AdminEntityOperations.Create = 2 -> AdminKit.AdminEntityOperations
-AdminKit.AdminEntityOperations.Delete = 8 -> AdminKit.AdminEntityOperations
-AdminKit.AdminEntityOperations.Export = 16 -> AdminKit.AdminEntityOperations
-AdminKit.AdminEntityOperations.None = 0 -> AdminKit.AdminEntityOperations
-AdminKit.AdminEntityOperations.Read = 1 -> AdminKit.AdminEntityOperations
-AdminKit.AdminEntityOperations.Update = 4 -> AdminKit.AdminEntityOperations
-AdminKit.AdminFilterKind
-AdminKit.AdminFilterKind.Contains = 2 -> AdminKit.AdminFilterKind
-AdminKit.AdminFilterKind.Default = 0 -> AdminKit.AdminFilterKind
-AdminKit.AdminFilterKind.Exact = 1 -> AdminKit.AdminFilterKind
-AdminKit.AdminFilterKind.Range = 3 -> AdminKit.AdminFilterKind
-AdminKit.AdminLatLng
-AdminKit.AdminLatLng.AdminLatLng() -> void
-AdminKit.AdminLatLng.AdminLatLng(double Lat, double Lng) -> void
-AdminKit.AdminLatLng.Lat.get -> double
-AdminKit.AdminLatLng.Lat.init -> void
-AdminKit.AdminLatLng.Lng.get -> double
-AdminKit.AdminLatLng.Lng.init -> void
-AdminKit.AdminLatLng.Deconstruct(out double Lat, out double Lng) -> void
-AdminKit.AdminLatLng.Equals(AdminKit.AdminLatLng other) -> bool
-override AdminKit.AdminLatLng.GetHashCode() -> int
-static AdminKit.AdminLatLng.operator !=(AdminKit.AdminLatLng left, AdminKit.AdminLatLng right) -> bool
-static AdminKit.AdminLatLng.operator ==(AdminKit.AdminLatLng left, AdminKit.AdminLatLng right) -> bool
-~override AdminKit.AdminLatLng.Equals(object obj) -> bool
-~override AdminKit.AdminLatLng.ToString() -> string
-AdminKit.AdminAuditResult.TargetId.get -> string?
-static AdminKit.AdminAuditResult.Created(string! targetId, object? after = null, string? reason = null) -> AdminKit.AdminAuditResult!
-AdminKit.AdminEntityValidation
-AdminKit.AdminEntityValidation.Add(string! key, string! message) -> void
-AdminKit.AdminEntityValidation.AdminEntityValidation() -> void
-AdminKit.AdminEntityValidation.Errors.get -> System.Collections.Generic.IReadOnlyList<System.Collections.Generic.KeyValuePair<string!, string!>>!
-AdminKit.AdminEntityValidation.IsValid.get -> bool
 AdminKit.AdminActionDefinition<TTarget>.EntityKey.get -> string?
 AdminKit.AdminActionDefinition<TTarget>.EntityKey.init -> void
 AdminKit.AdminEntityRef

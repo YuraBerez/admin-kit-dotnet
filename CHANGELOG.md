@@ -8,6 +8,31 @@ All notable changes are listed here. The format follows
 
 ### Added
 
+- Host entities, part 4 (actions and export) (#14): actions on entity rows with the new target
+  type `AdminEntityRef(EntityKey, Id)` and `AdminActionDefinition.EntityKey`
+  (`AdminEntityOptions.AddAction(...)`, or `IAdminModuleBuilder.AddAction<AdminEntityRef>` in a
+  module). The runner checks `entities.<key>.read` too and runs a target only when the entity
+  finds the row (query filters, `e.Query`, not soft-deleted); else the target is failed with
+  `not_found`. The list has a selection column, a bulk bar and row bars, the detail page a row
+  bar. Built-in bulk action `entities.<key>.delete`. With a named soft-delete filter: a "Show
+  deleted" switch on the list and the row action `entities.<key>.restore` (audited). CSV export:
+  `AdminEntityOptions.ExportMaxRows` (default 100,000) and `ExportTimeout` (default 5 minutes),
+  a single-use ticket bound to the session, the endpoint `GET {prefix}/entities/<key>/export`,
+  RFC 4180 with a BOM, CSV injection protection by cell origin, no sensitive member, and an audit
+  entry `entities.<key>.export` with counts and keys only.
+
+### Changed
+
+- Module rule V14: an action targets `AdminUserRef` or `AdminEntityRef` (was `AdminUserRef`
+  only). An action on entity rows needs `EntityKey` (a registered entity) and no `UserType`; an
+  action on app users has no `EntityKey`. No change for a host that starts on 0.3.
+- The confirmation of an action (user and entity pages) has an outlined reason field and an
+  outlined Cancel button, like the other forms.
+
+## [0.3.0] - 2026-12-06
+
+### Added
+
 - Host entities, part 1 (reads) (#14): `AdminKitBuilder.AddEntity<TContext, TEntity>(key, ...)`
   registers an entity of the host EF Core `DbContext` in the built-in module `entities`, with
   `AdminEntityOptions<TEntity>`, `AdminEntityColumn<TEntity, TValue>`,
@@ -32,18 +57,6 @@ All notable changes are listed here. The format follows
   (`entities.<key>.create|update|delete`): the changed field keys only, values for fields with
   `AdminEntityField.AuditValues()`, the row title for a delete. `uint` and `ulong` members are
   numbers.
-- Host entities, part 4 (actions and export) (#14): actions on entity rows with the new target
-  type `AdminEntityRef(EntityKey, Id)` and `AdminActionDefinition.EntityKey`
-  (`AdminEntityOptions.AddAction(...)`, or `IAdminModuleBuilder.AddAction<AdminEntityRef>` in a
-  module). The runner checks `entities.<key>.read` too and runs a target only when the entity
-  finds the row (query filters, `e.Query`, not soft-deleted); else the target is failed with
-  `not_found`. The list has a selection column, a bulk bar and row bars, the detail page a row
-  bar. Built-in bulk action `entities.<key>.delete`. With a named soft-delete filter: a "Show
-  deleted" switch on the list and the row action `entities.<key>.restore` (audited). CSV export:
-  `AdminEntityOptions.ExportMaxRows` (default 100,000) and `ExportTimeout` (default 5 minutes),
-  a single-use ticket bound to the session, the endpoint `GET {prefix}/entities/<key>/export`,
-  RFC 4180 with a BOM, CSV injection protection by cell origin, no sensitive member, and an audit
-  entry `entities.<key>.export` with counts and keys only.
 - `AdminAuditResult.Created(targetId, after, reason)` and `AdminAuditResult.TargetId`: a call in
   `WriteAroundAsync` that makes a new object gives its ID to the result entry.
 - The module ID and the route segment `entities` are reserved for the built-in module of the host
@@ -60,12 +73,8 @@ All notable changes are listed here. The format follows
 
 ### Changed
 
-- Module rule V14: an action targets `AdminUserRef` or `AdminEntityRef` (was `AdminUserRef`
-  only). An action on entity rows needs `EntityKey` (a registered entity) and no `UserType`; an
-  action on app users has no `EntityKey`. No change for a host that starts on 0.3.
-- The confirmation of an action (user and entity pages) has an outlined reason field and an
-  outlined Cancel button, like the other forms.
-
+- Subscriptions module: `StoreBilling.Entitlements` range `[0.2.0, 0.4.0)`, so a host can use StoreBilling
+  0.3.0. The unit tests run on 0.2.0 and the host tests on 0.3.0.
 - The admin shell and the pages after sign-in have a new design instead of the MudBlazor
   defaults: one theme from the brand colour with neutral surfaces, light and dark from the system
   setting (also on static pages, with no light flash); an app bar with the surface colour, a
@@ -519,7 +528,8 @@ for ASP.NET Core Identity. Getting started: [docs/getting-started.md](docs/getti
   navigations (GET or HEAD, `navigate`, `document`). So a same-site page on another origin, which
   gets the `SameSite=Strict` cookie, cannot use an admin session in the background.
 
-[Unreleased]: https://github.com/YuraBerez/admin-kit-dotnet/compare/v0.2.2...HEAD
+[Unreleased]: https://github.com/YuraBerez/admin-kit-dotnet/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/YuraBerez/admin-kit-dotnet/compare/v0.2.2...v0.3.0
 [0.2.2]: https://github.com/YuraBerez/admin-kit-dotnet/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/YuraBerez/admin-kit-dotnet/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/YuraBerez/admin-kit-dotnet/compare/v0.1.0...v0.2.0
