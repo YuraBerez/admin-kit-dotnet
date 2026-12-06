@@ -37,6 +37,7 @@ public sealed class AdminEntityRegistrationTests
         {
             e.Operations = AdminEntityOperations.Read | AdminEntityOperations.Create | AdminEntityOperations.Update | AdminEntityOperations.Delete | AdminEntityOperations.Export;
             e.Column(p => p.Name);
+            e.Field(p => p.Name);
             e.Permission(AdminEntityOperations.Delete, AdminBuiltInRoles.Admin, sensitive: true);
         });
 

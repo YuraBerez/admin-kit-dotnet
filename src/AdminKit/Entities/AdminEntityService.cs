@@ -21,6 +21,56 @@ internal interface IAdminEntityService
     /// <exception cref="AdminForbiddenException">The admin may not read the entity.</exception>
     /// <exception cref="AdminEntityException">The database call failed or did not answer in time.</exception>
     Task<AdminEntityRecord?> FindAsync(AdminEntity entity, string id, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Creates a row. Needs <c>entities.&lt;key&gt;.read</c> and <c>.create</c> (checked on the
+    /// database path). Audited as <c>entities.&lt;key&gt;.create</c> with the set field keys.
+    /// </summary>
+    /// <param name="entity">The entity.</param>
+    /// <param name="values">The values by field key (fields that the form can write on create), typed for their kind; null clears a value.</param>
+    /// <param name="reason">The optional reason of the admin.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>The result. A field check (steps 1 to 4) gives <see cref="AdminEntityWriteStatus.Invalid"/> before any permission check or audit entry.</returns>
+    /// <exception cref="ArgumentException">A key is not a writable field, a value has the wrong type, or the reason is too long.</exception>
+    /// <exception cref="InvalidOperationException">The entity does not enable Create.</exception>
+    /// <exception cref="AdminForbiddenException">The admin may not create rows.</exception>
+    /// <exception cref="AdminEntityException">The database call failed or did not answer in time.</exception>
+    Task<AdminEntityWriteResult> CreateAsync(AdminEntity entity, IReadOnlyDictionary<string, object?> values, string? reason, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Changes the fields of the row that the form loaded. Needs <c>entities.&lt;key&gt;.read</c> and
+    /// <c>.update</c> (database path). Audited as <c>entities.&lt;key&gt;.update</c> with the changed
+    /// field keys. The scope guard gives <see cref="AdminEntityWriteStatus.NotFound"/> for a row
+    /// outside the base scope or deleted; a changed concurrency token gives <see cref="AdminEntityWriteStatus.Conflict"/>.
+    /// </summary>
+    /// <param name="entity">The entity.</param>
+    /// <param name="id">The key of the row as invariant text.</param>
+    /// <param name="changes">Only the changed fields, by key, typed for their kind.</param>
+    /// <param name="version">The concurrency token values that the form loaded (<see cref="AdminEntityRecord.Version"/>), or null.</param>
+    /// <param name="reason">The optional reason of the admin.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>The result.</returns>
+    /// <exception cref="ArgumentException">No change, a key that is not a writable field, a value of the wrong type, a bad ID or reason.</exception>
+    /// <exception cref="InvalidOperationException">The entity does not enable Update.</exception>
+    /// <exception cref="AdminForbiddenException">The admin may not update rows.</exception>
+    /// <exception cref="AdminEntityException">The database call failed or did not answer in time.</exception>
+    Task<AdminEntityWriteResult> UpdateAsync(AdminEntity entity, string id, IReadOnlyDictionary<string, object?> changes, IReadOnlyList<object?>? version, string? reason, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Deletes a row, or sets its soft-delete member. Needs <c>entities.&lt;key&gt;.read</c> and
+    /// <c>.delete</c> (database path). Audited as <c>entities.&lt;key&gt;.delete</c> with the row
+    /// title only. A row that another row refers to gives <see cref="AdminEntityWriteStatus.InUse"/>.
+    /// </summary>
+    /// <param name="entity">The entity.</param>
+    /// <param name="id">The key of the row as invariant text.</param>
+    /// <param name="reason">The reason of the admin (required).</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>The result.</returns>
+    /// <exception cref="ArgumentException">A bad ID, or no reason.</exception>
+    /// <exception cref="InvalidOperationException">The entity does not enable Delete.</exception>
+    /// <exception cref="AdminForbiddenException">The admin may not delete rows.</exception>
+    /// <exception cref="AdminEntityException">The database call failed or did not answer in time.</exception>
+    Task<AdminEntityWriteResult> DeleteAsync(AdminEntity entity, string id, string reason, CancellationToken cancellationToken = default);
 }
 
 /// <summary>
@@ -28,9 +78,17 @@ internal interface IAdminEntityService
 /// the tab), with the admin context of the caller, a token linked to the caller's token and the
 /// entity timeout. AdminKit stops waiting at the timeout even when the provider ignores the token.
 /// A failure is logged with the entity key and the operation; the message has no value and no search text.
+/// <para>
+/// A write checks its input first (keys, types, the field rules: a failed rule returns Invalid
+/// with no permission check and no audit entry), then the permissions in a short unit of work (the
+/// database path, not the cache), then runs the write of the runtime in one child scope, which
+/// audits it and applies the scope guard.
+/// </para>
 /// </summary>
 internal sealed partial class AdminEntityService(
     IAdminAuthorization authorization,
+    IAdminUnitOfWork unitOfWork,
+    AdminEntityValues entityValues,
     AdminContext context,
     IServiceScopeFactory scopes,
     TimeProvider time,
@@ -62,6 +120,145 @@ internal sealed partial class AdminEntityService(
             && await authorization.HasPermissionAsync(entity.Permission(AdminEntityVerbs.Update), cancellationToken).ConfigureAwait(false);
         return await CallAsync(entity, "find", (services, ct) => entity.FindAsync(services, id, sensitive, ct), cancellationToken).ConfigureAwait(false);
     }
+
+    public async Task<AdminEntityWriteResult> CreateAsync(AdminEntity entity, IReadOnlyDictionary<string, object?> values, string? reason, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(entity);
+        ArgumentNullException.ThrowIfNull(values);
+        RequireOperation(entity, AdminEntityOperations.Create);
+        var trimmed = CheckReason(reason, required: false);
+        var copy = CheckValues(entity, values, create: true);
+        if (Invalid(entity, copy, create: true) is { } invalid)
+        {
+            return invalid;
+        }
+
+        await EnsureAsync(entity, AdminEntityVerbs.Create, cancellationToken).ConfigureAwait(false);
+        var write = new AdminEntityWrite(null, copy, null, trimmed);
+        return await CallAsync(entity, "create", (services, ct) => entity.CreateAsync(services, write, ct), cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<AdminEntityWriteResult> UpdateAsync(AdminEntity entity, string id, IReadOnlyDictionary<string, object?> changes, IReadOnlyList<object?>? version, string? reason, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(entity);
+        ArgumentNullException.ThrowIfNull(changes);
+        RequireOperation(entity, AdminEntityOperations.Update);
+        CheckId(id);
+        if (changes.Count == 0)
+        {
+            throw new ArgumentException("No field changed.", nameof(changes));
+        }
+
+        var trimmed = CheckReason(reason, required: false);
+        var copy = CheckValues(entity, changes, create: false);
+        if (Invalid(entity, copy, create: false) is { } invalid)
+        {
+            return invalid;
+        }
+
+        await EnsureAsync(entity, AdminEntityVerbs.Update, cancellationToken).ConfigureAwait(false);
+        var write = new AdminEntityWrite(id, copy, version is null ? null : [.. version], trimmed);
+        return await CallAsync(entity, "update", (services, ct) => entity.UpdateAsync(services, write, ct), cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<AdminEntityWriteResult> DeleteAsync(AdminEntity entity, string id, string reason, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(entity);
+        RequireOperation(entity, AdminEntityOperations.Delete);
+        CheckId(id);
+        var trimmed = CheckReason(reason, required: true);
+        await EnsureAsync(entity, AdminEntityVerbs.Delete, cancellationToken).ConfigureAwait(false);
+        var write = new AdminEntityWrite(id, new Dictionary<string, object?>(StringComparer.Ordinal), null, trimmed);
+        return await CallAsync(entity, "delete", (services, ct) => entity.DeleteAsync(services, write, ct), cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>The longest reason of a write.</summary>
+    public const int MaxReasonLength = 1000;
+
+    private static void RequireOperation(AdminEntity entity, AdminEntityOperations operation)
+    {
+        if (!entity.Has(operation))
+        {
+            throw new InvalidOperationException($"The entity '{entity.Key}' does not enable {operation}.");
+        }
+    }
+
+    private static void CheckId(string id)
+    {
+        if (id is not { Length: > 0 and <= 200 })
+        {
+            throw new ArgumentException("The ID must be 1 to 200 characters.", nameof(id));
+        }
+    }
+
+    private static string? CheckReason(string? reason, bool required)
+    {
+        var trimmed = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim();
+        if (trimmed is null && required)
+        {
+            throw new ArgumentException("The reason is required.", nameof(reason));
+        }
+
+        if (trimmed is { Length: > MaxReasonLength })
+        {
+            throw new ArgumentException($"The reason must be at most {MaxReasonLength} characters.", nameof(reason));
+        }
+
+        return trimmed;
+    }
+
+    /// <summary>
+    /// The allowlist: every key is a field that the form can write (no mass assignment), and every
+    /// value has the type of its field. On create every writable required field must be there.
+    /// The message names the key, never the value.
+    /// </summary>
+    internal static Dictionary<string, object?> CheckValues(AdminEntity entity, IReadOnlyDictionary<string, object?> values, bool create)
+    {
+        var copy = new Dictionary<string, object?>(StringComparer.Ordinal);
+        foreach (var (key, value) in values)
+        {
+            if (entity.Field(key) is not { } field || !field.CanWrite(create))
+            {
+                throw new ArgumentException($"'{key}' is not a field that the form can write.", nameof(values));
+            }
+
+            if (value is not null && !field.Underlying.IsInstanceOfType(value))
+            {
+                throw new ArgumentException($"The value of '{key}' does not have the type {field.Underlying.Name}.", nameof(values));
+            }
+
+            copy[key] = value;
+        }
+
+        return copy;
+    }
+
+    /// <summary>Validation steps 2 to 4 of every value; on create also the required fields that are missing. Null when valid.</summary>
+    private AdminEntityWriteResult? Invalid(AdminEntity entity, Dictionary<string, object?> copy, bool create)
+    {
+        var errors = new Dictionary<string, string>(StringComparer.Ordinal);
+        var fields = create ? entity.WritableFields(create: true) : entity.Fields.Where(f => copy.ContainsKey(f.Key));
+        foreach (var field in fields)
+        {
+            if (entityValues.Check(entity, field, copy.GetValueOrDefault(field.Key)) is { } error)
+            {
+                errors[field.Key] = error;
+            }
+        }
+
+        return errors.Count == 0 ? null : AdminEntityWriteResult.Invalid(errors);
+    }
+
+    /// <summary>The permission check of a write: a short unit, so it reads the database and not the cache (a revoke after the page rendered denies the write).</summary>
+    private Task<bool> EnsureAsync(AdminEntity entity, string verb, CancellationToken cancellationToken) =>
+        unitOfWork.ExecuteAsync(
+            async ct =>
+            {
+                await authorization.EnsurePermissionAsync(entity.Permission(AdminEntityVerbs.Read), ct).ConfigureAwait(false);
+                await authorization.EnsurePermissionAsync(entity.Permission(verb), ct).ConfigureAwait(false);
+                return true;
+            },
+            cancellationToken);
 
     /// <summary>The query rules: page and size, search length, and filters and a sort on registered columns with values of their type.</summary>
     internal static void Check(AdminEntity entity, AdminEntityQuery query)
@@ -124,7 +321,7 @@ internal sealed partial class AdminEntityService(
             LogTimeout(logger, entity.Key, operation, entity.Timeout);
             throw new AdminEntityException(entity.Key, operation, timedOut: true, ex);
         }
-        catch (Exception ex) when (!(ex is OperationCanceledException && cancellationToken.IsCancellationRequested))
+        catch (Exception ex) when (ex is not AdminForbiddenException && !(ex is OperationCanceledException && cancellationToken.IsCancellationRequested))
         {
             LogFailed(logger, entity.Key, operation, ex);
             throw new AdminEntityException(entity.Key, operation, timedOut: false, ex);

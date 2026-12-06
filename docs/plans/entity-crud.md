@@ -1,8 +1,8 @@
 # Implementation plan: entity CRUD from code registration (#14)
 
 - Issue: #14 (Entity CRUD from code registration), milestone v0.4.
-- Status: approved (plan review round 2). PR 1 (reads) is implemented; see section 13 for the
-  other PRs. Open questions Q1 to Q10 (section 14) use their default.
+- Status: approved (plan review round 2). PR 1 (reads) and PR 2 (form, validation, EF writes,
+  soft delete, audit) are implemented; see section 13 for the other PRs. Open questions Q1 to Q10 (section 14) use their default.
 - Fixed decisions: ADR-0003 (PostgreSQL only, EF Core major pinned), ADR-0005 (permissions),
   ADR-0006 (module API, actions on entities and an action runner come with #14), ADR-0008
   (dependencies), ADR-0010 (public `.razor` pages). New decision: ADR-0011 (draft, PROPOSED).
@@ -422,7 +422,7 @@ query (no database round trip; spike S1).
 | 1 | Registration API, `entities` module, catalog, start checks E1–E7 (reads), list (search, filters, sort, paging, count mode), detail with read-only children, menu, page access, deny matrix rows; sample entity; `docs/entities.md` (reads); spikes S1, S2 | main |
 | 2 | Form, validation, EF write path (create, update, delete), concurrency, soft delete, audit diff | PR 1 |
 | 3 | `IAdminEntityHandler<TEntity>`, reference field picker, computed lat/lng form input | PR 2 |
-| 4 | Runner and bar for `AdminEntityRef`, bulk delete, host actions; CSV export endpoint (S3) | PR 2 |
+| 4 | Runner and bar for `AdminEntityRef`, bulk delete, host actions; CSV export endpoint (S3); the "show deleted" list filter and the `restore` row action of a named soft-delete filter (section 6.4; moved from PR 2) | PR 2 |
 | 5 | Nested child editor (`c.Editable()`); may move to 0.5 (Q8) | PR 2 |
 
 - PR 3 and PR 4 can run in parallel after PR 2 (disjoint files except `PublicAPI.Unshipped.txt`

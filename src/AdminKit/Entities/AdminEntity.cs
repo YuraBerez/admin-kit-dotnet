@@ -65,6 +65,18 @@ internal abstract class AdminEntity
 
     public IReadOnlyList<AdminEntityChildSet> Children { get; private protected set; } = [];
 
+    /// <summary>The member of <c>SoftDelete</c> (a nullable time or a Boolean), or null: a delete then removes the row.</summary>
+    public AdminEntityMember? SoftDelete { get; private protected set; }
+
+    /// <summary>The name of the host query filter of the soft delete, or null.</summary>
+    public string? SoftDeleteFilter { get; private protected set; }
+
+    /// <summary>The fields that the form can write on create (<paramref name="create"/>) or on update, in registration order.</summary>
+    public IEnumerable<AdminEntityMember> WritableFields(bool create) => Fields.Where(f => f.CanWrite(create));
+
+    /// <summary>The field with the key, or null.</summary>
+    public AdminEntityMember? Field(string? key) => Fields.FirstOrDefault(f => string.Equals(f.Key, key, StringComparison.Ordinal));
+
     /// <summary>The keys that <c>e.Sensitive(...)</c> marked.</summary>
     public IReadOnlySet<string> SensitiveKeys { get; private protected set; } = new HashSet<string>();
 
@@ -98,6 +110,21 @@ internal abstract class AdminEntity
 
     /// <summary>The row with the key, or null. <paramref name="sensitive"/>: load the values of sensitive members.</summary>
     public abstract Task<AdminEntityRecord?> FindAsync(IServiceProvider services, string id, bool sensitive, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Creates a row from the values (checked by the service) and audits it with the audit log of
+    /// <paramref name="services"/> (attempted, then the result).
+    /// </summary>
+    public abstract Task<AdminEntityWriteResult> CreateAsync(IServiceProvider services, AdminEntityWrite write, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Changes a row: the scope guard first (the row is found through the base scope and is not
+    /// deleted), then the concurrency token, the setters, the row checks and the save. Audited.
+    /// </summary>
+    public abstract Task<AdminEntityWriteResult> UpdateAsync(IServiceProvider services, AdminEntityWrite write, CancellationToken cancellationToken);
+
+    /// <summary>Deletes a row (or sets its soft-delete member) after the scope guard. Audited.</summary>
+    public abstract Task<AdminEntityWriteResult> DeleteAsync(IServiceProvider services, AdminEntityWrite write, CancellationToken cancellationToken);
 }
 
 /// <summary>A child collection of an entity, shown read-only on the detail page.</summary>

@@ -15,6 +15,7 @@
 @inject IAdminEntityService Rows
 @inject AdminEntityCatalog Catalog
 @inject AdminEntityValues Values
+@inject IAdminAuthorization Access
 @inject NavigationManager Navigation
 @inject IStringLocalizer<AdminKitStrings> L
 @* The rows of one host entity. The route view checked entities.<entity>.read with the registered
@@ -26,6 +27,13 @@
 @if (_entity is not null)
 {
   <AdminPage Title="@Values.Label(_entity, _entity.DisplayName)">
+    <Actions>
+      @if (_canCreate)
+      {
+        <MudButton Href="@(AdminEntityCatalog.ModuleId + "/" + _entity.Key + "/new")" Variant="Variant.Filled" Color="Color.Primary" Class="adminkit-entity-new">@L["EntitiesNew"]</MudButton>
+      }
+    </Actions>
+    <ChildContent>
     <MudGrid Spacing="2" Class="adminkit-entity-filters">
       @if (CanSearch)
       {
@@ -142,6 +150,7 @@
         </MudSelect>
       </div>
     }
+    </ChildContent>
   </AdminPage>
 }
 
@@ -155,6 +164,7 @@
     internal static readonly int[] PageSizes = [25, 50, 100];
 
     private AdminEntity? _entity;
+    private bool _canCreate;
     private UrlView _view = UrlView.Default;
     private string? _search;
     private Dictionary<string, string> _textFilters = new(StringComparer.Ordinal);
@@ -209,6 +219,8 @@
             _textFilters = new(StringComparer.Ordinal);
             _drafts = new(StringComparer.Ordinal);
             _page = null;
+            _canCreate = entity is not null && entity.Has(AdminEntityOperations.Create)
+                && await Access.HasPermissionAsync(entity.Permission(AdminEntityVerbs.Create));
         }
 
         if (_entity is null)

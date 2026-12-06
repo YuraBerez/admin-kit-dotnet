@@ -235,6 +235,11 @@ internal sealed partial class AdminEntityCatalog
             {
                 errors.Add($"{entity.Name}: the member '{member.Key}' is sensitive and cannot have Search(), Sort() or Filter(): they let an admin with read guess the value.");
             }
+
+            if (member.Sensitive && member.AuditValues)
+            {
+                errors.Add($"{entity.Name}: the member '{member.Key}' is sensitive and cannot have AuditValues(): the audit log keeps its entries for a long time.");
+            }
         }
 
         if (entity.TitleReads.Overlaps(marked))
@@ -246,6 +251,25 @@ internal sealed partial class AdminEntityCatalog
     // E3 (kinds): after the model check, which sets the JSON kinds.
     private static void CheckKinds(AdminEntity entity, List<string> errors)
     {
+        foreach (var field in entity.Fields.Where(f => f.Kind != AdminEntityKind.Unsupported))
+        {
+            var text = field.Kind is AdminEntityKind.Text or AdminEntityKind.Json;
+            if (!text && (field.RuleMaxLength is not null || field.RulePattern is not null))
+            {
+                errors.Add($"{entity.Name}: the field '{field.Key}' has MaxLength() or Pattern(), which are for text fields only (its kind is {field.Kind}).");
+            }
+
+            if (field.Multiline && field.Kind != AdminEntityKind.Text)
+            {
+                errors.Add($"{entity.Name}: the field '{field.Key}' has Multiline(), which is for text fields only (its kind is {field.Kind}).");
+            }
+
+            if (field.RuleMin is not null && field.Kind is not (AdminEntityKind.Number or AdminEntityKind.DateTime or AdminEntityKind.Date or AdminEntityKind.Time))
+            {
+                errors.Add($"{entity.Name}: the field '{field.Key}' has Range(), which is for numbers, dates and times only (its kind is {field.Kind}).");
+            }
+        }
+
         // A member of an unsupported kind already has its error.
         foreach (var column in entity.Columns.Where(c => c.Kind != AdminEntityKind.Unsupported))
         {

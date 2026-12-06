@@ -35,6 +35,29 @@ internal sealed class FakeEntityService : IAdminEntityService
 
     public Task<AdminEntityRecord?> FindAsync(AdminEntity entity, string id, CancellationToken cancellationToken = default) =>
         Throw is { } ex ? Task.FromException<AdminEntityRecord?>(ex) : Task.FromResult(Record(id));
+
+    /// <summary>The writes: the operation, the ID, the values, the version and the reason.</summary>
+    public List<(string Operation, string? Id, IReadOnlyDictionary<string, object?> Values, IReadOnlyList<object?>? Version, string? Reason)> Writes { get; } = [];
+
+    /// <summary>The result of the next writes.</summary>
+    public AdminEntityWriteResult WriteResult { get; set; } = AdminEntityWriteResult.Success("7");
+
+    public Exception? WriteThrow { get; set; }
+
+    public Task<AdminEntityWriteResult> CreateAsync(AdminEntity entity, IReadOnlyDictionary<string, object?> values, string? reason, CancellationToken cancellationToken = default) =>
+        Write("create", null, values, null, reason);
+
+    public Task<AdminEntityWriteResult> UpdateAsync(AdminEntity entity, string id, IReadOnlyDictionary<string, object?> changes, IReadOnlyList<object?>? version, string? reason, CancellationToken cancellationToken = default) =>
+        Write("update", id, changes, version, reason);
+
+    public Task<AdminEntityWriteResult> DeleteAsync(AdminEntity entity, string id, string reason, CancellationToken cancellationToken = default) =>
+        Write("delete", id, new Dictionary<string, object?>(), null, reason);
+
+    private Task<AdminEntityWriteResult> Write(string operation, string? id, IReadOnlyDictionary<string, object?> values, IReadOnlyList<object?>? version, string? reason)
+    {
+        Writes.Add((operation, id, values, version, reason));
+        return WriteThrow is { } ex ? Task.FromException<AdminEntityWriteResult>(ex) : Task.FromResult(WriteResult);
+    }
 }
 
 public abstract class EntityShellContext : ShellTestContext

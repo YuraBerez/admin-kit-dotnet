@@ -19,6 +19,21 @@ All notable changes are listed here. The format follows
   the group Data, sensitive members (`***`, never searched, filtered or sorted) and start checks
   against the EF model. AdminKit adds no table and no migration. Guide: `docs/entities.md`.
   Writes, actions and CSV export follow in the next releases of 0.4.
+- Host entities, part 2 (writes) (#14): the pages `/entities/<key>/new` and
+  `/entities/<key>/edit?id=`, and a delete with a required reason on the detail page. Validation
+  from the EF model (required, length, precision), DataAnnotations, the field rules
+  `AdminEntityField.Required()`, `MaxLength(n)`, `Range(min, max)`, `Pattern(regex, message)` and
+  the row check `AdminEntityOptions.Validate(...)` (with `AdminEntityValidation` in
+  `AdminKit.Abstractions`) or `IValidatableObject`. Writes go through the host context; an update
+  or delete first finds the row through the query filters, `e.Query` and the soft-delete filter,
+  and a concurrency token of the model (for example `xmin`) stops a stale update.
+  `AdminEntityOptions.SoftDelete(member, queryFilterName)`, a computed field with a setter
+  (`Field(key, get, set)`), `AdminEntityField.Multiline()`. Every write is audited
+  (`entities.<key>.create|update|delete`): the changed field keys only, values for fields with
+  `AdminEntityField.AuditValues()`, the row title for a delete. `uint` and `ulong` members are
+  numbers.
+- `AdminAuditResult.Created(targetId, after, reason)` and `AdminAuditResult.TargetId`: a call in
+  `WriteAroundAsync` that makes a new object gives its ID to the result entry.
 - The module ID and the route segment `entities` are reserved for the built-in module of the host
   entities. A host module with the ID `entities`, or a menu group with that ID, now stops the
   start.

@@ -1433,4 +1433,120 @@
     <value>Only the first {0} rows are shown.</value>
     <comment>Under a child table with more rows than the limit; {0} is the limit.</comment>
   </data>
+  <data name="EntitiesNew" xml:space="preserve">
+    <value>New</value>
+    <comment>Button of an entity list that opens the form for a new row.</comment>
+  </data>
+  <data name="EntityEdit" xml:space="preserve">
+    <value>Edit</value>
+    <comment>Button of an entity detail page that opens the edit form.</comment>
+  </data>
+  <data name="EntityDelete" xml:space="preserve">
+    <value>Delete</value>
+    <comment>Button of an entity detail page, and the confirm button of the delete.</comment>
+  </data>
+  <data name="EntityDeleteConfirm" xml:space="preserve">
+    <value>Delete this row? Give a reason; the audit log keeps it.</value>
+    <comment>Text of the delete confirmation on an entity detail page.</comment>
+  </data>
+  <data name="EntityNewTitle" xml:space="preserve">
+    <value>New row</value>
+    <comment>Title of the form for a new row of an entity.</comment>
+  </data>
+  <data name="EntityEditTitle" xml:space="preserve">
+    <value>Edit {0}</value>
+    <comment>Title of the edit form; {0} is the row title or the entity name.</comment>
+  </data>
+  <data name="EntityReason" xml:space="preserve">
+    <value>Reason</value>
+    <comment>Required reason of a delete.</comment>
+  </data>
+  <data name="EntityReasonOptional" xml:space="preserve">
+    <value>Reason (optional)</value>
+    <comment>Optional reason of a create or an update.</comment>
+  </data>
+  <data name="EntityReasonRequired" xml:space="preserve">
+    <value>Enter a reason.</value>
+    <comment>Error of an empty required reason.</comment>
+  </data>
+  <data name="EntityReasonTooLong" xml:space="preserve">
+    <value>Use at most 1,000 characters.</value>
+    <comment>Error of a reason that is too long.</comment>
+  </data>
+  <data name="EntityFieldUtc" xml:space="preserve">
+    <value>{0} (UTC)</value>
+    <comment>Label of a date and time field; {0} is the field label. The value is in UTC.</comment>
+  </data>
+  <data name="EntityFieldRequired" xml:space="preserve">
+    <value>Enter a value.</value>
+    <comment>Error of an empty required field.</comment>
+  </data>
+  <data name="EntityFieldTooLong" xml:space="preserve">
+    <value>Use at most {0} characters.</value>
+    <comment>Error of a text that is too long; {0} is the limit.</comment>
+  </data>
+  <data name="EntityFieldPrecision" xml:space="preserve">
+    <value>Use at most {0} digits, {1} of them after the decimal point.</value>
+    <comment>Error of a number with too many digits; {0} all digits, {1} digits after the point.</comment>
+  </data>
+  <data name="EntityFieldInvalid" xml:space="preserve">
+    <value>Not a valid value.</value>
+    <comment>Error of a field value that does not parse or breaks a rule.</comment>
+  </data>
+  <data name="EntityFieldRange" xml:space="preserve">
+    <value>Use a value from {0} to {1}.</value>
+    <comment>Error of a value out of range; {0} smallest, {1} largest.</comment>
+  </data>
+  <data name="EntityFieldPattern" xml:space="preserve">
+    <value>The value does not have the expected format.</value>
+    <comment>Error of a text that does not match the pattern of the field.</comment>
+  </data>
+  <data name="EntityRowInvalid" xml:space="preserve">
+    <value>The row is not valid.</value>
+    <comment>Error of a row check without a message.</comment>
+  </data>
+  <data name="EntityNoFields" xml:space="preserve">
+    <value>This entity has no field that the form can write.</value>
+    <comment>Form of an entity without writable fields.</comment>
+  </data>
+  <data name="EntityWriteInvalid" xml:space="preserve">
+    <value>Correct the marked fields.</value>
+    <comment>Message after a save with field errors.</comment>
+  </data>
+  <data name="EntityWriteNotFound" xml:space="preserve">
+    <value>The row was not found. Another admin may have deleted it.</value>
+    <comment>Message after a write to a row that the scope does not have.</comment>
+  </data>
+  <data name="EntityWriteConflict" xml:space="preserve">
+    <value>Another admin changed this row after you opened it. Reload the row and make your change again.</value>
+    <comment>Message after a concurrency conflict.</comment>
+  </data>
+  <data name="EntityWriteInUse" xml:space="preserve">
+    <value>Other rows refer to this row, so it cannot be deleted.</value>
+    <comment>Message after a delete that a foreign key stopped.</comment>
+  </data>
+  <data name="EntityWriteDuplicate" xml:space="preserve">
+    <value>A row with this value exists already.</value>
+    <comment>Message after a save that a unique index stopped.</comment>
+  </data>
+  <data name="EntityWriteFailed" xml:space="preserve">
+    <value>The change could not be saved.</value>
+    <comment>Message after a failed database write.</comment>
+  </data>
+  <data name="EntityWriteTimeout" xml:space="preserve">
+    <value>The database did not answer in time. Reload the row to see if the change was saved.</value>
+    <comment>Message after a write that timed out.</comment>
+  </data>
+  <data name="EntityReload" xml:space="preserve">
+    <value>Reload</value>
+    <comment>Button that loads the row again after a write problem.</comment>
+  </data>
+  <data name="EntityBackToRow" xml:space="preserve">
+    <value>Back to the row</value>
+    <comment>Link from the edit form to the detail page of the row.</comment>
+  </data>
+  <data name="EntityReferenceMissing" xml:space="preserve">
+    <value>A row that this row refers to does not exist.</value>
+    <comment>Message after a save that a foreign key stopped (a missing referenced row).</comment>
+  </data>
 </root>

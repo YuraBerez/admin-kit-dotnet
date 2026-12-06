@@ -15,7 +15,7 @@ namespace AdminKit.Entities;
 /// projects only the registered members. Filter and search values are parameters (a captured box),
 /// never SQL text.
 /// </summary>
-internal sealed class AdminEntity<TContext, TEntity> : AdminEntity
+internal sealed partial class AdminEntity<TContext, TEntity> : AdminEntity
     where TContext : DbContext
     where TEntity : class
 {
@@ -29,6 +29,8 @@ internal sealed class AdminEntity<TContext, TEntity> : AdminEntity
 
     private readonly Func<IQueryable<TEntity>, IQueryable<TEntity>>? _scope;
     private readonly LambdaExpression? _title;
+    private readonly Expression<Func<TEntity, bool>>? _notDeleted;
+    private readonly IReadOnlyList<Action<TEntity, AdminEntityValidation>> _validators;
 
     public AdminEntity(string key, AdminEntityOptions<TEntity> options)
         : base(key, typeof(TContext), typeof(TEntity))
@@ -50,6 +52,11 @@ internal sealed class AdminEntity<TContext, TEntity> : AdminEntity
         RegistrationErrors = [.. options.Errors];
         _scope = options.Scope;
         _title = options.TitleExpression;
+        SoftDelete = options.SoftDeleteMember;
+        SoftDeleteFilter = options.SoftDeleteFilter;
+        // A member of another type is a start error (E6); it gets no filter.
+        _notDeleted = SoftDelete is { ValueType: var type } && (type == typeof(DateTime?) || type == typeof(DateTimeOffset?) || type == typeof(bool)) ? NotDeleted(SoftDelete) : null;
+        _validators = [.. options.Validators];
         TitleReads = _title is null ? new HashSet<string>() : AdminEntityExpressions.ReadKeys(_title);
     }
 
@@ -104,6 +111,8 @@ internal sealed class AdminEntity<TContext, TEntity> : AdminEntity
                 CheckChildren(entityType, set, errors);
             }
 
+            CheckWrites(entityType, errors);
+
             if (_scope is not null)
             {
                 Translates(() => Base(context).ToQueryString(), $"{Name}: the Query scope does not translate to SQL", errors);
@@ -145,12 +154,22 @@ internal sealed class AdminEntity<TContext, TEntity> : AdminEntity
             var parameter = Expression.Parameter(typeof(TEntity), "e");
             var match = Expression.Lambda<Func<TEntity, bool>>(Expression.Equal(KeyAccess(parameter, key), Box(value, key.ClrType)), parameter);
             var one = Base(context).Where(match);
-            var extra = _title is null ? [] : new[] { _title };
+            var tokens = Tokens(context);
+            var extra = new List<LambdaExpression>();
+            if (_title is not null)
+            {
+                extra.Add(_title);
+            }
+
+            extra.AddRange(tokens.Select(t => Expression.Lambda(KeyAccess(parameter, t), parameter)));
             var values = await Project(one, key, extra, DetailMembers, sensitive).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
             if (values is null)
             {
                 return null;
             }
+
+            var titles = _title is null ? 0 : 1;
+            var version = tokens.Count == 0 ? null : values.Skip(1 + titles).Take(tokens.Count).ToList();
 
             var children = new List<AdminEntityChildRows>(Children.Count);
             foreach (var set in Children)
@@ -159,7 +178,7 @@ internal sealed class AdminEntity<TContext, TEntity> : AdminEntity
             }
 
             var title = _title is null ? null : AdminEntityValues.Invariant(values[1]);
-            return new AdminEntityRecord(IdText(values[0]), title, Mask(values.Skip(1 + extra.Length), DetailMembers, sensitive), children);
+            return new AdminEntityRecord(IdText(values[0]), title, Mask(values.Skip(1 + extra.Count), DetailMembers, sensitive), children, version);
         }
     }
 
@@ -238,10 +257,28 @@ internal sealed class AdminEntity<TContext, TEntity> : AdminEntity
     private static List<object?> Mask(IEnumerable<object?> values, IReadOnlyList<AdminEntityMember> members, bool sensitive) =>
         values.Select((v, i) => members[i].Sensitive && !sensitive ? AdminEntityValues.Masked : v).ToList();
 
-    private IQueryable<TEntity> Base(TContext context)
+    private IQueryable<TEntity> Base(TContext context) => Rows(context, tracked: false);
+
+    /// <summary>
+    /// The read pipeline base: the host query filters, the base scope and the soft-delete filter (not
+    /// deleted). The tracking mode is set last, so a host default of <c>NoTracking</c> or an
+    /// <c>AsNoTracking()</c> in <c>e.Query</c> does not stop a write from saving its changes.
+    /// </summary>
+    private IQueryable<TEntity> Rows(TContext context, bool tracked)
     {
-        var rows = context.Set<TEntity>().AsNoTracking();
-        return _scope is null ? rows : _scope(rows);
+        IQueryable<TEntity> rows = context.Set<TEntity>();
+        rows = _scope is null ? rows : _scope(rows);
+        rows = _notDeleted is null ? rows : rows.Where(_notDeleted);
+        return tracked ? rows.AsTracking() : rows.AsNoTracking();
+    }
+
+    /// <summary><c>e =&gt; e.DeletedAt == null</c>, or <c>e =&gt; !e.IsDeleted</c>.</summary>
+    private static Expression<Func<TEntity, bool>> NotDeleted(AdminEntityMember member)
+    {
+        var parameter = Expression.Parameter(typeof(TEntity), "e");
+        var body = AdminEntityExpressions.Bind(member.Getter, parameter);
+        Expression test = body.Type == typeof(bool) ? Expression.Not(body) : Expression.Equal(body, Expression.Constant(null, body.Type));
+        return Expression.Lambda<Func<TEntity, bool>>(test, parameter);
     }
 
     private static IQueryable<object?[]> Project(IQueryable<TEntity> rows, IProperty key, IEnumerable<LambdaExpression> extra, IReadOnlyList<AdminEntityMember> members, bool sensitive)
@@ -398,6 +435,7 @@ internal sealed class AdminEntity<TContext, TEntity> : AdminEntity
             }
 
             member.LocalTimestamp = member.Underlying == typeof(DateTime) && columnType is "timestamp without time zone" or "timestamp";
+            Metadata(member, property);
         }
         else if (member.Underlying == typeof(string) && member.ForceJson)
         {
@@ -407,6 +445,71 @@ internal sealed class AdminEntity<TContext, TEntity> : AdminEntity
         if (member.Kind == AdminEntityKind.Unsupported)
         {
             errors.Add($"{name} has the type {member.ValueType.Name}, which the admin does not support. Use a computed member that returns a supported type.");
+        }
+    }
+
+    /// <summary>
+    /// The validation rules of the EF property (required, length, precision) and its write access:
+    /// a key is written on create only when the database does not generate it; a store-generated
+    /// value and a concurrency token are never written.
+    /// </summary>
+    private static void Metadata(AdminEntityMember member, IReadOnlyProperty property)
+    {
+        member.ModelRequired = !property.IsNullable;
+        member.ModelMaxLength = property.GetMaxLength();
+        member.ModelPrecision = property.GetPrecision();
+        member.ModelScale = property.GetScale();
+        if (member.Access == AdminEntityAccess.ReadOnly)
+        {
+            return;
+        }
+
+        if (property.IsKey())
+        {
+            member.Access = property.ValueGenerated == ValueGenerated.Never ? AdminEntityAccess.CreateOnly : AdminEntityAccess.ReadOnly;
+        }
+        else if (property.IsConcurrencyToken || property.ValueGenerated is ValueGenerated.OnUpdate or ValueGenerated.OnAddOrUpdate)
+        {
+            member.Access = AdminEntityAccess.ReadOnly;
+        }
+    }
+
+    /// <summary>E4 (create needs a public parameterless constructor; a write operation needs a writable field) and E6 (the soft-delete member and filter).</summary>
+    private void CheckWrites(IEntityType entityType, List<string> errors)
+    {
+        if (Has(AdminEntityOperations.Create) && typeof(TEntity).GetConstructor(Type.EmptyTypes) is null)
+        {
+            errors.Add($"{Name}: Create needs a public parameterless constructor of {typeof(TEntity).Name}.");
+        }
+
+        if (Has(AdminEntityOperations.Create) && !WritableFields(create: true).Any())
+        {
+            errors.Add($"{Name}: Create needs at least one field that the form can write.");
+        }
+
+        if (Has(AdminEntityOperations.Update) && !WritableFields(create: false).Any())
+        {
+            errors.Add($"{Name}: Update needs at least one field that the form can write.");
+        }
+
+        if (SoftDelete is { } member)
+        {
+            var name = $"{Name}: the SoftDelete member '{member.Key}'";
+            CheckMember(entityType, member, name, errors);
+            if (member.Path is not { } path || path[^1] is not PropertyInfo { SetMethod.IsPublic: true })
+            {
+                errors.Add($"{name} has no public setter.");
+            }
+
+            if (Fields.Any(f => f.Key == member.Key && f.Access != AdminEntityAccess.ReadOnly))
+            {
+                errors.Add($"{name} is also a field that the form can write. A delete sets it; register the field without write access, or do not register it.");
+            }
+
+            if (SoftDeleteFilter is { } filter && entityType.GetRootType().FindDeclaredQueryFilter(filter) is null)
+            {
+                errors.Add($"{Name}: SoftDelete names the query filter '{filter}', which the model of {typeof(TContext).Name} does not have.");
+            }
         }
     }
 

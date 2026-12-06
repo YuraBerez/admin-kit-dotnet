@@ -1,0 +1,333 @@
+@using System.ComponentModel
+@using AdminKit.Components
+@using AdminKit.Entities
+@using Microsoft.AspNetCore.Components
+@using Microsoft.AspNetCore.Components.Web
+@using Microsoft.Extensions.Localization
+@using MudBlazor
+@namespace AdminKit.Shell
+@attribute [EditorBrowsable(EditorBrowsableState.Never)]
+@inject IAdminEntityService Rows
+@inject AdminEntityCatalog Catalog
+@inject AdminEntityValues Values
+@inject NavigationManager Navigation
+@inject IStringLocalizer<AdminKitStrings> L
+@* The form of one host entity: a new row (Id null) or the edit of a row. Only the pages
+   EntityNew and EntityEdit render it; the route view of the page checked
+   entities.<entity>.create or .update with the registered key, and the service checks every call
+   again (writes on the database path). One input per field in registration order; a field that
+   the form cannot write (no setter, a key, a store-generated value, a token) shows its value and
+   is never sent. The edit form sends only the changed fields and the concurrency token that it
+   loaded. The form runs validation steps 1 to 4 before the call, as the service does. A denied
+   write (AdminForbiddenException) is not caught: the layout handles it. Every value is text with
+   Razor encoding. Not a contract. *@
+@if (_entity is not null)
+{
+  <AdminPage Title="@PageTitle()" Subtitle="@Values.Label(_entity, _entity.DisplayName)">
+    <Actions>
+      <MudButton Href="@BackHref()" Variant="Variant.Outlined" Class="adminkit-entity-back">@(Create || Id is null ? L["EntitiesBack"] : L["EntityBackToRow"])</MudButton>
+    </Actions>
+    <ChildContent>
+      @if (_message is not null)
+      {
+        <MudAlert Severity="Severity.Error" Class="adminkit-entity-message mb-4">
+          @_message
+          @if (_offerReload)
+          {
+            <MudButton Variant="Variant.Outlined" Size="Size.Small" OnClick="ReloadAsync" Class="adminkit-entity-reload">@L["EntityReload"]</MudButton>
+          }
+        </MudAlert>
+      }
+      @if (_loadError is not null)
+      {
+        <MudAlert Severity="Severity.Error" Class="adminkit-entity-error">
+          @_loadError
+          <MudButton Variant="Variant.Outlined" Size="Size.Small" OnClick="ReloadAsync" Class="adminkit-entity-retry">@L["EntitiesRetry"]</MudButton>
+        </MudAlert>
+      }
+      else if (!_loaded)
+      {
+        <MudProgressLinear Indeterminate="true" />
+      }
+      else if (!Create && _record is null)
+      {
+        <MudText Typo="Typo.body1" Class="adminkit-entity-not-found">@L["EntityNotFound"]</MudText>
+      }
+      else if (!HasFields())
+      {
+        <MudText Typo="Typo.body1" Class="adminkit-entity-no-fields">@L["EntityNoFields"]</MudText>
+      }
+      else
+      {
+        <div class="adminkit-entity-form">
+          @foreach (var field in FormFields())
+          {
+            @Input(field)
+          }
+          <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" T="string" Value="_reason" ValueChanged="@(v => _reason = v)" Immediate="true" MaxLength="AdminEntityService.MaxReasonLength" Label="@L["EntityReasonOptional"]" Error="@(_reasonError is not null)" ErrorText="@_reasonError" Class="adminkit-entity-reason" />
+          <div class="mt-2">
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync" Disabled="@(_busy || (!Create && !HasChanges()))" Class="adminkit-entity-save mr-2">@L["Save"]</MudButton>
+            <MudButton Variant="Variant.Outlined" Href="@BackHref()" Disabled="_busy" Class="adminkit-entity-cancel">@L["Cancel"]</MudButton>
+          </div>
+        </div>
+      }
+    </ChildContent>
+  </AdminPage>
+}
+
+@code {
+    private AdminEntity? _entity;
+    private AdminEntityRecord? _record;
+    private bool _loaded;
+    private string? _loadError;
+    private bool _busy;
+    private string? _message;
+    private bool _offerReload;
+    private string? _reason;
+    private string? _reasonError;
+
+    // The text of each writable field, the text that the loaded row gave, and the errors by field key.
+    private Dictionary<string, string> _form = new(StringComparer.Ordinal);
+    private Dictionary<string, string> _original = new(StringComparer.Ordinal);
+    private Dictionary<string, string> _fieldErrors = new(StringComparer.Ordinal);
+
+    /// <summary>The entity key from the route of the page.</summary>
+    [Parameter]
+    public string Entity { get; set; } = string.Empty;
+
+    /// <summary>The key of the row to edit, as invariant text; null for a new row.</summary>
+    [Parameter]
+    public string? Id { get; set; }
+
+    /// <summary>True for a new row.</summary>
+    [Parameter]
+    public bool Create { get; set; }
+
+    /// <inheritdoc />
+    protected override async Task OnParametersSetAsync()
+    {
+        _entity = Catalog.Find(Entity);
+        await LoadAsync();
+    }
+
+    private bool HasFields() => _entity!.WritableFields(Create).Any();
+
+    private string PageTitle() => Create
+        ? L["EntityNewTitle"]
+        : L["EntityEditTitle", _record?.Title ?? Values.Label(_entity!, _entity!.DisplayName)];
+
+    private string BackHref() => Create || Id is null
+        ? $"{AdminEntityCatalog.ModuleId}/{_entity!.Key}"
+        : $"{AdminEntityCatalog.ModuleId}/{_entity!.Key}/details?id={Uri.EscapeDataString(Id)}";
+
+    /// <summary>On create the fields that the form can write; on edit every field (the read-only ones show their value).</summary>
+    private IEnumerable<AdminEntityMember> FormFields() => Create ? _entity!.WritableFields(create: true) : _entity!.Fields;
+
+    private async Task LoadAsync()
+    {
+        _loaded = false;
+        _loadError = null;
+        _record = null;
+        _message = null;
+        _offerReload = false;
+        _fieldErrors = new(StringComparer.Ordinal);
+        if (_entity is null)
+        {
+            return;
+        }
+
+        if (!Create)
+        {
+            try
+            {
+                _record = Id is null ? null : await Rows.FindAsync(_entity, Id);
+            }
+            catch (AdminEntityException ex)
+            {
+                _loadError = ex.TimedOut ? L["EntitiesTimeout"] : L["EntitiesFailed"];
+                _loaded = true;
+                return;
+            }
+        }
+
+        // The record has the values of the detail members: the fields when the entity has fields.
+        _original = _entity.WritableFields(Create).ToDictionary(
+            f => f.Key,
+            f => _record is null ? Default(f) : AdminEntityValues.ToText(f, _record.Values[IndexOf(f)]),
+            StringComparer.Ordinal);
+        _form = new Dictionary<string, string>(_original, StringComparer.Ordinal);
+        _loaded = true;
+    }
+
+    private int IndexOf(AdminEntityMember field) => _entity!.Fields.ToList().IndexOf(field);
+
+    // A new row starts with false for a Boolean that needs a value, else empty.
+    private static string Default(AdminEntityMember field) =>
+        field.Kind == AdminEntityKind.Boolean && field.IsRequired ? EntityList.BoolFalse : string.Empty;
+
+    private async Task ReloadAsync() => await LoadAsync();
+
+    private bool HasChanges() => _form.Any(f => !string.Equals(f.Value, _original.GetValueOrDefault(f.Key), StringComparison.Ordinal));
+
+    /// <summary>
+    /// The values to send: on create every writable field, on edit only the changed ones; the
+    /// fields that fail step 1 (parse) or steps 2 to 4 (rules) go to <paramref name="errors"/>.
+    /// </summary>
+    internal Dictionary<string, object?> Collect(Dictionary<string, string> errors)
+    {
+        var values = new Dictionary<string, object?>(StringComparer.Ordinal);
+        foreach (var field in _entity!.WritableFields(Create))
+        {
+            var text = _form.GetValueOrDefault(field.Key);
+            if (!Create && string.Equals(text, _original.GetValueOrDefault(field.Key), StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            if (!AdminEntityValues.TryParseInput(field, text, out var value))
+            {
+                errors[field.Key] = L["EntityFieldInvalid"];
+            }
+            else if (Values.Check(_entity, field, value) is { } error)
+            {
+                errors[field.Key] = error;
+            }
+            else
+            {
+                values[field.Key] = value;
+            }
+        }
+
+        return values;
+    }
+
+    private async Task SaveAsync()
+    {
+        _message = null;
+        _offerReload = false;
+        var errors = new Dictionary<string, string>(StringComparer.Ordinal);
+        var values = Collect(errors);
+        _fieldErrors = errors;
+        _reasonError = _reason is { Length: > AdminEntityService.MaxReasonLength } ? L["EntityReasonTooLong"].Value : null;
+        if (errors.Count > 0 || _reasonError is not null)
+        {
+            _message = L["EntityWriteInvalid"];
+            return;
+        }
+
+        if (!Create && values.Count == 0)
+        {
+            return;
+        }
+
+        var entity = _entity!;
+        _busy = true;
+        AdminEntityWriteResult result;
+        try
+        {
+            result = Create
+                ? await Rows.CreateAsync(entity, values, _reason)
+                : await Rows.UpdateAsync(entity, Id!, values, _record!.Version, _reason);
+        }
+        catch (AdminEntityException ex)
+        {
+            Show(ex.TimedOut ? L["EntityWriteTimeout"] : L["EntityWriteFailed"], reload: !Create);
+            return;
+        }
+        finally
+        {
+            _busy = false;
+        }
+
+        switch (result.Status)
+        {
+            case AdminEntityWriteStatus.Succeeded:
+                Navigation.NavigateTo(EntityList.DetailHref(entity, result.Id ?? Id!));
+                break;
+            case AdminEntityWriteStatus.NotFound:
+                Show(L["EntityWriteNotFound"], reload: false);
+                break;
+            case AdminEntityWriteStatus.Conflict:
+                Show(L["EntityWriteConflict"], reload: true);
+                break;
+            case AdminEntityWriteStatus.Duplicate:
+                Show(L["EntityWriteDuplicate"], reload: false);
+                break;
+            case AdminEntityWriteStatus.InUse:
+                Show(L["EntityWriteInUse"], reload: false);
+                break;
+            default:
+                // Field errors show on their inputs; an error of the row (or of a field without an input) shows on top.
+                var rowErrors = new List<string>();
+                foreach (var (key, message) in result.Errors)
+                {
+                    if (entity.Field(key) is { } field && field.CanWrite(Create))
+                    {
+                        _fieldErrors[key] = message;
+                    }
+                    else
+                    {
+                        rowErrors.Add(message);
+                    }
+                }
+
+                Show(rowErrors.Count > 0 ? string.Join(" ", rowErrors) : L["EntityWriteInvalid"], reload: false);
+                break;
+        }
+    }
+
+    private void Show(string message, bool reload)
+    {
+        _message = message;
+        _offerReload = reload;
+    }
+
+    private void SetField(string key, string? value)
+    {
+        _form[key] = value ?? string.Empty;
+        _fieldErrors.Remove(key);
+    }
+
+    private RenderFragment Input(AdminEntityMember field) => __builder =>
+    {
+        var name = Values.Label(_entity!, field.Label);
+        var label = field.Kind == AdminEntityKind.DateTime ? L["EntityFieldUtc", name].Value : name;
+        var css = "adminkit-entity-input adminkit-entity-input-" + field.Key;
+        if (!field.CanWrite(Create))
+        {
+            var value = _record is null ? null : _record.Values[IndexOf(field)];
+            <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" T="string" Value="@Values.Format(_entity!, field, value, list: false)" ReadOnly="true" Label="@label" Class="@(css + " adminkit-entity-input-readonly")" />
+            return;
+        }
+
+        var error = _fieldErrors.GetValueOrDefault(field.Key);
+        if (field.Kind is AdminEntityKind.Boolean or AdminEntityKind.Choice)
+        {
+            <MudSelect Variant="Variant.Outlined" Margin="Margin.Dense" T="string" Value="@_form.GetValueOrDefault(field.Key, string.Empty)" ValueChanged="@(v => SetField(field.Key, v))" Label="@label" Required="field.IsRequired" Error="@(error is not null)" ErrorText="@error" Class="@css">
+              @if (!field.IsRequired || string.IsNullOrEmpty(_form.GetValueOrDefault(field.Key)))
+              {
+                <MudSelectItem T="string" Value="@string.Empty">@AdminEntityValues.Empty</MudSelectItem>
+              }
+              @if (field.Kind == AdminEntityKind.Boolean)
+              {
+                <MudSelectItem T="string" Value="@EntityList.BoolTrue">@L["UserValueYes"]</MudSelectItem>
+                <MudSelectItem T="string" Value="@EntityList.BoolFalse">@L["UserValueNo"]</MudSelectItem>
+              }
+              else
+              {
+                @foreach (var choice in Enum.GetNames(field.Underlying))
+                {
+                  <MudSelectItem T="string" Value="@choice">@Values.Label(_entity!, choice)</MudSelectItem>
+                }
+              }
+            </MudSelect>
+        }
+        else
+        {
+            var lines = field.Kind == AdminEntityKind.Json ? 8 : field.Multiline ? 4 : 1;
+            var max = field.Kind == AdminEntityKind.Json ? AdminEntityValues.MaxJsonBytes : field.MaxLength ?? AdminEntityValues.MaxTextLength;
+            var inputCss = field.Kind == AdminEntityKind.Json ? css + " adminkit-entity-json-input" : css;
+            <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" T="string" Value="@_form.GetValueOrDefault(field.Key, string.Empty)" ValueChanged="@(v => SetField(field.Key, v))" Immediate="true" Lines="lines" MaxLength="max" Label="@label" Placeholder="@AdminEntityValues.InputHint(field)" Required="field.IsRequired" Error="@(error is not null)" ErrorText="@error" Class="@inputCss" />
+        }
+    };
+}

@@ -51,6 +51,13 @@ public sealed class Product
     /// <summary>The time of the last change.</summary>
     public DateTimeOffset UpdatedAt { get; set; }
 
+    /// <summary>The time of the soft delete, or null.</summary>
+    public DateTimeOffset? DeletedAt { get; set; }
+
+    /// <summary>The contact email of the supplier (a DataAnnotations check).</summary>
+    [System.ComponentModel.DataAnnotations.EmailAddress]
+    public string? SupplierEmail { get; set; }
+
     /// <summary>The warehouse address (owned).</summary>
     public Address Warehouse { get; set; } = new();
 
@@ -91,6 +98,16 @@ public sealed class Variant
     public int Stock { get; set; }
 }
 
+/// <summary>A line of a ledger entry: its foreign key stops the delete of the entry (restrict).</summary>
+public sealed class LedgerLine
+{
+    /// <summary>The key.</summary>
+    public int Id { get; set; }
+
+    /// <summary>The entry.</summary>
+    public int LedgerEntryId { get; set; }
+}
+
 /// <summary>A test ledger entry: an int key, read through a context factory, without a count.</summary>
 public sealed class LedgerEntry
 {
@@ -120,6 +137,9 @@ public sealed class TestShopDbContext(DbContextOptions<TestShopDbContext> option
             p.ToTable("products");
             p.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
             p.Property(x => x.Attributes).HasColumnType("jsonb");
+            p.Property(x => x.Name).HasMaxLength(120);
+            p.Property(x => x.Price).HasPrecision(10, 2);
+            p.Property<uint>("Version").HasColumnName("xmin").HasColumnType("xid").ValueGeneratedOnAddOrUpdate().IsConcurrencyToken();
             p.OwnsOne(x => x.Warehouse, a => a.Property(x => x.City).HasColumnName("warehouse_city"));
             p.HasMany(x => x.Variants).WithOne().HasForeignKey(v => v.ProductId);
             p.OwnsMany(x => x.Labels, l => l.ToTable("product_labels"));
@@ -140,6 +160,11 @@ public sealed class TestLedgerDbContext(DbContextOptions<TestLedgerDbContext> op
         {
             e.ToTable("ledger");
             e.Property(x => x.BookedOn).HasColumnType("timestamp without time zone");
+        });
+        modelBuilder.Entity<LedgerLine>(e =>
+        {
+            e.ToTable("ledger_lines");
+            e.HasOne<LedgerEntry>().WithMany().HasForeignKey(x => x.LedgerEntryId).OnDelete(DeleteBehavior.Restrict);
         });
     }
 }
@@ -164,6 +189,9 @@ public static class TestShop
     /// <summary>The ID of the first product.</summary>
     public static readonly Guid Lamp = Guid.Parse("00000000-0000-0000-0000-000000000001");
 
+    /// <summary>The ID of a product that is soft-deleted.</summary>
+    public static readonly Guid DeletedProduct = Guid.Parse("00000000-0000-0000-0000-0000000000de");
+
     internal static void Add(IServiceCollection services, AdminKitBuilder adminKit, IConfiguration configuration)
     {
         var connectionString = configuration.GetConnectionString("AdminKit")
@@ -172,7 +200,8 @@ public static class TestShop
         services.AddDbContextPool<TestShopDbContext>(o => o.UseNpgsql(connectionString));
         services.AddDbContextFactory<TestLedgerDbContext>(o =>
         {
-            o.UseNpgsql(connectionString);
+            // The host default NoTracking: a write must still save (the scope guard tracks its row).
+            o.UseNpgsql(connectionString).UseQueryTrackingBehavior(QueryTrackingBehavior.NoTracking);
             if (delay > TimeSpan.Zero)
             {
                 o.AddInterceptors(new SlowQueries(delay));
@@ -183,21 +212,38 @@ public static class TestShop
             .AddEntity<TestShopDbContext, Product>("product", e =>
             {
                 e.DisplayName = "Products";
-                e.Operations = AdminEntityOperations.Read | AdminEntityOperations.Update | AdminEntityOperations.Export;
+                e.Operations = AdminEntityOperations.Read | AdminEntityOperations.Create | AdminEntityOperations.Update | AdminEntityOperations.Delete | AdminEntityOperations.Export;
+                e.SoftDelete(p => p.DeletedAt);
                 e.Title(p => p.Name);
-                e.Query(q => q.Where(p => !p.Internal));
+                e.Query(q => q.Where(p => !p.Internal).AsNoTracking());
                 e.Column(p => p.Name).Search().Sort();
                 e.Column(p => p.Status).Filter();
                 e.Column(p => p.Price).Sort().Filter(AdminFilterKind.Range);
                 e.Column(p => p.Warehouse.City).Label("City").Search().Sort();
                 e.Column(p => p.UpdatedAt).DefaultSort(descending: true).Filter();
                 e.Column(p => p.InternalNote).Sensitive();
-                e.Field(p => p.Name);
-                e.Field(p => p.Status);
-                e.Field(p => p.Price);
-                e.Field(p => p.Attributes);
-                e.Field(p => p.InternalNote).Sensitive();
-                e.Field("location", p => p.Lat == null || p.Lng == null ? (AdminLatLng?)null : new AdminLatLng(p.Lat.Value, p.Lng.Value)).Label("Location");
+                e.Field(p => p.Name).Required();
+                e.Field(p => p.Status).AuditValues();
+                e.Field(p => p.Price).Range(0m, 100_000m).AuditValues();
+                e.Field(p => p.Attributes).AuditValues();
+                e.Field(p => p.InternalNote).Sensitive().Multiline();
+                e.Field(p => p.SupplierEmail);
+                e.Field(p => p.Warehouse.City).Label("City").Pattern("[A-Z][a-z ]*", "Use a city name with a capital letter.");
+                e.Field(
+                    "location",
+                    p => p.Lat == null || p.Lng == null ? (AdminLatLng?)null : new AdminLatLng(p.Lat.Value, p.Lng.Value),
+                    (p, v) =>
+                    {
+                        p.Lat = v?.Lat;
+                        p.Lng = v?.Lng;
+                    }).Label("Location");
+                e.Validate((p, v) =>
+                {
+                    if (p.Status == ProductStatus.Active && p.Price == 0)
+                    {
+                        v.Add("price", "An active product needs a price.");
+                    }
+                });
                 e.Children(p => p.Labels, c => c.Column(l => l.Text, "Label"));
                 e.Children(p => p.Variants, c =>
                 {
@@ -211,9 +257,21 @@ public static class TestShop
                 e.DisplayName = "Ledger";
                 e.Count = AdminEntityCount.None;
                 e.Timeout = TimeSpan.FromSeconds(configuration.GetValue("AdminKit:EntityTimeoutSeconds", 30));
+                e.Operations = AdminEntityOperations.Read | AdminEntityOperations.Create | AdminEntityOperations.Update | AdminEntityOperations.Delete;
                 e.Column(x => x.Id).Sort();
                 e.Column(x => x.Text).Filter();
                 e.Column(x => x.BookedOn).Filter();
+                e.Field(x => x.Id);
+                e.Field(x => x.Text).MaxLength(100);
+                e.Field(x => x.BookedOn);
+            })
+            .AddEntity<TestLedgerDbContext, LedgerLine>("ledger_line", e =>
+            {
+                e.DisplayName = "Ledger lines";
+                e.Operations = AdminEntityOperations.Read | AdminEntityOperations.Create | AdminEntityOperations.Update;
+                e.Column(x => x.Id).Sort();
+                e.Column(x => x.LedgerEntryId);
+                e.Field(x => x.LedgerEntryId);
             });
     }
 
@@ -252,7 +310,8 @@ public static class TestShop
             },
             new Product { Id = Guid.Parse("00000000-0000-0000-0000-000000000002"), Name = "100% cotton_shirt", Status = ProductStatus.Draft, Price = 12m, UpdatedAt = time.AddDays(1), Warehouse = new Address { City = "Paris" } },
             new Product { Id = Guid.Parse("00000000-0000-0000-0000-000000000003"), Name = "Chair", Status = ProductStatus.Retired, Price = 80m, UpdatedAt = time.AddDays(-1), Warehouse = new Address { City = "Amsterdam" } },
-            new Product { Id = InternalProduct, Name = "Hidden prototype", Status = ProductStatus.Active, Price = 1m, Internal = true, UpdatedAt = time.AddDays(2), Warehouse = new Address { City = "Oslo" } });
+            new Product { Id = InternalProduct, Name = "Hidden prototype", Status = ProductStatus.Active, Price = 1m, Internal = true, UpdatedAt = time.AddDays(2), Warehouse = new Address { City = "Oslo" } },
+            new Product { Id = DeletedProduct, Name = "Old stool", Status = ProductStatus.Retired, Price = 5m, UpdatedAt = time.AddDays(3), DeletedAt = time.AddDays(4), Warehouse = new Address { City = "Rome" } });
         await shop.SaveChangesAsync();
 
         for (var i = 1; i <= 30; i++)
@@ -260,6 +319,8 @@ public static class TestShop
             ledger.Add(new LedgerEntry { Text = "Entry " + i, BookedOn = new DateTime(2026, 11, i, 0, 0, 0, DateTimeKind.Unspecified) });
         }
 
+        await ledger.SaveChangesAsync();
+        ledger.Add(new LedgerLine { LedgerEntryId = 1 });
         await ledger.SaveChangesAsync();
     }
 }
