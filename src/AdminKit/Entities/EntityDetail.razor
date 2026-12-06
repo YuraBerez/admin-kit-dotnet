@@ -23,7 +23,8 @@
    delete button show only with the operation enabled and the permission (cache path); the service
    checks the delete again on the database path, and a denied write (AdminForbiddenException) is
    not caught: the layout handles it. A delete needs a reason. Every value is text with Razor
-   encoding; a JSON value is preformatted text. Not a contract. *@
+   encoding; a JSON value is preformatted text. The row bar shows the row actions of the entity
+   (e.AddAction) that the admin may run; the runner checks them again. Not a contract. *@
 @if (_entity is not null)
 {
   <AdminPage Title="@(_record?.Title ?? Values.Label(_entity, _entity.DisplayName))" Subtitle="@(_record is null ? null : Values.Label(_entity, _entity.DisplayName))">
@@ -71,6 +72,7 @@
       }
       else
       {
+        <div class="adminkit-entity-row-actions mb-4">@RowBar</div>
         <MudSimpleTable Dense="true" Class="adminkit-entity-fields">
           <tbody>
             @foreach (var field in FieldRows(_record))
@@ -147,6 +149,30 @@
     private string? _reason;
     private string? _reasonError;
     private string? _message;
+
+    // AdminActionBar is internal, so it is not a markup tag.
+    private RenderFragment RowBar => builder =>
+    {
+        var target = new AdminEntityRef(_entity!.Key, _record!.Id);
+        builder.OpenComponent<AdminActionBar<AdminEntityRef>>(0);
+        builder.SetKey(target);
+        builder.AddComponentParameter(1, nameof(AdminActionBar<AdminEntityRef>.Targets), (IReadOnlyList<AdminEntityRef>)[target]);
+        builder.AddComponentParameter(2, nameof(AdminActionBar<AdminEntityRef>.OnCompleted), EventCallback.Factory.Create(this, AfterActionAsync));
+        builder.CloseComponent();
+    };
+
+    // After a run the row is read again; the old values stay until the new ones arrive, so the bar keeps its result.
+    private async Task AfterActionAsync()
+    {
+        try
+        {
+            _record = await Rows.FindAsync(_entity!, _record!.Id);
+        }
+        catch (AdminEntityException ex)
+        {
+            _error = ex.TimedOut ? L["EntitiesTimeout"] : L["EntitiesFailed"];
+        }
+    }
 
     /// <summary>The link to the edit form of a row (the ID goes in the query string).</summary>
     internal static string EditHref(AdminEntity entity, string id) =>

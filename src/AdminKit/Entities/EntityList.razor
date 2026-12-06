@@ -3,6 +3,7 @@
 @using AdminKit.Authorization
 @using AdminKit.Components
 @using AdminKit.Entities
+@using AdminKit.Modules
 @using Microsoft.AspNetCore.Components
 @using Microsoft.AspNetCore.Components.Routing
 @using Microsoft.AspNetCore.Components.Web
@@ -16,6 +17,7 @@
 @inject AdminEntityCatalog Catalog
 @inject AdminEntityValues Values
 @inject IAdminAuthorization Access
+@inject AdminModuleCatalog Modules
 @inject NavigationManager Navigation
 @inject IStringLocalizer<AdminKitStrings> L
 @* The rows of one host entity. The route view checked entities.<entity>.read with the registered
@@ -23,11 +25,21 @@
    Boolean, number and date filters, the sort and the page: the search text and the text and ID
    filters can hold personal data, and a GET of the page is in request logs, so they stay in
    component state. A filter value that does not parse for its column is not applied. Every value
-   is text with Razor encoding; a sensitive member shows as ***. Not a contract. *@
+   is text with Razor encoding; a sensitive member shows as ***. The selection column, the bulk bar
+   and the row bars show when the entity has actions of that scope that the admin may run (cache
+   path); the runner checks every target again. "Show deleted" (deleted=true in the query string)
+   lists the deleted rows of an entity with a named soft-delete filter, for an admin with delete:
+   their row bars show the restore action, and they link to no detail page. The export button
+   asks the service for a single-use ticket (the query stays on the server) and opens the export
+   endpoint with it. Not a contract. *@
 @if (_entity is not null)
 {
   <AdminPage Title="@Values.Label(_entity, _entity.DisplayName)">
     <Actions>
+      @if (_canExport)
+      {
+        <MudButton Variant="Variant.Outlined" OnClick="ExportAsync" Disabled="_exporting" Class="adminkit-entity-export">@L["EntitiesExport"]</MudButton>
+      }
       @if (_canCreate)
       {
         <MudButton Href="@(AdminEntityCatalog.ModuleId + "/" + _entity.Key + "/new")" Variant="Variant.Filled" Color="Color.Primary" Class="adminkit-entity-new">@L["EntitiesNew"]</MudButton>
@@ -85,7 +97,23 @@
           </MudItem>
         }
       }
+      @if (_canShowDeleted)
+      {
+        <MudItem xs="12" sm="6" md="2" Class="d-flex align-center">
+          <MudSwitch T="bool" Value="_view.Deleted" ValueChanged="DeletedChangedAsync" Color="Color.Primary" Label="@L["EntitiesShowDeleted"]" Class="adminkit-entities-deleted" />
+        </MudItem>
+      }
     </MudGrid>
+
+    @if (_exportError is not null)
+    {
+      <MudAlert Severity="Severity.Error" Class="adminkit-entities-export-error mt-4">@_exportError</MudAlert>
+    }
+
+    @if (Bulk)
+    {
+      <div class="adminkit-entities-bulk mt-4">@BulkBar</div>
+    }
 
     @if (_error is not null)
     {
@@ -107,9 +135,17 @@
       <MudSimpleTable Dense="true" Hover="true" Class="adminkit-entities mt-4">
         <thead>
           <tr>
+            @if (Bulk)
+            {
+              <th><MudCheckBox T="bool" Value="AllSelected()" ValueChanged="SelectAll" aria-label="@L["EntitiesSelectAll"]" Class="adminkit-entities-select-all" /></th>
+            }
             @foreach (var column in _entity.Columns)
             {
               <th>@Header(column)</th>
+            }
+            @if (Row)
+            {
+              <th>@L["UsersActions"]</th>
             }
           </tr>
         </thead>
@@ -117,10 +153,14 @@
           @foreach (var row in _page.Rows)
           {
             <tr @key="row.Id" class="adminkit-entity-row" data-id="@row.Id">
+              @if (Bulk)
+              {
+                <td><MudCheckBox T="bool" Value="@_selected.Contains(row.Id)" ValueChanged="@(v => Select(row.Id, v))" aria-label="@L["EntitiesSelect"]" Class="adminkit-entity-select" /></td>
+              }
               @foreach (var cell in Cells(row))
               {
                 <td data-column="@cell.Column.Key">
-                  @if (cell.First)
+                  @if (cell.First && !_view.Deleted)
                   {
                     <MudLink Href="@DetailHref(_entity, row.Id)" Class="adminkit-entity-link">@cell.Text</MudLink>
                   }
@@ -129,6 +169,10 @@
                     @cell.Text
                   }
                 </td>
+              }
+              @if (Row)
+              {
+                <td class="adminkit-entity-actions">@RowBar(row.Id)</td>
               }
             </tr>
           }
@@ -165,6 +209,17 @@
 
     private AdminEntity? _entity;
     private bool _canCreate;
+    private bool _canExport;
+    private bool _canShowDeleted;
+    private bool _exporting;
+    private string? _exportError;
+
+    // The scopes with an action that the admin may run, for the rows that are not deleted and for the deleted rows.
+    private bool _canBulk;
+    private bool _canRow;
+    private bool _canRowDeleted;
+    private HashSet<string> _selected = new(StringComparer.Ordinal);
+    private IReadOnlyList<AdminEntityRef> _selection = [];
     private UrlView _view = UrlView.Default;
     private string? _search;
     private Dictionary<string, string> _textFilters = new(StringComparer.Ordinal);
@@ -177,6 +232,11 @@
     private int _version;
 
     private bool CanSearch => _entity!.Columns.Any(c => c.Searchable);
+
+    // The bulk actions apply to the rows that are not deleted; the restore is a row action.
+    private bool Bulk => _canBulk && !_view.Deleted && _page is { Rows.Count: > 0 };
+
+    private bool Row => _view.Deleted ? _canRowDeleted : _canRow;
 
     private IEnumerable<AdminEntityMember> FilterColumns => _entity!.Columns.Where(c => c.FilterKind is not null);
 
@@ -219,8 +279,17 @@
             _textFilters = new(StringComparer.Ordinal);
             _drafts = new(StringComparer.Ordinal);
             _page = null;
+            _exportError = null;
+            SetSelection([]);
             _canCreate = entity is not null && entity.Has(AdminEntityOperations.Create)
                 && await Access.HasPermissionAsync(entity.Permission(AdminEntityVerbs.Create));
+            _canExport = entity is not null && entity.Has(AdminEntityOperations.Export)
+                && await Access.HasPermissionAsync(entity.Permission(AdminEntityVerbs.Export));
+            _canShowDeleted = entity is not null && entity.CanRestore
+                && await Access.HasPermissionAsync(entity.Permission(AdminEntityVerbs.Delete));
+            _canBulk = entity is not null && await CanRunAsync(entity, AdminActionScope.Bulk, deleted: false);
+            _canRow = entity is not null && await CanRunAsync(entity, AdminActionScope.Row, deleted: false);
+            _canRowDeleted = _canShowDeleted && await CanRunAsync(entity!, AdminActionScope.Row, deleted: true);
         }
 
         if (_entity is null)
@@ -229,6 +298,11 @@
         }
 
         _view = UrlView.Parse(_entity, new Uri(Navigation.Uri).Query);
+        if (!_canShowDeleted)
+        {
+            _view = _view with { Deleted = false };
+        }
+
         await LoadAsync();
     }
 
@@ -241,6 +315,7 @@
         }
 
         var view = UrlView.Parse(_entity, new Uri(e.Location).Query);
+        view = _canShowDeleted ? view : view with { Deleted = false };
         if (view != _view)
         {
             _view = view;
@@ -286,6 +361,7 @@
             SortDescending = _view.Sort is not null && _view.Descending,
             PageIndex = _view.Page - 1,
             PageSize = _view.Size,
+            Deleted = _view.Deleted,
         };
     }
 
@@ -315,6 +391,9 @@
             if (version == _version)
             {
                 _page = page;
+
+                // The selection keeps only the rows of the new page.
+                SetSelection(_selected.Where(id => page.Rows.Any(r => string.Equals(r.Id, id, StringComparison.Ordinal))));
             }
         }
         catch (AdminEntityException ex)
@@ -329,6 +408,89 @@
         {
             // A newer load or the end of the page.
         }
+    }
+
+    /// <summary>True when the catalog has an action of the scope for the entity (deleted rows or not) whose permission the admin has.</summary>
+    private async Task<bool> CanRunAsync(AdminEntity entity, AdminActionScope scope, bool deleted)
+    {
+        foreach (var action in Modules.Actions)
+        {
+            if (action.Action.Scope.HasFlag(scope) && action.FitsEntity(entity.Key) && action.Action.OnDeletedRows == deleted
+                && await Access.HasPermissionAsync(action.Action.Permission))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private void SetSelection(IEnumerable<string> ids)
+    {
+        _selected = new HashSet<string>(ids, StringComparer.Ordinal);
+        _selection = _entity is null || _page is null
+            ? []
+            : _page.Rows.Where(r => _selected.Contains(r.Id)).Select(r => new AdminEntityRef(_entity.Key, r.Id)).ToList();
+    }
+
+    private void Select(string id, bool selected) => SetSelection(selected ? _selected.Append(id) : _selected.Where(s => !string.Equals(s, id, StringComparison.Ordinal)));
+
+    private bool AllSelected() => _page is { Rows.Count: > 0 } page && page.Rows.All(r => _selected.Contains(r.Id));
+
+    private void SelectAll(bool selected) => SetSelection(selected && _page is not null ? _page.Rows.Select(r => r.Id) : []);
+
+    // After a run: rows can be gone (deleted or restored) or changed.
+    private Task AfterActionAsync() => LoadAsync(keep: true);
+
+    // AdminActionBar is internal, so it is not a markup tag.
+    private RenderFragment BulkBar => builder =>
+    {
+        builder.OpenComponent<AdminActionBar<AdminEntityRef>>(0);
+        builder.AddComponentParameter(1, nameof(AdminActionBar<AdminEntityRef>.Targets), _selection);
+        builder.AddComponentParameter(2, nameof(AdminActionBar<AdminEntityRef>.Bulk), true);
+        builder.AddComponentParameter(3, nameof(AdminActionBar<AdminEntityRef>.OnCompleted), EventCallback.Factory.Create(this, AfterActionAsync));
+        builder.CloseComponent();
+    };
+
+    private RenderFragment RowBar(string id) => builder =>
+    {
+        var target = new AdminEntityRef(_entity!.Key, id);
+        builder.OpenComponent<AdminActionBar<AdminEntityRef>>(0);
+        builder.SetKey(target);
+        builder.AddComponentParameter(1, nameof(AdminActionBar<AdminEntityRef>.Targets), (IReadOnlyList<AdminEntityRef>)[target]);
+        builder.AddComponentParameter(2, nameof(AdminActionBar<AdminEntityRef>.Deleted), _view.Deleted);
+        builder.AddComponentParameter(3, nameof(AdminActionBar<AdminEntityRef>.OnCompleted), EventCallback.Factory.Create(this, AfterActionAsync));
+        builder.CloseComponent();
+    };
+
+    /// <summary>
+    /// Asks for a ticket of the current query and opens the export endpoint with it. The response is
+    /// a download (Content-Disposition attachment), so the page stays. A denial is not caught: the
+    /// layout shows it.
+    /// </summary>
+    private async Task ExportAsync()
+    {
+        _exporting = true;
+        _exportError = null;
+        try
+        {
+            var ticket = await Rows.PrepareExportAsync(_entity!, BuildQuery());
+            Navigation.NavigateTo(AdminEntityExportEndpoint.Href(_entity!, ticket), forceLoad: true);
+        }
+        catch (AdminEntityException ex)
+        {
+            _exportError = ex.TimedOut ? L["EntitiesTimeout"] : L["EntitiesFailed"];
+        }
+        finally
+        {
+            _exporting = false;
+        }
+    }
+
+    private Task DeletedChangedAsync(bool deleted)
+    {
+        SetSelection([]);
+        return ChangeViewAsync(_view with { Deleted = deleted, Page = 1 });
     }
 
     private async Task ChangeViewAsync(UrlView view)
@@ -426,7 +588,7 @@
     /// the sort (<c>sort</c>, <c>dir=desc</c>), the page (1-based) and the page size. A value that does
     /// not fit the entity is ignored.
     /// </summary>
-    internal sealed record UrlView(SortedDictionary<string, string> Filters, string? Sort, bool Descending, int Page, int Size)
+    internal sealed record UrlView(SortedDictionary<string, string> Filters, string? Sort, bool Descending, int Page, int Size, bool Deleted = false)
     {
         public const string FilterPrefix = "f.";
 
@@ -460,7 +622,7 @@
 
             var page = int.TryParse(One("page"), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var p) && p >= 1 && p <= AdminEntityService.MaxPageIndex + 1 ? p : 1;
             var size = int.TryParse(One("size"), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var s) && PageSizes.Contains(s) ? s : PageSizes[0];
-            return new UrlView(filters, sort, sort is not null && One("dir") == "desc", page, size);
+            return new UrlView(filters, sort, sort is not null && One("dir") == "desc", page, size, entity.CanRestore && One("deleted") == "true");
         }
 
         /// <summary>The list URL of this state; it has no search text and no text or ID filter.</summary>
@@ -472,6 +634,7 @@
                 ["dir"] = Sort is not null && Descending ? "desc" : null,
                 ["page"] = Page > 1 ? Page : null,
                 ["size"] = Size != PageSizes[0] ? Size : null,
+                ["deleted"] = Deleted ? "true" : null,
             };
 
             // A filter that was removed must leave the URL: every possible name is set (null removes it).
@@ -487,9 +650,9 @@
         }
 
         public bool Equals(UrlView? other) =>
-            other is not null && Sort == other.Sort && Descending == other.Descending && Page == other.Page && Size == other.Size
+            other is not null && Sort == other.Sort && Descending == other.Descending && Page == other.Page && Size == other.Size && Deleted == other.Deleted
             && Filters.Count == other.Filters.Count && Filters.All(f => other.Filters.TryGetValue(f.Key, out var v) && v == f.Value);
 
-        public override int GetHashCode() => HashCode.Combine(Sort, Descending, Page, Size, Filters.Count);
+        public override int GetHashCode() => HashCode.Combine(Sort, Descending, Page, Size, Filters.Count, Deleted);
     }
 }

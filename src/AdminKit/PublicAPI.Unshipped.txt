@@ -97,3 +97,8 @@ override AdminKit.Shell.EntityForm.OnParametersSetAsync() -> System.Threading.Ta
 ~override AdminKit.Shell.EntityEdit.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
 ~override AdminKit.Shell.EntityForm.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
 ~override AdminKit.Shell.EntityNew.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+AdminKit.AdminEntityOptions<TEntity>.AddAction(AdminKit.AdminActionDefinition<AdminKit.AdminEntityRef!>! action) -> AdminKit.AdminEntityOptions<TEntity!>!
+AdminKit.AdminEntityOptions<TEntity>.ExportMaxRows.get -> int
+AdminKit.AdminEntityOptions<TEntity>.ExportMaxRows.set -> void
+AdminKit.AdminEntityOptions<TEntity>.ExportTimeout.get -> System.TimeSpan
+AdminKit.AdminEntityOptions<TEntity>.ExportTimeout.set -> void

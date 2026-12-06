@@ -32,3 +32,19 @@ AdminKit.AdminEntityValidation.Add(string! key, string! message) -> void
 AdminKit.AdminEntityValidation.AdminEntityValidation() -> void
 AdminKit.AdminEntityValidation.Errors.get -> System.Collections.Generic.IReadOnlyList<System.Collections.Generic.KeyValuePair<string!, string!>>!
 AdminKit.AdminEntityValidation.IsValid.get -> bool
+AdminKit.AdminActionDefinition<TTarget>.EntityKey.get -> string?
+AdminKit.AdminActionDefinition<TTarget>.EntityKey.init -> void
+AdminKit.AdminEntityRef
+AdminKit.AdminEntityRef.AdminEntityRef(string! EntityKey, string! Id) -> void
+AdminKit.AdminEntityRef.EntityKey.get -> string!
+AdminKit.AdminEntityRef.EntityKey.init -> void
+AdminKit.AdminEntityRef.Id.get -> string!
+AdminKit.AdminEntityRef.Id.init -> void
+AdminKit.AdminEntityRef.<Clone>$() -> AdminKit.AdminEntityRef!
+AdminKit.AdminEntityRef.Deconstruct(out string! EntityKey, out string! Id) -> void
+AdminKit.AdminEntityRef.Equals(AdminKit.AdminEntityRef? other) -> bool
+override AdminKit.AdminEntityRef.Equals(object? obj) -> bool
+override AdminKit.AdminEntityRef.GetHashCode() -> int
+override AdminKit.AdminEntityRef.ToString() -> string!
+static AdminKit.AdminEntityRef.operator !=(AdminKit.AdminEntityRef? left, AdminKit.AdminEntityRef? right) -> bool
+static AdminKit.AdminEntityRef.operator ==(AdminKit.AdminEntityRef? left, AdminKit.AdminEntityRef? right) -> bool

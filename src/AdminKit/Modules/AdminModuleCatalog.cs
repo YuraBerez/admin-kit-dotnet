@@ -21,11 +21,34 @@ internal sealed record AdminUserTabEntry(AdminUserTabDefinition Tab, AdminModule
 /// </param>
 internal sealed record AdminWidgetEntry(AdminWidgetDefinition Widget, AdminModuleEntry Module, string Id);
 
-/// <summary>A valid action on app users (the only target type of 0.1).</summary>
-/// <param name="Action">The recorded values.</param>
-/// <param name="Definition">The definition that the module registered.</param>
+/// <summary>A valid action on app users (<see cref="AdminUserRef"/>) or on entity rows (<see cref="AdminEntityRef"/>).</summary>
+/// <param name="Action">The recorded values; <see cref="AdminActionRegistration.Definition"/> is the <see cref="AdminActionDefinition{TTarget}"/> of its target type.</param>
 /// <param name="Module">The module that registered it.</param>
-internal sealed record AdminActionEntry(AdminActionRegistration Action, AdminActionDefinition<AdminUserRef> Definition, AdminModuleEntry Module);
+internal sealed record AdminActionEntry(AdminActionRegistration Action, AdminModuleEntry Module)
+{
+    /// <summary>The definition for the target type, or null for another target type.</summary>
+    public AdminActionDefinition<TTarget>? Definition<TTarget>()
+        where TTarget : notnull => Action.Definition as AdminActionDefinition<TTarget>;
+
+    /// <summary>
+    /// True when the action applies to the target: the target type of the action, the user type
+    /// (null is every type) of a user, or the entity of a row.
+    /// </summary>
+    public bool Fits(object? target) => target switch
+    {
+        AdminUserRef user => FitsUserType(user.UserType),
+        AdminEntityRef row => FitsEntity(row.EntityKey),
+        _ => false,
+    };
+
+    /// <summary>True for an action on app users of the type (or of every type).</summary>
+    public bool FitsUserType(string? userType) => Action.TargetType == typeof(AdminUserRef)
+        && (Action.UserType is null || string.Equals(Action.UserType, userType, StringComparison.Ordinal));
+
+    /// <summary>True for an action on the rows of the entity.</summary>
+    public bool FitsEntity(string? entityKey) => Action.TargetType == typeof(AdminEntityRef)
+        && string.Equals(Action.EntityKey, entityKey, StringComparison.Ordinal);
+}
 
 /// <summary>
 /// The frozen definitions of every module. It is built once, when the container builds the
@@ -420,9 +443,22 @@ internal sealed partial class AdminModuleCatalog
                     errors.Add($"{module.Name}: {part} has the scope '{action.Scope}', which is not valid. Use Row, Bulk or RowAndBulk.");
                 }
 
-                if (action.TargetType != typeof(AdminUserRef))
+                // V14: the target type, and the user type or the entity key that goes with it.
+                if (action.TargetType != typeof(AdminUserRef) && action.TargetType != typeof(AdminEntityRef))
                 {
-                    errors.Add($"{module.Name}: {part} has the target type {action.TargetType.FullName}. This version supports actions on {typeof(AdminUserRef).FullName} only.");
+                    errors.Add($"{module.Name}: {part} has the target type {action.TargetType.FullName}. Actions are on {typeof(AdminUserRef).FullName} or {typeof(AdminEntityRef).FullName}.");
+                }
+                else if (action.TargetType == typeof(AdminUserRef) && action.EntityKey is not null)
+                {
+                    errors.Add($"{module.Name}: {part} is an action on app users and has the entity key '{action.EntityKey}'. Use null.");
+                }
+                else if (action.TargetType == typeof(AdminEntityRef) && (action.EntityKey is null || !IdPattern().IsMatch(action.EntityKey)))
+                {
+                    errors.Add($"{module.Name}: {part} is an action on entity rows and needs the key of a registered entity in EntityKey (^[a-z][a-z0-9_]*$).");
+                }
+                else if (action.TargetType == typeof(AdminEntityRef) && action.UserType is not null)
+                {
+                    errors.Add($"{module.Name}: {part} is an action on entity rows and has the user type '{action.UserType}'. Use null.");
                 }
 
                 if (!permissions.Contains(action.Permission))
@@ -437,7 +473,7 @@ internal sealed partial class AdminModuleCatalog
 
                 if (errors.Count == count)
                 {
-                    actions.Add(new AdminActionEntry(action, (AdminActionDefinition<AdminUserRef>)action.Definition, module));
+                    actions.Add(new AdminActionEntry(action, module));
                 }
             }
         }

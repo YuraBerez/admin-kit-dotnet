@@ -1,3 +1,5 @@
+using AdminKit.Entities;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 namespace AdminKit.Modules;
@@ -32,15 +34,15 @@ internal enum AdminActionRefusal
     BulkLimit,
 }
 
-/// <summary>The outcome of an action for one target.</summary>
+/// <summary>The outcome of an action for one target (an <see cref="AdminUserRef"/> or an <see cref="AdminEntityRef"/>).</summary>
 internal sealed record AdminActionRun(
-    AdminUserRef? Target,
+    object? Target,
     AdminActionStatus Status,
     AdminActionRefusal Refusal = AdminActionRefusal.None,
     string? Message = null,
     AdminForbiddenReason? Forbidden = null)
 {
-    public static AdminActionRun Refused(AdminUserRef? target, AdminActionRefusal refusal) => new(target, AdminActionStatus.Refused, refusal);
+    public static AdminActionRun Refused(object? target, AdminActionRefusal refusal) => new(target, AdminActionStatus.Refused, refusal);
 }
 
 /// <summary>
@@ -65,6 +67,14 @@ internal sealed record AdminActionBulkRun(IReadOnlyList<AdminActionRun> Runs, Ad
 /// each target with its own check and its own audit entries; a failed or refused target does not
 /// stop the others, a cancel stops after the current target (the targets after it are not run
 /// and not audited). The same target twice in a selection runs once. Scoped (the circuit or the request).
+/// <para>
+/// An action on entity rows (<see cref="AdminEntityRef"/>) also needs <c>entities.&lt;key&gt;.read</c>,
+/// and each target passes the scope guard inside the audit wrapper before the action runs: a row
+/// that the entity does not find (host query filters, <c>e.Query</c>, not soft-deleted) is failed
+/// with <c>not_found</c> and the action is not called. A built-in entity action that checks the row
+/// and writes its audit entries itself (<see cref="AdminActionDefinition{TTarget}.ChecksItself"/>)
+/// runs without the guard and the audit wrapper of the runner.
+/// </para>
 /// </summary>
 internal sealed partial class AdminActionRunner(
     AdminModuleCatalog catalog,
@@ -85,8 +95,17 @@ internal sealed partial class AdminActionRunner(
     private const int MaxUserTypeLength = 100;
     private const int MaxUserIdLength = 200;
 
+    /// <summary>Runs the action for one app user. The action needs <see cref="AdminActionScope.Row"/>.</summary>
+    public Task<AdminActionRun> RunAsync(string actionId, AdminUserRef target, string? reason, CancellationToken cancellationToken = default) =>
+        RunAsync<AdminUserRef>(actionId, target, reason, cancellationToken);
+
+    /// <summary>Runs the action for a selection of app users. The action needs <see cref="AdminActionScope.Bulk"/>.</summary>
+    public Task<AdminActionBulkRun> RunBulkAsync(string actionId, IReadOnlyList<AdminUserRef> targets, string? reason, CancellationToken cancellationToken = default) =>
+        RunBulkAsync<AdminUserRef>(actionId, targets, reason, cancellationToken);
+
     /// <summary>Runs the action for one target (a row or a detail page). The action needs <see cref="AdminActionScope.Row"/>.</summary>
-    public Task<AdminActionRun> RunAsync(string actionId, AdminUserRef target, string? reason, CancellationToken cancellationToken = default)
+    public Task<AdminActionRun> RunAsync<TTarget>(string actionId, TTarget target, string? reason, CancellationToken cancellationToken = default)
+        where TTarget : notnull
     {
         var action = catalog.FindAction(actionId);
         if (action is null)
@@ -108,7 +127,8 @@ internal sealed partial class AdminActionRunner(
     }
 
     /// <summary>Runs the action for a selection. The action needs <see cref="AdminActionScope.Bulk"/>.</summary>
-    public async Task<AdminActionBulkRun> RunBulkAsync(string actionId, IReadOnlyList<AdminUserRef> targets, string? reason, CancellationToken cancellationToken = default)
+    public async Task<AdminActionBulkRun> RunBulkAsync<TTarget>(string actionId, IReadOnlyList<TTarget> targets, string? reason, CancellationToken cancellationToken = default)
+        where TTarget : notnull
     {
         ArgumentNullException.ThrowIfNull(targets);
         var action = catalog.FindAction(actionId);
@@ -158,16 +178,16 @@ internal sealed partial class AdminActionRunner(
         return new AdminActionBulkRun(runs, NotRun: selection.Count - runs.Count);
     }
 
-    private async Task<AdminActionRun> RunOneAsync(AdminActionEntry action, AdminUserRef? target, string? reason, CancellationToken cancellationToken)
+    private async Task<AdminActionRun> RunOneAsync<TTarget>(AdminActionEntry action, TTarget? target, string? reason, CancellationToken cancellationToken)
+        where TTarget : notnull
     {
-        var definition = action.Definition;
-        if (target is null
-            || string.IsNullOrEmpty(target.UserType) || target.UserType.Length > MaxUserTypeLength
-            || string.IsNullOrEmpty(target.UserId) || target.UserId.Length > MaxUserIdLength
-            || (definition.UserType is not null && !string.Equals(definition.UserType, target.UserType, StringComparison.Ordinal)))
+        var definition = action.Definition<TTarget>();
+        if (definition is null || target is null || !action.Fits(target) || Target(target) is not { } resolved)
         {
             return AdminActionRun.Refused(target, AdminActionRefusal.Target);
         }
+
+        var (targetType, targetId, entity) = resolved;
 
         try
         {
@@ -177,17 +197,36 @@ internal sealed partial class AdminActionRunner(
                 async ct =>
                 {
                     await authorization.EnsurePermissionAsync(definition.Permission, ct).ConfigureAwait(false);
+                    if (entity is not null)
+                    {
+                        await authorization.EnsurePermissionAsync(entity.Permission(AdminEntityVerbs.Read), ct).ConfigureAwait(false);
+                    }
+
                     return true;
                 },
                 cancellationToken).ConfigureAwait(false);
 
-            var actionContext = new AdminActionContext<AdminUserRef>(target, reason, context.Actor, services);
-            var result = await audit.WriteAroundAsync(
-                new AdminAuditEntry(definition.Id, target.UserType, target.UserId, Reason: reason),
-                async ct => await definition.RunAsync(actionContext, ct).ConfigureAwait(false)
-                    ?? throw new InvalidOperationException($"The action '{definition.Id}' returned null. Return AdminActionResult.Success or Failure."),
-                r => r.Succeeded ? AdminAuditResult.Succeeded(r.After) : AdminAuditResult.Failed(r.AuditReason ?? r.Message, r.After),
-                cancellationToken).ConfigureAwait(false);
+            var actionContext = new AdminActionContext<TTarget>(target, reason, context.Actor, services);
+            async Task<AdminActionResult> CallAsync(CancellationToken ct) =>
+                await definition.RunAsync(actionContext, ct).ConfigureAwait(false)
+                    ?? throw new InvalidOperationException($"The action '{definition.Id}' returned null. Return AdminActionResult.Success or Failure.");
+
+            var result = definition.ChecksItself
+                ? await CallAsync(cancellationToken).ConfigureAwait(false)
+                : await audit.WriteAroundAsync(
+                    new AdminAuditEntry(definition.Id, targetType, targetId, Reason: reason),
+                    async ct =>
+                    {
+                        // The scope guard of an entity row: a key that the entity does not find is not run.
+                        if (entity is not null && !await services.GetRequiredService<IAdminEntityService>().InScopeAsync(entity, targetId, ct).ConfigureAwait(false))
+                        {
+                            return AdminActionResult.FailureForAudit("EntityWriteNotFound", AdminEntityAudit.NotFound);
+                        }
+
+                        return await CallAsync(ct).ConfigureAwait(false);
+                    },
+                    r => r.Succeeded ? AdminAuditResult.Succeeded(r.After) : AdminAuditResult.Failed(r.AuditReason ?? r.Message, r.After),
+                    cancellationToken).ConfigureAwait(false);
 
             return new AdminActionRun(target, result.Succeeded ? AdminActionStatus.Succeeded : AdminActionStatus.Failed, Message: result.Message);
         }
@@ -205,10 +244,28 @@ internal sealed partial class AdminActionRunner(
         }
     }
 
+    /// <summary>
+    /// The audit target type and ID of a valid target, and the entity of a row; null for a target
+    /// that breaks a limit, or a row of an entity that is not registered.
+    /// </summary>
+    private (string Type, string Id, AdminEntity? Entity)? Target(object target)
+    {
+        switch (target)
+        {
+            case AdminUserRef user when user.UserType is { Length: > 0 and <= MaxUserTypeLength } && user.UserId is { Length: > 0 and <= MaxUserIdLength }:
+                return (user.UserType, user.UserId, null);
+            case AdminEntityRef row when row.Id is { Length: > 0 and <= MaxUserIdLength }
+                && services.GetService<AdminEntityCatalog>()?.Find(row.EntityKey) is { } entity:
+                return (AdminEntityAudit.TargetType(entity), row.Id, entity);
+            default:
+                return null;
+        }
+    }
+
     private static bool TryReason(AdminActionEntry action, string? reason, out string? trimmed)
     {
         trimmed = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim();
-        return trimmed is null ? !action.Definition.RequiresReason : trimmed.Length <= MaxReasonLength;
+        return trimmed is null ? !action.Action.RequiresReason : trimmed.Length <= MaxReasonLength;
     }
 
     [LoggerMessage(EventId = 120, Level = LogLevel.Error, Message = "The action '{ActionId}' of the module '{ModuleId}' threw an exception. It is audited as failed; the admin sees a general error text.")]

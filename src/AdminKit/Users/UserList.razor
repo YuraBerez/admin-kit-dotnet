@@ -338,7 +338,7 @@
         foreach (var action in Modules.Actions)
         {
             if (action.Action.Scope.HasFlag(scope)
-                && (action.Action.UserType is null || string.Equals(action.Action.UserType, type.Key, StringComparison.Ordinal))
+                && action.FitsUserType(type.Key)
                 && await Access.HasPermissionAsync(action.Action.Permission))
             {
                 return true;
@@ -365,20 +365,20 @@
     // AdminActionBar is internal, so it is not a markup tag.
     private RenderFragment BulkBar => builder =>
     {
-        builder.OpenComponent<AdminActionBar>(0);
-        builder.AddComponentParameter(1, nameof(AdminActionBar.Targets), _selection);
-        builder.AddComponentParameter(2, nameof(AdminActionBar.Bulk), true);
-        builder.AddComponentParameter(3, nameof(AdminActionBar.OnCompleted), EventCallback.Factory.Create(this, AfterActionAsync));
+        builder.OpenComponent<AdminActionBar<AdminUserRef>>(0);
+        builder.AddComponentParameter(1, nameof(AdminActionBar<AdminUserRef>.Targets), _selection);
+        builder.AddComponentParameter(2, nameof(AdminActionBar<AdminUserRef>.Bulk), true);
+        builder.AddComponentParameter(3, nameof(AdminActionBar<AdminUserRef>.OnCompleted), EventCallback.Factory.Create(this, AfterActionAsync));
         builder.CloseComponent();
     };
 
     private RenderFragment RowBar(string userId) => builder =>
     {
         var target = new AdminUserRef(_type!.Key, userId);
-        builder.OpenComponent<AdminActionBar>(0);
+        builder.OpenComponent<AdminActionBar<AdminUserRef>>(0);
         builder.SetKey(target);
-        builder.AddComponentParameter(1, nameof(AdminActionBar.Targets), (IReadOnlyList<AdminUserRef>)[target]);
-        builder.AddComponentParameter(2, nameof(AdminActionBar.OnCompleted), EventCallback.Factory.Create(this, AfterActionAsync));
+        builder.AddComponentParameter(1, nameof(AdminActionBar<AdminUserRef>.Targets), (IReadOnlyList<AdminUserRef>)[target]);
+        builder.AddComponentParameter(2, nameof(AdminActionBar<AdminUserRef>.OnCompleted), EventCallback.Factory.Create(this, AfterActionAsync));
         builder.CloseComponent();
     };
 

@@ -30,6 +30,7 @@ internal sealed partial class AdminEntity<TContext, TEntity> : AdminEntity
     private readonly Func<IQueryable<TEntity>, IQueryable<TEntity>>? _scope;
     private readonly LambdaExpression? _title;
     private readonly Expression<Func<TEntity, bool>>? _notDeleted;
+    private readonly Expression<Func<TEntity, bool>>? _deleted;
     private readonly IReadOnlyList<Action<TEntity, AdminEntityValidation>> _validators;
 
     public AdminEntity(string key, AdminEntityOptions<TEntity> options)
@@ -55,7 +56,12 @@ internal sealed partial class AdminEntity<TContext, TEntity> : AdminEntity
         SoftDelete = options.SoftDeleteMember;
         SoftDeleteFilter = options.SoftDeleteFilter;
         // A member of another type is a start error (E6); it gets no filter.
-        _notDeleted = SoftDelete is { ValueType: var type } && (type == typeof(DateTime?) || type == typeof(DateTimeOffset?) || type == typeof(bool)) ? NotDeleted(SoftDelete) : null;
+        var softDelete = SoftDelete is { ValueType: var type } && (type == typeof(DateTime?) || type == typeof(DateTimeOffset?) || type == typeof(bool));
+        _notDeleted = softDelete ? DeletedTest(SoftDelete!, deleted: false) : null;
+        _deleted = softDelete ? DeletedTest(SoftDelete!, deleted: true) : null;
+        HostActions = [.. options.Actions];
+        ExportMaxRows = options.ExportMaxRows;
+        ExportTimeout = options.ExportTimeout;
         _validators = [.. options.Validators];
         TitleReads = _title is null ? new HashSet<string>() : AdminEntityExpressions.ReadKeys(_title);
     }
@@ -127,7 +133,7 @@ internal sealed partial class AdminEntity<TContext, TEntity> : AdminEntity
         using (owned)
         {
             var key = KeyOf(context);
-            var rows = Base(context);
+            var rows = Base(context, query.Deleted);
             rows = Search(rows, query.Search);
             rows = Filter(rows, query.Filters);
             long? total = Count == AdminEntityCount.Exact ? await rows.LongCountAsync(cancellationToken).ConfigureAwait(false) : null;
@@ -257,28 +263,79 @@ internal sealed partial class AdminEntity<TContext, TEntity> : AdminEntity
     private static List<object?> Mask(IEnumerable<object?> values, IReadOnlyList<AdminEntityMember> members, bool sensitive) =>
         values.Select((v, i) => members[i].Sensitive && !sensitive ? AdminEntityValues.Masked : v).ToList();
 
-    private IQueryable<TEntity> Base(TContext context) => Rows(context, tracked: false);
+    private IQueryable<TEntity> Base(TContext context, bool deleted = false) => Rows(context, tracked: false, deleted);
 
     /// <summary>
     /// The read pipeline base: the host query filters, the base scope and the soft-delete filter (not
     /// deleted). The tracking mode is set last, so a host default of <c>NoTracking</c> or an
     /// <c>AsNoTracking()</c> in <c>e.Query</c> does not stop a write from saving its changes.
+    /// <paramref name="deleted"/> (an entity with <see cref="AdminEntity.CanRestore"/> only) gives the
+    /// deleted rows instead: it ignores only the named host filter of the soft delete; the other host
+    /// filters and the base scope stay on.
     /// </summary>
-    private IQueryable<TEntity> Rows(TContext context, bool tracked)
+    private IQueryable<TEntity> Rows(TContext context, bool tracked, bool deleted = false)
     {
         IQueryable<TEntity> rows = context.Set<TEntity>();
+        if (deleted)
+        {
+            if (!CanRestore || _deleted is null)
+            {
+                throw new InvalidOperationException($"The entity '{Key}' has no named soft-delete filter; it does not show deleted rows.");
+            }
+
+            rows = rows.IgnoreQueryFilters([SoftDeleteFilter!]);
+        }
+
         rows = _scope is null ? rows : _scope(rows);
-        rows = _notDeleted is null ? rows : rows.Where(_notDeleted);
+        var test = deleted ? _deleted : _notDeleted;
+        rows = test is null ? rows : rows.Where(test);
         return tracked ? rows.AsTracking() : rows.AsNoTracking();
     }
 
-    /// <summary><c>e =&gt; e.DeletedAt == null</c>, or <c>e =&gt; !e.IsDeleted</c>.</summary>
-    private static Expression<Func<TEntity, bool>> NotDeleted(AdminEntityMember member)
+    /// <summary><c>e =&gt; e.DeletedAt == null</c> or <c>e =&gt; !e.IsDeleted</c>; with <paramref name="deleted"/> the opposite.</summary>
+    private static Expression<Func<TEntity, bool>> DeletedTest(AdminEntityMember member, bool deleted)
     {
         var parameter = Expression.Parameter(typeof(TEntity), "e");
         var body = AdminEntityExpressions.Bind(member.Getter, parameter);
-        Expression test = body.Type == typeof(bool) ? Expression.Not(body) : Expression.Equal(body, Expression.Constant(null, body.Type));
+        Expression test = body.Type == typeof(bool)
+            ? deleted ? body : Expression.Not(body)
+            : deleted ? Expression.NotEqual(body, Expression.Constant(null, body.Type)) : Expression.Equal(body, Expression.Constant(null, body.Type));
         return Expression.Lambda<Func<TEntity, bool>>(test, parameter);
+    }
+
+    public override async Task<bool> ExistsAsync(IServiceProvider services, string id, CancellationToken cancellationToken)
+    {
+        var (context, owned) = Required(services);
+        using (owned)
+        {
+            var key = KeyOf(context);
+            return ParseId(key.ClrType, id) is { } value
+                && await Base(context).Where(KeyIs(key, value)).AnyAsync(cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    public override async IAsyncEnumerable<IReadOnlyList<object?>> ExportAsync(IServiceProvider services, AdminEntityQuery query, int take, [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        var (context, owned) = Required(services);
+        using (owned)
+        {
+            var key = KeyOf(context);
+            var rows = Filter(Search(Base(context, query.Deleted), query.Search), query.Filters);
+            rows = Sort(rows, query, key).Take(take);
+            await foreach (var values in Project(rows, key, [], ExportColumns, sensitive: false).AsAsyncEnumerable().WithCancellation(cancellationToken).ConfigureAwait(false))
+            {
+                // The first value is the key, which is not a column.
+                yield return new ArraySegment<object?>(values, 1, values.Length - 1);
+            }
+        }
+    }
+
+    /// <summary><c>e =&gt; EF.Property(e, key) == value</c>, with the value as a parameter.</summary>
+    private static Expression<Func<TEntity, bool>> KeyIs(IProperty key, object value)
+    {
+        var parameter = Expression.Parameter(typeof(TEntity), "e");
+        return Expression.Lambda<Func<TEntity, bool>>(Expression.Equal(KeyAccess(parameter, key), Box(value, key.ClrType)), parameter);
     }
 
     private static IQueryable<object?[]> Project(IQueryable<TEntity> rows, IProperty key, IEnumerable<LambdaExpression> extra, IReadOnlyList<AdminEntityMember> members, bool sensitive)

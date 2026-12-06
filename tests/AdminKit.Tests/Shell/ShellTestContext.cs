@@ -43,7 +43,15 @@ public abstract class ShellTestContext : BunitContext, IAsyncLifetime
         Services.AddScoped<IAdminAuthorization>(sp => sp.GetRequiredService<AdminAuthorization>());
         Services.AddSingleton(Session);
         Services.AddSingleton(Microsoft.Extensions.Options.Options.Create(new AdminKitOptions { TotpIssuer = "Example Admin" }));
+
+        // The action bars of the pages: the real runner with the real unit on the fake database and an in-memory audit.
+        Services.AddSingleton<IAdminUnitOfWork>(sp => sp.GetRequiredService<AdminUnitOfWork>());
+        Services.AddSingleton<IAdminAuditLog>(ActionAudit);
+        Services.AddScoped<AdminActionRunner>();
     }
+
+    /// <summary>The audit of the action runner.</summary>
+    internal FakeAuditLog ActionAudit { get; } = new();
 
     internal AdminAuthenticationState AdminState { get; } = new();
 

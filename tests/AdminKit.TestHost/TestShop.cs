@@ -143,6 +143,7 @@ public sealed class TestShopDbContext(DbContextOptions<TestShopDbContext> option
             p.OwnsOne(x => x.Warehouse, a => a.Property(x => x.City).HasColumnName("warehouse_city"));
             p.HasMany(x => x.Variants).WithOne().HasForeignKey(v => v.ProductId);
             p.OwnsMany(x => x.Labels, l => l.ToTable("product_labels"));
+            p.HasQueryFilter(TestShop.SoftDeleteFilter, x => x.DeletedAt == null);
         });
         modelBuilder.Entity<Variant>().ToTable("variants");
     }
@@ -192,6 +193,9 @@ public static class TestShop
     /// <summary>The ID of a product that is soft-deleted.</summary>
     public static readonly Guid DeletedProduct = Guid.Parse("00000000-0000-0000-0000-0000000000de");
 
+    /// <summary>The name of the host query filter that hides the deleted products.</summary>
+    public const string SoftDeleteFilter = "SoftDelete";
+
     internal static void Add(IServiceCollection services, AdminKitBuilder adminKit, IConfiguration configuration)
     {
         var connectionString = configuration.GetConnectionString("AdminKit")
@@ -213,7 +217,8 @@ public static class TestShop
             {
                 e.DisplayName = "Products";
                 e.Operations = AdminEntityOperations.Read | AdminEntityOperations.Create | AdminEntityOperations.Update | AdminEntityOperations.Delete | AdminEntityOperations.Export;
-                e.SoftDelete(p => p.DeletedAt);
+                e.SoftDelete(p => p.DeletedAt, SoftDeleteFilter);
+                e.ExportMaxRows = configuration.GetValue("AdminKit:EntityExportMaxRows", 100_000);
                 e.Title(p => p.Name);
                 e.Query(q => q.Where(p => !p.Internal).AsNoTracking());
                 e.Column(p => p.Name).Search().Sort();
@@ -250,6 +255,24 @@ public static class TestShop
                     c.Label = "Variants";
                     c.Column(v => v.Sku, "SKU");
                     c.Column(v => v.Stock);
+                });
+                e.AddAction(new AdminActionDefinition<AdminEntityRef>
+                {
+                    Id = "entities.product.retire",
+                    Title = "Retire",
+                    Permission = "entities.product.update",
+                    Scope = AdminActionScope.RowAndBulk,
+                    RequiresConfirmation = true,
+                    RunAsync = static async (context, cancellationToken) =>
+                    {
+                        // A scope per run: a Blazor circuit must not keep a context.
+                        await using var scope = context.Services.CreateAsyncScope();
+                        var shop = scope.ServiceProvider.GetRequiredService<TestShopDbContext>();
+                        var product = await shop.Products.SingleAsync(p => p.Id == Guid.Parse(context.Target.Id), cancellationToken);
+                        product.Status = ProductStatus.Retired;
+                        await shop.SaveChangesAsync(cancellationToken);
+                        return AdminActionResult.Success(new { status = "Retired" });
+                    },
                 });
             })
             .AddEntity<TestLedgerDbContext, LedgerEntry>("ledger_entry", e =>

@@ -21,7 +21,7 @@ public enum AdminEntityCount
 /// entity. The rules are checked when the host starts.
 /// </summary>
 /// <typeparam name="TEntity">The entity type of the host <c>DbContext</c>.</typeparam>
-public sealed class AdminEntityOptions<TEntity>
+public sealed partial class AdminEntityOptions<TEntity>
     where TEntity : class
 {
     internal AdminEntityOptions()

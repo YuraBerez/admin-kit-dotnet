@@ -12,6 +12,9 @@ internal static class AdminEntityVerbs
     public const string Delete = "delete";
     public const string Export = "export";
 
+    /// <summary>The audit action of a restore (its permission is <see cref="Delete"/>).</summary>
+    public const string Restore = "restore";
+
     /// <summary>The operations in permission order, with their verb, description key and default roles and sensitivity.</summary>
     public static readonly IReadOnlyList<(AdminEntityOperations Operation, string Verb, string Description, AdminBuiltInRoles GrantTo, bool Sensitive)> All =
     [
@@ -71,6 +74,25 @@ internal abstract class AdminEntity
     /// <summary>The name of the host query filter of the soft delete, or null.</summary>
     public string? SoftDeleteFilter { get; private protected set; }
 
+    /// <summary>The actions of <c>e.AddAction</c>, in call order.</summary>
+    public IReadOnlyList<AdminActionDefinition<AdminEntityRef>> HostActions { get; private protected set; } = [];
+
+    /// <summary>The most rows of one CSV export.</summary>
+    public int ExportMaxRows { get; private protected set; }
+
+    /// <summary>The time limit of one CSV export.</summary>
+    public TimeSpan ExportTimeout { get; private protected set; }
+
+    /// <summary>
+    /// True when the list can show the deleted rows and a row can be restored: a soft delete with a
+    /// named host query filter, and the Delete operation. Without a filter name AdminKit never
+    /// ignores the host query filters.
+    /// </summary>
+    public bool CanRestore => SoftDelete is not null && SoftDeleteFilter is not null && Has(AdminEntityOperations.Delete);
+
+    /// <summary>The columns of the CSV export: the list columns without the sensitive members.</summary>
+    public IReadOnlyList<AdminEntityMember> ExportColumns => [.. Columns.Where(c => !c.Sensitive)];
+
     /// <summary>The fields that the form can write on create (<paramref name="create"/>) or on update, in registration order.</summary>
     public IEnumerable<AdminEntityMember> WritableFields(bool create) => Fields.Where(f => f.CanWrite(create));
 
@@ -125,6 +147,23 @@ internal abstract class AdminEntity
 
     /// <summary>Deletes a row (or sets its soft-delete member) after the scope guard. Audited.</summary>
     public abstract Task<AdminEntityWriteResult> DeleteAsync(IServiceProvider services, AdminEntityWrite write, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Clears the soft-delete member of a deleted row (<see cref="CanRestore"/>). The scope guard
+    /// finds the row without the named host filter, inside the base scope, and deleted. Audited as
+    /// <c>entities.&lt;key&gt;.restore</c> with the row title.
+    /// </summary>
+    public abstract Task<AdminEntityWriteResult> RestoreAsync(IServiceProvider services, AdminEntityWrite write, CancellationToken cancellationToken);
+
+    /// <summary>The scope guard of an action target: true when the read pipeline base (query filters, base scope, not deleted) has the row.</summary>
+    public abstract Task<bool> ExistsAsync(IServiceProvider services, string id, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The values of <see cref="ExportColumns"/> of at most <paramref name="take"/> rows, through the
+    /// same pipeline as the list (search, filters, sort) without paging. The context lives until the
+    /// enumeration ends.
+    /// </summary>
+    public abstract IAsyncEnumerable<IReadOnlyList<object?>> ExportAsync(IServiceProvider services, AdminEntityQuery query, int take, CancellationToken cancellationToken);
 }
 
 /// <summary>A child collection of an entity, shown read-only on the detail page.</summary>

@@ -69,8 +69,8 @@
     <comment>A module action that needs a reason got none, or one that is too long. {0}: the limit.</comment>
   </data>
   <data name="ActionRefusedTarget" xml:space="preserve">
-    <value>This action does not apply to this user.</value>
-    <comment>A module action on a user of another type, or on a user reference that is not valid.</comment>
+    <value>This action does not apply to this item.</value>
+    <comment>A module action on a user of another type, a row of another entity, or a reference that is not valid.</comment>
   </data>
   <data name="ActionRefusedScope" xml:space="preserve">
     <value>This action is not available here.</value>
@@ -1548,5 +1548,37 @@
   <data name="EntityReferenceMissing" xml:space="preserve">
     <value>A row that this row refers to does not exist.</value>
     <comment>Message after a save that a foreign key stopped (a missing referenced row).</comment>
+  </data>
+  <data name="EntitiesExport" xml:space="preserve">
+    <value>Export CSV</value>
+    <comment>Button of an entity list: downloads the rows of the current filters and search as a CSV file.</comment>
+  </data>
+  <data name="EntitiesShowDeleted" xml:space="preserve">
+    <value>Show deleted</value>
+    <comment>Switch of an entity list: shows only the deleted rows, which can be restored.</comment>
+  </data>
+  <data name="EntitiesSelect" xml:space="preserve">
+    <value>Select row</value>
+    <comment>Accessible label of the check box of one row of an entity list.</comment>
+  </data>
+  <data name="EntitiesSelectAll" xml:space="preserve">
+    <value>Select all rows on this page</value>
+    <comment>Accessible label of the check box in the header of an entity list.</comment>
+  </data>
+  <data name="EntityActionDelete" xml:space="preserve">
+    <value>Delete</value>
+    <comment>Bulk action of an entity list: deletes the selected rows.</comment>
+  </data>
+  <data name="EntityActionRestore" xml:space="preserve">
+    <value>Restore</value>
+    <comment>Row action on a deleted row: restores it.</comment>
+  </data>
+  <data name="EntityDeletedDone" xml:space="preserve">
+    <value>The row is deleted.</value>
+    <comment>Message after a delete action on a row.</comment>
+  </data>
+  <data name="EntityRestoredDone" xml:space="preserve">
+    <value>The row is restored.</value>
+    <comment>Message after a restore action on a row.</comment>
   </data>
 </root>

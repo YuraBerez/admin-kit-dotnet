@@ -137,8 +137,8 @@ internal sealed class AdminModuleSet(IServiceCollection services)
 
     /// <summary>
     /// Records an entity and adds its definitions to the built-in module <c>entities</c>: one
-    /// permission per enabled operation, the menu group Data (first entity without a menu group) and
-    /// the menu link. An entity with a key that is not valid or already used adds no definition; the
+    /// permission per enabled operation, the menu group Data (first entity without a menu group), the
+    /// built-in and host actions on its rows, and the menu link. An entity with a key that is not valid or already used adds no definition; the
     /// entity catalog reports it on start.
     /// </summary>
     public void AddEntity(AdminEntity entity)
@@ -177,6 +177,11 @@ internal sealed class AdminModuleSet(IServiceCollection services)
                 DescriptionArgument = entity.DisplayName,
                 DescriptionArgumentStrings = entity.Strings,
             });
+        }
+
+        foreach (var action in AdminEntityActions.For(entity))
+        {
+            module.Actions.Add(AdminModuleBuilder.Registration(action, module.Id));
         }
 
         module.MenuLinks.Add(new AdminMenuLinkDefinition(

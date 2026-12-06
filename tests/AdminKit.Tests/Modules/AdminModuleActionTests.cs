@@ -16,7 +16,7 @@ public sealed class AdminModuleActionTests
         Assert.Empty(catalog.Errors);
         Assert.Equal(["shop.a.b.c", "shop.users.unblock", "shop.block"], catalog.Actions.Select(a => a.Action.Id));
         Assert.Same(catalog.Actions[1], catalog.FindAction("shop.users.unblock"));
-        Assert.Equal("customer", catalog.Actions[1].Definition.UserType);
+        Assert.Equal("customer", catalog.Actions[1].Action.UserType);
         Assert.Null(catalog.FindAction("shop.unknown"));
     }
 
@@ -108,7 +108,7 @@ public sealed class AdminModuleActionTests
     }
 
     [Fact]
-    public void V14_a_target_type_other_than_AdminUserRef()
+    public void V14_a_target_type_other_than_AdminUserRef_or_AdminEntityRef()
     {
         var catalog = ModuleKit.Build(ModuleKit.Shop(b => b.AddAction(new AdminActionDefinition<string>
         {
@@ -118,8 +118,27 @@ public sealed class AdminModuleActionTests
             RunAsync = (_, _) => Task.FromResult(AdminActionResult.Success()),
         })));
 
-        AssertError(catalog, $"the action 'shop.ship' has the target type {typeof(string).FullName}. This version supports actions on {typeof(AdminUserRef).FullName} only.");
+        AssertError(catalog, $"the action 'shop.ship' has the target type {typeof(string).FullName}. Actions are on {typeof(AdminUserRef).FullName} or {typeof(AdminEntityRef).FullName}.");
         Assert.Empty(catalog.Actions);
+    }
+
+    [Fact]
+    public void V14_an_entity_action_needs_an_entity_key_and_no_user_type_and_a_user_action_no_entity_key()
+    {
+        var catalog = ModuleKit.Build(ModuleKit.Shop(b => b
+            .AddAction(new AdminActionDefinition<AdminEntityRef> { Id = "shop.ship", Title = "Ship", Permission = "shop.read", RunAsync = (_, _) => Task.FromResult(AdminActionResult.Success()) })
+            .AddAction(new AdminActionDefinition<AdminEntityRef> { Id = "shop.pack", Title = "Pack", Permission = "shop.read", EntityKey = "order", UserType = "customer", RunAsync = (_, _) => Task.FromResult(AdminActionResult.Success()) })
+            .AddAction(new AdminActionDefinition<AdminUserRef> { Id = "shop.call", Title = "Call", Permission = "shop.read", EntityKey = "order", RunAsync = (_, _) => Task.FromResult(AdminActionResult.Success()) })
+            .AddAction(new AdminActionDefinition<AdminEntityRef> { Id = "shop.label", Title = "Label", Permission = "shop.read", EntityKey = "order", RunAsync = (_, _) => Task.FromResult(AdminActionResult.Success()) })));
+
+        AssertError(catalog, "the action 'shop.ship' is an action on entity rows and needs the key of a registered entity in EntityKey");
+        AssertError(catalog, "the action 'shop.pack' is an action on entity rows and has the user type 'customer'. Use null.");
+        AssertError(catalog, "the action 'shop.call' is an action on app users and has the entity key 'order'. Use null.");
+        var valid = Assert.Single(catalog.Actions);
+        Assert.Equal(("shop.label", "order"), (valid.Action.Id, valid.Action.EntityKey));
+        Assert.True(valid.Fits(new AdminEntityRef("order", "1")));
+        Assert.False(valid.Fits(new AdminEntityRef("invoice", "1")));
+        Assert.False(valid.Fits(new AdminUserRef("customer", "1")));
     }
 
     [Fact]

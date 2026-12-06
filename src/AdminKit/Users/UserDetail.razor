@@ -243,10 +243,10 @@
             return;
         }
 
-        builder.OpenComponent<AdminActionBar>(0);
+        builder.OpenComponent<AdminActionBar<AdminUserRef>>(0);
         builder.SetKey(_ref);
-        builder.AddComponentParameter(1, nameof(AdminActionBar.Targets), (IReadOnlyList<AdminUserRef>)[_ref]);
-        builder.AddComponentParameter(2, nameof(AdminActionBar.OnCompleted), EventCallback.Factory.Create(this, AfterActionAsync));
+        builder.AddComponentParameter(1, nameof(AdminActionBar<AdminUserRef>.Targets), (IReadOnlyList<AdminUserRef>)[_ref]);
+        builder.AddComponentParameter(2, nameof(AdminActionBar<AdminUserRef>.OnCompleted), EventCallback.Factory.Create(this, AfterActionAsync));
         builder.CloseComponent();
     };
 

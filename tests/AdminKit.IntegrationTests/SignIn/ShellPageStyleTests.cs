@@ -134,6 +134,20 @@ public sealed class ShellPageStyleTests(PostgresFixture postgres) : IClassFixtur
         await CheckAsync(page, "user-detail");
         await OpenAsync(page, origin, "entities/product", ".adminkit-entities");
         await CheckAsync(page, "entity-list");
+        await page.Locator(".adminkit-entity-select input").First.CheckAsync();
+        await page.ClickAsync(".adminkit-entities-bulk [data-adminkit-action='entities.product.delete']");
+        await page.Locator(".adminkit-action-reason").First.WaitForAsync();
+        await CheckAsync(page, "entity-bulk");
+        await page.ClickAsync(".adminkit-action-cancel");
+
+        // The export is a download: the page and its circuit stay.
+        var download = await page.RunAndWaitForDownloadAsync(() => page.ClickAsync(".adminkit-entity-export"));
+        Assert.Matches(@"^product-\d{8}T\d{6}Z\.csv$", download.SuggestedFilename);
+        await page.ClickAsync(".adminkit-entities-deleted input");
+        await page.WaitForURLAsync("**deleted=true**");
+        await page.Locator("[data-adminkit-action='entities.product.restore']").First.WaitForAsync();
+        await CheckAsync(page, "entity-list-deleted");
+        await OpenAsync(page, origin, "entities/product", ".adminkit-entities");
         await page.ClickAsync(".adminkit-entity-link");
         await page.Locator(".adminkit-entity-fields").First.WaitForAsync();
         await CheckAsync(page, "entity-detail");

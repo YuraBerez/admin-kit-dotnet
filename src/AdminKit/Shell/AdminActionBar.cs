@@ -8,17 +8,20 @@ using MudBlazor;
 namespace AdminKit.Shell;
 
 /// <summary>
-/// The buttons of the module actions for app users (<see cref="IAdminModuleBuilder.AddAction{TTarget}"/>).
-/// The user pages place it: on a row or a detail page with one target, on the list with the
-/// selection (<see cref="Bulk"/>). It shows the actions of the scope whose user type fits every
-/// target and whose permission the admin has, in catalog order; it filters again after a committed
+/// The buttons of the actions (<see cref="IAdminModuleBuilder.AddAction{TTarget}"/>) for app users
+/// (<see cref="AdminUserRef"/>) or entity rows (<see cref="AdminEntityRef"/>). The user and entity
+/// pages place it: on a row or a detail page with one target, on the list with the selection
+/// (<see cref="Bulk"/>). It shows the actions of the scope and the target type that fit every
+/// target (user type, entity key, deleted rows or not) and whose permission the admin has, in catalog order; it filters again after a committed
 /// role change. A click asks for the confirmation and the reason when the action needs them, then
 /// calls <see cref="AdminActionRunner"/>, which checks everything again. The result shows under the
 /// buttons. A denial shows the access text, with a link to the step-up page for
 /// <see cref="AdminForbiddenReason.MfaRequired"/> (a link, not a redirect, as in a module slot).
 /// The checks here are a convenience only. Not a contract.
 /// </summary>
-internal sealed class AdminActionBar : ComponentBase, IDisposable
+/// <typeparam name="TTarget">The target type.</typeparam>
+internal sealed class AdminActionBar<TTarget> : ComponentBase, IDisposable
+    where TTarget : notnull
 {
     private List<AdminActionEntry> _actions = [];
     private AdminActionEntry? _pending;
@@ -32,11 +35,15 @@ internal sealed class AdminActionBar : ComponentBase, IDisposable
     /// <summary>The targets: one for a row, the selection for <see cref="Bulk"/>.</summary>
     [Parameter]
     [EditorRequired]
-    public IReadOnlyList<AdminUserRef> Targets { get; set; } = [];
+    public IReadOnlyList<TTarget> Targets { get; set; } = [];
 
     /// <summary>True for the bulk actions of a selection; false for the row actions of one target.</summary>
     [Parameter]
     public bool Bulk { get; set; }
+
+    /// <summary>True for deleted entity rows: only the actions for deleted rows (restore) show. False shows the other actions.</summary>
+    [Parameter]
+    public bool Deleted { get; set; }
 
     /// <summary>Called after every run, for example to load the list again.</summary>
     [Parameter]
@@ -120,6 +127,8 @@ internal sealed class AdminActionBar : ComponentBase, IDisposable
             {
                 builder.OpenComponent<MudTextField<string>>(14);
                 builder.AddComponentParameter(15, nameof(MudTextField<string>.Label), L["ActionReason"].Value);
+                builder.AddComponentParameter(34, nameof(MudTextField<string>.Variant), Variant.Outlined);
+                builder.AddComponentParameter(35, nameof(MudTextField<string>.Margin), Margin.Dense);
                 builder.AddComponentParameter(16, nameof(MudTextField<string>.Class), "adminkit-action-reason");
                 builder.AddComponentParameter(17, nameof(MudTextField<string>.MaxLength), AdminActionRunner.MaxReasonLength);
                 builder.AddComponentParameter(18, nameof(MudTextField<string>.Immediate), true);
@@ -137,7 +146,7 @@ internal sealed class AdminActionBar : ComponentBase, IDisposable
             builder.AddComponentParameter(27, nameof(MudButton.ChildContent), (RenderFragment)(b => b.AddContent(0, L["ActionRun"].Value)));
             builder.CloseComponent();
             builder.OpenComponent<MudButton>(28);
-            builder.AddComponentParameter(29, nameof(MudButton.Variant), Variant.Text);
+            builder.AddComponentParameter(29, nameof(MudButton.Variant), Variant.Outlined);
             builder.AddComponentParameter(30, nameof(MudButton.Class), "adminkit-action-cancel mt-2");
             builder.AddComponentParameter(31, nameof(MudButton.Disabled), _busy);
             builder.AddComponentParameter(32, nameof(MudButton.OnClick), EventCallback.Factory.Create<Microsoft.AspNetCore.Components.Web.MouseEventArgs>(this, Cancel));
@@ -300,7 +309,9 @@ internal sealed class AdminActionBar : ComponentBase, IDisposable
             foreach (var action in Catalog.Actions)
             {
                 if (action.Action.Scope.HasFlag(scope)
-                    && (action.Action.UserType is null || Targets.All(t => string.Equals(t.UserType, action.Action.UserType, StringComparison.Ordinal)))
+                    && action.Action.TargetType == typeof(TTarget)
+                    && action.Action.OnDeletedRows == Deleted
+                    && Targets.All(t => action.Fits(t))
                     && await Access.HasPermissionAsync(action.Action.Permission))
                 {
                     visible.Add(action);

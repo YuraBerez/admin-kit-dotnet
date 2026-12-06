@@ -1,5 +1,6 @@
 using System.Collections.Frozen;
 using System.Text.RegularExpressions;
+using AdminKit.Modules;
 
 namespace AdminKit.Entities;
 
@@ -21,6 +22,12 @@ internal sealed partial class AdminEntityCatalog
     public static readonly TimeSpan MinTimeout = TimeSpan.FromSeconds(1);
 
     public static readonly TimeSpan MaxTimeout = TimeSpan.FromMinutes(5);
+
+    /// <summary>The largest <see cref="AdminEntity.ExportMaxRows"/>.</summary>
+    public const int MaxExportRows = 1_000_000;
+
+    /// <summary>The longest <see cref="AdminEntity.ExportTimeout"/>.</summary>
+    public static readonly TimeSpan MaxExportTimeout = TimeSpan.FromHours(1);
 
     private readonly FrozenDictionary<string, AdminEntity> _byKey;
     private readonly object _modelLock = new();
@@ -46,7 +53,8 @@ internal sealed partial class AdminEntityCatalog
 
     /// <param name="registered">The entities of the <c>AddEntity</c> calls.</param>
     /// <param name="menuGroups">The IDs of the registered menu groups (E7).</param>
-    public static AdminEntityCatalog Build(IEnumerable<AdminEntity> registered, IEnumerable<string> menuGroups)
+    /// <param name="actions">The valid actions of the module catalog (E7: an action on entity rows names a registered entity).</param>
+    public static AdminEntityCatalog Build(IEnumerable<AdminEntity> registered, IEnumerable<string> menuGroups, IEnumerable<AdminActionEntry>? actions = null)
     {
         ArgumentNullException.ThrowIfNull(registered);
         ArgumentNullException.ThrowIfNull(menuGroups);
@@ -81,6 +89,16 @@ internal sealed partial class AdminEntityCatalog
             }
 
             CheckSensitivity(entity, errors);
+            CheckActions(entity, errors);
+        }
+
+        // E7: an action on entity rows of another module names a registered entity.
+        foreach (var action in actions ?? [])
+        {
+            if (action.Action.TargetType == typeof(AdminEntityRef) && action.Action.EntityKey is { } key && !keys.Contains(key))
+            {
+                errors.Add($"{action.Module.Name}: the action '{action.Action.Id}' has the entity key '{key}', which is not registered. Register the entity with AddEntity.");
+            }
         }
 
         return new AdminEntityCatalog(entities, errors);
@@ -132,6 +150,16 @@ internal sealed partial class AdminEntityCatalog
         if (entity.Timeout < MinTimeout || entity.Timeout > MaxTimeout)
         {
             errors.Add($"{entity.Name}: Timeout is {entity.Timeout}. Use 1 second to 5 minutes.");
+        }
+
+        if (entity.ExportMaxRows is < 1 or > MaxExportRows)
+        {
+            errors.Add($"{entity.Name}: ExportMaxRows is {entity.ExportMaxRows}. Use 1 to {MaxExportRows}.");
+        }
+
+        if (entity.ExportTimeout < MinTimeout || entity.ExportTimeout > MaxExportTimeout)
+        {
+            errors.Add($"{entity.Name}: ExportTimeout is {entity.ExportTimeout}. Use 1 second to 1 hour.");
         }
 
         if (!Enum.IsDefined(entity.Count))
@@ -245,6 +273,29 @@ internal sealed partial class AdminEntityCatalog
         if (entity.TitleReads.Overlaps(marked))
         {
             errors.Add($"{entity.Name}: the title reads a sensitive member. Use a title without sensitive members.");
+        }
+    }
+
+    /// <summary>
+    /// E7 for <c>e.AddAction</c>: the ID is <c>entities.&lt;key&gt;.&lt;verb&gt;</c> and the entity key
+    /// is null or this entity. The module catalog checks the other rules (title, run, scope,
+    /// permission, unique ID).
+    /// </summary>
+    private static void CheckActions(AdminEntity entity, List<string> errors)
+    {
+        var prefix = entity.Permission(string.Empty);
+        foreach (var action in entity.HostActions)
+        {
+            var id = action.Id ?? string.Empty;
+            if (!id.StartsWith(prefix, StringComparison.Ordinal) || !IdPattern().IsMatch(id[prefix.Length..]))
+            {
+                errors.Add($"{entity.Name}: the action '{id}' has an ID that is not valid. Use '{prefix}<verb>' (^[a-z][a-z0-9_]*$).");
+            }
+
+            if (action.EntityKey is { } key && !string.Equals(key, entity.Key, StringComparison.Ordinal))
+            {
+                errors.Add($"{entity.Name}: the action '{id}' has the entity key '{key}'. Leave it null or use '{entity.Key}'.");
+            }
         }
     }
 

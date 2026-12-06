@@ -53,6 +53,32 @@ internal sealed class FakeEntityService : IAdminEntityService
     public Task<AdminEntityWriteResult> DeleteAsync(AdminEntity entity, string id, string reason, CancellationToken cancellationToken = default) =>
         Write("delete", id, new Dictionary<string, object?>(), null, reason);
 
+    public Task<AdminEntityWriteResult> RestoreAsync(AdminEntity entity, string id, string reason, CancellationToken cancellationToken = default) =>
+        Write("restore", id, new Dictionary<string, object?>(), null, reason);
+
+    /// <summary>The keys that the scope guard finds; null finds every key.</summary>
+    public HashSet<string>? InScope { get; set; }
+
+    public List<string> Guarded { get; } = [];
+
+    public Task<bool> InScopeAsync(AdminEntity entity, string id, CancellationToken cancellationToken = default)
+    {
+        Guarded.Add(id);
+        return Task.FromResult(InScope is null || InScope.Contains(id));
+    }
+
+    /// <summary>The queries of the prepared exports.</summary>
+    public List<AdminEntityQuery> Exports { get; } = [];
+
+    public Task<string> PrepareExportAsync(AdminEntity entity, AdminEntityQuery query, CancellationToken cancellationToken = default)
+    {
+        Exports.Add(query);
+        return WriteThrow is { } ex ? Task.FromException<string>(ex) : Task.FromResult("ticket-1");
+    }
+
+    public Task<AdminEntityExportResult> ExportAsync(AdminEntity entity, AdminEntityQuery query, Stream output, Action? starting, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException();
+
     private Task<AdminEntityWriteResult> Write(string operation, string? id, IReadOnlyDictionary<string, object?> values, IReadOnlyList<object?>? version, string? reason)
     {
         Writes.Add((operation, id, values, version, reason));
