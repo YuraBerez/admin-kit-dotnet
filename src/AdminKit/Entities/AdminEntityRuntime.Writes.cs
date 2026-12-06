@@ -151,10 +151,40 @@ internal sealed partial class AdminEntity<TContext, TEntity>
         }
     }
 
+    public override async Task<AdminEntityWriteResult> RestoreAsync(IServiceProvider services, AdminEntityWrite write, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(write);
+        var member = SoftDelete ?? throw new InvalidOperationException($"The entity '{Key}' has no soft delete.");
+        var (context, owned) = Required(services);
+        using (owned)
+        {
+            var row = await GuardAsync(context, write.Id, tracked: true, cancellationToken, deleted: true).ConfigureAwait(false);
+            var before = row is null ? null : AdminEntityAudit.Deleted(Title(row));
+            var entry = AdminEntityAudit.Entry(this, AdminEntityVerbs.Restore, write.Id, before, write.Reason);
+            return await Audit(services).WriteAroundAsync(
+                entry,
+                async ct =>
+                {
+                    if (row is null)
+                    {
+                        return AdminEntityWriteResult.NotFound();
+                    }
+
+                    member.Write(row, member.Underlying == typeof(bool) ? false : null);
+                    return await SaveAsync(services, context, delete: false, ct).ConfigureAwait(false) ?? AdminEntityWriteResult.Success(write.Id);
+                },
+                r => AdminEntityAudit.Result(this, r),
+                cancellationToken).ConfigureAwait(false);
+        }
+    }
+
     private static IAdminAuditLog Audit(IServiceProvider services) => services.GetRequiredService<IAdminAuditLog>();
 
-    /// <summary>The scope guard: the row with the key through the read pipeline base (tracked for the EF path), or null.</summary>
-    private async Task<TEntity?> GuardAsync(TContext context, string? id, bool tracked, CancellationToken cancellationToken)
+    /// <summary>
+    /// The scope guard: the row with the key through the read pipeline base (tracked for the EF path),
+    /// or null. With <paramref name="deleted"/>: a deleted row (restore).
+    /// </summary>
+    private async Task<TEntity?> GuardAsync(TContext context, string? id, bool tracked, CancellationToken cancellationToken, bool deleted = false)
     {
         var key = KeyOf(context);
         if (ParseId(key.ClrType, id) is not { } value)
@@ -162,9 +192,7 @@ internal sealed partial class AdminEntity<TContext, TEntity>
             return null;
         }
 
-        var parameter = Expression.Parameter(typeof(TEntity), "e");
-        var match = Expression.Lambda<Func<TEntity, bool>>(Expression.Equal(KeyAccess(parameter, key), Box(value, key.ClrType)), parameter);
-        var row = await Rows(context, tracked).Where(match).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
+        var row = await Rows(context, tracked, deleted).Where(KeyIs(key, value)).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
 
         // A second safety net: a row that the context does not track would save nothing.
         if (tracked && row is not null && context.Entry(row).State == EntityState.Detached)

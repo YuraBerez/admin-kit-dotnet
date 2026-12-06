@@ -381,6 +381,7 @@ public sealed class AdminEntityWriteRuleTests
             new AdminContext(new AdminAuthenticationState()),
             kit.Services.GetRequiredService<IServiceScopeFactory>(),
             TimeProvider.System,
+            new AdminEntityExportTickets(TimeProvider.System),
             NullLogger<AdminEntityService>.Instance);
         return (service, kit.Authorization, unitOfWork);
     }

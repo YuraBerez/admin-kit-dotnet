@@ -73,6 +73,49 @@ internal interface IAdminEntityService
     Task<AdminEntityWriteResult> DeleteAsync(AdminEntity entity, string id, string reason, CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Restores a soft-deleted row (<see cref="AdminEntity.CanRestore"/>). Needs
+    /// <c>entities.&lt;key&gt;.read</c> and <c>.delete</c> (database path). Audited as
+    /// <c>entities.&lt;key&gt;.restore</c> with the row title. A row that is not deleted, or outside
+    /// the base scope, gives <see cref="AdminEntityWriteStatus.NotFound"/>.
+    /// </summary>
+    /// <exception cref="ArgumentException">A bad ID, or no reason.</exception>
+    /// <exception cref="InvalidOperationException">The entity has no named soft-delete filter or no Delete operation.</exception>
+    /// <exception cref="AdminForbiddenException">The admin may not delete rows.</exception>
+    /// <exception cref="AdminEntityException">The database call failed or did not answer in time.</exception>
+    Task<AdminEntityWriteResult> RestoreAsync(AdminEntity entity, string id, string reason, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// The scope guard of an action target: true when the row is in the base scope and not deleted.
+    /// Needs <c>entities.&lt;key&gt;.read</c>.
+    /// </summary>
+    /// <exception cref="AdminForbiddenException">The admin may not read the entity.</exception>
+    /// <exception cref="AdminEntityException">The database call failed or did not answer in time.</exception>
+    Task<bool> InScopeAsync(AdminEntity entity, string id, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Checks the query and the permissions <c>entities.&lt;key&gt;.read</c> and <c>.export</c> (and
+    /// <c>.delete</c> for the deleted rows) on the database path, and returns a single-use ticket of
+    /// the export endpoint for the session of the admin (60 seconds). The ticket holds the query, so
+    /// no filter value or search text goes in the URL. Not audited: the export is.
+    /// </summary>
+    /// <exception cref="ArgumentException">The query breaks a rule.</exception>
+    /// <exception cref="InvalidOperationException">The entity does not enable Export.</exception>
+    /// <exception cref="AdminForbiddenException">The admin may not export (export is sensitive by default: it needs a session with two-factor sign-in).</exception>
+    Task<string> PrepareExportAsync(AdminEntity entity, AdminEntityQuery query, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Checks the permissions again (database path), then writes the CSV of the query to
+    /// <paramref name="output"/>: the export columns (never a sensitive member), all pages, at most
+    /// <see cref="AdminEntity.ExportMaxRows"/> rows, within <see cref="AdminEntity.ExportTimeout"/>.
+    /// Audited as <c>entities.&lt;key&gt;.export</c> with the row count, the column keys and the
+    /// filter keys (no value, no search text). <paramref name="starting"/> runs after the checks and
+    /// before the first byte.
+    /// </summary>
+    /// <exception cref="AdminForbiddenException">The admin may not export.</exception>
+    /// <exception cref="AdminEntityException">The database call failed or did not end in time.</exception>
+    Task<AdminEntityExportResult> ExportAsync(AdminEntity entity, AdminEntityQuery query, Stream output, Action? starting, CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// The choices of the reference picker of a field: the first <see cref="AdminEntityReference.MaxResults"/>
     /// target rows whose search text contains <paramref name="text"/> (the first rows for blank text),
     /// in display order. Needs <c>entities.&lt;key&gt;.read</c> and <c>.create</c> or <c>.update</c>
@@ -109,6 +152,7 @@ internal sealed partial class AdminEntityService(
     AdminContext context,
     IServiceScopeFactory scopes,
     TimeProvider time,
+    AdminEntityExportTickets tickets,
     ILogger<AdminEntityService> logger) : IAdminEntityService
 {
     /// <summary>The highest page index (offset paging over a very deep page is not useful).</summary>
@@ -121,6 +165,12 @@ internal sealed partial class AdminEntityService(
         ArgumentNullException.ThrowIfNull(entity);
         Check(entity, query);
         await authorization.EnsurePermissionAsync(entity.Permission(AdminEntityVerbs.Read), cancellationToken).ConfigureAwait(false);
+        if (query.Deleted)
+        {
+            // The deleted rows show to an admin who can restore them.
+            await authorization.EnsurePermissionAsync(entity.Permission(AdminEntityVerbs.Delete), cancellationToken).ConfigureAwait(false);
+        }
+
         var scoped = new AdminEntityQuery
         {
             Search = query.Search,
@@ -129,6 +179,7 @@ internal sealed partial class AdminEntityService(
             SortDescending = query.SortDescending,
             PageIndex = query.PageIndex,
             PageSize = query.PageSize,
+            Deleted = query.Deleted,
             HiddenReferences = await HiddenAsync(entity.Columns, cancellationToken).ConfigureAwait(false),
         };
         return await CallAsync(entity, "search", (services, ct) => entity.QueryAsync(services, scoped, ct), cancellationToken).ConfigureAwait(false);
@@ -215,6 +266,91 @@ internal sealed partial class AdminEntityService(
         return await CallAsync(entity, "delete", (services, ct) => entity.DeleteAsync(services, write, ct), cancellationToken).ConfigureAwait(false);
     }
 
+    public async Task<AdminEntityWriteResult> RestoreAsync(AdminEntity entity, string id, string reason, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(entity);
+        if (!entity.CanRestore)
+        {
+            throw new InvalidOperationException($"The entity '{entity.Key}' cannot restore rows: it needs a soft delete with a named query filter and the Delete operation.");
+        }
+
+        CheckId(id);
+        var trimmed = CheckReason(reason, required: true);
+        await EnsureAsync(entity, AdminEntityVerbs.Delete, cancellationToken).ConfigureAwait(false);
+        var write = new AdminEntityWrite(id, new Dictionary<string, object?>(StringComparer.Ordinal), null, trimmed);
+        return await CallAsync(entity, "restore", (services, ct) => entity.RestoreAsync(services, write, ct), cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<bool> InScopeAsync(AdminEntity entity, string id, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(entity);
+        if (id is not { Length: > 0 and <= 200 })
+        {
+            return false;
+        }
+
+        await authorization.EnsurePermissionAsync(entity.Permission(AdminEntityVerbs.Read), cancellationToken).ConfigureAwait(false);
+        return await CallAsync(entity, "find", (services, ct) => entity.ExistsAsync(services, id, ct), cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<string> PrepareExportAsync(AdminEntity entity, AdminEntityQuery query, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(entity);
+        RequireOperation(entity, AdminEntityOperations.Export);
+        Check(entity, query);
+        await EnsureExportAsync(entity, query, cancellationToken).ConfigureAwait(false);
+        return tickets.Create(entity.Key, context.User, query)
+            ?? throw new AdminForbiddenException(entity.Permission(AdminEntityVerbs.Export), AdminForbiddenReason.NotSignedIn);
+    }
+
+    public async Task<AdminEntityExportResult> ExportAsync(AdminEntity entity, AdminEntityQuery query, Stream output, Action? starting, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(entity);
+        ArgumentNullException.ThrowIfNull(output);
+        RequireOperation(entity, AdminEntityOperations.Export);
+        Check(entity, query);
+        await EnsureExportAsync(entity, query, cancellationToken).ConfigureAwait(false);
+
+        // As on the list: a reference whose target entity the admin may not read has no display text.
+        query = new AdminEntityQuery
+        {
+            Search = query.Search,
+            Filters = query.Filters,
+            SortBy = query.SortBy,
+            SortDescending = query.SortDescending,
+            Deleted = query.Deleted,
+            HiddenReferences = await HiddenAsync(entity.ExportColumns, cancellationToken).ConfigureAwait(false),
+        };
+        var columns = entity.ExportColumns;
+        var header = columns.Select(c => entityValues.Label(entity, c.Label)).ToList();
+        await using var scope = scopes.CreateAsyncScope();
+        scope.ServiceProvider.GetRequiredService<AdminContext>().CopyFrom(context);
+        using var timeout = new CancellationTokenSource(entity.ExportTimeout, time);
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
+        try
+        {
+            return await scope.ServiceProvider.GetRequiredService<IAdminAuditLog>().WriteAroundAsync(
+                new AdminAuditEntry(entity.Permission(AdminEntityVerbs.Export), AdminEntityAudit.TargetType(entity), null),
+                ct =>
+                {
+                    starting?.Invoke();
+                    return AdminEntityCsv.WriteAsync(output, header, columns, entity.ExportAsync(scope.ServiceProvider, query, entity.ExportMaxRows + 1, ct), entity.ExportMaxRows, ct);
+                },
+                r => AdminAuditResult.Succeeded(AdminEntityCsv.AuditShape(entity, query, r)),
+                linked.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException ex) when (timeout.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+        {
+            LogTimeout(logger, entity.Key, "export", entity.ExportTimeout);
+            throw new AdminEntityException(entity.Key, "export", timedOut: true, ex);
+        }
+        catch (Exception ex) when (ex is not AdminForbiddenException && !(ex is OperationCanceledException && cancellationToken.IsCancellationRequested))
+        {
+            LogFailed(logger, entity.Key, "export", ex);
+            throw new AdminEntityException(entity.Key, "export", timedOut: false, ex);
+        }
+    }
+
     public async Task<IReadOnlyList<AdminEntityOption>> SearchReferenceAsync(AdminEntity entity, string field, string? text, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(entity);
@@ -255,6 +391,22 @@ internal sealed partial class AdminEntityService(
 
     /// <summary>The longest reason of a write.</summary>
     public const int MaxReasonLength = 1000;
+
+    /// <summary>The permissions of an export, on the database path: read, export, and delete for the deleted rows.</summary>
+    private Task<bool> EnsureExportAsync(AdminEntity entity, AdminEntityQuery query, CancellationToken cancellationToken) =>
+        unitOfWork.ExecuteAsync(
+            async ct =>
+            {
+                await authorization.EnsurePermissionAsync(entity.Permission(AdminEntityVerbs.Read), ct).ConfigureAwait(false);
+                await authorization.EnsurePermissionAsync(entity.Permission(AdminEntityVerbs.Export), ct).ConfigureAwait(false);
+                if (query.Deleted)
+                {
+                    await authorization.EnsurePermissionAsync(entity.Permission(AdminEntityVerbs.Delete), ct).ConfigureAwait(false);
+                }
+
+                return true;
+            },
+            cancellationToken);
 
     private static void RequireOperation(AdminEntity entity, AdminEntityOperations operation)
     {
@@ -345,6 +497,11 @@ internal sealed partial class AdminEntityService(
     internal static void Check(AdminEntity entity, AdminEntityQuery query)
     {
         ArgumentNullException.ThrowIfNull(query);
+        if (query.Deleted && !entity.CanRestore)
+        {
+            throw new ArgumentException($"The entity '{entity.Key}' does not show deleted rows.", nameof(query));
+        }
+
         if (query.PageIndex is < 0 or > MaxPageIndex)
         {
             throw new ArgumentException($"PageIndex must be 0 to {MaxPageIndex}.", nameof(query));

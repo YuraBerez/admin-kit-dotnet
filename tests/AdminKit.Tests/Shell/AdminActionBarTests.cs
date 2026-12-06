@@ -60,7 +60,7 @@ public sealed class AdminActionBarTests : ShellTestContext
     {
         var completed = 0;
         Use(Action("test.block", run: (_, _) => Task.FromResult(AdminActionResult.Success(message: "User blocked"))));
-        var bar = Render<AdminActionBar>(p => p.Add(b => b.Targets, [Customer]).Add(b => b.OnCompleted, () => completed++));
+        var bar = Render<AdminActionBar<AdminUserRef>>(p => p.Add(b => b.Targets, [Customer]).Add(b => b.OnCompleted, () => completed++));
 
         bar.Find("[data-adminkit-action='test.block']").Click();
 
@@ -227,12 +227,12 @@ public sealed class AdminActionBarTests : ShellTestContext
             return Task.FromResult(AdminActionResult.Success());
         }));
 
-    private static IEnumerable<string> Buttons(IRenderedComponent<AdminActionBar> bar) => bar.FindAll(".adminkit-action").Select(b => b.TextContent.Trim());
+    private static IEnumerable<string> Buttons(IRenderedComponent<AdminActionBar<AdminUserRef>> bar) => bar.FindAll(".adminkit-action").Select(b => b.TextContent.Trim());
 
-    private IRenderedComponent<AdminActionBar> Render(AdminUserRef user) => Render<AdminActionBar>(p => p.Add(b => b.Targets, [user]));
+    private IRenderedComponent<AdminActionBar<AdminUserRef>> Render(AdminUserRef user) => Render<AdminActionBar<AdminUserRef>>(p => p.Add(b => b.Targets, [user]));
 
-    private IRenderedComponent<AdminActionBar> RenderBulk(IReadOnlyList<AdminUserRef> targets) =>
-        Render<AdminActionBar>(p => p.Add(b => b.Targets, targets).Add(b => b.Bulk, true));
+    private IRenderedComponent<AdminActionBar<AdminUserRef>> RenderBulk(IReadOnlyList<AdminUserRef> targets) =>
+        Render<AdminActionBar<AdminUserRef>>(p => p.Add(b => b.Targets, targets).Add(b => b.Bulk, true));
 
     private void Use(params AdminActionDefinition<AdminUserRef>[] actions) => Services.AddSingleton(SlotKit.Catalog(b =>
     {

@@ -1,4 +1,20 @@
 #nullable enable
+AdminKit.AdminActionDefinition<TTarget>.EntityKey.get -> string?
+AdminKit.AdminActionDefinition<TTarget>.EntityKey.init -> void
+AdminKit.AdminEntityRef
+AdminKit.AdminEntityRef.AdminEntityRef(string! EntityKey, string! Id) -> void
+AdminKit.AdminEntityRef.EntityKey.get -> string!
+AdminKit.AdminEntityRef.EntityKey.init -> void
+AdminKit.AdminEntityRef.Id.get -> string!
+AdminKit.AdminEntityRef.Id.init -> void
+AdminKit.AdminEntityRef.<Clone>$() -> AdminKit.AdminEntityRef!
+AdminKit.AdminEntityRef.Deconstruct(out string! EntityKey, out string! Id) -> void
+AdminKit.AdminEntityRef.Equals(AdminKit.AdminEntityRef? other) -> bool
+override AdminKit.AdminEntityRef.Equals(object? obj) -> bool
+override AdminKit.AdminEntityRef.GetHashCode() -> int
+override AdminKit.AdminEntityRef.ToString() -> string!
+static AdminKit.AdminEntityRef.operator !=(AdminKit.AdminEntityRef? left, AdminKit.AdminEntityRef? right) -> bool
+static AdminKit.AdminEntityRef.operator ==(AdminKit.AdminEntityRef? left, AdminKit.AdminEntityRef? right) -> bool
 AdminKit.AdminEntityChange<TEntity>
 AdminKit.AdminEntityChange<TEntity>.ApplyTo(TEntity! entity) -> void
 AdminKit.AdminEntityChange<TEntity>.Id.get -> string?

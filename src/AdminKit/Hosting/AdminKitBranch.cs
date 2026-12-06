@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using AdminKit.Authorization;
+using AdminKit.Entities;
 using AdminKit.Security;
 using AdminKit.Shell;
 using Microsoft.AspNetCore.Authentication;
@@ -114,6 +115,10 @@ internal static class AdminKitBranch
                     context.Response.Headers.CacheControl = "no-store";
                     return AdminCookieEvents.IsOwnKeepAlive(context.Request) ? Results.NoContent() : Results.BadRequest();
                 })
+                .RequireAuthorization(AdminKitAuthentication.Policy)
+                .ExcludeFromDescription();
+            // The CSV export of the host entities: a GET with a single-use ticket (no CSRF effect).
+            endpoints.MapGet(AdminEntityExportEndpoint.Pattern, AdminEntityExportEndpoint.HandleAsync)
                 .RequireAuthorization(AdminKitAuthentication.Policy)
                 .ExcludeFromDescription();
             var pageAssemblies = endpoints.ServiceProvider.GetRequiredService<AdminPermissionRegistry>().PageAssemblies.Skip(1).ToArray();

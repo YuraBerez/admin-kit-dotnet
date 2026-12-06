@@ -834,10 +834,11 @@ public interface IAdminModuleBuilder   // implemented by AdminKit only; new memb
         int order = 0) where TComponent : IComponent;
 
     IAdminModuleBuilder AddAction<TTarget>(AdminActionDefinition<TTarget> action)
-        where TTarget : notnull;   // 0.1: TTarget = AdminUserRef only (V14)
+        where TTarget : notnull;   // TTarget = AdminUserRef or AdminEntityRef (V14)
 }
 
 public sealed record AdminUserRef(string UserType, string UserId);   // an app user (#8)
+public sealed record AdminEntityRef(string EntityKey, string Id);    // a row of a host entity (#14)
 
 [Flags] public enum AdminActionScope { Row = 1, Bulk = 2, RowAndBulk = Row | Bulk }
 
@@ -993,7 +994,7 @@ each line, together with the permission and page errors:
 | V11 | A menu item page is a routable page of the module with a route without parameters, once in the menu |
 | V12 | A menu group ID is `<module id>` or `<module id>.<name>` and unique; an item names a registered group |
 | V13 | An action ID is `<module id>.[<scope>.]<verb>` (2 to 4 segments, at most 100 characters, the first segment the module ID) and unique; the title is not empty; `RunAsync` is set; the scope has `Row` or `Bulk` and nothing else |
-| V14 | The action target type is `AdminUserRef` (0.1) |
+| V14 | The action target type is `AdminUserRef` (no `EntityKey`) or `AdminEntityRef` (with `EntityKey`, no `UserType`) |
 | V15 | The permission of an action, tab or widget is registered (by any module) |
 | V16 | A tab or widget component is not abstract, not routable and registered once per slot (a tab once per user type; a tab for every user type is its only registration); a tab has a public `[Parameter] AdminUserRef User`; the title is not empty |
 | V17 | A tab or action `userType` is null or matches `^[a-z][a-z0-9_]*$` (#8 adds "is a registered user type") |
@@ -1194,7 +1195,7 @@ The host registers its own EF Core entities in code (#14, ADR-0011, host guide
 reads: the registration, the start checks, the list and the detail page. PR 2 has the form, the
 validation and the EF write path (create, update, delete, soft delete) with the audit. PR 3 has
 the write handler `IAdminEntityHandler<TEntity>`, the reference field and the lat/lng inputs.
-Actions and CSV export follow.
+PR 4 has the actions on entity rows, the deleted rows with restore, and the CSV export.
 
 ```csharp
 builder.Services.AddAdminKit(o => o.UseNpgsql(cs))
@@ -1312,6 +1313,33 @@ builder.Services.AddAdminKit(o => o.UseNpgsql(cs))
   `display` and the key, at most 10 rows.
 - **Lat/lng input.** A computed `AdminLatLng` field has two number inputs on the form; the form
   joins them to `lat, lng` and step 1 parses the pair (−90 to 90, −180 to 180; both blank is null).
+- **Actions.** The runner and the action bar take the target types `AdminUserRef` and
+  `AdminEntityRef(EntityKey, Id)` (`AdminActionRunner.RunAsync<TTarget>`,
+  `AdminActionBar<TTarget>`). `AddEntity` adds the built-in actions (`entities.<key>.delete` bulk
+  with `Delete`; `entities.<key>.restore` row, for deleted rows, with a named soft-delete filter)
+  and the actions of `e.AddAction` (entity key set) to the `entities` module. For an entity
+  target the runner checks the action permission and `entities.<key>.read` in a unit of work, then,
+  inside `WriteAroundAsync`, `IAdminEntityService.InScopeAsync` (the read pipeline base has the
+  key) before the action runs; a miss is `failed` / `not_found`. The built-in delete and restore
+  call the service, which guards and audits itself (`ChecksItself`), so the runner does neither.
+  With a handler the bulk delete calls `IAdminEntityHandler.DeleteAsync`; `CanRestore` is false
+  (no restore, no deleted rows), because the handler has no restore.
+- **Deleted rows.** With `e.SoftDelete(member, queryFilterName)` and `Delete`
+  (`AdminEntity.CanRestore`), `AdminEntityQuery.Deleted` reads `IgnoreQueryFilters([name])` →
+  `e.Query` → deleted only. It needs `entities.<key>.delete` too. The restore guard uses the same
+  base and clears the member; audited as `entities.<key>.restore` with the row title.
+- **Export.** `PrepareExportAsync` checks the query and `read` + `export` (+ `delete` for the
+  deleted rows) in a unit of work and stores a ticket in `AdminEntityExportTickets` (singleton,
+  in memory, 32 random bytes as base64url, 60 seconds, at most 1,000 live, bound to the admin ID
+  and the security stamp claim). The endpoint `GET {prefix}/entities/{entity}/export?t=`
+  (policy `AdminKit`, mapped in the admin branch) takes the ticket (404 when missing, used,
+  expired, or of another session or entity), and `ExportAsync` checks the permissions again (403),
+  then streams in a new DI scope inside `WriteAroundAsync` with `e.ExportTimeout`:
+  `AsAsyncEnumerable()` over the list pipeline without paging, `Take(ExportMaxRows + 1)`, the
+  list columns without sensitive members. Reference columns get their display texts in batches of
+  500 rows from a second context (new DI scope; the export reader keeps the first connection),
+  with the hidden references of the admin as on the list. `AdminEntityCsv` writes RFC 4180 with a BOM and the
+  CSV injection rule by cell origin. A failure after the first byte aborts the response.
 - AdminKit adds no table and no migration in schema `admin` for entities.
 
 ## UI text

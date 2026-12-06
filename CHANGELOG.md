@@ -20,6 +20,28 @@ All notable changes are listed here. The format follows
   start checks the foreign key. A registered target entity limits the rows to its base scope and
   needs its read permission. A computed `AdminLatLng`
   field now has two number inputs (latitude, longitude) on the form.
+- Host entities, part 4 (actions and export) (#14): actions on entity rows with the new target
+  type `AdminEntityRef(EntityKey, Id)` and `AdminActionDefinition.EntityKey`
+  (`AdminEntityOptions.AddAction(...)`, or `IAdminModuleBuilder.AddAction<AdminEntityRef>` in a
+  module). The runner checks `entities.<key>.read` too and runs a target only when the entity
+  finds the row (query filters, `e.Query`, not soft-deleted); else the target is failed with
+  `not_found`. The list has a selection column, a bulk bar and row bars, the detail page a row
+  bar. Built-in bulk action `entities.<key>.delete`. With a named soft-delete filter: a "Show
+  deleted" switch on the list and the row action `entities.<key>.restore` (audited; not for an
+  entity with a handler, whose bulk delete calls the handler). CSV export:
+  `AdminEntityOptions.ExportMaxRows` (default 100,000) and `ExportTimeout` (default 5 minutes),
+  a single-use ticket bound to the session, the endpoint `GET {prefix}/entities/<key>/export`,
+  RFC 4180 with a BOM, CSV injection protection by cell origin, reference display texts by the
+  rules of the list, no sensitive member, and an audit
+  entry `entities.<key>.export` with counts and keys only.
+
+### Changed
+
+- Module rule V14: an action targets `AdminUserRef` or `AdminEntityRef` (was `AdminUserRef`
+  only). An action on entity rows needs `EntityKey` (a registered entity) and no `UserType`; an
+  action on app users has no `EntityKey`. No change for a host that starts on 0.3.
+- The confirmation of an action (user and entity pages) has an outlined reason field and an
+  outlined Cancel button, like the other forms.
 
 ## [0.3.0] - 2026-12-06
 

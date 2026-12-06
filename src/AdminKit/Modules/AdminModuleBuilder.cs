@@ -40,7 +40,10 @@ internal sealed record AdminActionRegistration(
     string? UserType,
     int Order,
     bool HasRun,
-    string ModuleId);
+    string ModuleId,
+    string? EntityKey = null,
+    bool ChecksItself = false,
+    bool OnDeletedRows = false);
 
 /// <summary>What one module recorded in its <see cref="IAdminModule.Configure"/>.</summary>
 internal sealed class AdminModuleEntry(IAdminModule module, string id, string displayName, int order, bool isBuiltIn)
@@ -202,7 +205,10 @@ internal sealed class AdminModuleBuilder(AdminModuleEntry entry, IServiceCollect
             action.UserType,
             action.Order,
             action.RunAsync is not null,
-            moduleId);
+            moduleId,
+            action.EntityKey,
+            action.ChecksItself,
+            action.OnDeletedRows);
     }
 
     public void Freeze() => _frozen = true;

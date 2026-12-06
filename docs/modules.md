@@ -145,16 +145,18 @@ is [`samples/AdminKit.Sample`](../samples/AdminKit.Sample).
     that reads the data calls `IAdminAuthorization.EnsurePermissionAsync` itself.
 13. **Database access.** In a Blazor circuit a scoped `DbContext` lives as long as the browser
     tab. Inject `IDbContextFactory<T>` and create one context per operation.
-14. **Actions.** `AddAction` adds a button for app users (`AdminActionDefinition<AdminUserRef>`;
-    0.1 supports no other target). The ID is `<module id>.[<scope>.]<verb>` (2 to 4 segments, at
+14. **Actions.** `AddAction` adds a button for app users (`AdminActionDefinition<AdminUserRef>`)
+    or for the rows of a host entity (`AdminActionDefinition<AdminEntityRef>` with `EntityKey` set
+    to a registered entity key; see [entities.md](entities.md#actions)). The ID is `<module id>.[<scope>.]<verb>` (2 to 4 segments, at
     most 100 characters); it is also the audit action name. `Scope` is `Row` (default), `Bulk` or
     `RowAndBulk`. The only input is the reason (`RequiresReason`, 1 to 1,000 characters after
     trimming). An action that needs another input (for example a new email) is a dialog of your
     module that calls a service, and the service checks the permission and audits the call itself.
 15. **What AdminKit checks for an action.** The button shows only when the admin has the
-    permission and the user type fits. When the admin runs it, AdminKit checks everything again:
-    the scope, the user type, the reason, and the permission against the database for every
-    target, also in bulk. A bulk selection of more than 100 users is refused. AdminKit writes an
+    permission and the user type (or the entity) fits. When the admin runs it, AdminKit checks
+    everything again: the scope, the user type or entity, the reason, and the permission against
+    the database for every target, also in bulk. For an entity row it also checks
+    `entities.<key>.read` and finds the row through the scope of the entity first. A bulk selection of more than 100 users is refused. AdminKit writes an
     `attempted` audit entry before your call and a `succeeded` or `failed` entry after it.
 16. **Writing `RunAsync`.** Return `AdminActionResult.Success(after, message)` or
     `AdminActionResult.Failure(message, after)`; a failure is audited as `failed` with its

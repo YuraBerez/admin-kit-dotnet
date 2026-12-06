@@ -6,8 +6,8 @@ table and no migration for it. Decision: [ADR-0011](adr/0011-entity-crud-host-db
 Plan: [plans/entity-crud.md](plans/entity-crud.md).
 
 Status (0.4, in progress): reads (list and detail page), writes (create, update, delete, soft
-delete), the write handler, the reference picker and the lat/lng inputs are available. Row and
-bulk actions and CSV export come in the next pull requests of #14.
+delete and restore), the write handler, the reference picker and the lat/lng inputs, row and
+bulk actions, and the CSV export are available.
 
 ## Register an entity
 
@@ -236,8 +236,15 @@ modelBuilder.Entity<Product>()
 - `e.SoftDelete(p => p.DeletedAt)` (a `DateTime?` or `DateTimeOffset?`, or a `bool`): a delete
   sets the UTC time of now (or true). The list, the detail page and every write skip a deleted row.
 - `e.SoftDelete(p => p.DeletedAt, queryFilterName: "SoftDelete")` names an EF Core 10 named query
-  filter of the entity; the start checks that the model has it.
-  The "show deleted" list filter and the restore action come with the row actions (PR 4 of #14).
+  filter of the entity; the start checks that the model has it. With a filter name and `Delete`
+  in `e.Operations`, the list has a "Show deleted" switch (`?deleted=true`) for an admin with
+  `entities.<key>.delete`. It shows only the deleted rows: AdminKit ignores only the named filter
+  (`IgnoreQueryFilters(["SoftDelete"])`); your other query filters and `e.Query` stay on. A
+  deleted row has the row action `entities.<key>.restore` (permission `delete`, confirmation and
+  reason), which clears the member (null, or false) and is audited with the row title. Without a
+  filter name AdminKit never ignores your query filters, so there is no "Show deleted" and no
+  restore. An entity with `UseHandler` has no restore and no "Show deleted" either: a restore is
+  a write, and the handler has no restore method.
 - The soft-delete member cannot be a field that the form can write (start check).
 - A create or an update that refers to a row that does not exist (a foreign key) stops with "A
   row that this row refers to does not exist" and is audited as `invalid`.
@@ -334,6 +341,81 @@ entry).
 - Failure reasons: `not_found`, `invalid (<keys>)`, `conflict`, `in_use`, `duplicate`,
   `rejected` (a handler), or the exception type name.
 
+## Actions
+
+An action is a button that calls your code for one row (`AdminActionScope.Row`: on each row of
+the list and on the detail page) or for the selected rows of the list (`AdminActionScope.Bulk`,
+at most 100 rows), or both:
+
+```csharp
+e.AddAction(new AdminActionDefinition<AdminEntityRef>
+{
+    Id = "entities.product.retire",           // entities.<key>.<verb>; also the audit action
+    Title = "Retire",                         // a key of the AdminKit strings or a text
+    Permission = "entities.product.update",   // any registered permission
+    Scope = AdminActionScope.RowAndBulk,
+    RequiresConfirmation = true,
+    RunAsync = static async (context, cancellationToken) =>
+    {
+        // A scope per run: a Blazor circuit must not keep a context.
+        await using var scope = context.Services.CreateAsyncScope();
+        var shop = scope.ServiceProvider.GetRequiredService<ShopDbContext>();
+        var product = await shop.Products.SingleAsync(p => p.Id == Guid.Parse(context.Target.Id), cancellationToken);
+        product.Status = ProductStatus.Retired;
+        await shop.SaveChangesAsync(cancellationToken);
+        return AdminActionResult.Success(new { status = "Retired" });
+    },
+});
+```
+
+- The target is `AdminEntityRef(EntityKey, Id)`, the ID is the row key as invariant text.
+  `EntityKey` on the definition can stay null in `e.AddAction`: it is this entity. A module can
+  add an action on the rows of an entity with `IAdminModuleBuilder.AddAction<AdminEntityRef>` and
+  `EntityKey` set to a registered entity key; the ID then starts with the module ID.
+- For every target the runner checks the permission and `entities.<key>.read` on the database
+  path, then finds the row through your query filters, `e.Query` and the soft-delete filter. A row
+  that it does not find (another scope, deleted, or an ID from a changed URL) is failed with
+  `not_found`, and your `RunAsync` is not called. Your code must still keep its own rules.
+- Each target has an `attempted` audit entry and a result entry (`succeeded` or `failed`), with
+  target type `entities.<key>` and the row key. A failed target does not stop a bulk run.
+- Built-in: with `Delete`, the bulk action `entities.<key>.delete` (permission `delete`,
+  confirmation and reason) deletes the selected rows through the same path as the delete on the
+  detail page (scope guard, soft delete or your handler's `DeleteAsync`, audit with the row
+  title). With a named soft-delete
+  filter, the row action `entities.<key>.restore` (see [Delete and soft delete](#delete-and-soft-delete)).
+- The list shows the selection column and the bulk bar, and the actions column, only when the
+  admin may run an action of that scope.
+
+## CSV export
+
+With `Export` in `e.Operations`, the list has an "Export CSV" button for an admin with
+`entities.<key>.export` (sensitive by default: it needs a session with two-factor sign-in).
+
+- The file has the rows of the current search, filters and sort (all pages; the deleted rows
+  when "Show deleted" is on) and the list columns. A sensitive member is never in the file.
+- A reference column has the display text of the target row, by the same rules as the list: the
+  base scope of a registered target entity and its read permission (else the key). AdminKit reads
+  the texts in batches of 500 rows through a second context of your `DbContext` type (a second
+  connection), because the export query streams on the first one.
+- `e.ExportMaxRows` (default 100,000, 1 to 1,000,000): the file ends at the limit. The audit then
+  has `"truncated": true`. `e.ExportTimeout` (default 5 minutes, 1 second to 1 hour).
+- How it works: the button checks `read` and `export` on the database path and makes a ticket (32
+  random bytes) for 60 seconds, bound to the admin and the security stamp of the session, with
+  the query. The browser then opens `GET {prefix}/entities/<key>/export?t=<ticket>`. The ticket
+  works once, so the URL has no filter value or search text and a link of another page cannot
+  start an export. The endpoint checks the permissions again and streams `text/csv; charset=utf-8`
+  with a BOM, `Content-Disposition: attachment` and `Cache-Control: no-store`.
+- RFC 4180 quoting; a field with a comma, a semicolon, a quote or a line break is in quotes (Excel
+  in a locale with `;` as the list separator splits an opened file on `;`). CSV injection: in a
+  text cell (text, enum names, JSON text, a computed string, the display text of a reference, the
+  header) a `=`, `+`, `-`, `@`, tab
+  or carriage return at the start of the value, or right after a `,` or `;` in it, gets a `'`
+  before it (`x;=1+1` becomes `"x;'=1+1"`).
+  Numbers, times, Boolean values, Guids and pairs that AdminKit formats itself are not changed, so
+  a negative number keeps its sign. Times are ISO 8601 in UTC (`2026-12-01T09:00:00Z`).
+- The audit has one entry `entities.<key>.export` (`attempted`, then `succeeded` or `failed`) with
+  `{ "rows": n, "columns": [keys], "filters": [keys] }`: no filter value and no search text.
+
 ## Permissions and menu
 
 AdminKit adds one permission for each operation in `e.Operations` (default: `Read` only):
@@ -362,4 +444,6 @@ member rules (also `AuditValues()` on a sensitive member), a field rule on the w
 or `Update` without a writable field, a soft-delete member of another type or an unknown query
 filter name, a reference field that is not a foreign key to its target or whose expressions do
 not translate to SQL, a handler on an entity without a write operation or without its keyed
-registration, and `Editable()` without a handler or on a computed field. The model checks read `context.Model` only. They make no database query.
+registration, `Editable()` without a handler or on a computed field, an export limit or timeout
+out of range, and an action with an ID that is not `entities.<key>.<verb>` or an entity key of
+another or an unregistered entity. The model checks read `context.Model` only. They make no database query.

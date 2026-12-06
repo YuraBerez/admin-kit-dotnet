@@ -78,7 +78,7 @@ public static class AdminKitServiceCollectionExtensions
         {
             // The EF model checks run on start (AdminPermissionValidator), not here.
             var catalog = sp.GetRequiredService<AdminModuleCatalog>();
-            return AdminEntityCatalog.Build(modules.Entities, catalog.MenuGroups.Select(g => g.Id));
+            return AdminEntityCatalog.Build(modules.Entities, catalog.MenuGroups.Select(g => g.Id), catalog.Actions);
         });
         services.AddSingleton(sp =>
         {
@@ -154,6 +154,7 @@ public static class AdminKitServiceCollectionExtensions
         // Host entities (#14): one service per scope; it reads the host context in a child scope.
         services.AddScoped<IAdminEntityService, AdminEntityService>();
         services.AddSingleton<AdminEntityValues>();
+        services.AddSingleton<AdminEntityExportTickets>();
 
         // Audit: the writer, the public log, the hook of the sign-in and account code, and the
         // retention job (it does nothing without AdminAuditOptions.RetentionDays).

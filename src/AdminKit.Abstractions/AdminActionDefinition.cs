@@ -9,7 +9,7 @@ namespace AdminKit;
 /// <see cref="AdminAuditOutcome.Failed"/> from its result. An action that needs another input is a
 /// dialog of the module that calls a checked service, not an action.
 /// </summary>
-/// <typeparam name="TTarget">The target type. Version 0.1 supports <see cref="AdminUserRef"/> only.</typeparam>
+/// <typeparam name="TTarget">The target type: <see cref="AdminUserRef"/> (an app user) or <see cref="AdminEntityRef"/> (a row of a host entity).</typeparam>
 public sealed class AdminActionDefinition<TTarget>
     where TTarget : notnull
 {
@@ -48,6 +48,24 @@ public sealed class AdminActionDefinition<TTarget>
     /// action applies to, or null for every user type. The runner refuses a target of another type.
     /// </summary>
     public string? UserType { get; init; }
+
+    /// <summary>
+    /// For <see cref="AdminEntityRef"/> targets: the key of the registered entity that the action
+    /// applies to. Required for an action on entity rows; null for an action on app users. The
+    /// runner refuses a target of another entity, and runs the action only for a row that the
+    /// entity finds (through the host query filters, its base scope and not soft-deleted).
+    /// </summary>
+    public string? EntityKey { get; init; }
+
+    /// <summary>
+    /// True for a built-in entity action whose call checks the row and writes the audit entries
+    /// itself (delete, restore); the runner then only checks the permission, the scope, the target
+    /// and the reason.
+    /// </summary>
+    internal bool ChecksItself { get; init; }
+
+    /// <summary>True for an action that shows on the deleted rows of a soft-deleted entity (restore); the other entity actions show on the rows that are not deleted.</summary>
+    internal bool OnDeletedRows { get; init; }
 
     /// <summary>The position of the action; lower first.</summary>
     public int Order { get; init; }

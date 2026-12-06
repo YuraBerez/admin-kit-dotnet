@@ -239,7 +239,7 @@ public sealed class AdminActionRunnerTests
 
         var bulk = await runner.RunBulkAsync("shop.block", selection, null);
 
-        Assert.Equal(["1", "2"], bulk.Runs.Select(r => r.Target!.UserId));
+        Assert.Equal(["1", "2"], bulk.Runs.Select(r => ((AdminUserRef)r.Target!).UserId));
         Assert.Equal(["1", "2"], _audit.Entries.Select(e => e.Entry.TargetId));
     }
 

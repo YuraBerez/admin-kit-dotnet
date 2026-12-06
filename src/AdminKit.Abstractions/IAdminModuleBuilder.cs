@@ -107,8 +107,9 @@ public interface IAdminModuleBuilder
     /// than 100 targets, and audits each target with its result.
     /// </summary>
     /// <typeparam name="TTarget">
-    /// The target type. Version 0.1 supports <see cref="AdminUserRef"/> only; another type stops the
-    /// start (actions on entities come later on this method).
+    /// The target type: <see cref="AdminUserRef"/> (app users), or <see cref="AdminEntityRef"/> (rows
+    /// of a host entity; set <see cref="AdminActionDefinition{TTarget}.EntityKey"/>). Another type
+    /// stops the start.
     /// </typeparam>
     /// <param name="action">The action.</param>
     /// <returns>This builder.</returns>
