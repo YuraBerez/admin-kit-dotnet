@@ -8,6 +8,21 @@ All notable changes are listed here. The format follows
 
 ### Added
 
+- Host entities, part 3 (#14): the write hook `IAdminEntityHandler<TEntity>` with
+  `AdminEntityChange<TEntity>`, `AdminEntityResult` and `AdminEntityError` in
+  `AdminKit.Abstractions`, registered with `AdminEntityOptions.UseHandler<THandler>()` (keyed
+  scoped by the entity key). With a handler, create, update and delete call the host code instead
+  of the context; AdminKit still checks the values, the permission and the scope of the row, and
+  audits (`rejected` for a refused change). A member field without a public setter is then
+  writable and `Create` needs no parameterless constructor. `AdminEntityField.Reference<TTarget>(display, search)`
+  shows a foreign key as the display text of the target row (list, detail page) and as a search
+  select on the form (10 matches); the start checks the foreign key. A computed `AdminLatLng`
+  field now has two number inputs (latitude, longitude) on the form.
+
+## [0.3.0] - 2026-12-06
+
+### Added
+
 - Host entities, part 1 (reads) (#14): `AdminKitBuilder.AddEntity<TContext, TEntity>(key, ...)`
   registers an entity of the host EF Core `DbContext` in the built-in module `entities`, with
   `AdminEntityOptions<TEntity>`, `AdminEntityColumn<TEntity, TValue>`,
@@ -32,16 +47,6 @@ All notable changes are listed here. The format follows
   (`entities.<key>.create|update|delete`): the changed field keys only, values for fields with
   `AdminEntityField.AuditValues()`, the row title for a delete. `uint` and `ulong` members are
   numbers.
-- Host entities, part 3 (#14): the write hook `IAdminEntityHandler<TEntity>` with
-  `AdminEntityChange<TEntity>`, `AdminEntityResult` and `AdminEntityError` in
-  `AdminKit.Abstractions`, registered with `AdminEntityOptions.UseHandler<THandler>()` (keyed
-  scoped by the entity key). With a handler, create, update and delete call the host code instead
-  of the context; AdminKit still checks the values, the permission and the scope of the row, and
-  audits (`rejected` for a refused change). A member field without a public setter is then
-  writable and `Create` needs no parameterless constructor. `AdminEntityField.Reference<TTarget>(display, search)`
-  shows a foreign key as the display text of the target row (list, detail page) and as a search
-  select on the form (10 matches); the start checks the foreign key. A computed `AdminLatLng`
-  field now has two number inputs (latitude, longitude) on the form.
 - `AdminAuditResult.Created(targetId, after, reason)` and `AdminAuditResult.TargetId`: a call in
   `WriteAroundAsync` that makes a new object gives its ID to the result entry.
 - The module ID and the route segment `entities` are reserved for the built-in module of the host
@@ -58,6 +63,8 @@ All notable changes are listed here. The format follows
 
 ### Changed
 
+- Subscriptions module: `StoreBilling.Entitlements` range `[0.2.0, 0.4.0)`, so a host can use StoreBilling
+  0.3.0. The unit tests run on 0.2.0 and the host tests on 0.3.0.
 - The admin shell and the pages after sign-in have a new design instead of the MudBlazor
   defaults: one theme from the brand colour with neutral surfaces, light and dark from the system
   setting (also on static pages, with no light flash); an app bar with the surface colour, a
@@ -511,7 +518,8 @@ for ASP.NET Core Identity. Getting started: [docs/getting-started.md](docs/getti
   navigations (GET or HEAD, `navigate`, `document`). So a same-site page on another origin, which
   gets the `SameSite=Strict` cookie, cannot use an admin session in the background.
 
-[Unreleased]: https://github.com/YuraBerez/admin-kit-dotnet/compare/v0.2.2...HEAD
+[Unreleased]: https://github.com/YuraBerez/admin-kit-dotnet/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/YuraBerez/admin-kit-dotnet/compare/v0.2.2...v0.3.0
 [0.2.2]: https://github.com/YuraBerez/admin-kit-dotnet/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/YuraBerez/admin-kit-dotnet/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/YuraBerez/admin-kit-dotnet/compare/v0.1.0...v0.2.0

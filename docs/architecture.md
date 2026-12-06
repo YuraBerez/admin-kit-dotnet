@@ -642,7 +642,7 @@ with the migration `Admins`, so the migrations must run before the first request
 ### Subscriptions data (v0.2)
 
 `AdminKit.StoreBilling` is the admin UI for `StoreBilling.Entitlements` (version range
-`[0.2.0, 0.3.0)`, ADR-0008). Host guide: [store-billing.md](store-billing.md).
+`[0.2.0, 0.4.0)`, ADR-0008). Host guide: [store-billing.md](store-billing.md).
 
 - **No tables, no migrations.** StoreBilling stores the catalog (product → entitlement → feature),
   the store grants and the manual grants in the host's own store (in memory, or in the host

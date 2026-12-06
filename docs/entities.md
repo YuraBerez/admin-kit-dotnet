@@ -5,9 +5,9 @@ with search, filters, sort and paging, a detail page, and a form to create, chan
 table and no migration for it. Decision: [ADR-0011](adr/0011-entity-crud-host-dbcontext.md).
 Plan: [plans/entity-crud.md](plans/entity-crud.md).
 
-Status (0.4, in progress): reads (list and detail page) and writes (create, update, delete, soft
-delete) are available. Row and bulk actions, CSV export, the write handler and the reference
-picker come in the next pull requests of #14.
+Status (0.4, in progress): reads (list and detail page), writes (create, update, delete, soft
+delete), the write handler, the reference picker and the lat/lng inputs are available. Row and
+bulk actions and CSV export come in the next pull requests of #14.
 
 ## Register an entity
 
