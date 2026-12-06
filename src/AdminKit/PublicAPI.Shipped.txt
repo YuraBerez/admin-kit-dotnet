@@ -3,6 +3,61 @@ AdminKit.AdminAuditOptions
 AdminKit.AdminAuditOptions.AdminAuditOptions() -> void
 AdminKit.AdminAuditOptions.RetentionDays.get -> int?
 AdminKit.AdminAuditOptions.RetentionDays.set -> void
+AdminKit.AdminEntityChildren<TEntity, TChild>
+AdminKit.AdminEntityChildren<TEntity, TChild>.Column<TValue>(System.Linq.Expressions.Expression<System.Func<TChild!, TValue>!>! member, string? label = null) -> AdminKit.AdminEntityChildren<TEntity!, TChild!>!
+AdminKit.AdminEntityChildren<TEntity, TChild>.Label.get -> string!
+AdminKit.AdminEntityChildren<TEntity, TChild>.Label.set -> void
+AdminKit.AdminEntityColumn<TEntity, TValue>
+AdminKit.AdminEntityColumn<TEntity, TValue>.DefaultSort(bool descending = false) -> AdminKit.AdminEntityColumn<TEntity!, TValue>!
+AdminKit.AdminEntityColumn<TEntity, TValue>.Filter(AdminKit.AdminFilterKind kind = AdminKit.AdminFilterKind.Default) -> AdminKit.AdminEntityColumn<TEntity!, TValue>!
+AdminKit.AdminEntityColumn<TEntity, TValue>.Json() -> AdminKit.AdminEntityColumn<TEntity!, TValue>!
+AdminKit.AdminEntityColumn<TEntity, TValue>.Key.get -> string!
+AdminKit.AdminEntityColumn<TEntity, TValue>.Label(string! label) -> AdminKit.AdminEntityColumn<TEntity!, TValue>!
+AdminKit.AdminEntityColumn<TEntity, TValue>.Search() -> AdminKit.AdminEntityColumn<TEntity!, TValue>!
+AdminKit.AdminEntityColumn<TEntity, TValue>.Sensitive() -> AdminKit.AdminEntityColumn<TEntity!, TValue>!
+AdminKit.AdminEntityColumn<TEntity, TValue>.Sort() -> AdminKit.AdminEntityColumn<TEntity!, TValue>!
+AdminKit.AdminEntityCount
+AdminKit.AdminEntityCount.Exact = 0 -> AdminKit.AdminEntityCount
+AdminKit.AdminEntityCount.None = 1 -> AdminKit.AdminEntityCount
+AdminKit.AdminEntityField<TEntity, TValue>
+AdminKit.AdminEntityField<TEntity, TValue>.AuditValues() -> AdminKit.AdminEntityField<TEntity!, TValue>!
+AdminKit.AdminEntityField<TEntity, TValue>.Json() -> AdminKit.AdminEntityField<TEntity!, TValue>!
+AdminKit.AdminEntityField<TEntity, TValue>.Key.get -> string!
+AdminKit.AdminEntityField<TEntity, TValue>.Label(string! label) -> AdminKit.AdminEntityField<TEntity!, TValue>!
+AdminKit.AdminEntityField<TEntity, TValue>.MaxLength(int length) -> AdminKit.AdminEntityField<TEntity!, TValue>!
+AdminKit.AdminEntityField<TEntity, TValue>.Multiline() -> AdminKit.AdminEntityField<TEntity!, TValue>!
+AdminKit.AdminEntityField<TEntity, TValue>.Pattern(string! pattern, string? message = null) -> AdminKit.AdminEntityField<TEntity!, TValue>!
+AdminKit.AdminEntityField<TEntity, TValue>.Range(TValue min, TValue max) -> AdminKit.AdminEntityField<TEntity!, TValue>!
+AdminKit.AdminEntityField<TEntity, TValue>.Required() -> AdminKit.AdminEntityField<TEntity!, TValue>!
+AdminKit.AdminEntityField<TEntity, TValue>.Sensitive() -> AdminKit.AdminEntityField<TEntity!, TValue>!
+AdminKit.AdminEntityOptions<TEntity>
+AdminKit.AdminEntityOptions<TEntity>.Children<TChild>(System.Linq.Expressions.Expression<System.Func<TEntity!, System.Collections.Generic.IEnumerable<TChild!>!>!>! items, System.Action<AdminKit.AdminEntityChildren<TEntity!, TChild!>!>! configure) -> AdminKit.AdminEntityOptions<TEntity!>!
+AdminKit.AdminEntityOptions<TEntity>.Column<TValue>(System.Linq.Expressions.Expression<System.Func<TEntity!, TValue>!>! member) -> AdminKit.AdminEntityColumn<TEntity!, TValue>!
+AdminKit.AdminEntityOptions<TEntity>.Column<TValue>(string! key, System.Linq.Expressions.Expression<System.Func<TEntity!, TValue>!>! value) -> AdminKit.AdminEntityColumn<TEntity!, TValue>!
+AdminKit.AdminEntityOptions<TEntity>.Count.get -> AdminKit.AdminEntityCount
+AdminKit.AdminEntityOptions<TEntity>.Count.set -> void
+AdminKit.AdminEntityOptions<TEntity>.DisplayName.get -> string!
+AdminKit.AdminEntityOptions<TEntity>.DisplayName.set -> void
+AdminKit.AdminEntityOptions<TEntity>.Field<TValue>(System.Linq.Expressions.Expression<System.Func<TEntity!, TValue>!>! member) -> AdminKit.AdminEntityField<TEntity!, TValue>!
+AdminKit.AdminEntityOptions<TEntity>.Field<TValue>(string! key, System.Linq.Expressions.Expression<System.Func<TEntity!, TValue>!>! get) -> AdminKit.AdminEntityField<TEntity!, TValue>!
+AdminKit.AdminEntityOptions<TEntity>.Field<TValue>(string! key, System.Linq.Expressions.Expression<System.Func<TEntity!, TValue>!>! get, System.Action<TEntity!, TValue>! set) -> AdminKit.AdminEntityField<TEntity!, TValue>!
+AdminKit.AdminEntityOptions<TEntity>.Icon.get -> string?
+AdminKit.AdminEntityOptions<TEntity>.Icon.set -> void
+AdminKit.AdminEntityOptions<TEntity>.MenuGroup.get -> string?
+AdminKit.AdminEntityOptions<TEntity>.MenuGroup.set -> void
+AdminKit.AdminEntityOptions<TEntity>.Operations.get -> AdminKit.AdminEntityOperations
+AdminKit.AdminEntityOptions<TEntity>.Operations.set -> void
+AdminKit.AdminEntityOptions<TEntity>.Order.get -> int
+AdminKit.AdminEntityOptions<TEntity>.Order.set -> void
+AdminKit.AdminEntityOptions<TEntity>.Permission(AdminKit.AdminEntityOperations operation, AdminKit.AdminBuiltInRoles grantTo, bool sensitive = false) -> AdminKit.AdminEntityOptions<TEntity!>!
+AdminKit.AdminEntityOptions<TEntity>.Query(System.Func<System.Linq.IQueryable<TEntity!>!, System.Linq.IQueryable<TEntity!>!>! scope) -> AdminKit.AdminEntityOptions<TEntity!>!
+AdminKit.AdminEntityOptions<TEntity>.Sensitive<TValue>(System.Linq.Expressions.Expression<System.Func<TEntity!, TValue>!>! member) -> AdminKit.AdminEntityOptions<TEntity!>!
+AdminKit.AdminEntityOptions<TEntity>.SoftDelete<TValue>(System.Linq.Expressions.Expression<System.Func<TEntity!, TValue>!>! member, string? queryFilterName = null) -> AdminKit.AdminEntityOptions<TEntity!>!
+AdminKit.AdminEntityOptions<TEntity>.Timeout.get -> System.TimeSpan
+AdminKit.AdminEntityOptions<TEntity>.Timeout.set -> void
+AdminKit.AdminEntityOptions<TEntity>.Title<TValue>(System.Linq.Expressions.Expression<System.Func<TEntity!, TValue>!>! title) -> AdminKit.AdminEntityOptions<TEntity!>!
+AdminKit.AdminEntityOptions<TEntity>.UseStrings<TResources>() -> AdminKit.AdminEntityOptions<TEntity!>!
+AdminKit.AdminEntityOptions<TEntity>.Validate(System.Action<TEntity!, AdminKit.AdminEntityValidation!>! validate) -> AdminKit.AdminEntityOptions<TEntity!>!
 AdminKit.AdminInvitationOptions
 AdminKit.AdminInvitationOptions.AdminInvitationOptions() -> void
 AdminKit.AdminInvitationOptions.Lifetime.get -> System.TimeSpan
@@ -10,6 +65,7 @@ AdminKit.AdminInvitationOptions.Lifetime.set -> void
 AdminKit.AdminInvitationOptions.PasswordResetLifetime.get -> System.TimeSpan
 AdminKit.AdminInvitationOptions.PasswordResetLifetime.set -> void
 AdminKit.AdminKitBuilder
+AdminKit.AdminKitBuilder.AddEntity<TContext, TEntity>(string! key, System.Action<AdminKit.AdminEntityOptions<TEntity!>!>! configure) -> AdminKit.AdminKitBuilder!
 AdminKit.AdminKitBuilder.AddModule(AdminKit.IAdminModule! module) -> AdminKit.AdminKitBuilder!
 AdminKit.AdminKitBuilder.AddModule<TModule>() -> AdminKit.AdminKitBuilder!
 AdminKit.AdminKitBuilder.AddUserStore<TStore>(string! key, System.Action<AdminKit.AdminUserTypeOptions!>! configure) -> AdminKit.AdminKitBuilder!
@@ -26,6 +82,8 @@ AdminKit.AdminKitOptions.Audit.get -> AdminKit.AdminAuditOptions!
 AdminKit.AdminKitOptions.Hsts.get -> bool
 AdminKit.AdminKitOptions.Hsts.set -> void
 AdminKit.AdminKitOptions.Invitations.get -> AdminKit.AdminInvitationOptions!
+AdminKit.AdminKitOptions.LogoUrl.get -> string?
+AdminKit.AdminKitOptions.LogoUrl.set -> void
 AdminKit.AdminKitOptions.Mfa.get -> AdminKit.AdminMfaPolicy
 AdminKit.AdminKitOptions.Mfa.set -> void
 AdminKit.AdminKitOptions.MigrationsConnectionString.get -> string?
@@ -33,6 +91,10 @@ AdminKit.AdminKitOptions.MigrationsConnectionString.set -> void
 AdminKit.AdminKitOptions.MigrationsGrantTo.get -> string?
 AdminKit.AdminKitOptions.MigrationsGrantTo.set -> void
 AdminKit.AdminKitOptions.Password.get -> AdminKit.AdminPasswordOptions!
+AdminKit.AdminKitOptions.PrimaryColor.get -> string?
+AdminKit.AdminKitOptions.PrimaryColor.set -> void
+AdminKit.AdminKitOptions.ProductName.get -> string!
+AdminKit.AdminKitOptions.ProductName.set -> void
 AdminKit.AdminKitOptions.RequireHost(params string![]! hosts) -> AdminKit.AdminKitOptions!
 AdminKit.AdminKitOptions.Session.get -> AdminKit.AdminSessionOptions!
 AdminKit.AdminKitOptions.SignIn.get -> AdminKit.AdminSignInOptions!
@@ -94,6 +156,8 @@ AdminKit.Components.AdminPage.Actions.set -> void
 AdminKit.Components.AdminPage.AdminPage() -> void
 AdminKit.Components.AdminPage.ChildContent.get -> Microsoft.AspNetCore.Components.RenderFragment?
 AdminKit.Components.AdminPage.ChildContent.set -> void
+AdminKit.Components.AdminPage.Subtitle.get -> string?
+AdminKit.Components.AdminPage.Subtitle.set -> void
 AdminKit.Components.AdminPage.Title.get -> string!
 AdminKit.Components.AdminPage.Title.set -> void
 AdminKit.Shell.AccessDenied
@@ -122,6 +186,35 @@ AdminKit.Shell.AuditLog.AuditLog() -> void
 AdminKit.Shell.Dashboard
 AdminKit.Shell.Dashboard.Dashboard() -> void
 AdminKit.Shell.Dashboard.Dispose() -> void
+AdminKit.Shell.EntityDetail
+AdminKit.Shell.EntityDetail.Entity.get -> string!
+AdminKit.Shell.EntityDetail.Entity.set -> void
+AdminKit.Shell.EntityDetail.EntityDetail() -> void
+AdminKit.Shell.EntityDetail.Id.get -> string?
+AdminKit.Shell.EntityDetail.Id.set -> void
+AdminKit.Shell.EntityEdit
+AdminKit.Shell.EntityEdit.Entity.get -> string!
+AdminKit.Shell.EntityEdit.Entity.set -> void
+AdminKit.Shell.EntityEdit.EntityEdit() -> void
+AdminKit.Shell.EntityEdit.Id.get -> string?
+AdminKit.Shell.EntityEdit.Id.set -> void
+AdminKit.Shell.EntityForm
+AdminKit.Shell.EntityForm.Create.get -> bool
+AdminKit.Shell.EntityForm.Create.set -> void
+AdminKit.Shell.EntityForm.Entity.get -> string!
+AdminKit.Shell.EntityForm.Entity.set -> void
+AdminKit.Shell.EntityForm.EntityForm() -> void
+AdminKit.Shell.EntityForm.Id.get -> string?
+AdminKit.Shell.EntityForm.Id.set -> void
+AdminKit.Shell.EntityList
+AdminKit.Shell.EntityList.Dispose() -> void
+AdminKit.Shell.EntityList.Entity.get -> string!
+AdminKit.Shell.EntityList.Entity.set -> void
+AdminKit.Shell.EntityList.EntityList() -> void
+AdminKit.Shell.EntityNew
+AdminKit.Shell.EntityNew.Entity.get -> string!
+AdminKit.Shell.EntityNew.Entity.set -> void
+AdminKit.Shell.EntityNew.EntityNew() -> void
 AdminKit.Shell.InviteAccept
 AdminKit.Shell.InviteAccept.InviteAccept() -> void
 AdminKit.Shell.Login
@@ -170,64 +263,69 @@ Microsoft.AspNetCore.Builder.AdminKitApplicationBuilderExtensions
 Microsoft.Extensions.DependencyInjection.AdminKitServiceCollectionExtensions
 Microsoft.Extensions.Hosting.AdminKitHostExtensions
 const AdminKit.AdminAuditOptions.MinimumRetentionDays = 90 -> int
-~override AdminKit.Components.AdminAuthorizeView.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
 override AdminKit.Components.AdminAuthorizeView.OnInitialized() -> void
 override AdminKit.Components.AdminAuthorizeView.OnParametersSetAsync() -> System.Threading.Tasks.Task!
-~override AdminKit.Components.AdminPage.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
-~override AdminKit.Shell.AccessDenied.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
-~override AdminKit.Shell.AdminApp.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
-~override AdminKit.Shell.AdminDetail.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
 override AdminKit.Shell.AdminDetail.OnParametersSetAsync() -> System.Threading.Tasks.Task!
-~override AdminKit.Shell.AdminInvite.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
-~override AdminKit.Shell.AdminLayout.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
 override AdminKit.Shell.AdminLayout.OnParametersSetAsync() -> System.Threading.Tasks.Task!
-~override AdminKit.Shell.AdminList.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
 override AdminKit.Shell.AdminList.OnInitializedAsync() -> System.Threading.Tasks.Task!
-~override AdminKit.Shell.AdminNavMenu.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
 override AdminKit.Shell.AdminNavMenu.OnInitializedAsync() -> System.Threading.Tasks.Task!
-~override AdminKit.Shell.AdminRoutes.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
 override AdminKit.Shell.AdminRoutes.OnInitialized() -> void
-~override AdminKit.Shell.AuditLog.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
 override AdminKit.Shell.AuditLog.OnParametersSetAsync() -> System.Threading.Tasks.Task!
-~override AdminKit.Shell.Dashboard.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
 override AdminKit.Shell.Dashboard.OnInitializedAsync() -> System.Threading.Tasks.Task!
-~override AdminKit.Shell.InviteAccept.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+override AdminKit.Shell.EntityDetail.OnParametersSetAsync() -> System.Threading.Tasks.Task!
+override AdminKit.Shell.EntityForm.OnParametersSetAsync() -> System.Threading.Tasks.Task!
+override AdminKit.Shell.EntityList.OnInitialized() -> void
+override AdminKit.Shell.EntityList.OnParametersSetAsync() -> System.Threading.Tasks.Task!
 override AdminKit.Shell.InviteAccept.OnInitializedAsync() -> System.Threading.Tasks.Task!
-~override AdminKit.Shell.Login.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
-~override AdminKit.Shell.LoginEnroll.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
 override AdminKit.Shell.LoginEnroll.OnInitializedAsync() -> System.Threading.Tasks.Task!
-~override AdminKit.Shell.LoginMfa.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
 override AdminKit.Shell.LoginMfa.OnInitializedAsync() -> System.Threading.Tasks.Task!
-~override AdminKit.Shell.LoginRecovery.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
 override AdminKit.Shell.LoginRecovery.OnInitializedAsync() -> System.Threading.Tasks.Task!
-~override AdminKit.Shell.Logout.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
-~override AdminKit.Shell.NotFound.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
 override AdminKit.Shell.NotFound.OnInitialized() -> void
-~override AdminKit.Shell.Profile.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
 override AdminKit.Shell.Profile.OnInitializedAsync() -> System.Threading.Tasks.Task!
-~override AdminKit.Shell.ProfileMfa.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
 override AdminKit.Shell.ProfileMfa.OnInitializedAsync() -> System.Threading.Tasks.Task!
-~override AdminKit.Shell.ResetPassword.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
 override AdminKit.Shell.ResetPassword.OnInitializedAsync() -> System.Threading.Tasks.Task!
-~override AdminKit.Shell.RoleEditor.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
 override AdminKit.Shell.RoleEditor.OnParametersSetAsync() -> System.Threading.Tasks.Task!
-~override AdminKit.Shell.RoleList.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
 override AdminKit.Shell.RoleList.OnInitializedAsync() -> System.Threading.Tasks.Task!
-~override AdminKit.Shell.Setup.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
 override AdminKit.Shell.Setup.OnInitializedAsync() -> System.Threading.Tasks.Task!
 override AdminKit.Shell.Setup.ShouldRender() -> bool
-~override AdminKit.Shell.SignInLayout.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
-~override AdminKit.Shell.StepUp.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
 override AdminKit.Shell.StepUp.OnInitializedAsync() -> System.Threading.Tasks.Task!
-~override AdminKit.Shell.UserDetail.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
 override AdminKit.Shell.UserDetail.OnParametersSetAsync() -> System.Threading.Tasks.Task!
-~override AdminKit.Shell.UserList.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
 override AdminKit.Shell.UserList.OnInitialized() -> void
 override AdminKit.Shell.UserList.OnParametersSetAsync() -> System.Threading.Tasks.Task!
 static Microsoft.AspNetCore.Builder.AdminKitApplicationBuilderExtensions.MapAdminKit(this Microsoft.AspNetCore.Builder.IApplicationBuilder! app, string! prefix = "/admin") -> Microsoft.AspNetCore.Builder.IApplicationBuilder!
 static Microsoft.Extensions.DependencyInjection.AdminKitServiceCollectionExtensions.AddAdminKit(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, System.Action<AdminKit.AdminKitOptions!>! configure) -> AdminKit.AdminKitBuilder!
 static Microsoft.Extensions.Hosting.AdminKitHostExtensions.RunAdminKitCommandsAsync(this Microsoft.Extensions.Hosting.IHost! host, string![]! args) -> System.Threading.Tasks.Task<bool>!
-AdminKit.AdminKitOptions.LogoUrl.get -> string?
-AdminKit.AdminKitOptions.LogoUrl.set -> void
-AdminKit.AdminKitOptions.ProductName.get -> string!
-AdminKit.AdminKitOptions.ProductName.set -> void
+~override AdminKit.Components.AdminAuthorizeView.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+~override AdminKit.Components.AdminPage.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+~override AdminKit.Shell.AccessDenied.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+~override AdminKit.Shell.AdminApp.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+~override AdminKit.Shell.AdminDetail.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+~override AdminKit.Shell.AdminInvite.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+~override AdminKit.Shell.AdminLayout.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+~override AdminKit.Shell.AdminList.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+~override AdminKit.Shell.AdminNavMenu.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+~override AdminKit.Shell.AdminRoutes.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+~override AdminKit.Shell.AuditLog.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+~override AdminKit.Shell.Dashboard.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+~override AdminKit.Shell.EntityDetail.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+~override AdminKit.Shell.EntityEdit.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+~override AdminKit.Shell.EntityForm.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+~override AdminKit.Shell.EntityList.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+~override AdminKit.Shell.EntityNew.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+~override AdminKit.Shell.InviteAccept.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+~override AdminKit.Shell.Login.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+~override AdminKit.Shell.LoginEnroll.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+~override AdminKit.Shell.LoginMfa.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+~override AdminKit.Shell.LoginRecovery.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+~override AdminKit.Shell.Logout.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+~override AdminKit.Shell.NotFound.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+~override AdminKit.Shell.Profile.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+~override AdminKit.Shell.ProfileMfa.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+~override AdminKit.Shell.ResetPassword.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+~override AdminKit.Shell.RoleEditor.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+~override AdminKit.Shell.RoleList.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+~override AdminKit.Shell.Setup.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+~override AdminKit.Shell.SignInLayout.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+~override AdminKit.Shell.StepUp.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+~override AdminKit.Shell.UserDetail.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+~override AdminKit.Shell.UserList.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void

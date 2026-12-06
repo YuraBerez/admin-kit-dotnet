@@ -23,7 +23,7 @@
 
   <PropertyGroup Condition="'$(IsAdminKitPackage)' == 'true'">
     <!-- A release overrides it from the tag (-p:Version). -->
-    <VersionPrefix>0.2.2</VersionPrefix>
+    <VersionPrefix>0.3.0</VersionPrefix>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <Authors>AdminKit contributors</Authors>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
@@ -38,7 +38,7 @@
     <SymbolPackageFormat>snupkg</SymbolPackageFormat>
     <!-- Checks the package on pack, and against the last release for the packages that shipped in it. -->
     <EnablePackageValidation>true</EnablePackageValidation>
-    <PackageValidationBaselineVersion>0.2.1</PackageValidationBaselineVersion>
+    <PackageValidationBaselineVersion>0.2.2</PackageValidationBaselineVersion>
   </PropertyGroup>
 
   <ItemGroup Condition="'$(IsAdminKitPackage)' == 'true'">

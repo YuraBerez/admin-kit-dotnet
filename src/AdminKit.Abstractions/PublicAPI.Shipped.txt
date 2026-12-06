@@ -78,10 +78,28 @@ AdminKit.AdminAuditResult
 AdminKit.AdminAuditResult.After.get -> object?
 AdminKit.AdminAuditResult.Outcome.get -> AdminKit.AdminAuditOutcome
 AdminKit.AdminAuditResult.Reason.get -> string?
+AdminKit.AdminAuditResult.TargetId.get -> string?
 AdminKit.AdminBuiltInRoles
 AdminKit.AdminBuiltInRoles.Admin = 1 -> AdminKit.AdminBuiltInRoles
 AdminKit.AdminBuiltInRoles.Manager = 2 -> AdminKit.AdminBuiltInRoles
 AdminKit.AdminBuiltInRoles.None = 0 -> AdminKit.AdminBuiltInRoles
+AdminKit.AdminEntityOperations
+AdminKit.AdminEntityOperations.Create = 2 -> AdminKit.AdminEntityOperations
+AdminKit.AdminEntityOperations.Delete = 8 -> AdminKit.AdminEntityOperations
+AdminKit.AdminEntityOperations.Export = 16 -> AdminKit.AdminEntityOperations
+AdminKit.AdminEntityOperations.None = 0 -> AdminKit.AdminEntityOperations
+AdminKit.AdminEntityOperations.Read = 1 -> AdminKit.AdminEntityOperations
+AdminKit.AdminEntityOperations.Update = 4 -> AdminKit.AdminEntityOperations
+AdminKit.AdminEntityValidation
+AdminKit.AdminEntityValidation.Add(string! key, string! message) -> void
+AdminKit.AdminEntityValidation.AdminEntityValidation() -> void
+AdminKit.AdminEntityValidation.Errors.get -> System.Collections.Generic.IReadOnlyList<System.Collections.Generic.KeyValuePair<string!, string!>>!
+AdminKit.AdminEntityValidation.IsValid.get -> bool
+AdminKit.AdminFilterKind
+AdminKit.AdminFilterKind.Contains = 2 -> AdminKit.AdminFilterKind
+AdminKit.AdminFilterKind.Default = 0 -> AdminKit.AdminFilterKind
+AdminKit.AdminFilterKind.Exact = 1 -> AdminKit.AdminFilterKind
+AdminKit.AdminFilterKind.Range = 3 -> AdminKit.AdminFilterKind
 AdminKit.AdminForbiddenException
 AdminKit.AdminForbiddenException.AdminForbiddenException(string! permission, AdminKit.AdminForbiddenReason reason) -> void
 AdminKit.AdminForbiddenException.Permission.get -> string!
@@ -90,6 +108,15 @@ AdminKit.AdminForbiddenReason
 AdminKit.AdminForbiddenReason.MfaRequired = 2 -> AdminKit.AdminForbiddenReason
 AdminKit.AdminForbiddenReason.MissingPermission = 1 -> AdminKit.AdminForbiddenReason
 AdminKit.AdminForbiddenReason.NotSignedIn = 0 -> AdminKit.AdminForbiddenReason
+AdminKit.AdminLatLng
+AdminKit.AdminLatLng.AdminLatLng() -> void
+AdminKit.AdminLatLng.AdminLatLng(double Lat, double Lng) -> void
+AdminKit.AdminLatLng.Deconstruct(out double Lat, out double Lng) -> void
+AdminKit.AdminLatLng.Equals(AdminKit.AdminLatLng other) -> bool
+AdminKit.AdminLatLng.Lat.get -> double
+AdminKit.AdminLatLng.Lat.init -> void
+AdminKit.AdminLatLng.Lng.get -> double
+AdminKit.AdminLatLng.Lng.init -> void
 AdminKit.AdminPermissionAttribute
 AdminKit.AdminPermissionAttribute.AdminPermissionAttribute(string! permission) -> void
 AdminKit.AdminPermissionAttribute.GetRequirements() -> System.Collections.Generic.IEnumerable<Microsoft.AspNetCore.Authorization.IAuthorizationRequirement!>!
@@ -310,6 +337,7 @@ override AdminKit.AdminActor.ToString() -> string!
 override AdminKit.AdminAuditEntry.Equals(object? obj) -> bool
 override AdminKit.AdminAuditEntry.GetHashCode() -> int
 override AdminKit.AdminAuditEntry.ToString() -> string!
+override AdminKit.AdminLatLng.GetHashCode() -> int
 override AdminKit.AdminUserChoice.Equals(object? obj) -> bool
 override AdminKit.AdminUserChoice.GetHashCode() -> int
 override AdminKit.AdminUserChoice.ToString() -> string!
@@ -324,8 +352,11 @@ static AdminKit.AdminActor.operator !=(AdminKit.AdminActor? left, AdminKit.Admin
 static AdminKit.AdminActor.operator ==(AdminKit.AdminActor? left, AdminKit.AdminActor? right) -> bool
 static AdminKit.AdminAuditEntry.operator !=(AdminKit.AdminAuditEntry? left, AdminKit.AdminAuditEntry? right) -> bool
 static AdminKit.AdminAuditEntry.operator ==(AdminKit.AdminAuditEntry? left, AdminKit.AdminAuditEntry? right) -> bool
+static AdminKit.AdminAuditResult.Created(string! targetId, object? after = null, string? reason = null) -> AdminKit.AdminAuditResult!
 static AdminKit.AdminAuditResult.Failed(string? reason = null, object? after = null) -> AdminKit.AdminAuditResult!
 static AdminKit.AdminAuditResult.Succeeded(object? after = null, string? reason = null) -> AdminKit.AdminAuditResult!
+static AdminKit.AdminLatLng.operator !=(AdminKit.AdminLatLng left, AdminKit.AdminLatLng right) -> bool
+static AdminKit.AdminLatLng.operator ==(AdminKit.AdminLatLng left, AdminKit.AdminLatLng right) -> bool
 static AdminKit.AdminUserChoice.operator !=(AdminKit.AdminUserChoice? left, AdminKit.AdminUserChoice? right) -> bool
 static AdminKit.AdminUserChoice.operator ==(AdminKit.AdminUserChoice? left, AdminKit.AdminUserChoice? right) -> bool
 static AdminKit.AdminUserRef.operator !=(AdminKit.AdminUserRef? left, AdminKit.AdminUserRef? right) -> bool
@@ -335,3 +366,5 @@ static AdminKit.AdminUserResult.Invalid(System.Collections.Generic.IReadOnlyDict
 static AdminKit.AdminUserResult.NotFound() -> AdminKit.AdminUserResult!
 static AdminKit.AdminUserResult.Rejected(string! message) -> AdminKit.AdminUserResult!
 static AdminKit.AdminUserResult.Success() -> AdminKit.AdminUserResult!
+~override AdminKit.AdminLatLng.Equals(object obj) -> bool
+~override AdminKit.AdminLatLng.ToString() -> string
