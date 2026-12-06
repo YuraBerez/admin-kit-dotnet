@@ -208,6 +208,12 @@ modelBuilder.Entity<Product>()
   sets the UTC time of now (or true). The list, the detail page and every write skip a deleted row.
 - `e.SoftDelete(p => p.DeletedAt, queryFilterName: "SoftDelete")` names an EF Core 10 named query
   filter of the entity; the start checks that the model has it.
+  The "show deleted" list filter and the restore action come with the row actions (PR 4 of #14).
+- The soft-delete member cannot be a field that the form can write (start check).
+- A create or an update that refers to a row that does not exist (a foreign key) stops with "A
+  row that this row refers to does not exist" and is audited as `invalid`.
+- AdminKit tracks the row of every write itself, also when your context uses `NoTracking` by
+  default or `e.Query` calls `AsNoTracking()`.
 
 ### Scope
 

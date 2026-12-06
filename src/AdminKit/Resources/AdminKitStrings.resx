@@ -1545,4 +1545,8 @@
     <value>Back to the row</value>
     <comment>Link from the edit form to the detail page of the row.</comment>
   </data>
+  <data name="EntityReferenceMissing" xml:space="preserve">
+    <value>A row that this row refers to does not exist.</value>
+    <comment>Message after a save that a foreign key stopped (a missing referenced row).</comment>
+  </data>
 </root>

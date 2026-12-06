@@ -172,6 +172,44 @@ public sealed class EntityWriteTests(PostgresFixture postgres) : IClassFixture<P
     }
 
     [Fact]
+    public async Task An_update_saves_with_a_no_tracking_host_context_and_an_as_no_tracking_scope()
+    {
+        var db = await MigratedDatabaseAsync();
+        await using var host = Host(db);
+        await using var scope = Circuit(host, await RoleRows.AdminWithAsync(db, [.. AllLedger, .. AllProduct]));
+        var (rows, ledger) = Service(scope, "ledger_entry");
+        var product = Service(scope, "product").Entity;
+
+        var entry = await rows.UpdateAsync(ledger, "3", new Dictionary<string, object?> { ["text"] = "Corrected" }, null, null);
+        var lamp = await rows.UpdateAsync(product, Lamp, new Dictionary<string, object?> { ["name"] = "Floor lamp" }, null, null);
+        var deleted = await rows.DeleteAsync(product, Lamp, "gone");
+
+        Assert.True(entry.Succeeded && lamp.Succeeded && deleted.Succeeded);
+        Assert.Equal("Corrected", await Sql.ScalarAsync(db, "SELECT \"Text\" FROM app.ledger WHERE \"Id\" = 3"));
+        Assert.Equal("Floor lamp|t", await Sql.ScalarAsync(db, $"SELECT concat_ws('|', \"Name\", \"DeletedAt\" IS NOT NULL) FROM app.products WHERE \"Id\" = '{Lamp}'"));
+    }
+
+    [Fact]
+    public async Task A_create_or_update_that_refers_to_a_missing_row_is_invalid_with_a_clear_message()
+    {
+        var db = await MigratedDatabaseAsync();
+        await using var host = Host(db);
+        await using var scope = Circuit(host, await RoleRows.AdminWithAsync(db, "entities.ledger_line.read", "entities.ledger_line.create", "entities.ledger_line.update"));
+        var (rows, lines) = Service(scope, "ledger_line");
+
+        var create = await rows.CreateAsync(lines, new Dictionary<string, object?> { ["ledger_entry_id"] = 999 }, null);
+        var update = await rows.UpdateAsync(lines, "1", new Dictionary<string, object?> { ["ledger_entry_id"] = 998 }, null, null);
+
+        Assert.Equal(AdminEntityWriteStatus.Invalid, create.Status);
+        Assert.Equal("A row that this row refers to does not exist.", create.Errors[string.Empty]);
+        Assert.Equal(AdminEntityWriteStatus.Invalid, update.Status);
+        Assert.Equal("1", await Sql.ScalarAsync(db, "SELECT \"LedgerEntryId\"::text FROM app.ledger_lines WHERE \"Id\" = 1"));
+        Assert.Equal(
+            "entities.ledger_line.create|entities.ledger_line|-|-|failed|-|invalid,entities.ledger_line.update|entities.ledger_line|1|-|failed|1|invalid",
+            await Sql.ScalarAsync(db, Pairs));
+    }
+
+    [Fact]
     public async Task A_create_returns_the_new_key_and_the_result_entry_has_it_as_the_target()
     {
         var db = await MigratedDatabaseAsync();

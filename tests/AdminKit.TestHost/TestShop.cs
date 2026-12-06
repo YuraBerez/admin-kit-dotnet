@@ -200,7 +200,8 @@ public static class TestShop
         services.AddDbContextPool<TestShopDbContext>(o => o.UseNpgsql(connectionString));
         services.AddDbContextFactory<TestLedgerDbContext>(o =>
         {
-            o.UseNpgsql(connectionString);
+            // The host default NoTracking: a write must still save (the scope guard tracks its row).
+            o.UseNpgsql(connectionString).UseQueryTrackingBehavior(QueryTrackingBehavior.NoTracking);
             if (delay > TimeSpan.Zero)
             {
                 o.AddInterceptors(new SlowQueries(delay));
@@ -214,7 +215,7 @@ public static class TestShop
                 e.Operations = AdminEntityOperations.Read | AdminEntityOperations.Create | AdminEntityOperations.Update | AdminEntityOperations.Delete | AdminEntityOperations.Export;
                 e.SoftDelete(p => p.DeletedAt);
                 e.Title(p => p.Name);
-                e.Query(q => q.Where(p => !p.Internal));
+                e.Query(q => q.Where(p => !p.Internal).AsNoTracking());
                 e.Column(p => p.Name).Search().Sort();
                 e.Column(p => p.Status).Filter();
                 e.Column(p => p.Price).Sort().Filter(AdminFilterKind.Range);
@@ -263,6 +264,14 @@ public static class TestShop
                 e.Field(x => x.Id);
                 e.Field(x => x.Text).MaxLength(100);
                 e.Field(x => x.BookedOn);
+            })
+            .AddEntity<TestLedgerDbContext, LedgerLine>("ledger_line", e =>
+            {
+                e.DisplayName = "Ledger lines";
+                e.Operations = AdminEntityOperations.Read | AdminEntityOperations.Create | AdminEntityOperations.Update;
+                e.Column(x => x.Id).Sort();
+                e.Column(x => x.LedgerEntryId);
+                e.Field(x => x.LedgerEntryId);
             });
     }
 

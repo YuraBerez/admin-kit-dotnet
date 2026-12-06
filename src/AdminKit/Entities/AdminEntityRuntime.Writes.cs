@@ -43,7 +43,7 @@ internal sealed partial class AdminEntity<TContext, TEntity>
                     }
 
                     context.Add(row);
-                    if (await SaveAsync(context, delete: false, ct).ConfigureAwait(false) is { } failed)
+                    if (await SaveAsync(services, context, delete: false, ct).ConfigureAwait(false) is { } failed)
                     {
                         return failed;
                     }
@@ -85,7 +85,7 @@ internal sealed partial class AdminEntity<TContext, TEntity>
                         return invalid;
                     }
 
-                    if (await SaveAsync(context, delete: false, ct).ConfigureAwait(false) is { } failed)
+                    if (await SaveAsync(services, context, delete: false, ct).ConfigureAwait(false) is { } failed)
                     {
                         return failed;
                     }
@@ -129,7 +129,7 @@ internal sealed partial class AdminEntity<TContext, TEntity>
                         context.Remove(row);
                     }
 
-                    return await SaveAsync(context, delete: true, ct).ConfigureAwait(false) ?? AdminEntityWriteResult.Success(write.Id);
+                    return await SaveAsync(services, context, delete: true, ct).ConfigureAwait(false) ?? AdminEntityWriteResult.Success(write.Id);
                 },
                 r => AdminEntityAudit.Result(this, r),
                 cancellationToken).ConfigureAwait(false);
@@ -149,7 +149,15 @@ internal sealed partial class AdminEntity<TContext, TEntity>
 
         var parameter = Expression.Parameter(typeof(TEntity), "e");
         var match = Expression.Lambda<Func<TEntity, bool>>(Expression.Equal(KeyAccess(parameter, key), Box(value, key.ClrType)), parameter);
-        return await Rows(context, tracked: true).Where(match).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
+        var row = await Rows(context, tracked: true).Where(match).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
+
+        // A second safety net: a row that the context does not track would save nothing.
+        if (row is not null && context.Entry(row).State == EntityState.Detached)
+        {
+            context.Attach(row);
+        }
+
+        return row;
     }
 
     /// <summary>The concurrency tokens of the EF model of the entity (for example <c>xmin</c> or a version column), in model order.</summary>
@@ -236,8 +244,11 @@ internal sealed partial class AdminEntity<TContext, TEntity>
         return AdminEntityWriteResult.Invalid(errors);
     }
 
-    /// <summary>Saves; maps a concurrency failure, a foreign key or restrict violation of a delete and a unique violation to a result.</summary>
-    private static async Task<AdminEntityWriteResult?> SaveAsync(TContext context, bool delete, CancellationToken cancellationToken)
+    /// <summary>
+    /// Saves; maps a concurrency failure, a foreign key or restrict violation of a delete (in use), a
+    /// unique violation, and a foreign key violation of a create or an update (a missing referenced row) to a result.
+    /// </summary>
+    private async Task<AdminEntityWriteResult?> SaveAsync(IServiceProvider services, TContext context, bool delete, CancellationToken cancellationToken)
     {
         try
         {
@@ -255,6 +266,11 @@ internal sealed partial class AdminEntity<TContext, TEntity>
         catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
         {
             return AdminEntityWriteResult.Duplicate();
+        }
+        catch (DbUpdateException ex) when (!delete && ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.ForeignKeyViolation })
+        {
+            // A create or an update that refers to a row that does not exist: an error of the row, audited as invalid.
+            return AdminEntityWriteResult.Invalid(new Dictionary<string, string>(StringComparer.Ordinal) { [string.Empty] = services.GetRequiredService<AdminEntityValues>().Message(this, "EntityReferenceMissing") });
         }
     }
 

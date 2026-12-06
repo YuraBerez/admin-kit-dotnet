@@ -422,7 +422,7 @@ query (no database round trip; spike S1).
 | 1 | Registration API, `entities` module, catalog, start checks E1–E7 (reads), list (search, filters, sort, paging, count mode), detail with read-only children, menu, page access, deny matrix rows; sample entity; `docs/entities.md` (reads); spikes S1, S2 | main |
 | 2 | Form, validation, EF write path (create, update, delete), concurrency, soft delete, audit diff | PR 1 |
 | 3 | `IAdminEntityHandler<TEntity>`, reference field picker, computed lat/lng form input | PR 2 |
-| 4 | Runner and bar for `AdminEntityRef`, bulk delete, host actions; CSV export endpoint (S3) | PR 2 |
+| 4 | Runner and bar for `AdminEntityRef`, bulk delete, host actions; CSV export endpoint (S3); the "show deleted" list filter and the `restore` row action of a named soft-delete filter (section 6.4; moved from PR 2) | PR 2 |
 | 5 | Nested child editor (`c.Editable()`); may move to 0.5 (Q8) | PR 2 |
 
 - PR 3 and PR 4 can run in parallel after PR 2 (disjoint files except `PublicAPI.Unshipped.txt`

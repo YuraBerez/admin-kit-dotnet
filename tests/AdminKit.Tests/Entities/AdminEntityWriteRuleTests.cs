@@ -108,8 +108,16 @@ public sealed class AdminEntityWriteRuleTests
             e.SoftDelete(p => p.Ignored.Length > 0);
         });
 
+        await using var editable = EntityTestKit.Items(e =>
+        {
+            e.Column(p => p.Name);
+            e.Field(p => p.DeletedAt);
+            e.SoftDelete(p => p.DeletedAt);
+        });
+
         Assert.Empty(valid.StartErrors());
         Assert.Equal("deleted_at", valid.Catalog.Find("item")!.SoftDelete!.Key);
+        Assert.Contains(editable.StartErrors(), m => m.Contains("is also a field that the form can write", StringComparison.Ordinal));
         var errors = invalid.StartErrors();
         Assert.Contains(errors, m => m.Contains("Use DateTime?, DateTimeOffset? or bool", StringComparison.Ordinal));
         Assert.Contains(errors, m => m.Contains("query filter 'Missing'", StringComparison.Ordinal));

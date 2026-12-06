@@ -259,12 +259,17 @@ internal sealed partial class AdminEntity<TContext, TEntity> : AdminEntity
 
     private IQueryable<TEntity> Base(TContext context) => Rows(context, tracked: false);
 
-    /// <summary>The read pipeline base: the host query filters, the base scope and the soft-delete filter (not deleted).</summary>
+    /// <summary>
+    /// The read pipeline base: the host query filters, the base scope and the soft-delete filter (not
+    /// deleted). The tracking mode is set last, so a host default of <c>NoTracking</c> or an
+    /// <c>AsNoTracking()</c> in <c>e.Query</c> does not stop a write from saving its changes.
+    /// </summary>
     private IQueryable<TEntity> Rows(TContext context, bool tracked)
     {
-        IQueryable<TEntity> rows = tracked ? context.Set<TEntity>() : context.Set<TEntity>().AsNoTracking();
+        IQueryable<TEntity> rows = context.Set<TEntity>();
         rows = _scope is null ? rows : _scope(rows);
-        return _notDeleted is null ? rows : rows.Where(_notDeleted);
+        rows = _notDeleted is null ? rows : rows.Where(_notDeleted);
+        return tracked ? rows.AsTracking() : rows.AsNoTracking();
     }
 
     /// <summary><c>e =&gt; e.DeletedAt == null</c>, or <c>e =&gt; !e.IsDeleted</c>.</summary>
@@ -494,6 +499,11 @@ internal sealed partial class AdminEntity<TContext, TEntity> : AdminEntity
             if (member.Path is not { } path || path[^1] is not PropertyInfo { SetMethod.IsPublic: true })
             {
                 errors.Add($"{name} has no public setter.");
+            }
+
+            if (Fields.Any(f => f.Key == member.Key && f.Access != AdminEntityAccess.ReadOnly))
+            {
+                errors.Add($"{name} is also a field that the form can write. A delete sets it; register the field without write access, or do not register it.");
             }
 
             if (SoftDeleteFilter is { } filter && entityType.GetRootType().FindDeclaredQueryFilter(filter) is null)
