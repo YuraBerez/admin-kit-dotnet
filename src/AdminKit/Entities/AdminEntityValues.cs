@@ -48,6 +48,13 @@ internal sealed class AdminEntityValues(AdminModuleStrings text, IStringLocalize
             return Empty;
         }
 
+        if (value is AdminEntityDisplay reference)
+        {
+            // The display text of the target row, or the key when the row was not found.
+            var shown = reference.Text ?? Invariant(reference.Key) ?? Empty;
+            return list && shown.Length > ListLength ? string.Concat(shown.AsSpan(0, ListLength), "…") : shown;
+        }
+
         switch (member.Kind)
         {
             case AdminEntityKind.Boolean when value is bool b:
@@ -197,6 +204,7 @@ internal sealed class AdminEntityValues(AdminModuleStrings text, IStringLocalize
         {
             null => string.Empty,
             _ when ReferenceEquals(value, Masked) => string.Empty,
+            AdminEntityDisplay reference => ToText(member, reference.Key),
             string text => text,
             bool b => b ? "true" : "false",
             Enum e => e.ToString(),

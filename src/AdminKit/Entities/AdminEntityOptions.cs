@@ -73,6 +73,9 @@ public sealed class AdminEntityOptions<TEntity>
 
     internal Dictionary<AdminEntityOperations, (AdminBuiltInRoles GrantTo, bool Sensitive)> Permissions { get; } = [];
 
+    /// <summary>The type of <see cref="UseHandler{THandler}"/>, or null for the EF write path.</summary>
+    internal Type? HandlerType { get; private set; }
+
     /// <summary>Errors of the calls (for example an expression that is not a member access); the start reports them.</summary>
     internal List<string> Errors { get; } = [];
 
@@ -263,6 +266,24 @@ public sealed class AdminEntityOptions<TEntity>
         var set = new AdminEntityChildSet<TEntity, TChild>(AdminEntityExpressions.KeyOf(path), path[0].Name, items);
         configure(new AdminEntityChildren<TEntity, TChild>(set, Errors));
         ChildSets.Add(set);
+        return this;
+    }
+
+    /// <summary>
+    /// Writes the entity through a host handler instead of the <c>DbContext</c>: create, update and
+    /// delete call <typeparamref name="THandler"/>, which AdminKit registers as a keyed scoped
+    /// <see cref="IAdminEntityHandler{TEntity}"/> with the entity key. AdminKit still checks the
+    /// field values, the permission and the scope of the row, and audits the write. With a handler, a
+    /// member field without a public setter can be written: the handler reads its value from
+    /// <see cref="AdminEntityChange{TEntity}.Values"/>, and <c>Create</c> needs no public
+    /// parameterless constructor.
+    /// </summary>
+    /// <typeparam name="THandler">The handler type.</typeparam>
+    /// <returns>These options.</returns>
+    public AdminEntityOptions<TEntity> UseHandler<THandler>()
+        where THandler : class, IAdminEntityHandler<TEntity>
+    {
+        HandlerType = typeof(THandler);
         return this;
     }
 
@@ -496,6 +517,32 @@ public sealed class AdminEntityField<TEntity, TValue>
     public AdminEntityField<TEntity, TValue> Json()
     {
         _member.ForceJson = true;
+        return this;
+    }
+
+    /// <summary>
+    /// Shows a foreign key field as a reference to <typeparamref name="TTarget"/>: the form has a
+    /// search select (the first 10 matches, case-insensitive contains), and the detail page and a
+    /// column with the same key show the display text of the target row instead of the key. The
+    /// start checks that the field is a foreign key to <typeparamref name="TTarget"/> in the model of
+    /// the context, and that the expressions translate to SQL. The target rows are read through the
+    /// same context, with its query filters.
+    /// </summary>
+    /// <typeparam name="TTarget">The principal entity type of the foreign key, in the same context.</typeparam>
+    /// <param name="display">The text of a target row, for example <c>c =&gt; c.Name</c>. Do not show a sensitive value.</param>
+    /// <param name="search">The text that the search matches, or null to match <paramref name="display"/>.</param>
+    /// <returns>The field.</returns>
+    public AdminEntityField<TEntity, TValue> Reference<TTarget>(Expression<Func<TTarget, string?>> display, Expression<Func<TTarget, string?>>? search = null)
+        where TTarget : class
+    {
+        ArgumentNullException.ThrowIfNull(display);
+        if (_member.IsComputed)
+        {
+            _errors.Add($"Field '{_member.Key}': Reference needs a foreign key member (p => p.CategoryId), not a computed field.");
+            return this;
+        }
+
+        _member.Reference = AdminEntityReference.Create<TTarget>(typeof(TValue), display, search ?? display);
         return this;
     }
 }

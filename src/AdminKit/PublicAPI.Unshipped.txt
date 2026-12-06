@@ -97,3 +97,5 @@ override AdminKit.Shell.EntityForm.OnParametersSetAsync() -> System.Threading.Ta
 ~override AdminKit.Shell.EntityEdit.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
 ~override AdminKit.Shell.EntityForm.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
 ~override AdminKit.Shell.EntityNew.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+AdminKit.AdminEntityOptions<TEntity>.UseHandler<THandler>() -> AdminKit.AdminEntityOptions<TEntity!>!
+AdminKit.AdminEntityField<TEntity, TValue>.Reference<TTarget>(System.Linq.Expressions.Expression<System.Func<TTarget!, string?>!>! display, System.Linq.Expressions.Expression<System.Func<TTarget!, string?>!>? search = null) -> AdminKit.AdminEntityField<TEntity!, TValue>!

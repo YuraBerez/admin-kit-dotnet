@@ -53,6 +53,17 @@ internal sealed class FakeEntityService : IAdminEntityService
     public Task<AdminEntityWriteResult> DeleteAsync(AdminEntity entity, string id, string reason, CancellationToken cancellationToken = default) =>
         Write("delete", id, new Dictionary<string, object?>(), null, reason);
 
+    /// <summary>The reference searches: the field key and the text.</summary>
+    public List<(string Field, string? Text)> ReferenceSearches { get; } = [];
+
+    public Func<string?, IReadOnlyList<AdminEntityOption>> Options { get; set; } = _ => [];
+
+    public Task<IReadOnlyList<AdminEntityOption>> SearchReferenceAsync(AdminEntity entity, string field, string? text, CancellationToken cancellationToken = default)
+    {
+        ReferenceSearches.Add((field, text));
+        return Task.FromResult(Options(text));
+    }
+
     private Task<AdminEntityWriteResult> Write(string operation, string? id, IReadOnlyDictionary<string, object?> values, IReadOnlyList<object?>? version, string? reason)
     {
         Writes.Add((operation, id, values, version, reason));

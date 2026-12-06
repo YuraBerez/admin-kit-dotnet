@@ -32,3 +32,30 @@ AdminKit.AdminEntityValidation.Add(string! key, string! message) -> void
 AdminKit.AdminEntityValidation.AdminEntityValidation() -> void
 AdminKit.AdminEntityValidation.Errors.get -> System.Collections.Generic.IReadOnlyList<System.Collections.Generic.KeyValuePair<string!, string!>>!
 AdminKit.AdminEntityValidation.IsValid.get -> bool
+AdminKit.AdminEntityChange<TEntity>
+AdminKit.AdminEntityChange<TEntity>.ApplyTo(TEntity! entity) -> void
+AdminKit.AdminEntityChange<TEntity>.Id.get -> string?
+AdminKit.AdminEntityChange<TEntity>.OriginalVersion.get -> System.Collections.Generic.IReadOnlyList<object?>?
+AdminKit.AdminEntityChange<TEntity>.Reason.get -> string?
+AdminKit.AdminEntityChange<TEntity>.Values.get -> System.Collections.Generic.IReadOnlyDictionary<string!, object?>!
+AdminKit.AdminEntityError
+AdminKit.AdminEntityError.Conflict = 3 -> AdminKit.AdminEntityError
+AdminKit.AdminEntityError.Invalid = 2 -> AdminKit.AdminEntityError
+AdminKit.AdminEntityError.None = 0 -> AdminKit.AdminEntityError
+AdminKit.AdminEntityError.NotFound = 1 -> AdminKit.AdminEntityError
+AdminKit.AdminEntityError.Rejected = 4 -> AdminKit.AdminEntityError
+AdminKit.AdminEntityResult
+AdminKit.AdminEntityResult.Error.get -> AdminKit.AdminEntityError
+AdminKit.AdminEntityResult.FieldErrors.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
+AdminKit.AdminEntityResult.Id.get -> string?
+AdminKit.AdminEntityResult.Message.get -> string?
+AdminKit.AdminEntityResult.Succeeded.get -> bool
+AdminKit.IAdminEntityHandler<TEntity>
+AdminKit.IAdminEntityHandler<TEntity>.CreateAsync(AdminKit.AdminEntityChange<TEntity!>! change, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<AdminKit.AdminEntityResult!>!
+AdminKit.IAdminEntityHandler<TEntity>.DeleteAsync(AdminKit.AdminEntityChange<TEntity!>! change, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<AdminKit.AdminEntityResult!>!
+AdminKit.IAdminEntityHandler<TEntity>.UpdateAsync(AdminKit.AdminEntityChange<TEntity!>! change, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<AdminKit.AdminEntityResult!>!
+static AdminKit.AdminEntityResult.Conflict(string? message = null) -> AdminKit.AdminEntityResult!
+static AdminKit.AdminEntityResult.Invalid(System.Collections.Generic.IReadOnlyDictionary<string!, string!>! fieldErrors, string? message = null) -> AdminKit.AdminEntityResult!
+static AdminKit.AdminEntityResult.NotFound() -> AdminKit.AdminEntityResult!
+static AdminKit.AdminEntityResult.Rejected(string! message) -> AdminKit.AdminEntityResult!
+static AdminKit.AdminEntityResult.Success(string? id = null) -> AdminKit.AdminEntityResult!

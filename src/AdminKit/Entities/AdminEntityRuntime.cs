@@ -57,6 +57,23 @@ internal sealed partial class AdminEntity<TContext, TEntity> : AdminEntity
         // A member of another type is a start error (E6); it gets no filter.
         _notDeleted = SoftDelete is { ValueType: var type } && (type == typeof(DateTime?) || type == typeof(DateTimeOffset?) || type == typeof(bool)) ? NotDeleted(SoftDelete) : null;
         _validators = [.. options.Validators];
+        HasHandler = options.HandlerType is not null;
+        if (HasHandler)
+        {
+            // A handler writes through Values: a member field without a public setter can be written
+            // (the model check still makes a generated key, a token or a generated value read-only).
+            foreach (var field in Fields.Where(f => !f.IsComputed && f.Access == AdminEntityAccess.ReadOnly))
+            {
+                field.Access = AdminEntityAccess.Writable;
+            }
+        }
+
+        // A column shows the display text of the reference of the field with its key.
+        foreach (var column in Columns.Where(c => c.Reference is null))
+        {
+            column.Reference = Field(column.Key)?.Reference;
+        }
+
         TitleReads = _title is null ? new HashSet<string>() : AdminEntityExpressions.ReadKeys(_title);
     }
 
@@ -106,12 +123,18 @@ internal sealed partial class AdminEntity<TContext, TEntity> : AdminEntity
                 }
             }
 
+            foreach (var field in Fields.Where(f => f.Reference is not null))
+            {
+                field.Reference!.Check(context, entityType, field, $"{Name}: the field '{field.Key}'", errors);
+            }
+
             foreach (var set in Children)
             {
                 CheckChildren(entityType, set, errors);
             }
 
             CheckWrites(entityType, errors);
+            CheckHandler(services, errors);
 
             if (_scope is not null)
             {
@@ -135,7 +158,9 @@ internal sealed partial class AdminEntity<TContext, TEntity> : AdminEntity
             var page = await Project(rows.Skip(query.PageIndex * query.PageSize).Take(query.PageSize + 1), key, [], Columns, sensitive: false)
                 .ToListAsync(cancellationToken).ConfigureAwait(false);
             var hasMore = page.Count > query.PageSize;
-            var result = page.Take(query.PageSize).Select(v => new AdminEntityRow(IdText(v[0]), Mask(v.Skip(1), Columns, sensitive: false))).ToList();
+            var values = page.Take(query.PageSize).Select(v => (Id: IdText(v[0]), Values: Mask(v.Skip(1), Columns, sensitive: false))).ToList();
+            await DisplayAsync(context, Columns, values.Select(v => v.Values).ToList(), cancellationToken).ConfigureAwait(false);
+            var result = values.Select(v => new AdminEntityRow(v.Id, v.Values)).ToList();
             return new AdminEntityPage(result, total, hasMore);
         }
     }
@@ -178,7 +203,50 @@ internal sealed partial class AdminEntity<TContext, TEntity> : AdminEntity
             }
 
             var title = _title is null ? null : AdminEntityValues.Invariant(values[1]);
-            return new AdminEntityRecord(IdText(values[0]), title, Mask(values.Skip(1 + extra.Count), DetailMembers, sensitive), children, version);
+            var shown = Mask(values.Skip(1 + extra.Count), DetailMembers, sensitive);
+            await DisplayAsync(context, DetailMembers, [shown], cancellationToken).ConfigureAwait(false);
+            return new AdminEntityRecord(IdText(values[0]), title, shown, children, version);
+        }
+    }
+
+    public override async Task<IReadOnlyList<AdminEntityOption>> SearchReferenceAsync(IServiceProvider services, AdminEntityMember field, string? text, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(field);
+        var reference = field.Reference ?? throw new ArgumentException($"The field '{field.Key}' has no reference.", nameof(field));
+        var (context, owned) = Required(services);
+        using (owned)
+        {
+            return await reference.SearchAsync(context, text, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// Replaces the keys of the reference members in the rows with <see cref="AdminEntityDisplay"/>
+    /// values: one query for each reference member over the keys of all rows. A masked value stays masked.
+    /// </summary>
+    private static async Task DisplayAsync(TContext context, IReadOnlyList<AdminEntityMember> members, IReadOnlyList<List<object?>> rows, CancellationToken cancellationToken)
+    {
+        for (var i = 0; i < members.Count; i++)
+        {
+            if (members[i].Reference is not { } reference)
+            {
+                continue;
+            }
+
+            var keys = rows.Select(r => r[i]).Where(v => v is not null && !ReferenceEquals(v, AdminEntityValues.Masked)).Select(v => v!).ToList();
+            if (keys.Count == 0)
+            {
+                continue;
+            }
+
+            var texts = await reference.DisplayAsync(context, keys, cancellationToken).ConfigureAwait(false);
+            foreach (var row in rows)
+            {
+                if (row[i] is { } key && !ReferenceEquals(key, AdminEntityValues.Masked))
+                {
+                    row[i] = new AdminEntityDisplay(key, texts.TryGetValue(key, out var text) ? text : null);
+                }
+            }
         }
     }
 
@@ -294,8 +362,7 @@ internal sealed partial class AdminEntity<TContext, TEntity> : AdminEntity
         return rows.Select(Expression.Lambda<Func<TEntity, object?[]>>(Expression.NewArrayInit(typeof(object), items), parameter));
     }
 
-    internal static string LikePattern(string text) =>
-        "%" + text.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("%", "\\%", StringComparison.Ordinal).Replace("_", "\\_", StringComparison.Ordinal) + "%";
+    internal static string LikePattern(string text) => AdminEntityExpressions.LikePattern(text);
 
     private static MethodCallExpression Like(Expression body, string text) =>
         Expression.Call(ILike, Functions, body, Box(LikePattern(text), typeof(string)), Expression.Constant("\\"));
@@ -477,7 +544,7 @@ internal sealed partial class AdminEntity<TContext, TEntity> : AdminEntity
     /// <summary>E4 (create needs a public parameterless constructor; a write operation needs a writable field) and E6 (the soft-delete member and filter).</summary>
     private void CheckWrites(IEntityType entityType, List<string> errors)
     {
-        if (Has(AdminEntityOperations.Create) && typeof(TEntity).GetConstructor(Type.EmptyTypes) is null)
+        if (Has(AdminEntityOperations.Create) && !HasHandler && typeof(TEntity).GetConstructor(Type.EmptyTypes) is null)
         {
             errors.Add($"{Name}: Create needs a public parameterless constructor of {typeof(TEntity).Name}.");
         }
@@ -496,7 +563,7 @@ internal sealed partial class AdminEntity<TContext, TEntity> : AdminEntity
         {
             var name = $"{Name}: the SoftDelete member '{member.Key}'";
             CheckMember(entityType, member, name, errors);
-            if (member.Path is not { } path || path[^1] is not PropertyInfo { SetMethod.IsPublic: true })
+            if (!HasHandler && (member.Path is not { } path || path[^1] is not PropertyInfo { SetMethod.IsPublic: true }))
             {
                 errors.Add($"{name} has no public setter.");
             }
@@ -510,6 +577,25 @@ internal sealed partial class AdminEntity<TContext, TEntity> : AdminEntity
             {
                 errors.Add($"{Name}: SoftDelete names the query filter '{filter}', which the model of {typeof(TContext).Name} does not have.");
             }
+        }
+    }
+
+    /// <summary>E8: the handler of <c>UseHandler</c> is registered with the entity key, and the entity enables a write.</summary>
+    private void CheckHandler(IServiceProvider services, List<string> errors)
+    {
+        if (!HasHandler)
+        {
+            return;
+        }
+
+        if (services.GetService<IServiceProviderIsKeyedService>() is { } keyed && !keyed.IsKeyedService(typeof(IAdminEntityHandler<TEntity>), Key))
+        {
+            errors.Add($"{Name}: UseHandler needs a keyed service IAdminEntityHandler<{typeof(TEntity).Name}> with the key '{Key}'. AddEntity registers it; do not remove it.");
+        }
+
+        if (!Has(AdminEntityOperations.Create) && !Has(AdminEntityOperations.Update) && !Has(AdminEntityOperations.Delete))
+        {
+            errors.Add($"{Name}: UseHandler needs Create, Update or Delete in Operations.");
         }
     }
 

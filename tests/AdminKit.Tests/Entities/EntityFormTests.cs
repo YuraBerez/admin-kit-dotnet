@@ -132,6 +132,19 @@ public sealed class EntityFormTests : EntityWriteContext
     }
 
     [Fact]
+    public async Task A_create_without_the_key_of_the_new_row_opens_the_list()
+    {
+        var page = Render<EntityNew>(p => p.Add(c => c.Entity, "item"));
+        await page.Find(".adminkit-entity-input-name input").InputAsync(new() { Value = "Chair" });
+        await page.Find(".adminkit-entity-input-price input").InputAsync(new() { Value = "80" });
+        Service.WriteResult = AdminEntityWriteResult.Success(null);
+
+        await page.Find("button.adminkit-entity-save").ClickAsync(new());
+
+        Assert.EndsWith("/entities/item", Navigation.Uri, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task The_new_form_shows_a_required_field_error_and_sends_nothing()
     {
         var page = Render<EntityNew>(p => p.Add(c => c.Entity, "item"));

@@ -94,8 +94,10 @@ public sealed class AdminKitBuilder
     /// (group Data, or <see cref="AdminEntityOptions{TEntity}.MenuGroup"/>), and the pages
     /// <c>/entities/&lt;key&gt;</c>. Every read resolves <typeparamref name="TContext"/> in a new DI
     /// scope, so <c>AddDbContext</c>, <c>AddDbContextPool</c> and <c>AddDbContextFactory</c> all work.
-    /// AdminKit adds no table and no migration for the entity. The rules are checked when the host
-    /// starts, also against the EF model of the context.
+    /// AdminKit adds no table and no migration for the entity. With
+    /// <see cref="AdminEntityOptions{TEntity}.UseHandler{THandler}"/> it also registers the handler as
+    /// a keyed scoped <see cref="IAdminEntityHandler{TEntity}"/> with the key. The rules are checked
+    /// when the host starts, also against the EF model of the context.
     /// </summary>
     /// <typeparam name="TContext">The host context that maps the entity.</typeparam>
     /// <typeparam name="TEntity">The entity type, with exactly one key property of type <see cref="Guid"/>, <see cref="int"/>, <see cref="long"/> or <see cref="string"/>.</typeparam>
@@ -126,6 +128,11 @@ public sealed class AdminKitBuilder
         }
 
         _modules.AddEntity(new AdminEntity<TContext, TEntity>(key, options));
+        if (options.HandlerType is { } handler)
+        {
+            Services.AddKeyedScoped(typeof(IAdminEntityHandler<TEntity>), key, handler);
+        }
+
         return this;
     }
 }

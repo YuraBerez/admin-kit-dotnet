@@ -71,6 +71,9 @@ internal abstract class AdminEntity
     /// <summary>The name of the host query filter of the soft delete, or null.</summary>
     public string? SoftDeleteFilter { get; private protected set; }
 
+    /// <summary>True when the writes go to a host <see cref="IAdminEntityHandler{TEntity}"/> (keyed by the entity key) instead of the context.</summary>
+    public bool HasHandler { get; private protected set; }
+
     /// <summary>The fields that the form can write on create (<paramref name="create"/>) or on update, in registration order.</summary>
     public IEnumerable<AdminEntityMember> WritableFields(bool create) => Fields.Where(f => f.CanWrite(create));
 
@@ -125,6 +128,9 @@ internal abstract class AdminEntity
 
     /// <summary>Deletes a row (or sets its soft-delete member) after the scope guard. Audited.</summary>
     public abstract Task<AdminEntityWriteResult> DeleteAsync(IServiceProvider services, AdminEntityWrite write, CancellationToken cancellationToken);
+
+    /// <summary>The choices of the reference picker of <paramref name="field"/> (a field with a reference) for the text, or for null the first rows.</summary>
+    public abstract Task<IReadOnlyList<AdminEntityOption>> SearchReferenceAsync(IServiceProvider services, AdminEntityMember field, string? text, CancellationToken cancellationToken);
 }
 
 /// <summary>A child collection of an entity, shown read-only on the detail page.</summary>

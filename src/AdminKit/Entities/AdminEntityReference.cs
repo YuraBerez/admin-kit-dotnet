@@ -1,0 +1,161 @@
+using System.Linq.Expressions;
+using System.Reflection;
+using System.Runtime.CompilerServices;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata;
+
+namespace AdminKit.Entities;
+
+/// <summary>One choice of a reference picker: the key of the target row as invariant text, and its display text.</summary>
+internal sealed record AdminEntityOption(string Id, string Display);
+
+/// <summary>A reference value of the list or the detail page: the key, and the display text of the target row (null when the row was not found).</summary>
+internal sealed record AdminEntityDisplay(object Key, string? Text);
+
+/// <summary>
+/// The target of a foreign key field (<c>.Reference&lt;TTarget&gt;(display, search)</c>). It reads
+/// the target rows through the context of the entity, with its query filters and without tracking:
+/// a search for the picker (at most <see cref="MaxResults"/> rows, <c>ILIKE</c> with an escaped
+/// pattern), and the display texts of a set of keys for the list and the detail page (one query).
+/// </summary>
+internal abstract class AdminEntityReference
+{
+    /// <summary>The most choices of one search.</summary>
+    public const int MaxResults = 10;
+
+    public abstract Type TargetType { get; }
+
+    /// <summary>The name of the principal key property of the foreign key, set by the model check (E5).</summary>
+    public string? PrincipalKey { get; protected set; }
+
+    /// <param name="valueType">The type of the foreign key member (maybe nullable).</param>
+    /// <param name="display">The display text of a target row.</param>
+    /// <param name="search">The text that the search matches.</param>
+    public static AdminEntityReference Create<TTarget>(Type valueType, Expression<Func<TTarget, string?>> display, Expression<Func<TTarget, string?>> search)
+        where TTarget : class
+    {
+        ArgumentNullException.ThrowIfNull(valueType);
+        var key = Nullable.GetUnderlyingType(valueType) ?? valueType;
+        var type = typeof(AdminEntityReference<,>).MakeGenericType(typeof(TTarget), key);
+        return (AdminEntityReference)Activator.CreateInstance(type, display, search)!;
+    }
+
+    /// <summary>E5: the member is a foreign key to the target in the model of the context, and the expressions translate to SQL.</summary>
+    public abstract void Check(DbContext context, IEntityType owner, AdminEntityMember member, string name, List<string> errors);
+
+    /// <summary>The first rows whose search text contains <paramref name="text"/> (all rows for null), in display order.</summary>
+    public abstract Task<IReadOnlyList<AdminEntityOption>> SearchAsync(DbContext context, string? text, CancellationToken cancellationToken);
+
+    /// <summary>The display texts of the target rows with these keys (a key that is not found is not in the result).</summary>
+    public abstract Task<IReadOnlyDictionary<object, string?>> DisplayAsync(DbContext context, IReadOnlyCollection<object> keys, CancellationToken cancellationToken);
+}
+
+/// <summary>The typed reference: <typeparamref name="TKey"/> is the foreign key type without nullable.</summary>
+internal sealed class AdminEntityReference<TTarget, TKey>(Expression<Func<TTarget, string?>> display, Expression<Func<TTarget, string?>> search) : AdminEntityReference
+    where TTarget : class
+    where TKey : notnull
+{
+    private static readonly MethodInfo EfProperty = typeof(EF).GetMethod(nameof(EF.Property))!.MakeGenericMethod(typeof(TKey));
+
+    private static readonly MethodInfo ILike = typeof(NpgsqlDbFunctionsExtensions).GetMethod(
+        nameof(NpgsqlDbFunctionsExtensions.ILike),
+        [typeof(DbFunctions), typeof(string), typeof(string), typeof(string)])!;
+
+    private static readonly ConstructorInfo Pair = typeof(KeyValuePair<TKey, string?>).GetConstructor([typeof(TKey), typeof(string)])!;
+
+    public override Type TargetType => typeof(TTarget);
+
+    public override void Check(DbContext context, IEntityType owner, AdminEntityMember member, string name, List<string> errors)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(owner);
+        ArgumentNullException.ThrowIfNull(member);
+        ArgumentNullException.ThrowIfNull(errors);
+        var target = context.Model.FindEntityType(typeof(TTarget));
+        if (target is null || target.IsOwned())
+        {
+            errors.Add($"{name}: Reference<{typeof(TTarget).Name}> needs an entity type of the context; {typeof(TTarget).FullName} is not one.");
+            return;
+        }
+
+        var property = member.Path is [var only] ? owner.FindProperty(only.Name) : null;
+        var foreignKey = property?.GetContainingForeignKeys().FirstOrDefault(fk => fk.Properties.Count == 1 && fk.PrincipalEntityType == target);
+        if (foreignKey is null)
+        {
+            errors.Add($"{name} is not a foreign key of the entity to {typeof(TTarget).Name}. Reference needs a foreign key property with one column (HasForeignKey).");
+            return;
+        }
+
+        var principal = foreignKey.PrincipalKey.Properties[0];
+        if ((Nullable.GetUnderlyingType(principal.ClrType) ?? principal.ClrType) != typeof(TKey))
+        {
+            errors.Add($"{name}: the key of {typeof(TTarget).Name} has the type {principal.ClrType.Name}, not {typeof(TKey).Name}.");
+            return;
+        }
+
+        PrincipalKey = principal.Name;
+        try
+        {
+            _ = Search(context, "x").ToQueryString();
+            _ = Display(context, []).ToQueryString();
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or NotSupportedException or ArgumentException)
+        {
+            errors.Add($"{name}: the display or search expression of Reference<{typeof(TTarget).Name}> does not translate to SQL.");
+        }
+    }
+
+    public override async Task<IReadOnlyList<AdminEntityOption>> SearchAsync(DbContext context, string? text, CancellationToken cancellationToken)
+    {
+        var rows = await Search(context, text).ToListAsync(cancellationToken).ConfigureAwait(false);
+        return rows.Select(r => new AdminEntityOption(AdminEntityValues.Invariant(r.Key) ?? string.Empty, r.Value ?? AdminEntityValues.Invariant(r.Key) ?? string.Empty)).ToList();
+    }
+
+    public override async Task<IReadOnlyDictionary<object, string?>> DisplayAsync(DbContext context, IReadOnlyCollection<object> keys, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(keys);
+        var typed = keys.OfType<TKey>().Distinct().ToList();
+        if (typed.Count == 0)
+        {
+            return new Dictionary<object, string?>();
+        }
+
+        var rows = await Display(context, typed).ToListAsync(cancellationToken).ConfigureAwait(false);
+        var result = new Dictionary<object, string?>();
+        foreach (var (key, value) in rows)
+        {
+            result[key] = value;
+        }
+
+        return result;
+    }
+
+    private IQueryable<KeyValuePair<TKey, string?>> Search(DbContext context, string? text)
+    {
+        var parameter = Expression.Parameter(typeof(TTarget), "t");
+        IQueryable<TTarget> rows = context.Set<TTarget>().AsNoTracking();
+        if (text is not null)
+        {
+            var pattern = Expression.Field(Expression.Constant(new StrongBox<string>(AdminEntityExpressions.LikePattern(text))), nameof(StrongBox<string>.Value));
+            var like = Expression.Call(ILike, Expression.Property(null, typeof(EF), nameof(EF.Functions)), AdminEntityExpressions.Bind(search, parameter), pattern, Expression.Constant("\\"));
+            rows = rows.Where(Expression.Lambda<Func<TTarget, bool>>(like, parameter));
+        }
+
+        var key = Expression.Lambda<Func<TTarget, TKey>>(Key(parameter), parameter);
+        return rows.OrderBy(display).ThenBy(key).Take(MaxResults).Select(Project(parameter));
+    }
+
+    private IQueryable<KeyValuePair<TKey, string?>> Display(DbContext context, List<TKey> keys)
+    {
+        var parameter = Expression.Parameter(typeof(TTarget), "t");
+        var box = Expression.Field(Expression.Constant(new StrongBox<List<TKey>>(keys)), nameof(StrongBox<List<TKey>>.Value));
+        var contains = Expression.Call(typeof(Enumerable), nameof(Enumerable.Contains), [typeof(TKey)], box, Key(parameter));
+        return context.Set<TTarget>().AsNoTracking().Where(Expression.Lambda<Func<TTarget, bool>>(contains, parameter)).Select(Project(parameter));
+    }
+
+    private MethodCallExpression Key(ParameterExpression parameter) =>
+        Expression.Call(EfProperty, parameter, Expression.Constant(PrincipalKey ?? throw new InvalidOperationException("The reference was not checked against the model.")));
+
+    private Expression<Func<TTarget, KeyValuePair<TKey, string?>>> Project(ParameterExpression parameter) =>
+        Expression.Lambda<Func<TTarget, KeyValuePair<TKey, string?>>>(Expression.New(Pair, Key(parameter), AdminEntityExpressions.Bind(display, parameter)), parameter);
+}

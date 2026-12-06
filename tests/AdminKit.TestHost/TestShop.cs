@@ -145,6 +145,11 @@ public sealed class TestShopDbContext(DbContextOptions<TestShopDbContext> option
             p.OwnsMany(x => x.Labels, l => l.ToTable("product_labels"));
         });
         modelBuilder.Entity<Variant>().ToTable("variants");
+        modelBuilder.Entity<Supplier>(s =>
+        {
+            s.ToTable("suppliers");
+            s.Property(x => x.Name).HasMaxLength(80);
+        });
     }
 }
 
@@ -189,6 +194,9 @@ public static class TestShop
     /// <summary>The ID of the first product.</summary>
     public static readonly Guid Lamp = Guid.Parse("00000000-0000-0000-0000-000000000001");
 
+    /// <summary>The ID of the first supplier.</summary>
+    public static readonly Guid Acme = Guid.Parse("00000000-0000-0000-0000-00000000a001");
+
     /// <summary>The ID of a product that is soft-deleted.</summary>
     public static readonly Guid DeletedProduct = Guid.Parse("00000000-0000-0000-0000-0000000000de");
 
@@ -198,6 +206,7 @@ public static class TestShop
             ?? throw new InvalidOperationException("The setting AdminKit:Entities needs ConnectionStrings:AdminKit.");
         var delay = TimeSpan.FromSeconds(configuration.GetValue("AdminKit:EntityDelaySeconds", 0));
         services.AddDbContextPool<TestShopDbContext>(o => o.UseNpgsql(connectionString));
+        services.AddScoped<SupplierCommands>();
         services.AddDbContextFactory<TestLedgerDbContext>(o =>
         {
             // The host default NoTracking: a write must still save (the scope guard tracks its row).
@@ -270,8 +279,21 @@ public static class TestShop
                 e.DisplayName = "Ledger lines";
                 e.Operations = AdminEntityOperations.Read | AdminEntityOperations.Create | AdminEntityOperations.Update;
                 e.Column(x => x.Id).Sort();
-                e.Column(x => x.LedgerEntryId);
-                e.Field(x => x.LedgerEntryId);
+                e.Column(x => x.LedgerEntryId).Label("Entry");
+                e.Field(x => x.LedgerEntryId).Label("Entry").Reference<LedgerEntry>(x => x.Text);
+            })
+            .AddEntity<TestShopDbContext, Supplier>("supplier", e =>
+            {
+                // A Clean Architecture host: the writes go through the handler and the commands.
+                e.DisplayName = "Suppliers";
+                e.Operations = AdminEntityOperations.Read | AdminEntityOperations.Create | AdminEntityOperations.Update | AdminEntityOperations.Delete;
+                e.Title(x => x.Name);
+                e.SoftDelete(x => x.Archived);
+                e.Column(x => x.Name).Search().Sort();
+                e.Column(x => x.Email);
+                e.Field(x => x.Name).Required().AuditValues();
+                e.Field(x => x.Email).MaxLength(120);
+                e.UseHandler<SupplierAdminHandler>();
             });
     }
 
@@ -313,6 +335,7 @@ public static class TestShop
             new Product { Id = InternalProduct, Name = "Hidden prototype", Status = ProductStatus.Active, Price = 1m, Internal = true, UpdatedAt = time.AddDays(2), Warehouse = new Address { City = "Oslo" } },
             new Product { Id = DeletedProduct, Name = "Old stool", Status = ProductStatus.Retired, Price = 5m, UpdatedAt = time.AddDays(3), DeletedAt = time.AddDays(4), Warehouse = new Address { City = "Rome" } });
         await shop.SaveChangesAsync();
+        await shop.Database.ExecuteSqlRawAsync("INSERT INTO app.suppliers (\"Id\", \"Name\", \"Email\", \"Archived\") VALUES ('00000000-0000-0000-0000-00000000a001', 'Acme', 'orders@example.com', false), ('00000000-0000-0000-0000-00000000a0de', 'Gone Ltd', NULL, true)");
 
         for (var i = 1; i <= 30; i++)
         {

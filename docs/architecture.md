@@ -1192,8 +1192,9 @@ Data Protection reads `AdminKitOptions` during their validation. Guide:
 The host registers its own EF Core entities in code (#14, ADR-0011, host guide
 [entities.md](entities.md), plan [plans/entity-crud.md](plans/entity-crud.md)). PR 1 of #14 has the
 reads: the registration, the start checks, the list and the detail page. PR 2 has the form, the
-validation and the EF write path (create, update, delete, soft delete) with the audit. Actions,
-CSV export and the write handler follow.
+validation and the EF write path (create, update, delete, soft delete) with the audit. PR 3 has
+the write handler `IAdminEntityHandler<TEntity>`, the reference field and the lat/lng inputs.
+Actions and CSV export follow.
 
 ```csharp
 builder.Services.AddAdminKit(o => o.UseNpgsql(cs))
@@ -1283,6 +1284,28 @@ builder.Services.AddAdminKit(o => o.UseNpgsql(cs))
   `{ "title": ... }` only. A create has no target ID in the attempted entry; the result entry gets
   the new key through `AdminAuditResult.Created`. Form messages and values of other fields are
   never audited.
+- **Write handler.** `e.UseHandler<THandler>()` registers `THandler` as a keyed scoped
+  `IAdminEntityHandler<TEntity>` (key: the entity key; E8 checks the registration and a write
+  operation). With a handler the runtime never writes through the context: after the same input
+  and permission checks, it runs the scope guard as an untracked read (a missing row: `NotFound`,
+  no handler call), reads the `before` values from that row, calls the handler inside
+  `WriteAroundAsync` with an `AdminEntityChange<TEntity>` (ID, validated values, concurrency
+  token values, reason, `ApplyTo` over the registered setters), and after a success reads the row
+  again (untracked) for the `after` values. `AdminEntityResult` maps to the write result
+  (`Rejected` is audited `rejected`; its message shows on the form and is not audited). With a
+  handler, a member field without a public setter is writable (the handler reads `Values`) and
+  `Create` needs no parameterless constructor. Step 5 of the validation is for the EF path only.
+- **References.** `Field(p => p.ForeignKey).Reference<TTarget>(display, search)` keeps the kind
+  of the key (Id, Number or Text) and adds an `AdminEntityReference` to the member; a column with
+  the same key shares it. E5 checks that the member is a single-column foreign key to `TTarget`
+  in the model (the principal key gives the lookup property) and that the expressions translate.
+  The list and the detail page replace each key with `AdminEntityDisplay(key, text)` after the
+  page query: one untracked `WHERE key = ANY(@keys)` query per reference member, through the same
+  context and its query filters. The picker (`AdminEntityService.SearchReferenceAsync`, needs
+  `read` and `create` or `update`) runs `ILIKE` over `search` with the escaped pattern, ordered by
+  `display` and the key, at most 10 rows.
+- **Lat/lng input.** A computed `AdminLatLng` field has two number inputs on the form; the form
+  joins them to `lat, lng` and step 1 parses the pair (−90 to 90, −180 to 180; both blank is null).
 - AdminKit adds no table and no migration in schema `admin` for entities.
 
 ## UI text

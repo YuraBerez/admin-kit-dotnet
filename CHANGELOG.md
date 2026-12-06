@@ -32,6 +32,16 @@ All notable changes are listed here. The format follows
   (`entities.<key>.create|update|delete`): the changed field keys only, values for fields with
   `AdminEntityField.AuditValues()`, the row title for a delete. `uint` and `ulong` members are
   numbers.
+- Host entities, part 3 (#14): the write hook `IAdminEntityHandler<TEntity>` with
+  `AdminEntityChange<TEntity>`, `AdminEntityResult` and `AdminEntityError` in
+  `AdminKit.Abstractions`, registered with `AdminEntityOptions.UseHandler<THandler>()` (keyed
+  scoped by the entity key). With a handler, create, update and delete call the host code instead
+  of the context; AdminKit still checks the values, the permission and the scope of the row, and
+  audits (`rejected` for a refused change). A member field without a public setter is then
+  writable and `Create` needs no parameterless constructor. `AdminEntityField.Reference<TTarget>(display, search)`
+  shows a foreign key as the display text of the target row (list, detail page) and as a search
+  select on the form (10 matches); the start checks the foreign key. A computed `AdminLatLng`
+  field now has two number inputs (latitude, longitude) on the form.
 - `AdminAuditResult.Created(targetId, after, reason)` and `AdminAuditResult.TargetId`: a call in
   `WriteAroundAsync` that makes a new object gives its ID to the result entry.
 - The module ID and the route segment `entities` are reserved for the built-in module of the host

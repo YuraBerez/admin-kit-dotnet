@@ -71,6 +71,22 @@ internal interface IAdminEntityService
     /// <exception cref="AdminForbiddenException">The admin may not delete rows.</exception>
     /// <exception cref="AdminEntityException">The database call failed or did not answer in time.</exception>
     Task<AdminEntityWriteResult> DeleteAsync(AdminEntity entity, string id, string reason, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// The choices of the reference picker of a field: the first <see cref="AdminEntityReference.MaxResults"/>
+    /// target rows whose search text contains <paramref name="text"/> (the first rows for blank text),
+    /// in display order. Needs <c>entities.&lt;key&gt;.read</c> and <c>.create</c> or <c>.update</c>
+    /// (the picker is a part of the form). Not audited.
+    /// </summary>
+    /// <param name="entity">The entity.</param>
+    /// <param name="field">The key of a field with a reference that the form can write.</param>
+    /// <param name="text">The search text (at most 200 characters), or null.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>The choices.</returns>
+    /// <exception cref="ArgumentException">The field has no reference or cannot be written, or the text is too long.</exception>
+    /// <exception cref="AdminForbiddenException">The admin may not read the entity, or may not create or update rows.</exception>
+    /// <exception cref="AdminEntityException">The database call failed or did not answer in time.</exception>
+    Task<IReadOnlyList<AdminEntityOption>> SearchReferenceAsync(AdminEntity entity, string field, string? text, CancellationToken cancellationToken = default);
 }
 
 /// <summary>
@@ -170,6 +186,38 @@ internal sealed partial class AdminEntityService(
         await EnsureAsync(entity, AdminEntityVerbs.Delete, cancellationToken).ConfigureAwait(false);
         var write = new AdminEntityWrite(id, new Dictionary<string, object?>(StringComparer.Ordinal), null, trimmed);
         return await CallAsync(entity, "delete", (services, ct) => entity.DeleteAsync(services, write, ct), cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<IReadOnlyList<AdminEntityOption>> SearchReferenceAsync(AdminEntity entity, string field, string? text, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(entity);
+        if (entity.Field(field) is not { Reference: not null } member || !(member.CanWrite(create: true) && entity.Has(AdminEntityOperations.Create) || member.CanWrite(create: false) && entity.Has(AdminEntityOperations.Update)))
+        {
+            throw new ArgumentException($"'{field}' is not a reference field that the form can write.", nameof(field));
+        }
+
+        var search = string.IsNullOrWhiteSpace(text) ? null : text.Trim();
+        if (search is { Length: > AdminEntityQuery.MaxSearchLength })
+        {
+            throw new ArgumentException($"The search text must be at most {AdminEntityQuery.MaxSearchLength} characters.", nameof(text));
+        }
+
+        await authorization.EnsurePermissionAsync(entity.Permission(AdminEntityVerbs.Read), cancellationToken).ConfigureAwait(false);
+        var verbs = new[] { (AdminEntityOperations.Create, AdminEntityVerbs.Create), (AdminEntityOperations.Update, AdminEntityVerbs.Update) }
+            .Where(v => entity.Has(v.Item1)).Select(v => v.Item2).ToList();
+        var allowed = false;
+        foreach (var verb in verbs)
+        {
+            allowed = allowed || await authorization.HasPermissionAsync(entity.Permission(verb), cancellationToken).ConfigureAwait(false);
+        }
+
+        if (!allowed)
+        {
+            // Throws with the reason (missing permission or no two-factor session).
+            await authorization.EnsurePermissionAsync(entity.Permission(verbs[^1]), cancellationToken).ConfigureAwait(false);
+        }
+
+        return await CallAsync(entity, "reference", (services, ct) => entity.SearchReferenceAsync(services, member, search, ct), cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>The longest reason of a write.</summary>
