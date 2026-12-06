@@ -1581,4 +1581,24 @@
     <value>The row is restored.</value>
     <comment>Message after a restore action on a row.</comment>
   </data>
+  <data name="EntityFieldLat" xml:space="preserve">
+    <value>{0}: latitude</value>
+    <comment>Label of the first input of a pair of map coordinates; {0} is the field label.</comment>
+  </data>
+  <data name="EntityFieldLng" xml:space="preserve">
+    <value>{0}: longitude</value>
+    <comment>Label of the second input of a pair of map coordinates; {0} is the field label.</comment>
+  </data>
+  <data name="EntityReferenceSearch" xml:space="preserve">
+    <value>Type to search</value>
+    <comment>Placeholder of the search select of a reference field.</comment>
+  </data>
+  <data name="EntityReferenceNone" xml:space="preserve">
+    <value>No row matches.</value>
+    <comment>Text of the search select of a reference field when the search found no row.</comment>
+  </data>
+  <data name="EntityWriteRejected" xml:space="preserve">
+    <value>The change was refused.</value>
+    <comment>Message after a save that a rule of the application refused, when the rule gives no text.</comment>
+  </data>
 </root>

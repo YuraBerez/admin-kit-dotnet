@@ -114,6 +114,23 @@ internal interface IAdminEntityService
     /// <exception cref="AdminForbiddenException">The admin may not export.</exception>
     /// <exception cref="AdminEntityException">The database call failed or did not end in time.</exception>
     Task<AdminEntityExportResult> ExportAsync(AdminEntity entity, AdminEntityQuery query, Stream output, Action? starting, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// The choices of the reference picker of a field: the first <see cref="AdminEntityReference.MaxResults"/>
+    /// target rows whose search text contains <paramref name="text"/> (the first rows for blank text),
+    /// in display order. Needs <c>entities.&lt;key&gt;.read</c> and <c>.create</c> or <c>.update</c>
+    /// (the picker is a part of the form), and <c>entities.&lt;target&gt;.read</c> when the target is
+    /// a registered entity. Not audited.
+    /// </summary>
+    /// <param name="entity">The entity.</param>
+    /// <param name="field">The key of a field with a reference that the form can write.</param>
+    /// <param name="text">The search text (at most 200 characters), or null.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>The choices.</returns>
+    /// <exception cref="ArgumentException">The field has no reference or cannot be written, or the text is too long.</exception>
+    /// <exception cref="AdminForbiddenException">The admin may not read the entity, or may not create or update rows.</exception>
+    /// <exception cref="AdminEntityException">The database call failed or did not answer in time.</exception>
+    Task<IReadOnlyList<AdminEntityOption>> SearchReferenceAsync(AdminEntity entity, string field, string? text, CancellationToken cancellationToken = default);
 }
 
 /// <summary>
@@ -154,7 +171,18 @@ internal sealed partial class AdminEntityService(
             await authorization.EnsurePermissionAsync(entity.Permission(AdminEntityVerbs.Delete), cancellationToken).ConfigureAwait(false);
         }
 
-        return await CallAsync(entity, "search", (services, ct) => entity.QueryAsync(services, query, ct), cancellationToken).ConfigureAwait(false);
+        var scoped = new AdminEntityQuery
+        {
+            Search = query.Search,
+            Filters = query.Filters,
+            SortBy = query.SortBy,
+            SortDescending = query.SortDescending,
+            PageIndex = query.PageIndex,
+            PageSize = query.PageSize,
+            Deleted = query.Deleted,
+            HiddenReferences = await HiddenAsync(entity.Columns, cancellationToken).ConfigureAwait(false),
+        };
+        return await CallAsync(entity, "search", (services, ct) => entity.QueryAsync(services, scoped, ct), cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<AdminEntityRecord?> FindAsync(AdminEntity entity, string id, CancellationToken cancellationToken = default)
@@ -168,7 +196,23 @@ internal sealed partial class AdminEntityService(
         await authorization.EnsurePermissionAsync(entity.Permission(AdminEntityVerbs.Read), cancellationToken).ConfigureAwait(false);
         var sensitive = entity.Has(AdminEntityOperations.Update)
             && await authorization.HasPermissionAsync(entity.Permission(AdminEntityVerbs.Update), cancellationToken).ConfigureAwait(false);
-        return await CallAsync(entity, "find", (services, ct) => entity.FindAsync(services, id, sensitive, ct), cancellationToken).ConfigureAwait(false);
+        var hidden = await HiddenAsync(entity.DetailMembers, cancellationToken).ConfigureAwait(false);
+        return await CallAsync(entity, "find", (services, ct) => entity.FindAsync(services, id, sensitive, ct, hidden), cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>The references of the members whose registered target entity the admin may not read.</summary>
+    private async Task<IReadOnlySet<AdminEntityReference>> HiddenAsync(IEnumerable<AdminEntityMember> members, CancellationToken cancellationToken)
+    {
+        var hidden = new HashSet<AdminEntityReference>();
+        foreach (var reference in AdminEntity.RegisteredReferences(members))
+        {
+            if (!await authorization.HasPermissionAsync(reference.Target!.Permission(AdminEntityVerbs.Read), cancellationToken).ConfigureAwait(false))
+            {
+                hidden.Add(reference);
+            }
+        }
+
+        return hidden;
     }
 
     public async Task<AdminEntityWriteResult> CreateAsync(AdminEntity entity, IReadOnlyDictionary<string, object?> values, string? reason, CancellationToken cancellationToken = default)
@@ -267,6 +311,16 @@ internal sealed partial class AdminEntityService(
         Check(entity, query);
         await EnsureExportAsync(entity, query, cancellationToken).ConfigureAwait(false);
 
+        // As on the list: a reference whose target entity the admin may not read has no display text.
+        query = new AdminEntityQuery
+        {
+            Search = query.Search,
+            Filters = query.Filters,
+            SortBy = query.SortBy,
+            SortDescending = query.SortDescending,
+            Deleted = query.Deleted,
+            HiddenReferences = await HiddenAsync(entity.ExportColumns, cancellationToken).ConfigureAwait(false),
+        };
         var columns = entity.ExportColumns;
         var header = columns.Select(c => entityValues.Label(entity, c.Label)).ToList();
         await using var scope = scopes.CreateAsyncScope();
@@ -295,6 +349,44 @@ internal sealed partial class AdminEntityService(
             LogFailed(logger, entity.Key, "export", ex);
             throw new AdminEntityException(entity.Key, "export", timedOut: false, ex);
         }
+    }
+
+    public async Task<IReadOnlyList<AdminEntityOption>> SearchReferenceAsync(AdminEntity entity, string field, string? text, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(entity);
+        if (entity.Field(field) is not { Reference: not null } member || !(member.CanWrite(create: true) && entity.Has(AdminEntityOperations.Create) || member.CanWrite(create: false) && entity.Has(AdminEntityOperations.Update)))
+        {
+            throw new ArgumentException($"'{field}' is not a reference field that the form can write.", nameof(field));
+        }
+
+        var search = string.IsNullOrWhiteSpace(text) ? null : text.Trim();
+        if (search is { Length: > AdminEntityQuery.MaxSearchLength })
+        {
+            throw new ArgumentException($"The search text must be at most {AdminEntityQuery.MaxSearchLength} characters.", nameof(text));
+        }
+
+        await authorization.EnsurePermissionAsync(entity.Permission(AdminEntityVerbs.Read), cancellationToken).ConfigureAwait(false);
+        var verbs = new[] { (AdminEntityOperations.Create, AdminEntityVerbs.Create), (AdminEntityOperations.Update, AdminEntityVerbs.Update) }
+            .Where(v => entity.Has(v.Item1)).Select(v => v.Item2).ToList();
+        var allowed = false;
+        foreach (var verb in verbs)
+        {
+            allowed = allowed || await authorization.HasPermissionAsync(entity.Permission(verb), cancellationToken).ConfigureAwait(false);
+        }
+
+        if (!allowed)
+        {
+            // Throws with the reason (missing permission or no two-factor session).
+            await authorization.EnsurePermissionAsync(entity.Permission(verbs[^1]), cancellationToken).ConfigureAwait(false);
+        }
+
+        // A registered target: the picker shows its rows, so the admin needs its read permission too.
+        if (member.Reference.Target is { } target)
+        {
+            await authorization.EnsurePermissionAsync(target.Permission(AdminEntityVerbs.Read), cancellationToken).ConfigureAwait(false);
+        }
+
+        return await CallAsync(entity, "reference", (services, ct) => entity.SearchReferenceAsync(services, member, search, ct), cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>The longest reason of a write.</summary>

@@ -1193,9 +1193,9 @@ Data Protection reads `AdminKitOptions` during their validation. Guide:
 The host registers its own EF Core entities in code (#14, ADR-0011, host guide
 [entities.md](entities.md), plan [plans/entity-crud.md](plans/entity-crud.md)). PR 1 of #14 has the
 reads: the registration, the start checks, the list and the detail page. PR 2 has the form, the
-validation and the EF write path (create, update, delete, soft delete) with the audit. PR 4 has
-the actions on entity rows, the deleted rows with restore, and the CSV export. The write handler
-follows.
+validation and the EF write path (create, update, delete, soft delete) with the audit. PR 3 has
+the write handler `IAdminEntityHandler<TEntity>`, the reference field and the lat/lng inputs.
+PR 4 has the actions on entity rows, the deleted rows with restore, and the CSV export.
 
 ```csharp
 builder.Services.AddAdminKit(o => o.UseNpgsql(cs))
@@ -1285,6 +1285,34 @@ builder.Services.AddAdminKit(o => o.UseNpgsql(cs))
   `{ "title": ... }` only. A create has no target ID in the attempted entry; the result entry gets
   the new key through `AdminAuditResult.Created`. Form messages and values of other fields are
   never audited.
+- **Write handler.** `e.UseHandler<THandler>()` registers `THandler` as a keyed scoped
+  `IAdminEntityHandler<TEntity>` (key: the entity key; E8 checks the registration and a write
+  operation). With a handler the runtime never writes through the context: after the same input
+  and permission checks, it runs the scope guard as an untracked read (a missing row: `NotFound`,
+  no handler call), reads the `before` values from that row, calls the handler inside
+  `WriteAroundAsync` with an `AdminEntityChange<TEntity>` (ID, validated values, concurrency
+  token values, reason, `ApplyTo` over the registered setters), and after a success reads the row
+  again (untracked) for the `after` values. `AdminEntityResult` maps to the write result
+  (`Rejected` is audited `rejected`; its message shows on the form and is not audited). A failure
+  of the read after a success (own 5-second limit, not the call token) gives the keys-only shape
+  with `"after_values": "unavailable"`, never a failed write. With a handler, a member field
+  without a public setter is writable only with `.Editable()` (the handler reads `Values`), and
+  `Create` needs no parameterless constructor. Step 5 of the validation is for the EF path only.
+- **References.** `Field(p => p.ForeignKey).Reference<TTarget>(display, search)` keeps the kind
+  of the key (Id, Number or Text) and adds an `AdminEntityReference` to the member; a column with
+  the same key shares it. E5 checks that the member is a single-column foreign key to `TTarget`
+  in the model (the principal key gives the lookup property) and that the expressions translate.
+  The list and the detail page replace each key with `AdminEntityDisplay(key, text)` after the
+  page query: one untracked `WHERE key = ANY(@keys)` query per reference member, through the same
+  context. When the catalog has an entity of the target type in the same context
+  (`AdminEntityReference.Target`, set when the catalog is built), the reads use its read pipeline
+  base (host filters, its `e.Query`, not soft-deleted), and the service needs
+  `entities.<target>.read`: the picker throws without it, the list and the detail page show the
+  key without the text. An unregistered target has the host query filters only. The picker (`AdminEntityService.SearchReferenceAsync`, needs
+  `read` and `create` or `update`) runs `ILIKE` over `search` with the escaped pattern, ordered by
+  `display` and the key, at most 10 rows.
+- **Lat/lng input.** A computed `AdminLatLng` field has two number inputs on the form; the form
+  joins them to `lat, lng` and step 1 parses the pair (−90 to 90, −180 to 180; both blank is null).
 - **Actions.** The runner and the action bar take the target types `AdminUserRef` and
   `AdminEntityRef(EntityKey, Id)` (`AdminActionRunner.RunAsync<TTarget>`,
   `AdminActionBar<TTarget>`). `AddEntity` adds the built-in actions (`entities.<key>.delete` bulk
@@ -1294,6 +1322,8 @@ builder.Services.AddAdminKit(o => o.UseNpgsql(cs))
   inside `WriteAroundAsync`, `IAdminEntityService.InScopeAsync` (the read pipeline base has the
   key) before the action runs; a miss is `failed` / `not_found`. The built-in delete and restore
   call the service, which guards and audits itself (`ChecksItself`), so the runner does neither.
+  With a handler the bulk delete calls `IAdminEntityHandler.DeleteAsync`; `CanRestore` is false
+  (no restore, no deleted rows), because the handler has no restore.
 - **Deleted rows.** With `e.SoftDelete(member, queryFilterName)` and `Delete`
   (`AdminEntity.CanRestore`), `AdminEntityQuery.Deleted` reads `IgnoreQueryFilters([name])` →
   `e.Query` → deleted only. It needs `entities.<key>.delete` too. The restore guard uses the same
@@ -1306,7 +1336,9 @@ builder.Services.AddAdminKit(o => o.UseNpgsql(cs))
   expired, or of another session or entity), and `ExportAsync` checks the permissions again (403),
   then streams in a new DI scope inside `WriteAroundAsync` with `e.ExportTimeout`:
   `AsAsyncEnumerable()` over the list pipeline without paging, `Take(ExportMaxRows + 1)`, the
-  list columns without sensitive members. `AdminEntityCsv` writes RFC 4180 with a BOM and the
+  list columns without sensitive members. Reference columns get their display texts in batches of
+  500 rows from a second context (new DI scope; the export reader keeps the first connection),
+  with the hidden references of the admin as on the list. `AdminEntityCsv` writes RFC 4180 with a BOM and the
   CSV injection rule by cell origin. A failure after the first byte aborts the response.
 - AdminKit adds no table and no migration in schema `admin` for entities.
 

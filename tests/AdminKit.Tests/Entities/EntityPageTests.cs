@@ -79,6 +79,17 @@ internal sealed class FakeEntityService : IAdminEntityService
     public Task<AdminEntityExportResult> ExportAsync(AdminEntity entity, AdminEntityQuery query, Stream output, Action? starting, CancellationToken cancellationToken = default) =>
         throw new NotSupportedException();
 
+    /// <summary>The reference searches: the field key and the text.</summary>
+    public List<(string Field, string? Text)> ReferenceSearches { get; } = [];
+
+    public Func<string?, IReadOnlyList<AdminEntityOption>> Options { get; set; } = _ => [];
+
+    public Task<IReadOnlyList<AdminEntityOption>> SearchReferenceAsync(AdminEntity entity, string field, string? text, CancellationToken cancellationToken = default)
+    {
+        ReferenceSearches.Add((field, text));
+        return Task.FromResult(Options(text));
+    }
+
     private Task<AdminEntityWriteResult> Write(string operation, string? id, IReadOnlyDictionary<string, object?> values, IReadOnlyList<object?>? version, string? reason)
     {
         Writes.Add((operation, id, values, version, reason));

@@ -159,6 +159,10 @@ public sealed class ShellPageStyleTests(PostgresFixture postgres) : IClassFixtur
         await CheckAsync(page, "entity-edit");
         await OpenAsync(page, origin, "entities/product/new", ".adminkit-entity-form");
         await CheckAsync(page, "entity-new");
+        await OpenAsync(page, origin, "entities/ledger_line", ".adminkit-entities");
+        await CheckAsync(page, "entity-reference-list");
+        await OpenAsync(page, origin, "entities/ledger_line/edit?id=1", ".adminkit-entity-reference");
+        await CheckAsync(page, "entity-reference-edit");
 
         // The static 404 page has the same theme, without a circuit.
         await page.GotoAsync(origin + "/admin/no-such-page");

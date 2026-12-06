@@ -8,6 +8,18 @@ All notable changes are listed here. The format follows
 
 ### Added
 
+- Host entities, part 3 (#14): the write hook `IAdminEntityHandler<TEntity>` with
+  `AdminEntityChange<TEntity>`, `AdminEntityResult` and `AdminEntityError` in
+  `AdminKit.Abstractions`, registered with `AdminEntityOptions.UseHandler<THandler>()` (keyed
+  scoped by the entity key). With a handler, create, update and delete call the host code instead
+  of the context; AdminKit still checks the values, the permission and the scope of the row, and
+  audits (`rejected` for a refused change). A member field without a public setter is then
+  writable with `AdminEntityField.Editable()`, and `Create` needs no parameterless constructor.
+  `AdminEntityField.Reference<TTarget>(display, search)` shows a foreign key as the display text
+  of the target row (list, detail page) and as a search select on the form (10 matches); the
+  start checks the foreign key. A registered target entity limits the rows to its base scope and
+  needs its read permission. A computed `AdminLatLng`
+  field now has two number inputs (latitude, longitude) on the form.
 - Host entities, part 4 (actions and export) (#14): actions on entity rows with the new target
   type `AdminEntityRef(EntityKey, Id)` and `AdminActionDefinition.EntityKey`
   (`AdminEntityOptions.AddAction(...)`, or `IAdminModuleBuilder.AddAction<AdminEntityRef>` in a
@@ -15,10 +27,12 @@ All notable changes are listed here. The format follows
   finds the row (query filters, `e.Query`, not soft-deleted); else the target is failed with
   `not_found`. The list has a selection column, a bulk bar and row bars, the detail page a row
   bar. Built-in bulk action `entities.<key>.delete`. With a named soft-delete filter: a "Show
-  deleted" switch on the list and the row action `entities.<key>.restore` (audited). CSV export:
+  deleted" switch on the list and the row action `entities.<key>.restore` (audited; not for an
+  entity with a handler, whose bulk delete calls the handler). CSV export:
   `AdminEntityOptions.ExportMaxRows` (default 100,000) and `ExportTimeout` (default 5 minutes),
   a single-use ticket bound to the session, the endpoint `GET {prefix}/entities/<key>/export`,
-  RFC 4180 with a BOM, CSV injection protection by cell origin, no sensitive member, and an audit
+  RFC 4180 with a BOM, CSV injection protection by cell origin, reference display texts by the
+  rules of the list, no sensitive member, and an audit
   entry `entities.<key>.export` with counts and keys only.
 
 ### Changed

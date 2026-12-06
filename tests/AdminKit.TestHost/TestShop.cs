@@ -146,6 +146,16 @@ public sealed class TestShopDbContext(DbContextOptions<TestShopDbContext> option
             p.HasQueryFilter(TestShop.SoftDeleteFilter, x => x.DeletedAt == null);
         });
         modelBuilder.Entity<Variant>().ToTable("variants");
+        modelBuilder.Entity<Supplier>(s =>
+        {
+            s.ToTable("suppliers");
+            s.Property(x => x.Name).HasMaxLength(80);
+        });
+        modelBuilder.Entity<SupplierContact>(c =>
+        {
+            c.ToTable("supplier_contacts");
+            c.HasOne<Supplier>().WithMany().HasForeignKey(x => x.SupplierId);
+        });
     }
 }
 
@@ -190,6 +200,9 @@ public static class TestShop
     /// <summary>The ID of the first product.</summary>
     public static readonly Guid Lamp = Guid.Parse("00000000-0000-0000-0000-000000000001");
 
+    /// <summary>The ID of the first supplier.</summary>
+    public static readonly Guid Acme = Guid.Parse("00000000-0000-0000-0000-00000000a001");
+
     /// <summary>The ID of a product that is soft-deleted.</summary>
     public static readonly Guid DeletedProduct = Guid.Parse("00000000-0000-0000-0000-0000000000de");
 
@@ -201,7 +214,8 @@ public static class TestShop
         var connectionString = configuration.GetConnectionString("AdminKit")
             ?? throw new InvalidOperationException("The setting AdminKit:Entities needs ConnectionStrings:AdminKit.");
         var delay = TimeSpan.FromSeconds(configuration.GetValue("AdminKit:EntityDelaySeconds", 0));
-        services.AddDbContextPool<TestShopDbContext>(o => o.UseNpgsql(connectionString));
+        services.AddDbContextPool<TestShopDbContext>(o => o.UseNpgsql(connectionString).AddInterceptors(new UnreadableSuppliers()));
+        services.AddScoped<SupplierCommands>();
         services.AddDbContextFactory<TestLedgerDbContext>(o =>
         {
             // The host default NoTracking: a write must still save (the scope guard tracks its row).
@@ -293,8 +307,32 @@ public static class TestShop
                 e.DisplayName = "Ledger lines";
                 e.Operations = AdminEntityOperations.Read | AdminEntityOperations.Create | AdminEntityOperations.Update;
                 e.Column(x => x.Id).Sort();
-                e.Column(x => x.LedgerEntryId);
-                e.Field(x => x.LedgerEntryId);
+                e.Column(x => x.LedgerEntryId).Label("Entry");
+                e.Field(x => x.LedgerEntryId).Label("Entry").Reference<LedgerEntry>(x => x.Text);
+            })
+            .AddEntity<TestShopDbContext, Supplier>("supplier", e =>
+            {
+                // A Clean Architecture host: the writes go through the handler and the commands.
+                e.DisplayName = "Suppliers";
+                e.Operations = AdminEntityOperations.Read | AdminEntityOperations.Create | AdminEntityOperations.Update | AdminEntityOperations.Delete;
+                e.Title(x => x.Name);
+                e.SoftDelete(x => x.Archived);
+                e.Column(x => x.Name).Search().Sort();
+                e.Column(x => x.Email);
+                e.Field(x => x.Name).Required().AuditValues().Editable();
+                e.Field(x => x.Email).MaxLength(120).Editable();
+                e.Field(x => x.ChangedBy).Label("Changed by");
+                e.UseHandler<SupplierAdminHandler>();
+            })
+            .AddEntity<TestShopDbContext, SupplierContact>("supplier_contact", e =>
+            {
+                // A reference to a registered entity: its base scope (not archived) and its read permission apply.
+                e.DisplayName = "Supplier contacts";
+                e.Operations = AdminEntityOperations.Read | AdminEntityOperations.Create | AdminEntityOperations.Update | AdminEntityOperations.Export;
+                e.Column(x => x.Name);
+                e.Column(x => x.SupplierId).Label("Supplier");
+                e.Field(x => x.Name);
+                e.Field(x => x.SupplierId).Label("Supplier").Reference<Supplier>(x => x.Name);
             });
     }
 
@@ -336,6 +374,8 @@ public static class TestShop
             new Product { Id = InternalProduct, Name = "Hidden prototype", Status = ProductStatus.Active, Price = 1m, Internal = true, UpdatedAt = time.AddDays(2), Warehouse = new Address { City = "Oslo" } },
             new Product { Id = DeletedProduct, Name = "Old stool", Status = ProductStatus.Retired, Price = 5m, UpdatedAt = time.AddDays(3), DeletedAt = time.AddDays(4), Warehouse = new Address { City = "Rome" } });
         await shop.SaveChangesAsync();
+        await shop.Database.ExecuteSqlRawAsync("INSERT INTO app.suppliers (\"Id\", \"Name\", \"Email\", \"Archived\") VALUES ('00000000-0000-0000-0000-00000000a001', 'Acme', 'orders@example.com', false), ('00000000-0000-0000-0000-00000000a0de', 'Gone Ltd', NULL, true)");
+        await shop.Database.ExecuteSqlRawAsync("INSERT INTO app.supplier_contacts (\"Id\", \"SupplierId\", \"Name\") VALUES (1, '00000000-0000-0000-0000-00000000a001', 'Ann'), (2, '00000000-0000-0000-0000-00000000a0de', 'Bob')");
 
         for (var i = 1; i <= 30; i++)
         {

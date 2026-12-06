@@ -8,7 +8,8 @@ namespace AdminKit.Entities;
 /// <c>entities.&lt;key&gt;.restore</c> on a deleted row (<see cref="AdminEntity.CanRestore"/>), both
 /// with the permission <c>entities.&lt;key&gt;.delete</c>, a confirmation and a reason. They call
 /// <see cref="IAdminEntityService"/>, which checks the permissions again, applies the scope guard
-/// and writes the audit entries; so the runner neither guards nor audits them
+/// and writes the audit entries (a delete of an entity with a handler calls the handler; an entity
+/// with a handler has no restore, see <see cref="AdminEntity.CanRestore"/>); so the runner neither guards nor audits them
 /// (<see cref="AdminActionDefinition{TTarget}.ChecksItself"/>).
 /// </summary>
 internal static class AdminEntityActions
@@ -56,7 +57,8 @@ internal static class AdminEntityActions
             AdminEntityWriteStatus.Succeeded => AdminActionResult.Success(message: successKey),
             AdminEntityWriteStatus.NotFound => AdminActionResult.Failure("EntityWriteNotFound"),
             AdminEntityWriteStatus.InUse => AdminActionResult.Failure("EntityWriteInUse"),
-            AdminEntityWriteStatus.Conflict => AdminActionResult.Failure("EntityWriteConflict"),
+            AdminEntityWriteStatus.Conflict => AdminActionResult.Failure(result.Message ?? "EntityWriteConflict"),
+            AdminEntityWriteStatus.Rejected => AdminActionResult.Failure(result.Message ?? "EntityWriteRejected"),
             AdminEntityWriteStatus.Duplicate => AdminActionResult.Failure("EntityWriteDuplicate"),
             _ => AdminActionResult.Failure("EntityWriteInvalid"),
         };

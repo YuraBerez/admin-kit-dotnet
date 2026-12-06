@@ -112,6 +112,12 @@ internal sealed class AdminEntityMember
     /// <summary>The setter of a computed field (<c>Field(key, get, set)</c>): entity, value.</summary>
     public Action<object, object?>? ComputedSetter { get; set; }
 
+    /// <summary>True when <see cref="Write"/> can set the value: a computed setter, or a member with a public setter.</summary>
+    public bool CanSet => ComputedSetter is not null || (Path is { } p && p[^1] is PropertyInfo { SetMethod.IsPublic: true });
+
+    /// <summary>The target of a foreign key field (<c>.Reference&lt;TTarget&gt;(display, search)</c>), or null. A column shares the reference of the field with its key.</summary>
+    public AdminEntityReference? Reference { get; set; }
+
     /// <summary>The DataAnnotations of the member property (none for a computed field).</summary>
     public IReadOnlyList<ValidationAttribute> Attributes { get; }
 
@@ -132,6 +138,9 @@ internal sealed class AdminEntityMember
 
     /// <summary>The message of <see cref="RulePattern"/>, or null for the default message.</summary>
     public string? PatternMessage { get; set; }
+
+    /// <summary><c>.Editable()</c>: with a handler, a member without a public setter is written through the handler.</summary>
+    public bool Editable { get; set; }
 
     /// <summary><c>.Multiline()</c>: a text area on the form.</summary>
     public bool Multiline { get; set; }
@@ -392,6 +401,13 @@ internal static class AdminEntityExpressions
 
         steps.Add(Expression.Assign(Expression.Property(current, last), Expression.Convert(value, last.PropertyType)));
         return Expression.Lambda<Action<object, object?>>(Expression.Block(locals, steps), entity, value).Compile();
+    }
+
+    /// <summary>An <c>ILIKE</c> pattern for "contains <paramref name="text"/>": <c>%</c>, <c>_</c> and <c>\</c> are escaped with <c>\</c>.</summary>
+    public static string LikePattern(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        return "%" + text.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("%", "\\%", StringComparison.Ordinal).Replace("_", "\\_", StringComparison.Ordinal) + "%";
     }
 
     /// <summary>The body of <paramref name="lambda"/> with its parameter replaced by <paramref name="parameter"/> (a parameter or any expression of its type).</summary>

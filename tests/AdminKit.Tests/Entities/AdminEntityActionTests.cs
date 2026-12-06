@@ -49,6 +49,20 @@ public sealed class AdminEntityActionTests
     }
 
     [Fact]
+    public async Task An_entity_with_a_handler_has_the_bulk_delete_but_no_restore_and_no_deleted_rows()
+    {
+        await using var kit = Kit(e =>
+        {
+            e.SoftDelete(p => p.DeletedAt, "SoftDelete");
+            e.UseHandler<ItemHandler>();
+        });
+
+        Assert.Empty(kit.StartErrors());
+        Assert.False(kit.Catalog.Find("item")!.CanRestore);
+        Assert.Equal(["entities.item.delete", "entities.item.publish"], kit.Services.GetRequiredService<AdminModuleCatalog>().Actions.Select(a => a.Action.Id));
+    }
+
+    [Fact]
     public async Task The_start_checks_the_id_the_entity_key_and_the_export_limits()
     {
         await using var kit = new EntityTestKit(b => b
@@ -190,6 +204,8 @@ public sealed class AdminEntityActionTests
     [InlineData("conflict", false, "EntityWriteConflict")]
     [InlineData("duplicate", false, "EntityWriteDuplicate")]
     [InlineData("invalid", false, "EntityWriteInvalid")]
+    [InlineData("rejected", false, "Open orders.")]
+    [InlineData("rejected_default", false, "EntityWriteRejected")]
     public void A_write_result_maps_to_an_action_result(string status, bool succeeded, string message)
     {
         var result = status switch
@@ -198,6 +214,8 @@ public sealed class AdminEntityActionTests
             "not_found" => AdminEntityWriteResult.NotFound(),
             "conflict" => AdminEntityWriteResult.Conflict(),
             "duplicate" => AdminEntityWriteResult.Duplicate(),
+            "rejected" => AdminEntityWriteResult.Rejected("Open orders."),
+            "rejected_default" => AdminEntityWriteResult.Rejected(null!),
             _ => AdminEntityWriteResult.Invalid(new Dictionary<string, string>()),
         };
 
@@ -236,4 +254,13 @@ public sealed class AdminEntityActionTests
 
         public string CorrelationId => "c";
     }
+}
+
+public sealed class ItemHandler : IAdminEntityHandler<ShopItem>
+{
+    public Task<AdminEntityResult> CreateAsync(AdminEntityChange<ShopItem> change, CancellationToken cancellationToken) => Task.FromResult(AdminEntityResult.Success("1"));
+
+    public Task<AdminEntityResult> UpdateAsync(AdminEntityChange<ShopItem> change, CancellationToken cancellationToken) => Task.FromResult(AdminEntityResult.Success());
+
+    public Task<AdminEntityResult> DeleteAsync(AdminEntityChange<ShopItem> change, CancellationToken cancellationToken) => Task.FromResult(AdminEntityResult.Success());
 }

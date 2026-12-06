@@ -59,6 +59,20 @@ public sealed class ShopFixed(string code)
     public string Name { get; set; } = string.Empty;
 }
 
+/// <summary>A domain-style entity: private setters and a private constructor (written only through a handler).</summary>
+public sealed class ShopLocked
+{
+    private ShopLocked()
+    {
+    }
+
+    public int Id { get; private set; }
+
+    public string Name { get; private set; } = string.Empty;
+
+    public uint Version { get; private set; }
+}
+
 public sealed class ShopPlace
 {
     public string City { get; set; } = string.Empty;
@@ -102,6 +116,7 @@ public sealed class ShopDbContext(DbContextOptions<ShopDbContext> options) : DbC
         });
         modelBuilder.Entity<ShopPair>().HasKey(x => new { x.A, x.B });
         modelBuilder.Entity<ShopFixed>().HasKey(x => x.Code);
+        modelBuilder.Entity<ShopLocked>().Property(x => x.Version).IsConcurrencyToken().ValueGeneratedOnAddOrUpdate();
     }
 }
 

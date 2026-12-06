@@ -99,7 +99,7 @@ internal sealed class AdminEntityExportTickets(TimeProvider time)
 /// (OWASP): by the origin of the cell, not by its CLR type. A number, a time, a Boolean, a Guid and
 /// a pair of numbers that AdminKit formats itself are invariant text and are never changed (a
 /// negative number keeps its sign). Every other cell (text, enum names, JSON text, a computed
-/// string, the header labels) gets a <c>'</c> before a formula start (<c>=</c>, <c>+</c>,
+/// string, the display text of a reference, the header labels) gets a <c>'</c> before a formula start (<c>=</c>, <c>+</c>,
 /// <c>-</c>, <c>@</c>, a tab or a carriage return) at the start of the value and after each
 /// <c>,</c> or <c>;</c> in it, so no part of the value starts a formula when a spreadsheet splits
 /// the cell on either separator.
@@ -162,6 +162,9 @@ internal static class AdminEntityCsv
                 : (t.Kind == DateTimeKind.Local ? t.ToUniversalTime() : t).ToString("yyyy-MM-dd'T'HH:mm:ss.FFFFFFF'Z'", CultureInfo.InvariantCulture),
             DateOnly or TimeOnly or Guid or AdminLatLng => AdminEntityValues.Invariant(value)!,
             sbyte or byte or short or ushort or int or uint or long or ulong or float or double or decimal => ((IFormattable)value).ToString(null, CultureInfo.InvariantCulture),
+            // A reference: the display text of the target is host text; without a text, the key.
+            AdminEntityDisplay { Text: { } text } => Text(text),
+            AdminEntityDisplay reference => Cell(member, reference.Key),
             JsonDocument d => Text(d.RootElement.GetRawText()),
             JsonElement e => Text(e.GetRawText()),
 

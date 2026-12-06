@@ -1,4 +1,5 @@
 using AdminKit.Authorization;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
 
 namespace AdminKit.Entities;
@@ -85,13 +86,17 @@ internal abstract class AdminEntity
 
     /// <summary>
     /// True when the list can show the deleted rows and a row can be restored: a soft delete with a
-    /// named host query filter, and the Delete operation. Without a filter name AdminKit never
-    /// ignores the host query filters.
+    /// named host query filter, the Delete operation, and no handler (a restore is a write, and
+    /// <see cref="IAdminEntityHandler{TEntity}"/> has no restore). Without a filter name AdminKit
+    /// never ignores the host query filters.
     /// </summary>
-    public bool CanRestore => SoftDelete is not null && SoftDeleteFilter is not null && Has(AdminEntityOperations.Delete);
+    public bool CanRestore => SoftDelete is not null && SoftDeleteFilter is not null && Has(AdminEntityOperations.Delete) && !HasHandler;
 
     /// <summary>The columns of the CSV export: the list columns without the sensitive members.</summary>
     public IReadOnlyList<AdminEntityMember> ExportColumns => [.. Columns.Where(c => !c.Sensitive)];
+
+    /// <summary>True when the writes go to a host <see cref="IAdminEntityHandler{TEntity}"/> (keyed by the entity key) instead of the context.</summary>
+    public bool HasHandler { get; private protected set; }
 
     /// <summary>The fields that the form can write on create (<paramref name="create"/>) or on update, in registration order.</summary>
     public IEnumerable<AdminEntityMember> WritableFields(bool create) => Fields.Where(f => f.CanWrite(create));
@@ -130,8 +135,19 @@ internal abstract class AdminEntity
     /// <summary>One page of rows. The query was checked by the service.</summary>
     public abstract Task<AdminEntityPage> QueryAsync(IServiceProvider services, AdminEntityQuery query, CancellationToken cancellationToken);
 
-    /// <summary>The row with the key, or null. <paramref name="sensitive"/>: load the values of sensitive members.</summary>
-    public abstract Task<AdminEntityRecord?> FindAsync(IServiceProvider services, string id, bool sensitive, CancellationToken cancellationToken);
+    /// <summary>
+    /// The row with the key, or null. <paramref name="sensitive"/>: load the values of sensitive
+    /// members. <paramref name="hidden"/>: the references whose target the admin may not read (the
+    /// key shows without its display text).
+    /// </summary>
+    public abstract Task<AdminEntityRecord?> FindAsync(IServiceProvider services, string id, bool sensitive, CancellationToken cancellationToken, IReadOnlySet<AdminEntityReference>? hidden = null);
+
+    /// <summary>The untracked rows of the read pipeline base (host query filters, <c>e.Query</c>, not soft-deleted) in <paramref name="context"/>, a context of <see cref="ContextType"/>.</summary>
+    public abstract IQueryable ReadableRows(DbContext context);
+
+    /// <summary>The references of <paramref name="members"/> whose target is a registered entity (each once).</summary>
+    public static IEnumerable<AdminEntityReference> RegisteredReferences(IEnumerable<AdminEntityMember> members) =>
+        members.Select(m => m.Reference).OfType<AdminEntityReference>().Where(r => r.Target is not null).Distinct();
 
     /// <summary>
     /// Creates a row from the values (checked by the service) and audits it with the audit log of
@@ -164,6 +180,9 @@ internal abstract class AdminEntity
     /// enumeration ends.
     /// </summary>
     public abstract IAsyncEnumerable<IReadOnlyList<object?>> ExportAsync(IServiceProvider services, AdminEntityQuery query, int take, CancellationToken cancellationToken);
+
+    /// <summary>The choices of the reference picker of <paramref name="field"/> (a field with a reference) for the text, or for null the first rows.</summary>
+    public abstract Task<IReadOnlyList<AdminEntityOption>> SearchReferenceAsync(IServiceProvider services, AdminEntityMember field, string? text, CancellationToken cancellationToken);
 }
 
 /// <summary>A child collection of an entity, shown read-only on the detail page.</summary>

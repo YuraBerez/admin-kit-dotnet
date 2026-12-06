@@ -54,6 +54,9 @@ public sealed class AdminEntityCsvTests
         Assert.Equal("Active", AdminEntityCsv.Cell(Member(p => p.Status), ShopStatus.Active));
         Assert.Equal("'-1", AdminEntityCsv.Cell(Member(p => p.Document), JsonDocument.Parse("-1")));
         Assert.Equal("'-1", AdminEntityCsv.Cell(Member(p => p.Document), JsonDocument.Parse("-1").RootElement));
+        Assert.Equal("'=Acme", AdminEntityCsv.Cell(Member(p => p.Id), new AdminEntityDisplay(7, "=Acme")));
+        Assert.Equal("-7", AdminEntityCsv.Cell(Member(p => p.Id), new AdminEntityDisplay(-7, null)));
+        Assert.Equal("'-x", AdminEntityCsv.Cell(Member(p => p.Name), new AdminEntityDisplay("-x", null)));
         Assert.Equal("'=cmd", AdminEntityCsv.Cell(new AdminEntityMember("c", "C", (Expression<Func<ShopItem, string>>)(p => p.Name + "x"), null), "=cmd"));
     }
 

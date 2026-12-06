@@ -261,15 +261,65 @@ public sealed class EntityActionTests(PostgresFixture postgres) : IClassFixture<
             await Sql.ScalarAsync(db, "SELECT after::text FROM admin.audit_entries WHERE action = 'entities.product.export' AND outcome = 'succeeded'"));
     }
 
-    private static async Task<string> TicketAsync(TestHostFactory host, Guid admin, AdminEntityQuery query)
+    [Fact]
+    public async Task The_bulk_delete_of_an_entity_with_a_handler_goes_through_the_handler_after_the_scope_guard()
     {
-        await using var scope = Circuit(host, admin);
-        var (rows, product) = Service(scope);
-        return await rows.PrepareExportAsync(product, query);
+        const string Acme = "00000000-0000-0000-0000-00000000a001";
+        const string Gone = "00000000-0000-0000-0000-00000000a0de";
+        var db = await MigratedDatabaseAsync();
+        await using var host = Host(db);
+        await using var scope = Circuit(host, await RoleRows.AdminWithAsync(db, "entities.supplier.read", "entities.supplier.delete"));
+        var runner = scope.ServiceProvider.GetRequiredService<AdminActionRunner>();
+
+        var kept = await runner.RunBulkAsync<AdminEntityRef>("entities.supplier.delete", [new("supplier", Acme)], "Keep");
+        var bulk = await runner.RunBulkAsync<AdminEntityRef>("entities.supplier.delete", [new("supplier", Acme), new("supplier", Gone)], "duplicates");
+
+        Assert.Equal((AdminActionStatus.Failed, "A supplier with open orders cannot be archived."), (kept.Runs[0].Status, kept.Runs[0].Message));
+        Assert.Equal([AdminActionStatus.Succeeded, AdminActionStatus.Failed], bulk.Runs.Select(r => r.Status));
+        Assert.Equal("EntityWriteNotFound", bulk.Runs[1].Message);
+        Assert.Equal(true, await Sql.ScalarAsync(db, $"SELECT \"Archived\" FROM app.suppliers WHERE \"Id\" = '{Acme}'"));
+        Assert.Equal(
+            $"entities.supplier.delete|entities.supplier|{Acme}|Keep|failed|rejected,"
+            + $"entities.supplier.delete|entities.supplier|{Acme}|duplicates|succeeded|duplicates,"
+            + $"entities.supplier.delete|entities.supplier|{Gone}|duplicates|failed|not_found",
+            await Sql.ScalarAsync(db, Pairs));
+        Assert.DoesNotContain(scope.ServiceProvider.GetRequiredService<AdminModuleCatalog>().Actions, a => a.Action.Id == "entities.supplier.restore");
     }
 
-    private static (IAdminEntityService Rows, AdminEntity Entity) Service(AsyncServiceScope scope) =>
-        (scope.ServiceProvider.GetRequiredService<IAdminEntityService>(), scope.ServiceProvider.GetRequiredService<AdminEntityCatalog>().Find("product")!);
+    [Fact]
+    public async Task The_export_shows_the_reference_text_through_the_target_scope_and_permission_with_the_injection_rule()
+    {
+        var db = await MigratedDatabaseAsync();
+        await using var host = Host(db);
+        using var client = host.Client();
+        await Sql.ExecAsync(db, "UPDATE app.suppliers SET \"Name\" = '=Acme' WHERE \"Id\" = '00000000-0000-0000-0000-00000000a001'");
+        var withTarget = await RoleRows.AdminWithAsync(db, "entities.supplier_contact.read", "entities.supplier_contact.export", "entities.supplier.read");
+        var withoutTarget = await RoleRows.AdminWithAsync(db, "entities.supplier_contact.read", "entities.supplier_contact.export");
+
+        var shown = await CsvAsync(client, host, withTarget);
+        var hidden = await CsvAsync(client, host, withoutTarget);
+
+        // Bob's supplier is archived: outside the base scope of the supplier entity, so no text.
+        Assert.Equal("Name,Supplier\r\nAnn,'=Acme\r\nBob,00000000-0000-0000-0000-00000000a0de\r\n", shown);
+        Assert.Equal("Name,Supplier\r\nAnn,00000000-0000-0000-0000-00000000a001\r\nBob,00000000-0000-0000-0000-00000000a0de\r\n", hidden);
+
+        static async Task<string> CsvAsync(HttpClient client, TestHostFactory host, Guid admin)
+        {
+            using var response = await client.GetAsync("/admin/entities/supplier_contact/export?t=" + await TicketAsync(host, admin, new AdminEntityQuery(), "supplier_contact"), host.AdminCookie(admin, mfa: true));
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            return Encoding.UTF8.GetString((await response.Content.ReadAsByteArrayAsync())[3..]);
+        }
+    }
+
+    private static async Task<string> TicketAsync(TestHostFactory host, Guid admin, AdminEntityQuery query, string entity = "product")
+    {
+        await using var scope = Circuit(host, admin);
+        var (rows, found) = Service(scope, entity);
+        return await rows.PrepareExportAsync(found, query);
+    }
+
+    private static (IAdminEntityService Rows, AdminEntity Entity) Service(AsyncServiceScope scope, string entity = "product") =>
+        (scope.ServiceProvider.GetRequiredService<IAdminEntityService>(), scope.ServiceProvider.GetRequiredService<AdminEntityCatalog>().Find(entity)!);
 
     private static TestHostFactory Host(string db) => PipelineHost.Create("plain", connectionString: db, extra: EntityPageTests.Entities);
 
