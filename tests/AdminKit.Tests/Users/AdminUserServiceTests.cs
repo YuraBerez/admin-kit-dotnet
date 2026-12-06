@@ -92,6 +92,13 @@ public sealed class AdminUserServiceTests
 
         var ex = await Assert.ThrowsAsync<AdminUserStoreException>(() => call);
         Assert.True(ex.TimedOut);
+        // The store honors the token, but its cancellation can finish just after the timeout
+        // returns; then the scope is disposed by the background wait, a moment later.
+        for (var i = 0; i < 200 && kit.Data.Disposed == 0; i++)
+        {
+            await Task.Delay(10);
+        }
+
         Assert.Equal(1, kit.Data.Disposed);
         Assert.Contains(kit.Logs.Entries, e => e.EventId == 121 && e.Level == LogLevel.Warning);
         Assert.DoesNotContain(kit.Logs.Entries, e => e.EventId == 122);
