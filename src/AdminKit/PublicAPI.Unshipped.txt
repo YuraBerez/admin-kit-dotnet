@@ -1,3 +1,4 @@
 #nullable enable
 AdminKit.AdminEntityOptions<TEntity>.UseHandler<THandler>() -> AdminKit.AdminEntityOptions<TEntity!>!
 AdminKit.AdminEntityField<TEntity, TValue>.Reference<TTarget>(System.Linq.Expressions.Expression<System.Func<TTarget!, string?>!>! display, System.Linq.Expressions.Expression<System.Func<TTarget!, string?>!>? search = null) -> AdminKit.AdminEntityField<TEntity!, TValue>!
+AdminKit.AdminEntityField<TEntity, TValue>.Editable() -> AdminKit.AdminEntityField<TEntity!, TValue>!

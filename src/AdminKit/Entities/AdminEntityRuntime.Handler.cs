@@ -59,8 +59,7 @@ internal sealed partial class AdminEntity<TContext, TEntity>
                 }
 
                 // A create without the key of the new row: the audit gets the field keys only, the form opens the list.
-                var after = id is null ? null : await GuardAsync(context, id, tracked: false, cancellationToken).ConfigureAwait(false);
-                return AdminEntityWriteResult.Success(id, after is null ? AdminEntityAudit.Shape(this, write.Values.Keys, _ => null, values: false) : AdminEntityAudit.Shape(this, write.Values.Keys, m => m.Read(after)));
+                return AdminEntityWriteResult.Success(id, id is null ? AdminEntityAudit.Shape(this, write.Values.Keys, _ => null, values: false) : await AfterAsync(context, write, id).ConfigureAwait(false));
             case AdminEntityError.NotFound:
                 return AdminEntityWriteResult.NotFound();
             case AdminEntityError.Conflict:
@@ -87,6 +86,35 @@ internal sealed partial class AdminEntity<TContext, TEntity>
             default:
                 return AdminEntityWriteResult.Rejected(values.Message(this, result.Message ?? "EntityWriteRejected"));
         }
+    }
+
+    /// <summary>The time limit of the read after a successful handler call.</summary>
+    internal static readonly TimeSpan AfterReadTimeout = TimeSpan.FromSeconds(5);
+
+    /// <summary>
+    /// The <c>after</c> shape of a successful handler call: the values of a second read. The handler
+    /// already wrote, so a failure of this read must not make the write look failed (the admin
+    /// could repeat a create): it gives the keys only and <c>"after_values": "unavailable"</c>. The
+    /// read has its own short time limit, not the token of the call.
+    /// </summary>
+    private async Task<Dictionary<string, object?>> AfterAsync(TContext context, AdminEntityWrite write, string id)
+    {
+        try
+        {
+            using var limit = new CancellationTokenSource(AfterReadTimeout);
+            if (await GuardAsync(context, id, tracked: false, limit.Token).ConfigureAwait(false) is { } after)
+            {
+                return AdminEntityAudit.Shape(this, write.Values.Keys, m => m.Read(after));
+            }
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            var shape = AdminEntityAudit.Shape(this, write.Values.Keys, _ => null, values: false);
+            shape["after_values"] = "unavailable";
+            return shape;
+        }
+
+        return AdminEntityAudit.Shape(this, write.Values.Keys, _ => null, values: false);
     }
 
     /// <summary><see cref="AdminEntityChange{TEntity}.ApplyTo"/>: the values of the fields that have a setter.</summary>

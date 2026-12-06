@@ -83,6 +83,12 @@ internal sealed partial class AdminEntityCatalog
             CheckSensitivity(entity, errors);
         }
 
+        // A reference to a registered entity of the same context reads through its base scope.
+        foreach (var reference in entities.SelectMany(e => e.Fields.Select(f => (Entity: e, f.Reference))).Where(x => x.Reference is not null))
+        {
+            reference.Reference!.Target = entities.FirstOrDefault(t => t.EntityType == reference.Reference.TargetType && t.ContextType == reference.Entity.ContextType);
+        }
+
         return new AdminEntityCatalog(entities, errors);
     }
 

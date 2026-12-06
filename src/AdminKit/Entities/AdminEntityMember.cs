@@ -139,6 +139,9 @@ internal sealed class AdminEntityMember
     /// <summary>The message of <see cref="RulePattern"/>, or null for the default message.</summary>
     public string? PatternMessage { get; set; }
 
+    /// <summary><c>.Editable()</c>: with a handler, a member without a public setter is written through the handler.</summary>
+    public bool Editable { get; set; }
+
     /// <summary><c>.Multiline()</c>: a text area on the form.</summary>
     public bool Multiline { get; set; }
 

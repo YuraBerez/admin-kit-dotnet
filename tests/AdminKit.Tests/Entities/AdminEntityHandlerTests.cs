@@ -26,9 +26,9 @@ public sealed class AdminEntityHandlerTests
             e.DisplayName = "Locked";
             e.Operations = AdminEntityOperations.Read | AdminEntityOperations.Create | AdminEntityOperations.Update;
             e.Column(p => p.Name);
-            e.Field(p => p.Id);
-            e.Field(p => p.Name).Required();
-            e.Field(p => p.Version);
+            e.Field(p => p.Id).Editable();
+            e.Field(p => p.Name).Required().Editable();
+            e.Field(p => p.Version).Editable();
             e.UseHandler<LockedHandler>();
         }));
 
@@ -41,6 +41,92 @@ public sealed class AdminEntityHandlerTests
         Assert.Equal(AdminEntityAccess.ReadOnly, locked.Field("version")!.Access);
         await using var scope = kit.Services.CreateAsyncScope();
         Assert.IsType<LockedHandler>(scope.ServiceProvider.GetRequiredKeyedService<IAdminEntityHandler<ShopLocked>>("locked"));
+    }
+
+    [Fact]
+    public async Task With_a_handler_a_field_without_a_setter_stays_display_only_without_editable()
+    {
+        await using var kit = new EntityTestKit(b => b.AddEntity<ShopDbContext, ShopLocked>("locked", e =>
+        {
+            e.DisplayName = "Locked";
+            e.Operations = AdminEntityOperations.Read | AdminEntityOperations.Update;
+            e.Column(p => p.Name);
+            e.Field(p => p.Name);
+            e.UseHandler<LockedHandler>();
+        }));
+
+        var errors = kit.StartErrors();
+
+        Assert.Equal(AdminEntityAccess.ReadOnly, kit.Catalog.Find("locked")!.Field("name")!.Access);
+        Assert.Contains(errors, m => m.Contains("Update needs at least one field that the form can write. Mark a field without a public setter with Editable()", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Editable_needs_a_handler_and_a_member_field()
+    {
+        await using var noHandler = new EntityTestKit(b => b.AddEntity<ShopDbContext, ShopLocked>("locked", e =>
+        {
+            e.DisplayName = "Locked";
+            e.Column(p => p.Name);
+            e.Field(p => p.Name).Editable();
+        }));
+        await using var computed = new EntityTestKit(b => b.AddEntity<ShopDbContext, ShopLocked>("locked", e =>
+        {
+            e.DisplayName = "Locked";
+            e.Operations = AdminEntityOperations.Read | AdminEntityOperations.Update;
+            e.Column(p => p.Name);
+            e.Field(p => p.Name).Editable();
+            e.Field("upper", p => p.Name.ToUpperInvariant()).Editable();
+            e.UseHandler<LockedHandler>();
+        }));
+
+        Assert.Contains(noHandler.StartErrors(), m => m.Contains("the field 'name' has Editable(), which is for a member field of an entity with UseHandler", StringComparison.Ordinal));
+        Assert.Contains(computed.StartErrors(), m => m.Contains("the field 'upper' has Editable()", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_reference_to_a_registered_entity_of_the_same_context_gets_it_as_the_target()
+    {
+        await using var kit = new EntityTestKit(b => b
+            .AddEntity<ShopDbContext, ShopItem>("item", e =>
+            {
+                e.DisplayName = "Items";
+                e.Column(p => p.Name);
+            })
+            .AddEntity<ShopDbContext, ShopTag>("tag", e =>
+            {
+                e.DisplayName = "Tags";
+                e.Operations = AdminEntityOperations.Read | AdminEntityOperations.Update;
+                e.Column(t => t.ShopItemId);
+                e.Field(t => t.ShopItemId).Reference<ShopItem>(i => i.Name);
+            }));
+
+        Assert.Empty(kit.StartErrors());
+        Assert.Same(kit.Catalog.Find("item"), kit.Catalog.Find("tag")!.Field("shop_item_id")!.Reference!.Target);
+    }
+
+    [Fact]
+    public async Task The_picker_of_a_registered_target_needs_its_read_permission_too()
+    {
+        await using var kit = new EntityTestKit(b => b
+            .AddEntity<ShopDbContext, ShopItem>("item", e =>
+            {
+                e.DisplayName = "Items";
+                e.Column(p => p.Name);
+            })
+            .AddEntity<ShopDbContext, ShopTag>("tag", e =>
+            {
+                e.DisplayName = "Tags";
+                e.Operations = AdminEntityOperations.Read | AdminEntityOperations.Update;
+                e.Column(t => t.ShopItemId);
+                e.Field(t => t.ShopItemId).Reference<ShopItem>(i => i.Name);
+            }));
+        Assert.Empty(kit.StartErrors());
+        kit.Authorization.Allowed.UnionWith(["entities.tag.read", "entities.tag.update"]);
+
+        var denied = await Assert.ThrowsAsync<AdminForbiddenException>(() => Service(kit).SearchReferenceAsync(kit.Catalog.Find("tag")!, "shop_item_id", null));
+
+        Assert.Equal("entities.item.read", denied.Permission);
     }
 
     [Fact]

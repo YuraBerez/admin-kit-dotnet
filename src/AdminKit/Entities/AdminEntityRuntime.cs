@@ -61,8 +61,9 @@ internal sealed partial class AdminEntity<TContext, TEntity> : AdminEntity
         if (HasHandler)
         {
             // A handler writes through Values: a member field without a public setter can be written
-            // (the model check still makes a generated key, a token or a generated value read-only).
-            foreach (var field in Fields.Where(f => !f.IsComputed && f.Access == AdminEntityAccess.ReadOnly))
+            // when it opts in with Editable() (the model check still makes a generated key, a token or
+            // a generated value read-only). Other such fields stay display-only.
+            foreach (var field in Fields.Where(f => f.Editable && !f.IsComputed && f.Access == AdminEntityAccess.ReadOnly))
             {
                 field.Access = AdminEntityAccess.Writable;
             }
@@ -159,13 +160,15 @@ internal sealed partial class AdminEntity<TContext, TEntity> : AdminEntity
                 .ToListAsync(cancellationToken).ConfigureAwait(false);
             var hasMore = page.Count > query.PageSize;
             var values = page.Take(query.PageSize).Select(v => (Id: IdText(v[0]), Values: Mask(v.Skip(1), Columns, sensitive: false))).ToList();
-            await DisplayAsync(context, Columns, values.Select(v => v.Values).ToList(), cancellationToken).ConfigureAwait(false);
+            await DisplayAsync(context, Columns, values.Select(v => v.Values).ToList(), query.HiddenReferences, cancellationToken).ConfigureAwait(false);
             var result = values.Select(v => new AdminEntityRow(v.Id, v.Values)).ToList();
             return new AdminEntityPage(result, total, hasMore);
         }
     }
 
-    public override async Task<AdminEntityRecord?> FindAsync(IServiceProvider services, string id, bool sensitive, CancellationToken cancellationToken)
+    public override IQueryable ReadableRows(DbContext context) => Base((TContext)context);
+
+    public override async Task<AdminEntityRecord?> FindAsync(IServiceProvider services, string id, bool sensitive, CancellationToken cancellationToken, IReadOnlySet<AdminEntityReference>? hidden = null)
     {
         var (context, owned) = Required(services);
         using (owned)
@@ -204,7 +207,7 @@ internal sealed partial class AdminEntity<TContext, TEntity> : AdminEntity
 
             var title = _title is null ? null : AdminEntityValues.Invariant(values[1]);
             var shown = Mask(values.Skip(1 + extra.Count), DetailMembers, sensitive);
-            await DisplayAsync(context, DetailMembers, [shown], cancellationToken).ConfigureAwait(false);
+            await DisplayAsync(context, DetailMembers, [shown], hidden, cancellationToken).ConfigureAwait(false);
             return new AdminEntityRecord(IdText(values[0]), title, shown, children, version);
         }
     }
@@ -222,9 +225,10 @@ internal sealed partial class AdminEntity<TContext, TEntity> : AdminEntity
 
     /// <summary>
     /// Replaces the keys of the reference members in the rows with <see cref="AdminEntityDisplay"/>
-    /// values: one query for each reference member over the keys of all rows. A masked value stays masked.
+    /// values: one query for each reference member over the keys of all rows. A masked value stays
+    /// masked; a hidden reference (no read permission on its target) gets no display text.
     /// </summary>
-    private static async Task DisplayAsync(TContext context, IReadOnlyList<AdminEntityMember> members, IReadOnlyList<List<object?>> rows, CancellationToken cancellationToken)
+    private static async Task DisplayAsync(TContext context, IReadOnlyList<AdminEntityMember> members, IReadOnlyList<List<object?>> rows, IReadOnlySet<AdminEntityReference>? hidden, CancellationToken cancellationToken)
     {
         for (var i = 0; i < members.Count; i++)
         {
@@ -239,7 +243,9 @@ internal sealed partial class AdminEntity<TContext, TEntity> : AdminEntity
                 continue;
             }
 
-            var texts = await reference.DisplayAsync(context, keys, cancellationToken).ConfigureAwait(false);
+            var texts = hidden?.Contains(reference) == true
+                ? new Dictionary<object, string?>()
+                : await reference.DisplayAsync(context, keys, cancellationToken).ConfigureAwait(false);
             foreach (var row in rows)
             {
                 if (row[i] is { } key && !ReferenceEquals(key, AdminEntityValues.Masked))
@@ -549,14 +555,20 @@ internal sealed partial class AdminEntity<TContext, TEntity> : AdminEntity
             errors.Add($"{Name}: Create needs a public parameterless constructor of {typeof(TEntity).Name}.");
         }
 
+        var hint = HasHandler ? " Mark a field without a public setter with Editable() to write it through the handler." : string.Empty;
         if (Has(AdminEntityOperations.Create) && !WritableFields(create: true).Any())
         {
-            errors.Add($"{Name}: Create needs at least one field that the form can write.");
+            errors.Add($"{Name}: Create needs at least one field that the form can write.{hint}");
         }
 
         if (Has(AdminEntityOperations.Update) && !WritableFields(create: false).Any())
         {
-            errors.Add($"{Name}: Update needs at least one field that the form can write.");
+            errors.Add($"{Name}: Update needs at least one field that the form can write.{hint}");
+        }
+
+        foreach (var field in Fields.Where(f => f.Editable && (!HasHandler || f.IsComputed)))
+        {
+            errors.Add($"{Name}: the field '{field.Key}' has Editable(), which is for a member field of an entity with UseHandler.");
         }
 
         if (SoftDelete is { } member)

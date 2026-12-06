@@ -1292,8 +1292,10 @@ builder.Services.AddAdminKit(o => o.UseNpgsql(cs))
   `WriteAroundAsync` with an `AdminEntityChange<TEntity>` (ID, validated values, concurrency
   token values, reason, `ApplyTo` over the registered setters), and after a success reads the row
   again (untracked) for the `after` values. `AdminEntityResult` maps to the write result
-  (`Rejected` is audited `rejected`; its message shows on the form and is not audited). With a
-  handler, a member field without a public setter is writable (the handler reads `Values`) and
+  (`Rejected` is audited `rejected`; its message shows on the form and is not audited). A failure
+  of the read after a success (own 5-second limit, not the call token) gives the keys-only shape
+  with `"after_values": "unavailable"`, never a failed write. With a handler, a member field
+  without a public setter is writable only with `.Editable()` (the handler reads `Values`), and
   `Create` needs no parameterless constructor. Step 5 of the validation is for the EF path only.
 - **References.** `Field(p => p.ForeignKey).Reference<TTarget>(display, search)` keeps the kind
   of the key (Id, Number or Text) and adds an `AdminEntityReference` to the member; a column with
@@ -1301,7 +1303,11 @@ builder.Services.AddAdminKit(o => o.UseNpgsql(cs))
   in the model (the principal key gives the lookup property) and that the expressions translate.
   The list and the detail page replace each key with `AdminEntityDisplay(key, text)` after the
   page query: one untracked `WHERE key = ANY(@keys)` query per reference member, through the same
-  context and its query filters. The picker (`AdminEntityService.SearchReferenceAsync`, needs
+  context. When the catalog has an entity of the target type in the same context
+  (`AdminEntityReference.Target`, set when the catalog is built), the reads use its read pipeline
+  base (host filters, its `e.Query`, not soft-deleted), and the service needs
+  `entities.<target>.read`: the picker throws without it, the list and the detail page show the
+  key without the text. An unregistered target has the host query filters only. The picker (`AdminEntityService.SearchReferenceAsync`, needs
   `read` and `create` or `update`) runs `ILIKE` over `search` with the escaped pattern, ordered by
   `display` and the key, at most 10 rows.
 - **Lat/lng input.** A computed `AdminLatLng` field has two number inputs on the form; the form

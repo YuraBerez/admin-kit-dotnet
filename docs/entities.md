@@ -103,9 +103,16 @@ e.Field(p => p.CategoryId).Label("Category").Reference<Category>(c => c.Name, se
   (case-insensitive), in `display` order. Without `search`, the search matches `display`.
 - The field must be a foreign key property of the entity to `TTarget`, with one column, and
   `TTarget` must be an entity type of the same context. The start checks it.
-- AdminKit reads the target rows through the same context, with its query filters and without
-  tracking: one query for each reference column of a list page. A key without a target row
-  (for example a row that a query filter hides) shows the key.
+- AdminKit reads the target rows through the same context, without tracking: one query for each
+  reference column of a list page.
+  - When `TTarget` is also a registered entity of the same context, the reads use its base
+    scope: your query filters, its `e.Query` and its soft-delete filter. The picker then also
+    needs `entities.<target>.read`; without it, the list and the detail page show the key
+    without the display text.
+  - When `TTarget` is not registered, only your query filters apply. Register the target (with
+    `Read` only, if you like) to limit the rows that the picker shows.
+- A key without a visible target row (outside the scope, deleted, or hidden by a query filter)
+  shows the key.
 - The picker needs `entities.<key>.read` and `.create` or `.update`. It is not audited. Do not
   show a sensitive value as `display`.
 
@@ -255,6 +262,8 @@ Architecture host with private setters), register a handler. AdminKit then never
 through the context. The list, the detail page and the export still read through it.
 
 ```csharp
+e.Field(x => x.Name).Required().Editable();   // a private setter: written through the handler
+e.Field(x => x.ChangedBy);                     // a private setter, not Editable(): shown only
 e.UseHandler<SupplierAdminHandler>();
 
 public sealed class SupplierAdminHandler(SupplierCommands commands, IAdminContext admin)
@@ -295,9 +304,10 @@ public sealed class SupplierAdminHandler(SupplierCommands commands, IAdminContex
   computed `set`); read a member without a public setter from `Values`.
   `change.OriginalVersion` has the concurrency token values that the form loaded: compare them and
   return `Conflict()` for a stale row.
-- With a handler, a member field without a public setter can be written (a generated key, a
-  generated value and a token stay read-only), and `Create` needs no public parameterless
-  constructor. `SoftDelete` hides the deleted rows from the list and the scope guard; your
+- With a handler, a member field without a public setter is written only when it has
+  `.Editable()` (a generated key, a generated value and a token stay read-only). Without it, the
+  field is shown and never sent. `Editable()` without a handler, or on a computed field, stops the
+  start. `Create` needs no public parameterless constructor. `SoftDelete` hides the deleted rows from the list and the scope guard; your
   `DeleteAsync` decides how to delete.
 - Results: `Success(id)` (a create returns the key of the new row; without it the form opens the
   list), `NotFound()`, `Invalid(fieldErrors, message)`, `Conflict(message)` and
@@ -306,6 +316,8 @@ public sealed class SupplierAdminHandler(SupplierCommands commands, IAdminContex
   error.
 - For the audit values (`AuditValues()`), AdminKit reads the row before the call and again after
   a success. The two reads are outside your transaction, so a parallel write can show in the diff.
+  When the read after a success fails (it has a time limit of 5 seconds), the write is still a
+  success: the audit `after` has the changed keys and `"after_values": "unavailable"`.
 - AdminKit calls only the methods of the enabled operations. Return `Rejected(...)` from the
   others.
 
@@ -349,5 +361,5 @@ member rules (also `AuditValues()` on a sensitive member), a field rule on the w
 `Create` without a public parameterless constructor (unless the entity has a handler), `Create`
 or `Update` without a writable field, a soft-delete member of another type or an unknown query
 filter name, a reference field that is not a foreign key to its target or whose expressions do
-not translate to SQL, and a handler on an entity without a write operation or without its keyed
-registration. The model checks read `context.Model` only. They make no database query.
+not translate to SQL, a handler on an entity without a write operation or without its keyed
+registration, and `Editable()` without a handler or on a computed field. The model checks read `context.Model` only. They make no database query.

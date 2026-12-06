@@ -14,9 +14,11 @@ All notable changes are listed here. The format follows
   scoped by the entity key). With a handler, create, update and delete call the host code instead
   of the context; AdminKit still checks the values, the permission and the scope of the row, and
   audits (`rejected` for a refused change). A member field without a public setter is then
-  writable and `Create` needs no parameterless constructor. `AdminEntityField.Reference<TTarget>(display, search)`
-  shows a foreign key as the display text of the target row (list, detail page) and as a search
-  select on the form (10 matches); the start checks the foreign key. A computed `AdminLatLng`
+  writable with `AdminEntityField.Editable()`, and `Create` needs no parameterless constructor.
+  `AdminEntityField.Reference<TTarget>(display, search)` shows a foreign key as the display text
+  of the target row (list, detail page) and as a search select on the form (10 matches); the
+  start checks the foreign key. A registered target entity limits the rows to its base scope and
+  needs its read permission. A computed `AdminLatLng`
   field now has two number inputs (latitude, longitude) on the form.
 
 ## [0.3.0] - 2026-12-06

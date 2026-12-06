@@ -76,7 +76,8 @@ internal interface IAdminEntityService
     /// The choices of the reference picker of a field: the first <see cref="AdminEntityReference.MaxResults"/>
     /// target rows whose search text contains <paramref name="text"/> (the first rows for blank text),
     /// in display order. Needs <c>entities.&lt;key&gt;.read</c> and <c>.create</c> or <c>.update</c>
-    /// (the picker is a part of the form). Not audited.
+    /// (the picker is a part of the form), and <c>entities.&lt;target&gt;.read</c> when the target is
+    /// a registered entity. Not audited.
     /// </summary>
     /// <param name="entity">The entity.</param>
     /// <param name="field">The key of a field with a reference that the form can write.</param>
@@ -120,7 +121,17 @@ internal sealed partial class AdminEntityService(
         ArgumentNullException.ThrowIfNull(entity);
         Check(entity, query);
         await authorization.EnsurePermissionAsync(entity.Permission(AdminEntityVerbs.Read), cancellationToken).ConfigureAwait(false);
-        return await CallAsync(entity, "search", (services, ct) => entity.QueryAsync(services, query, ct), cancellationToken).ConfigureAwait(false);
+        var scoped = new AdminEntityQuery
+        {
+            Search = query.Search,
+            Filters = query.Filters,
+            SortBy = query.SortBy,
+            SortDescending = query.SortDescending,
+            PageIndex = query.PageIndex,
+            PageSize = query.PageSize,
+            HiddenReferences = await HiddenAsync(entity.Columns, cancellationToken).ConfigureAwait(false),
+        };
+        return await CallAsync(entity, "search", (services, ct) => entity.QueryAsync(services, scoped, ct), cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<AdminEntityRecord?> FindAsync(AdminEntity entity, string id, CancellationToken cancellationToken = default)
@@ -134,7 +145,23 @@ internal sealed partial class AdminEntityService(
         await authorization.EnsurePermissionAsync(entity.Permission(AdminEntityVerbs.Read), cancellationToken).ConfigureAwait(false);
         var sensitive = entity.Has(AdminEntityOperations.Update)
             && await authorization.HasPermissionAsync(entity.Permission(AdminEntityVerbs.Update), cancellationToken).ConfigureAwait(false);
-        return await CallAsync(entity, "find", (services, ct) => entity.FindAsync(services, id, sensitive, ct), cancellationToken).ConfigureAwait(false);
+        var hidden = await HiddenAsync(entity.DetailMembers, cancellationToken).ConfigureAwait(false);
+        return await CallAsync(entity, "find", (services, ct) => entity.FindAsync(services, id, sensitive, ct, hidden), cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>The references of the members whose registered target entity the admin may not read.</summary>
+    private async Task<IReadOnlySet<AdminEntityReference>> HiddenAsync(IEnumerable<AdminEntityMember> members, CancellationToken cancellationToken)
+    {
+        var hidden = new HashSet<AdminEntityReference>();
+        foreach (var reference in AdminEntity.RegisteredReferences(members))
+        {
+            if (!await authorization.HasPermissionAsync(reference.Target!.Permission(AdminEntityVerbs.Read), cancellationToken).ConfigureAwait(false))
+            {
+                hidden.Add(reference);
+            }
+        }
+
+        return hidden;
     }
 
     public async Task<AdminEntityWriteResult> CreateAsync(AdminEntity entity, IReadOnlyDictionary<string, object?> values, string? reason, CancellationToken cancellationToken = default)
@@ -215,6 +242,12 @@ internal sealed partial class AdminEntityService(
         {
             // Throws with the reason (missing permission or no two-factor session).
             await authorization.EnsurePermissionAsync(entity.Permission(verbs[^1]), cancellationToken).ConfigureAwait(false);
+        }
+
+        // A registered target: the picker shows its rows, so the admin needs its read permission too.
+        if (member.Reference.Target is { } target)
+        {
+            await authorization.EnsurePermissionAsync(target.Permission(AdminEntityVerbs.Read), cancellationToken).ConfigureAwait(false);
         }
 
         return await CallAsync(entity, "reference", (services, ct) => entity.SearchReferenceAsync(services, member, search, ct), cancellationToken).ConfigureAwait(false);

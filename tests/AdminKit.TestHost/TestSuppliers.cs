@@ -1,4 +1,7 @@
+using System.Collections.Concurrent;
+using System.Data.Common;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 
 namespace AdminKit.TestHost;
 
@@ -89,6 +92,12 @@ public sealed class SupplierCommands(TestShopDbContext db)
     /// <summary>The name that makes the store fail (the test of a handler that throws).</summary>
     public const string FailingName = "Boom";
 
+    /// <summary>The name of a new supplier that every later read fails for (the test of a failed read after the handler call).</summary>
+    public const string UnreadableName = "Unreadable";
+
+    /// <summary>The keys of the suppliers that <see cref="UnreadableSuppliers"/> fails the reads of.</summary>
+    internal static ConcurrentDictionary<Guid, bool> Unreadable { get; } = new();
+
     /// <summary>Registers a supplier and returns its key.</summary>
     public async Task<Guid> RegisterAsync(string name, string? email, string by, CancellationToken cancellationToken)
     {
@@ -96,6 +105,11 @@ public sealed class SupplierCommands(TestShopDbContext db)
         var supplier = Supplier.Register(name, email, by);
         db.Add(supplier);
         await db.SaveChangesAsync(cancellationToken);
+        if (name == UnreadableName)
+        {
+            Unreadable[supplier.Id] = true;
+        }
+
         return supplier.Id;
     }
 
@@ -143,6 +157,34 @@ public sealed class SupplierCommands(TestShopDbContext db)
         {
             throw new InvalidOperationException("The supplier store is not available.");
         }
+    }
+}
+
+/// <summary>A contact of a supplier: its foreign key is a reference to the registered entity <c>supplier</c>.</summary>
+public sealed class SupplierContact
+{
+    /// <summary>The key.</summary>
+    public int Id { get; set; }
+
+    /// <summary>The supplier.</summary>
+    public Guid SupplierId { get; set; }
+
+    /// <summary>The name.</summary>
+    public string Name { get; set; } = string.Empty;
+}
+
+/// <summary>Fails every query of the suppliers that has a key of <see cref="SupplierCommands.Unreadable"/> as a parameter.</summary>
+internal sealed class UnreadableSuppliers : DbCommandInterceptor
+{
+    public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
+    {
+        if (command.CommandText.Contains("suppliers", StringComparison.Ordinal)
+            && command.Parameters.Cast<DbParameter>().Any(p => p.Value is Guid id && SupplierCommands.Unreadable.ContainsKey(id)))
+        {
+            throw new InvalidOperationException("The supplier cannot be read.");
+        }
+
+        return base.ReaderExecutingAsync(command, eventData, result, cancellationToken);
     }
 }
 

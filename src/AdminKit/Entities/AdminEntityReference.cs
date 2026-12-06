@@ -14,7 +14,8 @@ internal sealed record AdminEntityDisplay(object Key, string? Text);
 
 /// <summary>
 /// The target of a foreign key field (<c>.Reference&lt;TTarget&gt;(display, search)</c>). It reads
-/// the target rows through the context of the entity, with its query filters and without tracking:
+/// the target rows through the context of the entity, without tracking, with the host query
+/// filters, and also with the base scope of the target when the target is a registered entity:
 /// a search for the picker (at most <see cref="MaxResults"/> rows, <c>ILIKE</c> with an escaped
 /// pattern), and the display texts of a set of keys for the list and the detail page (one query).
 /// </summary>
@@ -24,6 +25,14 @@ internal abstract class AdminEntityReference
     public const int MaxResults = 10;
 
     public abstract Type TargetType { get; }
+
+    /// <summary>
+    /// The registered entity of the target type in the same context, or null. Set when the catalog
+    /// is built. With a target, the reads use its base scope (host query filters, its <c>e.Query</c>,
+    /// not soft-deleted) and the admin needs its read permission; without one, only the host query
+    /// filters apply.
+    /// </summary>
+    public AdminEntity? Target { get; set; }
 
     /// <summary>The name of the principal key property of the foreign key, set by the model check (E5).</summary>
     public string? PrincipalKey { get; protected set; }
@@ -133,7 +142,7 @@ internal sealed class AdminEntityReference<TTarget, TKey>(Expression<Func<TTarge
     private IQueryable<KeyValuePair<TKey, string?>> Search(DbContext context, string? text)
     {
         var parameter = Expression.Parameter(typeof(TTarget), "t");
-        IQueryable<TTarget> rows = context.Set<TTarget>().AsNoTracking();
+        var rows = Rows(context);
         if (text is not null)
         {
             var pattern = Expression.Field(Expression.Constant(new StrongBox<string>(AdminEntityExpressions.LikePattern(text))), nameof(StrongBox<string>.Value));
@@ -150,8 +159,12 @@ internal sealed class AdminEntityReference<TTarget, TKey>(Expression<Func<TTarge
         var parameter = Expression.Parameter(typeof(TTarget), "t");
         var box = Expression.Field(Expression.Constant(new StrongBox<List<TKey>>(keys)), nameof(StrongBox<List<TKey>>.Value));
         var contains = Expression.Call(typeof(Enumerable), nameof(Enumerable.Contains), [typeof(TKey)], box, Key(parameter));
-        return context.Set<TTarget>().AsNoTracking().Where(Expression.Lambda<Func<TTarget, bool>>(contains, parameter)).Select(Project(parameter));
+        return Rows(context).Where(Expression.Lambda<Func<TTarget, bool>>(contains, parameter)).Select(Project(parameter));
     }
+
+    /// <summary>The target rows: the base scope of the registered target entity, else the set with the host query filters.</summary>
+    private IQueryable<TTarget> Rows(DbContext context) =>
+        Target is { } target ? (IQueryable<TTarget>)target.ReadableRows(context) : context.Set<TTarget>().AsNoTracking();
 
     private MethodCallExpression Key(ParameterExpression parameter) =>
         Expression.Call(EfProperty, parameter, Expression.Constant(PrincipalKey ?? throw new InvalidOperationException("The reference was not checked against the model.")));

@@ -155,7 +155,7 @@ public sealed class EntityHandlerTests(PostgresFixture postgres) : IClassFixture
     {
         var db = await MigratedDatabaseAsync();
         await using var host = Host(db);
-        await using var scope = Circuit(host, await RoleRows.AdminWithAsync(db, "entities.ledger_line.read", "entities.ledger_line.update"));
+        await using var scope = Circuit(host, await RoleRows.AdminWithAsync(db, "entities.ledger_line.read", "entities.ledger_line.update", "entities.ledger_entry.read"));
         var (rows, lines) = Service(scope, "ledger_line");
 
         var first = await rows.SearchReferenceAsync(lines, "ledger_entry_id", null);
@@ -181,7 +181,7 @@ public sealed class EntityHandlerTests(PostgresFixture postgres) : IClassFixture
         await using var scope = Circuit(host, await RoleRows.AdminWithAsync(db, "entities.ledger_line.read"));
         var (rows, lines) = Service(scope, "ledger_line");
         using var client = host.Client();
-        var editor = host.AdminCookie(await RoleRows.AdminWithAsync(db, "entities.ledger_line.read", "entities.ledger_line.update"), mfa: true);
+        var editor = host.AdminCookie(await RoleRows.AdminWithAsync(db, "entities.ledger_line.read", "entities.ledger_line.update", "entities.ledger_entry.read"), mfa: true);
 
         await Assert.ThrowsAsync<AdminForbiddenException>(() => rows.SearchReferenceAsync(lines, "ledger_entry_id", null));
         using var response = await client.GetAsync("/admin/entities/ledger_line/edit?id=1", editor);
@@ -190,6 +190,61 @@ public sealed class EntityHandlerTests(PostgresFixture postgres) : IClassFixture
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Contains("adminkit-entity-reference", edit, StringComparison.Ordinal);
         Assert.Contains("value=\"Entry 1\"", edit, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_failed_read_after_a_successful_handler_create_still_reports_and_audits_success()
+    {
+        var db = await MigratedDatabaseAsync();
+        await using var host = Host(db);
+        await using var scope = Circuit(host, await RoleRows.AdminWithAsync(db, AllSupplier));
+        var (rows, supplier) = Service(scope, "supplier");
+
+        var result = await rows.CreateAsync(supplier, new Dictionary<string, object?> { ["name"] = SupplierCommands.UnreadableName }, null);
+
+        Assert.True(result.Succeeded, result.Status.ToString());
+        Assert.Equal(1L, await Sql.ScalarAsync(db, $"SELECT count(*) FROM app.suppliers WHERE \"Name\" = '{SupplierCommands.UnreadableName}'"));
+        Assert.Equal($"entities.supplier.create|-|-|succeeded|{result.Id}", await Sql.ScalarAsync(db, Pairs));
+        Assert.Equal(
+            """{"changed": ["name"], "after_values": "unavailable"}""",
+            await Sql.ScalarAsync(db, "SELECT after::text FROM admin.audit_entries WHERE action = 'entities.supplier.create' AND outcome = 'succeeded'"));
+    }
+
+    [Fact]
+    public async Task A_field_without_a_setter_and_without_editable_is_shown_and_never_sent_to_the_handler()
+    {
+        var db = await MigratedDatabaseAsync();
+        await using var host = Host(db);
+        await using var scope = Circuit(host, await RoleRows.AdminWithAsync(db, AllSupplier));
+        var (rows, supplier) = Service(scope, "supplier");
+
+        await Assert.ThrowsAsync<ArgumentException>(() => rows.UpdateAsync(supplier, Acme, new Dictionary<string, object?> { ["changed_by"] = "someone" }, null, null));
+
+        Assert.False(supplier.Field("changed_by")!.CanWrite(create: false));
+        Assert.Equal(string.Empty, await Sql.ScalarAsync(db, Pairs));
+    }
+
+    [Fact]
+    public async Task A_reference_to_a_registered_entity_uses_its_scope_and_needs_its_read_permission()
+    {
+        var db = await MigratedDatabaseAsync();
+        await using var host = Host(db);
+        await using var reader = Circuit(host, await RoleRows.AdminWithAsync(db, "entities.supplier_contact.read", "entities.supplier_contact.update", "entities.supplier.read"));
+        await using var blind = Circuit(host, await RoleRows.AdminWithAsync(db, "entities.supplier_contact.read", "entities.supplier_contact.update"));
+        var (rows, contacts) = Service(reader, "supplier_contact");
+        var (blindRows, blindContacts) = Service(blind, "supplier_contact");
+
+        var choices = await rows.SearchReferenceAsync(contacts, "supplier_id", null);
+        var list = await rows.SearchAsync(contacts, new AdminEntityQuery());
+        var blindList = await blindRows.SearchAsync(blindContacts, new AdminEntityQuery());
+
+        // The archived supplier is outside the base scope of the target: not offered, no display text.
+        Assert.Equal([new AdminEntityOption(Acme, "Acme")], choices);
+        Assert.Equal(
+            [new AdminEntityDisplay(TestShop.Acme, "Acme"), new AdminEntityDisplay(Guid.Parse(Archived), null)],
+            list.Rows.OrderBy(r => r.Id, StringComparer.Ordinal).Select(r => r.Values[1]));
+        await Assert.ThrowsAsync<AdminForbiddenException>(() => blindRows.SearchReferenceAsync(blindContacts, "supplier_id", null));
+        Assert.All(blindList.Rows, r => Assert.Null(Assert.IsType<AdminEntityDisplay>(r.Values[1]).Text));
     }
 
     private static (IAdminEntityService Rows, AdminEntity Entity) Service(AsyncServiceScope scope, string key) =>

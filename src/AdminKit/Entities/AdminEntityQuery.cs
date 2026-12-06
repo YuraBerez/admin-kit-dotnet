@@ -25,6 +25,9 @@ internal sealed class AdminEntityQuery
     public int PageIndex { get; init; }
 
     public int PageSize { get; init; } = 25;
+
+    /// <summary>Set by the service: the references whose target entity the admin may not read (the list shows the key without the display text).</summary>
+    public IReadOnlySet<AdminEntityReference> HiddenReferences { get; init; } = new HashSet<AdminEntityReference>();
 }
 
 /// <summary>One row of the list: the key as invariant text and the values of the columns in column order (<see cref="AdminEntityValues.Masked"/> for a sensitive member).</summary>

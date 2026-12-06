@@ -485,6 +485,20 @@ public sealed class AdminEntityField<TEntity, TValue>
         return this;
     }
 
+    /// <summary>
+    /// Lets the form write a member that has no public setter, through the handler of
+    /// <see cref="AdminEntityOptions{TEntity}.UseHandler{THandler}"/>: the handler reads the value
+    /// from <see cref="AdminEntityChange{TEntity}.Values"/>. Without this call such a member is shown
+    /// and never written. Only for an entity with a handler and a member field (start check); a
+    /// generated key, a generated value and a concurrency token stay read-only.
+    /// </summary>
+    /// <returns>The field.</returns>
+    public AdminEntityField<TEntity, TValue> Editable()
+    {
+        _member.Editable = true;
+        return this;
+    }
+
     /// <summary>Shows a text field as a text area with more lines.</summary>
     /// <returns>The field.</returns>
     public AdminEntityField<TEntity, TValue> Multiline()
