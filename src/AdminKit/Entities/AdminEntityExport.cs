@@ -93,18 +93,24 @@ internal sealed class AdminEntityExportTickets(TimeProvider time)
 }
 
 /// <summary>
-/// The CSV of an export: RFC 4180 (comma, CRLF, a field with a comma, a quote, CR or LF in quotes
-/// with doubled quotes), UTF-8 with a BOM. CSV injection (OWASP): by the origin of the cell, not by
-/// its CLR type. A number, a time, a Boolean, a Guid and a pair of numbers that AdminKit formats
-/// itself are invariant text and are never changed (a negative number keeps its sign). Every other
-/// cell (text, enum names, JSON text, a computed string, the header labels) that starts with
-/// <c>=</c>, <c>+</c>, <c>-</c>, <c>@</c>, a tab or a carriage return gets a leading <c>'</c>.
+/// The CSV of an export: RFC 4180 (comma, CRLF, a field with a comma, a semicolon, a quote, CR or
+/// LF in quotes with doubled quotes), UTF-8 with a BOM. The semicolon is quoted too, because Excel
+/// in a locale with <c>;</c> as the list separator splits an opened file on it. CSV injection
+/// (OWASP): by the origin of the cell, not by its CLR type. A number, a time, a Boolean, a Guid and
+/// a pair of numbers that AdminKit formats itself are invariant text and are never changed (a
+/// negative number keeps its sign). Every other cell (text, enum names, JSON text, a computed
+/// string, the header labels) gets a <c>'</c> before a formula start (<c>=</c>, <c>+</c>,
+/// <c>-</c>, <c>@</c>, a tab or a carriage return) at the start of the value and after each
+/// <c>,</c> or <c>;</c> in it, so no part of the value starts a formula when a spreadsheet splits
+/// the cell on either separator.
 /// </summary>
 internal static class AdminEntityCsv
 {
     private static readonly char[] Formula = ['=', '+', '-', '@', '\t', '\r'];
 
-    private static readonly char[] Quoted = [',', '"', '\r', '\n'];
+    private static readonly char[] Quoted = [',', ';', '"', '\r', '\n'];
+
+    private static readonly char[] Separators = [',', ';'];
 
     /// <summary>Writes the header and at most <paramref name="max"/> rows; one more row in <paramref name="rows"/> means the file is cut.</summary>
     public static async Task<AdminEntityExportResult> WriteAsync(Stream output, IReadOnlyList<string> header, IReadOnlyList<AdminEntityMember> columns, IAsyncEnumerable<IReadOnlyList<object?>> rows, int max, CancellationToken cancellationToken)
@@ -164,11 +170,30 @@ internal static class AdminEntityCsv
         };
     }
 
-    /// <summary>The injection rule of a text cell: a leading <c>'</c> before a formula start.</summary>
+    /// <summary>
+    /// The injection rule of a text cell: a <c>'</c> before a formula start at the start of the value
+    /// and after each <c>,</c> or <c>;</c> (a spreadsheet can split the cell there).
+    /// </summary>
     public static string Text(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
-        return text.Length > 0 && Array.IndexOf(Formula, text[0]) >= 0 ? "'" + text : text;
+        if (text.Length == 0)
+        {
+            return text;
+        }
+
+        var builder = new StringBuilder(text.Length + 2);
+        for (var i = 0; i < text.Length; i++)
+        {
+            if ((i == 0 || Array.IndexOf(Separators, text[i - 1]) >= 0) && Array.IndexOf(Formula, text[i]) >= 0)
+            {
+                builder.Append('\'');
+            }
+
+            builder.Append(text[i]);
+        }
+
+        return builder.ToString();
     }
 
     /// <summary>RFC 4180 quoting of one field.</summary>

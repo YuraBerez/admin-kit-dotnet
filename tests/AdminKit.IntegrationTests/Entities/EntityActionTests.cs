@@ -232,7 +232,7 @@ public sealed class EntityActionTests(PostgresFixture postgres) : IClassFixture<
         var db = await MigratedDatabaseAsync();
         await using var host = Host(db);
         using var client = host.Client();
-        await Sql.ExecAsync(db, "INSERT INTO app.products (\"Id\", \"Name\", \"Status\", \"Price\", \"Internal\", \"UpdatedAt\", warehouse_city) VALUES ('00000000-0000-0000-0000-0000000000aa', '=HYPERLINK(\"http://example.com\",\"x\")', 'Draft', -5, false, '2026-11-01T00:00:00Z', '@Rome'), ('00000000-0000-0000-0000-0000000000ab', '+1, cell', 'Draft', 1, false, '2026-11-02T00:00:00Z', '-Oslo')");
+        await Sql.ExecAsync(db, "INSERT INTO app.products (\"Id\", \"Name\", \"Status\", \"Price\", \"Internal\", \"UpdatedAt\", warehouse_city) VALUES ('00000000-0000-0000-0000-0000000000aa', '=HYPERLINK(\"http://example.com\",\"x\")', 'Draft', -5, false, '2026-11-01T00:00:00Z', '@Rome'), ('00000000-0000-0000-0000-0000000000ab', '+1, cell', 'Draft', 1, false, '2026-11-02T00:00:00Z', '-Oslo'), ('00000000-0000-0000-0000-0000000000ac', 'x;=1+1', 'Draft', 2, false, '2026-11-03T00:00:00Z', 'Oslo')");
         var admin = await RoleRows.AdminWithAsync(db, "entities.product.read", "entities.product.export");
         var ticket = await TicketAsync(host, admin, new AdminEntityQuery { Filters = new Dictionary<string, AdminEntityFilterValue> { ["status"] = new(ProductStatus.Draft) } });
 
@@ -241,6 +241,7 @@ public sealed class EntityActionTests(PostgresFixture postgres) : IClassFixture<
 
         Assert.Contains("\"'=HYPERLINK(\"\"http://example.com\"\",\"\"x\"\")\",Draft,-5.00,'@Rome,2026-11-01T00:00:00Z\r\n", csv, StringComparison.Ordinal);
         Assert.Contains("\"'+1, cell\",Draft,1.00,'-Oslo,2026-11-02T00:00:00Z\r\n", csv, StringComparison.Ordinal);
+        Assert.Contains("\"x;'=1+1\",Draft,2.00,Oslo,2026-11-03T00:00:00Z\r\n", csv, StringComparison.Ordinal);
     }
 
     [Fact]

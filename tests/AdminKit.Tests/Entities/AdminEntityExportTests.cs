@@ -24,6 +24,12 @@ public sealed class AdminEntityCsvTests
     [InlineData("Desk lamp", "Desk lamp")]
     [InlineData("a=b", "a=b")]
     [InlineData("", "")]
+    [InlineData("x;=1+1", "x;'=1+1")]
+    [InlineData("a,+1;-2", "a,'+1;'-2")]
+    [InlineData("a;@b,\tc", "a;'@b,'\tc")]
+    [InlineData("=a;=b", "'=a;'=b")]
+    [InlineData("a; =b", "a; =b")]
+    [InlineData("a;b", "a;b")]
     public void A_text_cell_that_starts_like_a_formula_gets_a_leading_quote(string text, string expected) =>
         Assert.Equal(expected, AdminEntityCsv.Cell(Member(p => p.Name), text));
 
@@ -39,6 +45,7 @@ public sealed class AdminEntityCsvTests
         Assert.Equal("2026-12-04T10:30:15.5Z", AdminEntityCsv.Cell(Member(p => p.DeletedAt), new DateTime(2026, 12, 4, 10, 30, 15, 500, DateTimeKind.Utc)));
         Assert.Equal("2026-12-04T10:30:00", AdminEntityCsv.Cell(Member(p => p.DeletedAt), new DateTime(2026, 12, 4, 10, 30, 0, DateTimeKind.Unspecified)));
         Assert.Equal("-12.500000, -1.000000", AdminEntityCsv.Cell(Member(p => p.Name), new AdminLatLng(-12.5, -1)));
+        Assert.Equal("\"-12.500000, -1.000000\"", AdminEntityCsv.Line([Member(p => p.Name)], [new AdminLatLng(-12.5, -1)]));
         Assert.Equal("true", AdminEntityCsv.Cell(Member(p => p.Name), true));
         Assert.Equal(string.Empty, AdminEntityCsv.Cell(price, null));
 
@@ -57,6 +64,8 @@ public sealed class AdminEntityCsvTests
         Assert.Equal("\"a,b\"", AdminEntityCsv.Field("a,b"));
         Assert.Equal("\"say \"\"hi\"\"\"", AdminEntityCsv.Field("say \"hi\""));
         Assert.Equal("\"two\nlines\"", AdminEntityCsv.Field("two\nlines"));
+        Assert.Equal("\"a;b\"", AdminEntityCsv.Field("a;b"));
+        Assert.Equal("\"x;'=1+1\"", AdminEntityCsv.Field(AdminEntityCsv.Text("x;=1+1")));
         Assert.Equal("\"'\rcmd\"", AdminEntityCsv.Field(AdminEntityCsv.Text("\rcmd")));
     }
 

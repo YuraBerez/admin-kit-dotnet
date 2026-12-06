@@ -304,8 +304,11 @@ With `Export` in `e.Operations`, the list has an "Export CSV" button for an admi
   works once, so the URL has no filter value or search text and a link of another page cannot
   start an export. The endpoint checks the permissions again and streams `text/csv; charset=utf-8`
   with a BOM, `Content-Disposition: attachment` and `Cache-Control: no-store`.
-- RFC 4180 quoting. CSV injection: a text cell (text, enum names, JSON text, a computed string,
-  the header) that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading `'`.
+- RFC 4180 quoting; a field with a comma, a semicolon, a quote or a line break is in quotes (Excel
+  in a locale with `;` as the list separator splits an opened file on `;`). CSV injection: in a
+  text cell (text, enum names, JSON text, a computed string, the header) a `=`, `+`, `-`, `@`, tab
+  or carriage return at the start of the value, or right after a `,` or `;` in it, gets a `'`
+  before it (`x;=1+1` becomes `"x;'=1+1"`).
   Numbers, times, Boolean values, Guids and pairs that AdminKit formats itself are not changed, so
   a negative number keeps its sign. Times are ISO 8601 in UTC (`2026-12-01T09:00:00Z`).
 - The audit has one entry `entities.<key>.export` (`attempted`, then `succeeded` or `failed`) with
