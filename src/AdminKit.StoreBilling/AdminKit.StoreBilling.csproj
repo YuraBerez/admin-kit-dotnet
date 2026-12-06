@@ -14,7 +14,7 @@
   <!-- ADR-0008: AdminKit, and StoreBilling.Entitlements (it brings the StoreBilling core package). No store SDK.
        The SDK is 0.x, so a minor version can break: a new minor version is a reviewed change. -->
   <ItemGroup>
-    <PackageReference Include="StoreBilling.Entitlements" Version="[0.2.0, 0.3.0)" />
+    <PackageReference Include="StoreBilling.Entitlements" Version="[0.2.0, 0.4.0)" />
   </ItemGroup>
 
   <ItemGroup>

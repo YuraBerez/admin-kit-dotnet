@@ -48,6 +48,8 @@ All notable changes are listed here. The format follows
 
 ### Changed
 
+- Subscriptions module: `StoreBilling.Entitlements` range `[0.2.0, 0.4.0)`, so a host can use StoreBilling
+  0.3.0. The unit tests run on 0.2.0 and the host tests on 0.3.0.
 - The admin shell and the pages after sign-in have a new design instead of the MudBlazor
   defaults: one theme from the brand colour with neutral surfaces, light and dark from the system
   setting (also on static pages, with no light flash); an app bar with the surface colour, a
