@@ -1191,8 +1191,9 @@ Data Protection reads `AdminKitOptions` during their validation. Guide:
 
 The host registers its own EF Core entities in code (#14, ADR-0011, host guide
 [entities.md](entities.md), plan [plans/entity-crud.md](plans/entity-crud.md)). PR 1 of #14 has the
-reads: the registration, the start checks, the list and the detail page. Writes, actions, CSV
-export and the write handler follow.
+reads: the registration, the start checks, the list and the detail page. PR 2 has the form, the
+validation and the EF write path (create, update, delete, soft delete) with the audit. Actions,
+CSV export and the write handler follow.
 
 ```csharp
 builder.Services.AddAdminKit(o => o.UseNpgsql(cs))
@@ -1244,6 +1245,44 @@ builder.Services.AddAdminKit(o => o.UseNpgsql(cs))
   (`f.<key>`, `f.<key>.min`, `f.<key>.max`), the sort and the page. The search text and the text
   and ID filters stay in component state. A value that does not parse for its column is not
   applied.
+- **Form.** `/entities/{entity}/new` (`entities.<key>.create`) and
+  `/entities/{entity}/edit?id=` (`entities.<key>.update`) render the internal-use component
+  `EntityForm`: one input per field in registration order. A field without write access (no
+  public setter, a computed field without `set`, a store-generated value, a concurrency token, a
+  generated key) shows its value and is never sent; a key that the database does not generate is
+  written on create only. The edit form sends only the changed fields and the concurrency token
+  values that `FindAsync` loaded (`AdminEntityRecord.Version`).
+- **Validation.** Step 1 parses the text for the kind of the field (JSON must parse, at most
+  64 KB). Steps 2 to 4 (`AdminEntityValues.Check`): required (a rule, a non-nullable EF property,
+  a value type), the EF max length and precision, the DataAnnotations of the property
+  (`Validator.TryValidateValue`), the rules `Required`, `MaxLength`, `Range`, `Pattern` (whole
+  text, one-second timeout). The form and the service both run them; a failure in the service
+  returns `Invalid` before any permission check or audit entry. Step 5 runs in the write, after
+  the setters: the `e.Validate` callbacks and `IValidatableObject` (audited as `invalid (<keys>)`).
+- **Writes.** `AdminEntityService.CreateAsync`, `UpdateAsync` and `DeleteAsync` check the input
+  (only writable field keys, values of the field type, the reason: optional for create and
+  update, required for delete), then `entities.<key>.read` and the operation permission in a
+  short unit of work (database path), then call the runtime in a new DI scope with the timeout.
+  The runtime uses the host context, so its `SaveChanges` overrides and interceptors run.
+- **Scope guard.** An update or a delete first loads the tracked row by key through the read
+  pipeline base: host query filters → `e.Query` → not soft-deleted. A missing row gives
+  `NotFound` (audited `not_found`) before any setter, `Remove` or save.
+- **Concurrency.** For each concurrency token of the EF model (for example `xmin`), the update
+  compares the loaded value with the current one and sets it as the original value, so the save
+  checks it too. `DbUpdateConcurrencyException` gives `Conflict`. Without a token the last write
+  wins.
+- **Delete.** `Remove`, or with `e.SoftDelete(member)` the member gets the UTC time of now (from
+  `TimeProvider`; no kind for `timestamp without time zone`) or true. The soft-delete filter is
+  part of the read pipeline base, so the list, the detail page and every write skip a deleted
+  row. A foreign key or restrict violation (`23503`, `23001`) gives `InUse`; a unique violation
+  (`23505`) gives `Duplicate`.
+- **Audit.** Every write runs in `IAdminAuditLog.WriteAroundAsync` (the host context is not in
+  the AdminKit transaction): action `entities.<key>.create|update|delete`, target type
+  `entities.<key>`. `before` and `after` are `{ "changed": [keys] }`; a field with
+  `.AuditValues()` (never a sensitive member, E9) also stores `values`. A delete stores
+  `{ "title": ... }` only. A create has no target ID in the attempted entry; the result entry gets
+  the new key through `AdminAuditResult.Created`. Form messages and values of other fields are
+  never audited.
 - AdminKit adds no table and no migration in schema `admin` for entities.
 
 ## UI text
@@ -1398,7 +1437,7 @@ Blazor's own `frame-ancestors 'self'` policy of the interactive server endpoint 
 | Start checks | Integration | A routable page without `[AdminPermission]` fails the start |
 | Security | Integration + browser | Scheme isolation both ways (T2), host endpoint selection (T3), cookie flags, headers, antiforgery, audit triggers (`UPDATE`, `DELETE`, `TRUNCATE`), no CSP violation on the main pages |
 | UI styles | Integration + browser | Every static sign-in page in Chromium (Playwright) at 360 and 1280 px, light and dark: `adminkit.css` is loaded, every input and button has a border or background, padding, the theme font and the theme button colour, no horizontal overflow, the header shows `AdminKitOptions.ProductName` and the logo. The pages after sign-in, also the entity list and detail page, get the same checks. No screenshot comparison |
-| Entities | Unit + integration | Registration and start checks against an Npgsql model without a database; the query pipeline against test contexts in schema `app` of the Testcontainers database (a pooled context and a context factory; Guid and int keys, enum as text, `jsonb`, an owned type, a child collection, a base scope, `timestamp without time zone`, a timeout) |
+| Entities | Unit + integration | Registration and start checks against an Npgsql model without a database; the query pipeline against test contexts in schema `app` of the Testcontainers database (a pooled context and a context factory; Guid and int keys, enum as text, `jsonb`, an owned type, a child collection, a base scope, `timestamp without time zone`, a timeout); the write path (create, update, soft and hard delete, the `xmin` conflict, the scope guard, the audit content, a computed setter, a restricting foreign key) |
 | Migrations | Integration | No pending model changes; migrations apply on an empty database and again with no changes |
 
 Tests use `TimeProvider` fakes for lockout, expiry and TOTP time steps. CI runs them on every

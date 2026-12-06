@@ -66,3 +66,34 @@ override AdminKit.Shell.EntityList.OnInitialized() -> void
 override AdminKit.Shell.EntityList.OnParametersSetAsync() -> System.Threading.Tasks.Task!
 ~override AdminKit.Shell.EntityDetail.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
 ~override AdminKit.Shell.EntityList.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+AdminKit.AdminEntityOptions<TEntity>.Field<TValue>(string! key, System.Linq.Expressions.Expression<System.Func<TEntity!, TValue>!>! get, System.Action<TEntity!, TValue>! set) -> AdminKit.AdminEntityField<TEntity!, TValue>!
+AdminKit.AdminEntityOptions<TEntity>.SoftDelete<TValue>(System.Linq.Expressions.Expression<System.Func<TEntity!, TValue>!>! member, string? queryFilterName = null) -> AdminKit.AdminEntityOptions<TEntity!>!
+AdminKit.AdminEntityOptions<TEntity>.Validate(System.Action<TEntity!, AdminKit.AdminEntityValidation!>! validate) -> AdminKit.AdminEntityOptions<TEntity!>!
+AdminKit.AdminEntityField<TEntity, TValue>.Required() -> AdminKit.AdminEntityField<TEntity!, TValue>!
+AdminKit.AdminEntityField<TEntity, TValue>.MaxLength(int length) -> AdminKit.AdminEntityField<TEntity!, TValue>!
+AdminKit.AdminEntityField<TEntity, TValue>.Range(TValue min, TValue max) -> AdminKit.AdminEntityField<TEntity!, TValue>!
+AdminKit.AdminEntityField<TEntity, TValue>.Pattern(string! pattern, string? message = null) -> AdminKit.AdminEntityField<TEntity!, TValue>!
+AdminKit.AdminEntityField<TEntity, TValue>.Multiline() -> AdminKit.AdminEntityField<TEntity!, TValue>!
+AdminKit.AdminEntityField<TEntity, TValue>.AuditValues() -> AdminKit.AdminEntityField<TEntity!, TValue>!
+AdminKit.Shell.EntityEdit
+AdminKit.Shell.EntityEdit.Entity.get -> string!
+AdminKit.Shell.EntityEdit.Entity.set -> void
+AdminKit.Shell.EntityEdit.EntityEdit() -> void
+AdminKit.Shell.EntityEdit.Id.get -> string?
+AdminKit.Shell.EntityEdit.Id.set -> void
+AdminKit.Shell.EntityForm
+AdminKit.Shell.EntityForm.Create.get -> bool
+AdminKit.Shell.EntityForm.Create.set -> void
+AdminKit.Shell.EntityForm.Entity.get -> string!
+AdminKit.Shell.EntityForm.Entity.set -> void
+AdminKit.Shell.EntityForm.EntityForm() -> void
+AdminKit.Shell.EntityForm.Id.get -> string?
+AdminKit.Shell.EntityForm.Id.set -> void
+AdminKit.Shell.EntityNew
+AdminKit.Shell.EntityNew.Entity.get -> string!
+AdminKit.Shell.EntityNew.Entity.set -> void
+AdminKit.Shell.EntityNew.EntityNew() -> void
+override AdminKit.Shell.EntityForm.OnParametersSetAsync() -> System.Threading.Tasks.Task!
+~override AdminKit.Shell.EntityEdit.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+~override AdminKit.Shell.EntityForm.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+~override AdminKit.Shell.EntityNew.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void

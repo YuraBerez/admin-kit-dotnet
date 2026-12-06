@@ -1,12 +1,13 @@
 # Host entities
 
-AdminKit can show the entities of your own EF Core `DbContext` in the admin: a list with search,
-filters, sort and paging, and a detail page. You register each entity in code. AdminKit adds no
+AdminKit can show and change the entities of your own EF Core `DbContext` in the admin: a list
+with search, filters, sort and paging, a detail page, and a form to create, change and delete rows. You register each entity in code. AdminKit adds no
 table and no migration for it. Decision: [ADR-0011](adr/0011-entity-crud-host-dbcontext.md).
 Plan: [plans/entity-crud.md](plans/entity-crud.md).
 
-Status (0.4, in progress): reads (list and detail page) are available. Create, update, delete,
-row and bulk actions, CSV export and the write handler come in the next pull requests of #14.
+Status (0.4, in progress): reads (list and detail page) and writes (create, update, delete, soft
+delete) are available. Row and bulk actions, CSV export, the write handler and the reference
+picker come in the next pull requests of #14.
 
 ## Register an entity
 
@@ -76,7 +77,7 @@ The entity must be an entity type of the context with exactly one key property o
 | CLR type | List | Filters |
 |---|---|---|
 | `string` | text, cut at 200 characters | contains (default), exact |
-| `int`, `long`, `short`, `byte`, `decimal`, `double`, `float` | invariant number | exact (default), range |
+| `int`, `long`, `short`, `byte`, `uint`, `ulong`, `decimal`, `double`, `float` | invariant number | exact (default), range |
 | `bool` | Yes or No | exact |
 | `enum` | the name, through your strings | exact (a select with the names) |
 | `DateTime`, `DateTimeOffset` | `yyyy-MM-dd HH:mm`, UTC | range |
@@ -130,6 +131,108 @@ every use:
 child key, at most 200 rows. The navigation must be a collection navigation of the entity. An owned
 collection (`OwnsMany`) is ordered by its key too: the owner key and the ordinal that EF Core adds.
 
+## Writes
+
+Enable the operations that the admin offers:
+
+```csharp
+e.Operations = AdminEntityOperations.Read | AdminEntityOperations.Create
+             | AdminEntityOperations.Update | AdminEntityOperations.Delete;
+
+e.Field(p => p.Name).Required().MaxLength(200);
+e.Field(p => p.Code).Pattern("[A-Z]{3}-[0-9]+", "CodeFormat");   // the whole text must match
+e.Field(p => p.Price).Range(0m, 10_000m).AuditValues();           // the audit keeps the old and new price
+e.Field(p => p.Description).Multiline();
+e.Field("location",
+    get: p => p.Location == null ? (AdminLatLng?)null : new AdminLatLng(p.Location.Y, p.Location.X),
+    set: (p, v) => p.Location = v is null ? null : new Point(v.Value.Lng, v.Value.Lat) { SRID = 4326 });
+e.SoftDelete(p => p.DeletedAt);                                    // delete sets the time
+e.Validate((p, v) =>
+{
+    if (p.Status == ProductStatus.Active && p.Price == 0)
+    {
+        v.Add("price", "PriceRequiredWhenActive");                 // a strings key or text
+    }
+});
+```
+
+### The form
+
+- `/admin/entities/<key>/new` needs `entities.<key>.create`; `/admin/entities/<key>/edit?id=`
+  needs `entities.<key>.update`. The list shows "New" and the detail page shows "Edit" and
+  "Delete" only to an admin with the permission.
+- The form has one input per field, in registration order. Without fields, there is no form.
+- The form writes only the registered fields that have write access. AdminKit never sets another
+  member (no mass assignment). These fields are shown but not written: a member without a public
+  setter, a computed field without `set`, a value that the database generates on update, a
+  concurrency token, and a key that the database generates. A key that the database does not
+  generate (for example a `string` code) is written on create only.
+- The edit form sends only the changed fields. The reason is optional.
+- A `DateTime` field is UTC (`yyyy-MM-dd HH:mm`). A JSON field must parse and have at most 64 KB.
+  A computed `AdminLatLng` field takes `lat, lng`.
+
+### Validation
+
+AdminKit checks a value in this order. The first error shows on the field.
+
+1. The text parses for the kind of the field.
+2. The EF model: a property that is not nullable is required; `HasMaxLength`; `HasPrecision`.
+3. The DataAnnotations of the property: `[Required]`, `[StringLength]`, `[MaxLength]`,
+   `[MinLength]`, `[Range]`, `[RegularExpression]`, `[EmailAddress]`, `[Url]` and others.
+4. The rules of the field: `Required()`, `MaxLength(n)`, `Range(min, max)`, `Pattern(regex, message)`.
+5. After the values are set on the row, before the save: `e.Validate(...)` and
+   `IValidatableObject` on the entity. An error with a field key shows on the field; an error
+   with an empty key, or a key that is not a field, shows above the form.
+
+A failure of steps 1 to 4 writes nothing and no audit entry. A failure of step 5 is audited as
+`invalid (<keys>)`. Messages are never audited.
+
+### Concurrency
+
+When the EF model has a concurrency token (for example the PostgreSQL `xmin` column, or a version
+column with `IsConcurrencyToken()`), the edit form sends the token value that it loaded. If
+another admin or process changed the row after that, the save stops and the form says so. Without
+a token, the last write wins.
+
+```csharp
+modelBuilder.Entity<Product>()
+    .Property<uint>("Version").HasColumnName("xmin").HasColumnType("xid")
+    .ValueGeneratedOnAddOrUpdate().IsConcurrencyToken();
+```
+
+### Delete and soft delete
+
+- A delete needs a reason. Without `SoftDelete`, AdminKit removes the row. When another row
+  refers to it (a foreign key), the delete stops with "Other rows refer to this row".
+- `e.SoftDelete(p => p.DeletedAt)` (a `DateTime?` or `DateTimeOffset?`, or a `bool`): a delete
+  sets the UTC time of now (or true). The list, the detail page and every write skip a deleted row.
+- `e.SoftDelete(p => p.DeletedAt, queryFilterName: "SoftDelete")` names an EF Core 10 named query
+  filter of the entity; the start checks that the model has it.
+
+### Scope
+
+Every update and delete first finds the row through your query filters, `e.Query` and the
+soft-delete filter. A row outside the scope, or a deleted row, is "not found": AdminKit sets no
+value and calls no `SaveChanges`, also when the admin types the ID in the URL.
+
+### Your SaveChanges
+
+AdminKit writes through your context, in a new DI scope for each write. Your `SaveChanges`
+overrides, interceptors and domain events run as usual.
+
+### Audit
+
+Each write has an `attempted` entry and a result entry: `entities.<key>.create`, `.update` or
+`.delete`, target type `entities.<key>`, the row key as the target ID (for a create, on the result
+entry).
+
+- By default the audit stores only the keys of the changed fields: `{ "changed": ["name", "price"] }`.
+- `.AuditValues()` on a field also stores its old and new value (`values`). It is not allowed on a
+  sensitive member. The values pass the audit redaction.
+- A delete stores only the row title: `{ "title": "Desk lamp" }`.
+- Failure reasons: `not_found`, `invalid (<keys>)`, `conflict`, `in_use`, `duplicate`, or the
+  exception type name.
+
 ## Permissions and menu
 
 AdminKit adds one permission for each operation in `e.Operations` (default: `Read` only):
@@ -152,5 +255,7 @@ The start stops with one exception that lists every problem: a key that is not v
 two times, an empty display name, no column, a timeout out of range, an unknown menu group, a
 context that is not registered, an entity that is not in the model or has no single key, a
 member that is not a mapped property, an unsupported type, a filter or search that does not fit
-the kind, a computed sort, filter or search that does not translate to SQL, and the sensitive
-member rules. The model checks read `context.Model` only. They make no database query.
+the kind, a computed sort, filter or search that does not translate to SQL, the sensitive
+member rules (also `AuditValues()` on a sensitive member), a field rule on the wrong kind,
+`Create` without a public parameterless constructor, `Create` or `Update` without a writable
+field, and a soft-delete member of another type or an unknown query filter name. The model checks read `context.Model` only. They make no database query.

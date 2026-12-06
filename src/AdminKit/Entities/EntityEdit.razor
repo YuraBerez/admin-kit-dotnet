@@ -1,0 +1,21 @@
+@page "/entities/{entity}/edit"
+@using System.ComponentModel
+@using AdminKit.Authorization
+@using AdminKit.Entities
+@using Microsoft.AspNetCore.Components
+@namespace AdminKit.Shell
+@attribute [EditorBrowsable(EditorBrowsableState.Never)]
+@attribute [AdminEntityPermission(AdminEntityVerbs.Update)]
+@* The edit form of one row of a host entity. The route view checked entities.<entity>.update with
+   the registered key; the ID comes from the query string. Not a contract. *@
+<EntityForm Entity="@Entity" Id="@Id" />
+
+@code {
+    /// <summary>The entity key from the route.</summary>
+    [Parameter]
+    public string Entity { get; set; } = string.Empty;
+
+    /// <summary>The key of the row, as invariant text.</summary>
+    [SupplyParameterFromQuery(Name = "id")]
+    public string? Id { get; set; }
+}

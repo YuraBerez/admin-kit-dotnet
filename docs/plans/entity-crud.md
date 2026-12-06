@@ -1,8 +1,8 @@
 # Implementation plan: entity CRUD from code registration (#14)
 
 - Issue: #14 (Entity CRUD from code registration), milestone v0.4.
-- Status: approved (plan review round 2). PR 1 (reads) is implemented; see section 13 for the
-  other PRs. Open questions Q1 to Q10 (section 14) use their default.
+- Status: approved (plan review round 2). PR 1 (reads) and PR 2 (form, validation, EF writes,
+  soft delete, audit) are implemented; see section 13 for the other PRs. Open questions Q1 to Q10 (section 14) use their default.
 - Fixed decisions: ADR-0003 (PostgreSQL only, EF Core major pinned), ADR-0005 (permissions),
   ADR-0006 (module API, actions on entities and an action runner come with #14), ADR-0008
   (dependencies), ADR-0010 (public `.razor` pages). New decision: ADR-0011 (draft, PROPOSED).

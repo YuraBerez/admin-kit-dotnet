@@ -13,19 +13,47 @@
 @inject IAdminEntityService Rows
 @inject AdminEntityCatalog Catalog
 @inject AdminEntityValues Values
+@inject IAdminAuthorization Access
+@inject NavigationManager Navigation
 @inject IStringLocalizer<AdminKitStrings> L
 @* One row of a host entity: the title, the fields and the read-only child tables. The route view
    checked entities.<entity>.read with the registered key; the service checks it again. The ID
    comes from the query string. A row outside the base scope of the entity is not found. A
-   sensitive member shows as *** unless the admin may update the entity. Every value is text with
-   Razor encoding; a JSON value is preformatted text. Not a contract. *@
+   sensitive member shows as *** unless the admin may update the entity. The edit link and the
+   delete button show only with the operation enabled and the permission (cache path); the service
+   checks the delete again on the database path, and a denied write (AdminForbiddenException) is
+   not caught: the layout handles it. A delete needs a reason. Every value is text with Razor
+   encoding; a JSON value is preformatted text. Not a contract. *@
 @if (_entity is not null)
 {
   <AdminPage Title="@(_record?.Title ?? Values.Label(_entity, _entity.DisplayName))" Subtitle="@(_record is null ? null : Values.Label(_entity, _entity.DisplayName))">
     <Actions>
       <MudButton Href="@(AdminEntityCatalog.ModuleId + "/" + _entity.Key)" Variant="Variant.Outlined" Class="adminkit-entity-back">@L["EntitiesBack"]</MudButton>
+      @if (_record is not null && _canUpdate)
+      {
+        <MudButton Href="@EditHref(_entity, _record.Id)" Variant="Variant.Outlined" Class="adminkit-entity-edit">@L["EntityEdit"]</MudButton>
+      }
+      @if (_record is not null && _canDelete && !_deleting)
+      {
+        <MudButton Variant="Variant.Outlined" Color="Color.Error" OnClick="OpenDelete" Class="adminkit-entity-delete">@L["EntityDelete"]</MudButton>
+      }
     </Actions>
     <ChildContent>
+      @if (_message is not null)
+      {
+        <MudAlert Severity="Severity.Error" Class="adminkit-entity-message mb-4">@_message</MudAlert>
+      }
+      @if (_record is not null && _deleting)
+      {
+        <div class="adminkit-entity-delete-form mb-4">
+          <MudText Typo="Typo.body1" Class="mb-2">@L["EntityDeleteConfirm"]</MudText>
+          <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" T="string" Value="_reason" ValueChanged="@(v => _reason = v)" Immediate="true" MaxLength="AdminEntityService.MaxReasonLength" Label="@L["EntityReason"]" Required="true" Error="@(_reasonError is not null)" ErrorText="@_reasonError" Class="adminkit-entity-delete-reason" />
+          <div class="mt-2">
+            <MudButton Variant="Variant.Filled" Color="Color.Error" OnClick="DeleteAsync" Disabled="_busy" Class="adminkit-entity-delete-confirm mr-2">@L["EntityDelete"]</MudButton>
+            <MudButton Variant="Variant.Outlined" OnClick="CloseDelete" Disabled="_busy" Class="adminkit-entity-delete-cancel">@L["Cancel"]</MudButton>
+          </div>
+        </div>
+      }
       @if (_error is not null)
       {
         <MudAlert Severity="Severity.Error" Class="adminkit-entity-error">
@@ -112,6 +140,80 @@
     private AdminEntityRecord? _record;
     private bool _loaded;
     private string? _error;
+    private bool _canUpdate;
+    private bool _canDelete;
+    private bool _deleting;
+    private bool _busy;
+    private string? _reason;
+    private string? _reasonError;
+    private string? _message;
+
+    /// <summary>The link to the edit form of a row (the ID goes in the query string).</summary>
+    internal static string EditHref(AdminEntity entity, string id) =>
+        $"{AdminEntityCatalog.ModuleId}/{entity.Key}/edit?id={Uri.EscapeDataString(id)}";
+
+    private void OpenDelete()
+    {
+        _message = null;
+        _reason = null;
+        _reasonError = null;
+        _deleting = true;
+    }
+
+    private void CloseDelete()
+    {
+        _deleting = false;
+        _reason = null;
+        _reasonError = null;
+    }
+
+    private async Task DeleteAsync()
+    {
+        var reason = _reason?.Trim();
+        _reasonError = string.IsNullOrEmpty(reason) ? L["EntityReasonRequired"].Value
+            : reason.Length > AdminEntityService.MaxReasonLength ? L["EntityReasonTooLong"].Value
+            : null;
+        if (_reasonError is not null)
+        {
+            return;
+        }
+
+        var entity = _entity!;
+        _busy = true;
+        _message = null;
+        AdminEntityWriteResult result;
+        try
+        {
+            result = await Rows.DeleteAsync(entity, _record!.Id, reason!);
+        }
+        catch (AdminEntityException ex)
+        {
+            _message = ex.TimedOut ? L["EntityWriteTimeout"] : L["EntityWriteFailed"];
+            return;
+        }
+        finally
+        {
+            _busy = false;
+        }
+
+        switch (result.Status)
+        {
+            case AdminEntityWriteStatus.Succeeded:
+                Navigation.NavigateTo(AdminEntityCatalog.ModuleId + "/" + entity.Key);
+                break;
+            case AdminEntityWriteStatus.InUse:
+                _message = L["EntityWriteInUse"];
+                break;
+            case AdminEntityWriteStatus.Conflict:
+                _message = L["EntityWriteConflict"];
+                break;
+            default:
+                _message = L["EntityWriteNotFound"];
+                break;
+        }
+
+        CloseDelete();
+    }
 
     // A JSON value is preformatted text; a masked or empty one is not.
     private IEnumerable<(AdminEntityMember Member, string Text, bool Json)> FieldRows(AdminEntityRecord record) =>
@@ -156,5 +258,9 @@
         }
 
         _loaded = true;
+        _canUpdate = _record is not null && _entity.Has(AdminEntityOperations.Update) && _entity.WritableFields(create: false).Any()
+            && await Access.HasPermissionAsync(_entity.Permission(AdminEntityVerbs.Update));
+        _canDelete = _record is not null && _entity.Has(AdminEntityOperations.Delete)
+            && await Access.HasPermissionAsync(_entity.Permission(AdminEntityVerbs.Delete));
     }
 }

@@ -36,8 +36,12 @@ internal sealed record AdminEntityPage(IReadOnlyList<AdminEntityRow> Rows, long?
 /// <summary>The rows of one child table of the detail page; <see cref="More"/> when the collection has more than the limit.</summary>
 internal sealed record AdminEntityChildRows(AdminEntityChildSet Set, IReadOnlyList<IReadOnlyList<object?>> Rows, bool More);
 
-/// <summary>One row of the detail page: the key, the title, the values of the detail members and the child tables.</summary>
-internal sealed record AdminEntityRecord(string Id, string? Title, IReadOnlyList<object?> Values, IReadOnlyList<AdminEntityChildRows> Children);
+/// <summary>
+/// One row of the detail page: the key, the title, the values of the detail members, the child
+/// tables, and the values of the concurrency tokens of the EF model (null without a token), which
+/// the edit form sends back with its changes.
+/// </summary>
+internal sealed record AdminEntityRecord(string Id, string? Title, IReadOnlyList<object?> Values, IReadOnlyList<AdminEntityChildRows> Children, IReadOnlyList<object?>? Version = null);
 
 /// <summary>A database call of an entity failed or did not answer in time. The message has no value and no search text.</summary>
 internal sealed class AdminEntityException(string entity, string operation, bool timedOut, Exception? innerException = null)

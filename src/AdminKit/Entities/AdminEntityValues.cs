@@ -1,5 +1,8 @@
+using System.ComponentModel.DataAnnotations;
 using System.Globalization;
+using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using AdminKit.Modules;
 using Microsoft.Extensions.Localization;
 
@@ -152,11 +155,204 @@ internal sealed class AdminEntityValues(AdminModuleStrings text, IStringLocalize
             _ when type == typeof(long) => long.TryParse(value, integer, invariant, out var l) ? l : null,
             _ when type == typeof(short) => short.TryParse(value, integer, invariant, out var s) ? s : null,
             _ when type == typeof(byte) => byte.TryParse(value, NumberStyles.None, invariant, out var b) ? b : null,
+            _ when type == typeof(uint) => uint.TryParse(value, NumberStyles.None, invariant, out var u) ? u : null,
+            _ when type == typeof(ulong) => ulong.TryParse(value, NumberStyles.None, invariant, out var ul) ? ul : null,
             _ when type == typeof(decimal) => decimal.TryParse(value, real, invariant, out var d) ? d : null,
             _ when type == typeof(double) => double.TryParse(value, real, invariant, out var x) && double.IsFinite(x) ? x : null,
             _ when type == typeof(float) => float.TryParse(value, real, invariant, out var f) && float.IsFinite(f) ? f : null,
             _ => null,
         };
+    }
+
+    /// <summary>The largest JSON text of a form field, in UTF-8 bytes.</summary>
+    public const int MaxJsonBytes = 64 * 1024;
+
+    /// <summary>The largest text of any other form field (when neither a rule nor the EF model has a limit).</summary>
+    public const int MaxTextLength = 512 * 1024;
+
+    /// <summary>A form message: an AdminKit strings key, else a strings key of the entity or the text itself.</summary>
+    public string Message(AdminEntity entity, string message)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        var own = strings[message];
+        return own.ResourceNotFound ? Label(entity, message) : own.Value;
+    }
+
+    /// <summary>The placeholder of a form input: the format of a date, a time or a pair; null for other kinds.</summary>
+    public static string? InputHint(AdminEntityMember member) => member?.Kind switch
+    {
+        AdminEntityKind.DateTime => "yyyy-MM-dd HH:mm",
+        AdminEntityKind.Date => "yyyy-MM-dd",
+        AdminEntityKind.Time => "HH:mm",
+        AdminEntityKind.LatLng => "lat, lng",
+        AdminEntityKind.Id => "00000000-0000-0000-0000-000000000000",
+        _ => null,
+    };
+
+    /// <summary>The value as the text of a form input (the inverse of <see cref="TryParseInput"/>).</summary>
+    public static string ToText(AdminEntityMember member, object? value)
+    {
+        ArgumentNullException.ThrowIfNull(member);
+        return value switch
+        {
+            null => string.Empty,
+            _ when ReferenceEquals(value, Masked) => string.Empty,
+            string text => text,
+            bool b => b ? "true" : "false",
+            Enum e => e.ToString(),
+            JsonDocument document => document.RootElement.GetRawText(),
+            JsonElement element => element.GetRawText(),
+            AdminLatLng pair => string.Create(CultureInfo.InvariantCulture, $"{pair.Lat:R}, {pair.Lng:R}"),
+            _ => Invariant(value) ?? string.Empty,
+        };
+    }
+
+    /// <summary>
+    /// Validation step 1: parses the text of a form input for the kind of the field. Blank text is
+    /// null. Returns false when the text does not parse (for example JSON with a syntax error).
+    /// </summary>
+    public static bool TryParseInput(AdminEntityMember member, string? text, out object? value)
+    {
+        ArgumentNullException.ThrowIfNull(member);
+        value = null;
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return true;
+        }
+
+        switch (member.Kind)
+        {
+            case AdminEntityKind.Text:
+                value = text;
+                return true;
+            case AdminEntityKind.Json:
+                return TryParseJson(member, text, out value);
+            case AdminEntityKind.LatLng:
+                return TryParsePair(text, out value);
+            default:
+                value = Parse(member, text);
+                return value is not null;
+        }
+    }
+
+    private static bool TryParseJson(AdminEntityMember member, string text, out object? value)
+    {
+        value = null;
+        if (Encoding.UTF8.GetByteCount(text) > MaxJsonBytes)
+        {
+            return false;
+        }
+
+        try
+        {
+            var document = JsonDocument.Parse(text);
+            if (member.Underlying == typeof(JsonDocument))
+            {
+                value = document;
+                return true;
+            }
+
+            using (document)
+            {
+                value = member.Underlying == typeof(JsonElement) ? document.RootElement.Clone() : text;
+            }
+
+            return true;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>A pair as <c>lat, lng</c>: latitude −90 to 90, longitude −180 to 180.</summary>
+    private static bool TryParsePair(string text, out object? value)
+    {
+        value = null;
+        var parts = text.Split(',', StringSplitOptions.TrimEntries);
+        const NumberStyles real = NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint;
+        if (parts.Length != 2
+            || !double.TryParse(parts[0], real, CultureInfo.InvariantCulture, out var lat)
+            || !double.TryParse(parts[1], real, CultureInfo.InvariantCulture, out var lng)
+            || lat is < -90 or > 90 || lng is < -180 or > 180)
+        {
+            return false;
+        }
+
+        value = new AdminLatLng(lat, lng);
+        return true;
+    }
+
+    /// <summary>
+    /// Validation steps 2 to 4 of one field value: required, the length and the precision of the EF
+    /// model, the DataAnnotations of the property, and the rules of the registration. Returns the
+    /// message (localized), or null when the value is valid.
+    /// </summary>
+    public string? Check(AdminEntity entity, AdminEntityMember member, object? value)
+    {
+        ArgumentNullException.ThrowIfNull(entity);
+        ArgumentNullException.ThrowIfNull(member);
+        if (value is null)
+        {
+            return member.IsRequired ? strings["EntityFieldRequired"].Value : null;
+        }
+
+        if (value is string text)
+        {
+            var max = member.MaxLength ?? (member.Kind == AdminEntityKind.Json ? MaxJsonBytes : MaxTextLength);
+            if (text.Length > max)
+            {
+                return strings["EntityFieldTooLong", max].Value;
+            }
+        }
+
+        if (value is decimal number && member.ModelPrecision is { } precision && !FitsPrecision(number, precision, member.ModelScale ?? 0))
+        {
+            return strings["EntityFieldPrecision", precision, member.ModelScale ?? 0].Value;
+        }
+
+        if (member.Attributes.Count > 0)
+        {
+            var results = new List<ValidationResult>();
+            var context = new ValidationContext(value) { DisplayName = Label(entity, member.Label), MemberName = member.Path?[^1].Name };
+            if (!Validator.TryValidateValue(value, context, results, member.Attributes))
+            {
+                return results[0].ErrorMessage ?? strings["EntityFieldInvalid"].Value;
+            }
+        }
+
+        if (member.RuleMin is { } min && member.RuleMax is { } maxValue && value is IComparable comparable
+            && (comparable.CompareTo(min) < 0 || comparable.CompareTo(maxValue) > 0))
+        {
+            return strings["EntityFieldRange", Invariant(min) ?? string.Empty, Invariant(maxValue) ?? string.Empty].Value;
+        }
+
+        if (member.RulePattern is { } pattern && value is string patternText)
+        {
+            try
+            {
+                if (!pattern.IsMatch(patternText))
+                {
+                    return member.PatternMessage is { } message ? Label(entity, message) : strings["EntityFieldPattern"].Value;
+                }
+            }
+            catch (RegexMatchTimeoutException)
+            {
+                return strings["EntityFieldPattern"].Value;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>True when the number has at most <paramref name="scale"/> digits after the point and <paramref name="precision"/> digits in all.</summary>
+    internal static bool FitsPrecision(decimal value, int precision, int scale)
+    {
+        var normalized = value / 1.000000000000000000000000000000000m;
+        var digitsAfter = normalized.Scale;
+        var whole = Math.Truncate(Math.Abs(normalized));
+        var digitsBefore = whole == 0 ? 0 : (int)Math.Floor(Math.Log10((double)whole)) + 1;
+        return digitsAfter <= scale && digitsBefore <= precision - scale;
     }
 
     /// <summary>The filter value as query string text (the inverse of <see cref="Parse"/> for the kinds in the URL).</summary>

@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using System.Text.Json;
 using AdminKit.Entities;
 using AdminKit.Tests.Users;
@@ -41,6 +42,21 @@ public sealed class ShopItem
 
     /// <summary>Not mapped.</summary>
     public string Ignored { get; set; } = string.Empty;
+
+    public DateTime? DeletedAt { get; set; }
+
+    [EmailAddress]
+    public string? Contact { get; set; }
+
+    public uint Version { get; set; }
+}
+
+/// <summary>An entity without a public parameterless constructor (E4) and with a key that the database does not generate.</summary>
+public sealed class ShopFixed(string code)
+{
+    public string Code { get; set; } = code;
+
+    public string Name { get; set; } = string.Empty;
 }
 
 public sealed class ShopPlace
@@ -76,11 +92,16 @@ public sealed class ShopDbContext(DbContextOptions<ShopDbContext> options) : DbC
         modelBuilder.Entity<ShopItem>(e =>
         {
             e.Property(x => x.Attributes).HasColumnType("jsonb");
+            e.Property(x => x.Name).HasMaxLength(50);
+            e.Property(x => x.Price).HasPrecision(6, 2);
+            e.Property(x => x.Version).IsConcurrencyToken().ValueGeneratedOnAddOrUpdate();
+            e.HasQueryFilter("SoftDelete", x => x.DeletedAt == null);
             e.Ignore(x => x.Ignored);
             e.OwnsOne(x => x.Place);
             e.HasMany(x => x.Tags).WithOne().HasForeignKey(t => t.ShopItemId);
         });
         modelBuilder.Entity<ShopPair>().HasKey(x => new { x.A, x.B });
+        modelBuilder.Entity<ShopFixed>().HasKey(x => x.Code);
     }
 }
 

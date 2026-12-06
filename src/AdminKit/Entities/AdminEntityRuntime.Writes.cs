@@ -1,0 +1,290 @@
+using System.ComponentModel.DataAnnotations;
+using System.Linq.Expressions;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata;
+using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
+
+namespace AdminKit.Entities;
+
+/// <summary>
+/// The EF write path (docs/plans/entity-crud.md, section 6.3). Each write runs in the child scope of
+/// the service call, with the host context, so the host <c>SaveChanges</c> overrides and
+/// interceptors run as usual. The audit uses <see cref="IAdminAuditLog.WriteAroundAsync{T}(AdminAuditEntry, Func{CancellationToken, Task{T}}, Func{T, AdminAuditResult}, CancellationToken)"/>:
+/// the host context is not in the AdminKit transaction.
+/// <para>
+/// Scope guard: an update or a delete first loads the tracked row by key through the read pipeline
+/// base (host query filters, <c>e.Query</c>, not soft-deleted). When it does not find the row, the
+/// write returns not found before any setter, <c>Remove</c> or save: a key from the URL cannot
+/// reach a row outside the scope.
+/// </para>
+/// </summary>
+internal sealed partial class AdminEntity<TContext, TEntity>
+{
+    private AdminEntityMember? _titleMember;
+
+    public override async Task<AdminEntityWriteResult> CreateAsync(IServiceProvider services, AdminEntityWrite write, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(write);
+        var (context, owned) = Required(services);
+        using (owned)
+        {
+            var key = KeyOf(context);
+            var entry = AdminEntityAudit.Entry(this, AdminEntityVerbs.Create, null, before: null, write.Reason);
+            return await Audit(services).WriteAroundAsync(
+                entry,
+                async ct =>
+                {
+                    var row = Activator.CreateInstance<TEntity>();
+                    Apply(row, write.Values);
+                    if (Check(services, row) is { } invalid)
+                    {
+                        return invalid;
+                    }
+
+                    context.Add(row);
+                    if (await SaveAsync(context, delete: false, ct).ConfigureAwait(false) is { } failed)
+                    {
+                        return failed;
+                    }
+
+                    var id = IdText(context.Entry(row).Property(key.Name).CurrentValue);
+                    return AdminEntityWriteResult.Success(id, AdminEntityAudit.Shape(this, write.Values.Keys, m => m.Read(row)));
+                },
+                r => AdminEntityAudit.Result(this, r),
+                cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    public override async Task<AdminEntityWriteResult> UpdateAsync(IServiceProvider services, AdminEntityWrite write, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(write);
+        var (context, owned) = Required(services);
+        using (owned)
+        {
+            var row = await GuardAsync(context, write.Id, cancellationToken).ConfigureAwait(false);
+            var before = row is null ? null : AdminEntityAudit.Shape(this, write.Values.Keys, m => m.Read(row));
+            var entry = AdminEntityAudit.Entry(this, AdminEntityVerbs.Update, write.Id, before, write.Reason);
+            return await Audit(services).WriteAroundAsync(
+                entry,
+                async ct =>
+                {
+                    if (row is null)
+                    {
+                        return AdminEntityWriteResult.NotFound();
+                    }
+
+                    if (!Expect(context, row, write.Version))
+                    {
+                        return AdminEntityWriteResult.Conflict();
+                    }
+
+                    Apply(row, write.Values);
+                    if (Check(services, row) is { } invalid)
+                    {
+                        return invalid;
+                    }
+
+                    if (await SaveAsync(context, delete: false, ct).ConfigureAwait(false) is { } failed)
+                    {
+                        return failed;
+                    }
+
+                    return AdminEntityWriteResult.Success(write.Id, AdminEntityAudit.Shape(this, write.Values.Keys, m => m.Read(row)));
+                },
+                r => AdminEntityAudit.Result(this, r),
+                cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    public override async Task<AdminEntityWriteResult> DeleteAsync(IServiceProvider services, AdminEntityWrite write, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(write);
+        var (context, owned) = Required(services);
+        using (owned)
+        {
+            var row = await GuardAsync(context, write.Id, cancellationToken).ConfigureAwait(false);
+            var before = row is null ? null : AdminEntityAudit.Deleted(Title(row));
+            var entry = AdminEntityAudit.Entry(this, AdminEntityVerbs.Delete, write.Id, before, write.Reason);
+            return await Audit(services).WriteAroundAsync(
+                entry,
+                async ct =>
+                {
+                    if (row is null)
+                    {
+                        return AdminEntityWriteResult.NotFound();
+                    }
+
+                    if (!Expect(context, row, write.Version))
+                    {
+                        return AdminEntityWriteResult.Conflict();
+                    }
+
+                    if (SoftDelete is { } member)
+                    {
+                        member.Write(row, DeletedValue(member, services.GetRequiredService<TimeProvider>()));
+                    }
+                    else
+                    {
+                        context.Remove(row);
+                    }
+
+                    return await SaveAsync(context, delete: true, ct).ConfigureAwait(false) ?? AdminEntityWriteResult.Success(write.Id);
+                },
+                r => AdminEntityAudit.Result(this, r),
+                cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    private static IAdminAuditLog Audit(IServiceProvider services) => services.GetRequiredService<IAdminAuditLog>();
+
+    /// <summary>The scope guard: the tracked row with the key through the read pipeline base, or null.</summary>
+    private async Task<TEntity?> GuardAsync(TContext context, string? id, CancellationToken cancellationToken)
+    {
+        var key = KeyOf(context);
+        if (ParseId(key.ClrType, id) is not { } value)
+        {
+            return null;
+        }
+
+        var parameter = Expression.Parameter(typeof(TEntity), "e");
+        var match = Expression.Lambda<Func<TEntity, bool>>(Expression.Equal(KeyAccess(parameter, key), Box(value, key.ClrType)), parameter);
+        return await Rows(context, tracked: true).Where(match).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>The concurrency tokens of the EF model of the entity (for example <c>xmin</c> or a version column), in model order.</summary>
+    private static List<IProperty> Tokens(DbContext context) =>
+        context.Model.FindEntityType(typeof(TEntity))?.GetProperties().Where(p => p.IsConcurrencyToken).ToList() ?? [];
+
+    /// <summary>
+    /// Sets the token values that the form loaded as the original values, so the save checks them,
+    /// and returns false when the loaded row already has other values. Without a version (or
+    /// without a token) the last write wins.
+    /// </summary>
+    private static bool Expect(TContext context, TEntity row, IReadOnlyList<object?>? version)
+    {
+        var tokens = Tokens(context);
+        if (version is null || tokens.Count == 0)
+        {
+            return true;
+        }
+
+        if (version.Count != tokens.Count)
+        {
+            return false;
+        }
+
+        var entry = context.Entry(row);
+        for (var i = 0; i < tokens.Count; i++)
+        {
+            var property = entry.Property(tokens[i].Name);
+            if (!Equals(property.CurrentValue, version[i]))
+            {
+                return false;
+            }
+
+            property.OriginalValue = version[i];
+        }
+
+        return true;
+    }
+
+    private void Apply(TEntity row, IReadOnlyDictionary<string, object?> values)
+    {
+        foreach (var (key, value) in values)
+        {
+            (Field(key) ?? throw new InvalidOperationException($"'{key}' is not a field of the entity '{Key}'.")).Write(row, value);
+        }
+    }
+
+    /// <summary>
+    /// Validation step 5: the <c>e.Validate</c> callbacks and <see cref="IValidatableObject"/> on the
+    /// row with the new values. Null when the row is valid.
+    /// </summary>
+    private AdminEntityWriteResult? Check(IServiceProvider services, TEntity row)
+    {
+        var validation = new AdminEntityValidation();
+        foreach (var validate in _validators)
+        {
+            validate(row, validation);
+        }
+
+        if (row is IValidatableObject validatable)
+        {
+            foreach (var result in validatable.Validate(new ValidationContext(row)))
+            {
+                var member = result.MemberNames.FirstOrDefault();
+                var field = member is null ? null : Fields.FirstOrDefault(f => f.Path is [var only] && only.Name == member) ?? Field(member);
+                validation.Add(field?.Key ?? string.Empty, result.ErrorMessage is { Length: > 0 } message ? message : "EntityRowInvalid");
+            }
+        }
+
+        if (validation.IsValid)
+        {
+            return null;
+        }
+
+        var values = services.GetRequiredService<AdminEntityValues>();
+        var errors = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var (key, message) in validation.Errors)
+        {
+            var target = Field(key) is null ? string.Empty : key;
+            var text = values.Message(this, message);
+            errors[target] = errors.TryGetValue(target, out var earlier) ? earlier + " " + text : text;
+        }
+
+        return AdminEntityWriteResult.Invalid(errors);
+    }
+
+    /// <summary>Saves; maps a concurrency failure, a foreign key or restrict violation of a delete and a unique violation to a result.</summary>
+    private static async Task<AdminEntityWriteResult?> SaveAsync(TContext context, bool delete, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+            return null;
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return AdminEntityWriteResult.Conflict();
+        }
+        catch (DbUpdateException ex) when (delete && ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.ForeignKeyViolation or PostgresErrorCodes.RestrictViolation })
+        {
+            return AdminEntityWriteResult.InUse();
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+        {
+            return AdminEntityWriteResult.Duplicate();
+        }
+    }
+
+    /// <summary>The value that marks a row as deleted: true, or the UTC time of now (without a kind for a <c>timestamp without time zone</c> column).</summary>
+    internal static object DeletedValue(AdminEntityMember member, TimeProvider time)
+    {
+        ArgumentNullException.ThrowIfNull(member);
+        ArgumentNullException.ThrowIfNull(time);
+        var now = time.GetUtcNow();
+        if (member.Underlying == typeof(bool))
+        {
+            return true;
+        }
+
+        if (member.Underlying == typeof(DateTimeOffset))
+        {
+            return now;
+        }
+
+        return DateTime.SpecifyKind(now.UtcDateTime, member.LocalTimestamp ? DateTimeKind.Unspecified : DateTimeKind.Utc);
+    }
+
+    private string? Title(TEntity row)
+    {
+        if (_title is null)
+        {
+            return null;
+        }
+
+        _titleMember ??= new AdminEntityMember("title", "Title", _title, AdminEntityExpressions.MemberPath(_title));
+        return AdminEntityValues.Invariant(_titleMember.Read(row));
+    }
+}

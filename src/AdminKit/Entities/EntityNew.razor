@@ -1,0 +1,17 @@
+@page "/entities/{entity}/new"
+@using System.ComponentModel
+@using AdminKit.Authorization
+@using AdminKit.Entities
+@using Microsoft.AspNetCore.Components
+@namespace AdminKit.Shell
+@attribute [EditorBrowsable(EditorBrowsableState.Never)]
+@attribute [AdminEntityPermission(AdminEntityVerbs.Create)]
+@* The form of a new row of a host entity. The route view checked entities.<entity>.create with
+   the registered key. Not a contract. *@
+<EntityForm Entity="@Entity" Create="true" />
+
+@code {
+    /// <summary>The entity key from the route.</summary>
+    [Parameter]
+    public string Entity { get; set; } = string.Empty;
+}

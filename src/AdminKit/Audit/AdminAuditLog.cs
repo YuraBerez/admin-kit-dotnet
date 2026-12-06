@@ -82,7 +82,7 @@ internal sealed partial class AdminAuditLog(
             return value;
         }
 
-        await WriteResultAsync(entry with { Outcome = mapped.Outcome, After = mapped.After, Reason = mapped.Reason ?? entry.Reason }).ConfigureAwait(false);
+        await WriteResultAsync(entry with { Outcome = mapped.Outcome, After = mapped.After, Reason = mapped.Reason ?? entry.Reason, TargetId = entry.TargetId ?? mapped.TargetId }).ConfigureAwait(false);
         return value;
 
         // Not canceled with the caller's token: the call is done, so its result is recorded.

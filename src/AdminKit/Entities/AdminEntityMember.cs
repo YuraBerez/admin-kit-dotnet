@@ -1,7 +1,9 @@
+using System.ComponentModel.DataAnnotations;
 using System.Linq.Expressions;
 using System.Reflection;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace AdminKit.Entities;
 
@@ -22,6 +24,19 @@ internal enum AdminEntityKind
     LatLng,
 }
 
+/// <summary>How the form treats a field.</summary>
+internal enum AdminEntityAccess
+{
+    /// <summary>Shown, never written: no setter, a store-generated value, a concurrency token or a generated key.</summary>
+    ReadOnly = 0,
+
+    /// <summary>Written on create only: a key that the database does not generate.</summary>
+    CreateOnly,
+
+    /// <summary>Written on create and update.</summary>
+    Writable,
+}
+
 /// <summary>
 /// One registered column, field or child column: a getter expression over the entity (or child)
 /// type, with its key, its label and the list options. A member registration has a member chain
@@ -38,6 +53,8 @@ internal sealed class AdminEntityMember
         Path = path;
         ValueType = getter.ReturnType;
         Kind = KindOf(ValueType);
+        Access = path is { } p && p[^1] is PropertyInfo { SetMethod.IsPublic: true } ? AdminEntityAccess.Writable : AdminEntityAccess.ReadOnly;
+        Attributes = path is { } chain ? [.. chain[^1].GetCustomAttributes<ValidationAttribute>(inherit: true)] : [];
     }
 
     public string Key { get; }
@@ -86,6 +103,81 @@ internal sealed class AdminEntityMember
     /// <summary>A <see cref="DateTime"/> column of type <c>timestamp without time zone</c>: filter values have the kind Unspecified, not UTC.</summary>
     public bool LocalTimestamp { get; set; }
 
+    /// <summary>
+    /// How the form treats the field: from the setter of the member (a computed field: its
+    /// <c>set</c>), and at the model check from the EF property (keys, generated values, tokens).
+    /// </summary>
+    public AdminEntityAccess Access { get; set; }
+
+    /// <summary>The setter of a computed field (<c>Field(key, get, set)</c>): entity, value.</summary>
+    public Action<object, object?>? ComputedSetter { get; set; }
+
+    /// <summary>The DataAnnotations of the member property (none for a computed field).</summary>
+    public IReadOnlyList<ValidationAttribute> Attributes { get; }
+
+    /// <summary><c>.Required()</c>: a value is required.</summary>
+    public bool RuleRequired { get; set; }
+
+    /// <summary><c>.MaxLength(n)</c>.</summary>
+    public int? RuleMaxLength { get; set; }
+
+    /// <summary><c>.Range(min, max)</c>: the limits as values of the type without nullable.</summary>
+    public object? RuleMin { get; set; }
+
+    /// <summary><c>.Range(min, max)</c>.</summary>
+    public object? RuleMax { get; set; }
+
+    /// <summary><c>.Pattern(regex)</c>: the whole text must match.</summary>
+    public Regex? RulePattern { get; set; }
+
+    /// <summary>The message of <see cref="RulePattern"/>, or null for the default message.</summary>
+    public string? PatternMessage { get; set; }
+
+    /// <summary><c>.Multiline()</c>: a text area on the form.</summary>
+    public bool Multiline { get; set; }
+
+    /// <summary><c>.AuditValues()</c>: the audit stores the old and new value, not only the key.</summary>
+    public bool AuditValues { get; set; }
+
+    /// <summary>From the EF model: the property is not nullable.</summary>
+    public bool ModelRequired { get; set; }
+
+    /// <summary>From the EF model: <c>HasMaxLength</c>.</summary>
+    public int? ModelMaxLength { get; set; }
+
+    /// <summary>From the EF model: <c>HasPrecision</c> (all digits).</summary>
+    public int? ModelPrecision { get; set; }
+
+    /// <summary>From the EF model: <c>HasPrecision</c> (digits after the point).</summary>
+    public int? ModelScale { get; set; }
+
+    /// <summary>True when the form can write the field on create (<paramref name="create"/>) or on update.</summary>
+    public bool CanWrite(bool create) => Access == AdminEntityAccess.Writable || (create && Access == AdminEntityAccess.CreateOnly);
+
+    /// <summary>A value is required: a rule, a non-nullable EF property, or a value type without nullable.</summary>
+    public bool IsRequired => RuleRequired || ModelRequired || (ValueType.IsValueType && Nullable.GetUnderlyingType(ValueType) is null);
+
+    /// <summary>The longest text: the rule, else the EF model, else none.</summary>
+    public int? MaxLength => RuleMaxLength ?? ModelMaxLength;
+
+    /// <summary>Reads the value from an entity in memory (a member chain gives null when a part is null).</summary>
+    public object? Read(object entity) => (_read ??= AdminEntityExpressions.CompileReader(this))(entity);
+
+    /// <summary>Sets the value on an entity in memory: the member chain (a missing owned object is created) or the computed setter.</summary>
+    public void Write(object entity, object? value)
+    {
+        if (ComputedSetter is { } computed)
+        {
+            computed(entity, value);
+            return;
+        }
+
+        (_write ??= AdminEntityExpressions.CompileWriter(this))(entity, value);
+    }
+
+    private Func<object, object?>? _read;
+    private Action<object, object?>? _write;
+
     /// <summary>The keys of the members that the getter reads (member chains on the parameter, in snake case).</summary>
     public IReadOnlySet<string> Reads => _reads ??= AdminEntityExpressions.ReadKeys(Getter);
 
@@ -121,7 +213,7 @@ internal sealed class AdminEntityMember
             return AdminEntityKind.Choice;
         }
 
-        if (t == typeof(int) || t == typeof(long) || t == typeof(short) || t == typeof(byte) || t == typeof(decimal) || t == typeof(double) || t == typeof(float))
+        if (t == typeof(int) || t == typeof(long) || t == typeof(short) || t == typeof(byte) || t == typeof(uint) || t == typeof(ulong) || t == typeof(decimal) || t == typeof(double) || t == typeof(float))
         {
             return AdminEntityKind.Number;
         }
@@ -226,8 +318,84 @@ internal static class AdminEntityExpressions
         return finder.Keys;
     }
 
-    /// <summary>The body of <paramref name="lambda"/> with its parameter replaced by <paramref name="parameter"/>.</summary>
-    public static Expression Bind(LambdaExpression lambda, ParameterExpression parameter) =>
+    /// <summary>
+    /// A reader of the member on an entity in memory. A member chain is null-safe (a missing owned
+    /// object gives null); a computed getter runs as the host wrote it.
+    /// </summary>
+    public static Func<object, object?> CompileReader(AdminEntityMember member)
+    {
+        ArgumentNullException.ThrowIfNull(member);
+        var entity = Expression.Parameter(typeof(object), "entity");
+        var typed = Expression.Convert(entity, member.Getter.Parameters[0].Type);
+        Expression body;
+        if (member.Path is { } path)
+        {
+            // Each object on the way is checked: a == null ? null : a.B == null ? null : a.B.C.
+            Expression current = typed;
+            var checks = new List<Expression>();
+            foreach (var property in path.Cast<PropertyInfo>())
+            {
+                if (!current.Type.IsValueType)
+                {
+                    checks.Add(current);
+                }
+
+                current = Expression.Property(current, property);
+            }
+
+            body = Expression.Convert(current, typeof(object));
+            for (var i = checks.Count - 1; i >= 1; i--)
+            {
+                body = Expression.Condition(Expression.Equal(checks[i], Expression.Constant(null, checks[i].Type)), Expression.Constant(null, typeof(object)), body);
+            }
+        }
+        else
+        {
+            body = Expression.Convert(Bind(member.Getter, typed), typeof(object));
+        }
+
+        return Expression.Lambda<Func<object, object?>>(body, entity).Compile();
+    }
+
+    /// <summary>
+    /// A writer of a member chain on an entity in memory: <c>p.A.B = value</c>. A missing owned
+    /// object on the way is created with its public parameterless constructor.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The member has no member chain or no public setter.</exception>
+    public static Action<object, object?> CompileWriter(AdminEntityMember member)
+    {
+        ArgumentNullException.ThrowIfNull(member);
+        if (member.Path is not { } path || path[^1] is not PropertyInfo { SetMethod.IsPublic: true } last)
+        {
+            throw new InvalidOperationException($"The member '{member.Key}' has no public setter.");
+        }
+
+        var entity = Expression.Parameter(typeof(object), "entity");
+        var value = Expression.Parameter(typeof(object), "value");
+        var locals = new List<ParameterExpression>();
+        var steps = new List<Expression>();
+        Expression current = Expression.Convert(entity, member.Getter.Parameters[0].Type);
+        foreach (var property in path.Take(path.Count - 1).Cast<PropertyInfo>())
+        {
+            var local = Expression.Variable(property.PropertyType, property.Name);
+            locals.Add(local);
+            steps.Add(Expression.Assign(local, Expression.Property(current, property)));
+            if (!property.PropertyType.IsValueType && property.SetMethod is { IsPublic: true } && property.PropertyType.GetConstructor(Type.EmptyTypes) is not null)
+            {
+                steps.Add(Expression.IfThen(
+                    Expression.Equal(local, Expression.Constant(null, property.PropertyType)),
+                    Expression.Block(Expression.Assign(local, Expression.New(property.PropertyType)), Expression.Assign(Expression.Property(current, property), local))));
+            }
+
+            current = local;
+        }
+
+        steps.Add(Expression.Assign(Expression.Property(current, last), Expression.Convert(value, last.PropertyType)));
+        return Expression.Lambda<Action<object, object?>>(Expression.Block(locals, steps), entity, value).Compile();
+    }
+
+    /// <summary>The body of <paramref name="lambda"/> with its parameter replaced by <paramref name="parameter"/> (a parameter or any expression of its type).</summary>
+    public static Expression Bind(LambdaExpression lambda, Expression parameter) =>
         new Replacer(lambda.Parameters[0], parameter).Visit(lambda.Body);
 
     private sealed class Replacer(ParameterExpression from, Expression to) : ExpressionVisitor

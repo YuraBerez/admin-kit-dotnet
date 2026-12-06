@@ -1,4 +1,5 @@
 using System.Linq.Expressions;
+using System.Text.RegularExpressions;
 using AdminKit.Entities;
 
 namespace AdminKit;
@@ -61,6 +62,14 @@ public sealed class AdminEntityOptions<TEntity>
     internal List<AdminEntityChildSet> ChildSets { get; } = [];
 
     internal HashSet<string> SensitiveKeys { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>The member of <see cref="SoftDelete{TValue}"/>, or null.</summary>
+    internal AdminEntityMember? SoftDeleteMember { get; private set; }
+
+    /// <summary>The name of the host query filter that hides the deleted rows, or null.</summary>
+    internal string? SoftDeleteFilter { get; private set; }
+
+    internal List<Action<TEntity, AdminEntityValidation>> Validators { get; } = [];
 
     internal Dictionary<AdminEntityOperations, (AdminBuiltInRoles GrantTo, bool Sensitive)> Permissions { get; } = [];
 
@@ -128,10 +137,10 @@ public sealed class AdminEntityOptions<TEntity>
     public AdminEntityField<TEntity, TValue> Field<TValue>(Expression<Func<TEntity, TValue>> member)
     {
         var added = Member(member, null, Fields, "Field");
-        return new AdminEntityField<TEntity, TValue>(added);
+        return new AdminEntityField<TEntity, TValue>(added, Errors);
     }
 
-    /// <summary>Adds a computed, read-only field of the detail page, for example a pair of numbers over a spatial value (<see cref="AdminLatLng"/>).</summary>
+    /// <summary>Adds a computed, read-only field of the detail page and the form, for example a pair of numbers over a spatial value (<see cref="AdminLatLng"/>).</summary>
     /// <typeparam name="TValue">The value type.</typeparam>
     /// <param name="key">The key: <c>^[a-z][a-z0-9_]*$</c>, at most 50 characters.</param>
     /// <param name="get">The value expression.</param>
@@ -139,7 +148,76 @@ public sealed class AdminEntityOptions<TEntity>
     public AdminEntityField<TEntity, TValue> Field<TValue>(string key, Expression<Func<TEntity, TValue>> get)
     {
         var added = Member(get, key, Fields, "Field");
-        return new AdminEntityField<TEntity, TValue>(added);
+        added.Access = AdminEntityAccess.ReadOnly;
+        return new AdminEntityField<TEntity, TValue>(added, Errors);
+    }
+
+    /// <summary>
+    /// Adds a computed field that the form can write, for example a pair of numbers over a
+    /// spatial value: <c>get</c> reads it and <c>set</c> writes it to the entity (host code, so
+    /// AdminKit needs no reference to the type of the member).
+    /// </summary>
+    /// <typeparam name="TValue">The value type.</typeparam>
+    /// <param name="key">The key: <c>^[a-z][a-z0-9_]*$</c>, at most 50 characters.</param>
+    /// <param name="get">The value expression.</param>
+    /// <param name="set">Writes a value to the entity; it gets null to clear a nullable value.</param>
+    /// <returns>The field, to set its options.</returns>
+    public AdminEntityField<TEntity, TValue> Field<TValue>(string key, Expression<Func<TEntity, TValue>> get, Action<TEntity, TValue> set)
+    {
+        ArgumentNullException.ThrowIfNull(set);
+        var added = Member(get, key, Fields, "Field");
+        added.ComputedSetter = (entity, value) => set((TEntity)entity, (TValue)value!);
+        added.Access = AdminEntityAccess.Writable;
+        return new AdminEntityField<TEntity, TValue>(added, Errors);
+    }
+
+    /// <summary>
+    /// Deletes a row by setting a member instead of removing it: a delete sets a nullable time
+    /// (<see cref="DateTime"/> or <see cref="DateTimeOffset"/>) to the UTC time of now, or a Boolean
+    /// to true. The list, the detail page and every write skip a deleted row (a null time or false
+    /// is not deleted). The start checks the member type.
+    /// </summary>
+    /// <typeparam name="TValue"><c>DateTime?</c>, <c>DateTimeOffset?</c> or <c>bool</c>.</typeparam>
+    /// <param name="member">A member of the entity, for example <c>p =&gt; p.DeletedAt</c>.</param>
+    /// <param name="queryFilterName">The name of the host query filter that also hides the deleted rows (EF Core named filters), or null. The start checks that the model has it.</param>
+    /// <returns>These options.</returns>
+    public AdminEntityOptions<TEntity> SoftDelete<TValue>(Expression<Func<TEntity, TValue>> member, string? queryFilterName = null)
+    {
+        ArgumentNullException.ThrowIfNull(member);
+        var path = AdminEntityExpressions.MemberPath(member);
+        if (path is null)
+        {
+            Errors.Add($"SoftDelete({member}): the expression is not a property access chain on the parameter.");
+            return this;
+        }
+
+        if (typeof(TValue) != typeof(DateTime?) && typeof(TValue) != typeof(DateTimeOffset?) && typeof(TValue) != typeof(bool))
+        {
+            Errors.Add($"SoftDelete({member}): the member type is {typeof(TValue).Name}. Use DateTime?, DateTimeOffset? or bool.");
+        }
+
+        if (queryFilterName is not null && string.IsNullOrWhiteSpace(queryFilterName))
+        {
+            Errors.Add("SoftDelete: the query filter name is empty. Use null for no filter.");
+        }
+
+        SoftDeleteMember = new AdminEntityMember(AdminEntityExpressions.KeyOf(path), AdminEntityExpressions.Label(path[^1].Name), member, path);
+        SoftDeleteFilter = queryFilterName;
+        return this;
+    }
+
+    /// <summary>
+    /// Adds a check of the row after the form values are set on it and before the save, for example
+    /// a rule over two fields. Add errors to the validation: the save then stops and the form shows
+    /// them. The check must not change the row or call the database.
+    /// </summary>
+    /// <param name="validate">The check: the row with the new values, and the errors.</param>
+    /// <returns>These options.</returns>
+    public AdminEntityOptions<TEntity> Validate(Action<TEntity, AdminEntityValidation> validate)
+    {
+        ArgumentNullException.ThrowIfNull(validate);
+        Validators.Add(validate);
+        return this;
     }
 
     /// <summary>
@@ -297,9 +375,19 @@ public sealed class AdminEntityColumn<TEntity, TValue>
 public sealed class AdminEntityField<TEntity, TValue>
     where TEntity : class
 {
-    private readonly AdminEntityMember _member;
+    /// <summary>The longest pattern of <see cref="Pattern"/>.</summary>
+    private const int MaxPatternLength = 1000;
 
-    internal AdminEntityField(AdminEntityMember member) => _member = member;
+    private static readonly TimeSpan PatternTimeout = TimeSpan.FromSeconds(1);
+
+    private readonly AdminEntityMember _member;
+    private readonly List<string> _errors;
+
+    internal AdminEntityField(AdminEntityMember member, List<string> errors)
+    {
+        _member = member;
+        _errors = errors;
+    }
 
     /// <summary>The key of the field (the member path in snake case, or the key of a computed field).</summary>
     public string Key => _member.Key;
@@ -310,6 +398,88 @@ public sealed class AdminEntityField<TEntity, TValue>
     public AdminEntityField<TEntity, TValue> Label(string label)
     {
         _member.Label = label;
+        return this;
+    }
+
+    /// <summary>The form needs a value. A property that the EF model makes required (not nullable) needs one without this call.</summary>
+    /// <returns>The field.</returns>
+    public AdminEntityField<TEntity, TValue> Required()
+    {
+        _member.RuleRequired = true;
+        return this;
+    }
+
+    /// <summary>The longest text that the form accepts. Without this call, the EF model limit (<c>HasMaxLength</c>) applies.</summary>
+    /// <param name="length">The number of characters, 1 or more.</param>
+    /// <returns>The field.</returns>
+    public AdminEntityField<TEntity, TValue> MaxLength(int length)
+    {
+        if (length < 1)
+        {
+            _errors.Add($"Field '{_member.Key}': MaxLength({length}) must be 1 or more.");
+        }
+
+        _member.RuleMaxLength = length;
+        return this;
+    }
+
+    /// <summary>The smallest and the largest value that the form accepts (a number, a date or a time).</summary>
+    /// <param name="min">The smallest value.</param>
+    /// <param name="max">The largest value.</param>
+    /// <returns>The field.</returns>
+    public AdminEntityField<TEntity, TValue> Range(TValue min, TValue max)
+    {
+        if (min is null || max is null || min is not IComparable || Comparer<TValue>.Default.Compare(min, max) > 0)
+        {
+            _errors.Add($"Field '{_member.Key}': Range needs two comparable values, the first not larger than the second.");
+        }
+
+        _member.RuleMin = min;
+        _member.RuleMax = max;
+        return this;
+    }
+
+    /// <summary>A regular expression that the whole text must match, for example <c>^[A-Z]{3}-\d+$</c>. The match has a timeout of one second.</summary>
+    /// <param name="pattern">The .NET regular expression.</param>
+    /// <param name="message">The error: a strings key or text; null for a general message.</param>
+    /// <returns>The field.</returns>
+    public AdminEntityField<TEntity, TValue> Pattern(string pattern, string? message = null)
+    {
+        ArgumentNullException.ThrowIfNull(pattern);
+        try
+        {
+            if (pattern.Length is 0 or > MaxPatternLength)
+            {
+                throw new ArgumentException("empty or too long", nameof(pattern));
+            }
+
+            _member.RulePattern = new Regex(@"\A(?:" + pattern + @")\z", RegexOptions.CultureInvariant, PatternTimeout);
+        }
+        catch (ArgumentException)
+        {
+            _errors.Add($"Field '{_member.Key}': Pattern is not a valid regular expression of 1 to {MaxPatternLength} characters.");
+        }
+
+        _member.PatternMessage = message;
+        return this;
+    }
+
+    /// <summary>Shows a text field as a text area with more lines.</summary>
+    /// <returns>The field.</returns>
+    public AdminEntityField<TEntity, TValue> Multiline()
+    {
+        _member.Multiline = true;
+        return this;
+    }
+
+    /// <summary>
+    /// The audit of a change stores the old and the new value of this field. Without this call it
+    /// stores only the field key. Not for a sensitive member (start check).
+    /// </summary>
+    /// <returns>The field.</returns>
+    public AdminEntityField<TEntity, TValue> AuditValues()
+    {
+        _member.AuditValues = true;
         return this;
     }
 
