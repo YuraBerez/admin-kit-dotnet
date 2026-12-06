@@ -5,9 +5,9 @@ with search, filters, sort and paging, a detail page, and a form to create, chan
 table and no migration for it. Decision: [ADR-0011](adr/0011-entity-crud-host-dbcontext.md).
 Plan: [plans/entity-crud.md](plans/entity-crud.md).
 
-Status (0.4, in progress): reads (list and detail page) and writes (create, update, delete, soft
-delete) are available. Row and bulk actions, CSV export, the write handler and the reference
-picker come in the next pull requests of #14.
+Status (0.4, in progress): reads (list and detail page), writes (create, update, delete, soft
+delete), the write handler, the reference picker and the lat/lng inputs are available. Row and
+bulk actions and CSV export come in the next pull requests of #14.
 
 ## Register an entity
 
@@ -85,9 +85,36 @@ The entity must be an entity type of the context with exactly one key property o
 | `Guid` | text | exact |
 | `string` mapped to `json` or `jsonb`, `JsonDocument`, `JsonElement` | `{…}` (detail page: the JSON) | none |
 | `AdminLatLng` (computed) | `lat, lng` with six decimals | none |
+| Foreign key with `.Reference<TTarget>(display)` | the display text of the target row | exact (the key) |
 
 Another type (an array, `byte[]`, a range type) stops the start. Use a computed value for it.
 AdminKit references no spatial library: map a PostGIS point with a computed `AdminLatLng` field.
+
+### References
+
+```csharp
+e.Column(p => p.CategoryId).Label("Category");
+e.Field(p => p.CategoryId).Label("Category").Reference<Category>(c => c.Name, search: c => c.Name);
+```
+
+- `.Reference<TTarget>(display, search)` on a foreign key field shows the target row: the detail
+  page, and a column with the same key, show `display` instead of the key. The form has a search
+  select: it shows the first 10 target rows whose `search` text contains the typed text
+  (case-insensitive), in `display` order. Without `search`, the search matches `display`.
+- The field must be a foreign key property of the entity to `TTarget`, with one column, and
+  `TTarget` must be an entity type of the same context. The start checks it.
+- AdminKit reads the target rows through the same context, without tracking: one query for each
+  reference column of a list page.
+  - When `TTarget` is also a registered entity of the same context, the reads use its base
+    scope: your query filters, its `e.Query` and its soft-delete filter. The picker then also
+    needs `entities.<target>.read`; without it, the list and the detail page show the key
+    without the display text.
+  - When `TTarget` is not registered, only your query filters apply. Register the target (with
+    `Read` only, if you like) to limit the rows that the picker shows.
+- A key without a visible target row (outside the scope, deleted, or hidden by a query filter)
+  shows the key.
+- The picker needs `entities.<key>.read` and `.create` or `.update`. It is not audited. Do not
+  show a sensitive value as `display`.
 
 A `DateTime` filter value is UTC. For a `timestamp without time zone` column, AdminKit sends it
 without a kind. A date without a time is the start of the day; as the upper limit of a range, it
@@ -169,7 +196,9 @@ e.Validate((p, v) =>
   generate (for example a `string` code) is written on create only.
 - The edit form sends only the changed fields. The reason is optional.
 - A `DateTime` field is UTC (`yyyy-MM-dd HH:mm`). A JSON field must parse and have at most 64 KB.
-  A computed `AdminLatLng` field takes `lat, lng`.
+  A computed `AdminLatLng` field has two number inputs: latitude (−90 to 90) and longitude (−180
+  to 180). Fill both, or clear both for no value.
+- A reference field has a search select (see [References](#references)).
 
 ### Validation
 
@@ -226,6 +255,72 @@ value and calls no `SaveChanges`, also when the admin types the ID in the URL.
 AdminKit writes through your context, in a new DI scope for each write. Your `SaveChanges`
 overrides, interceptors and domain events run as usual.
 
+### Your own write rules: a handler
+
+If your writes go through your own commands, unit of work and domain rules (for example a Clean
+Architecture host with private setters), register a handler. AdminKit then never writes the entity
+through the context. The list, the detail page and the export still read through it.
+
+```csharp
+e.Field(x => x.Name).Required().Editable();   // a private setter: written through the handler
+e.Field(x => x.ChangedBy);                     // a private setter, not Editable(): shown only
+e.UseHandler<SupplierAdminHandler>();
+
+public sealed class SupplierAdminHandler(SupplierCommands commands, IAdminContext admin)
+    : IAdminEntityHandler<Supplier>
+{
+    public async Task<AdminEntityResult> CreateAsync(AdminEntityChange<Supplier> change, CancellationToken ct)
+    {
+        try
+        {
+            var id = await commands.RegisterAsync((string)change.Values["name"]!, admin.Actor.Id, ct);
+            return AdminEntityResult.Success(id.ToString("D"));
+        }
+        catch (SupplierRuleException ex)
+        {
+            return AdminEntityResult.Invalid(new Dictionary<string, string> { [ex.Field] = ex.Message });
+        }
+    }
+
+    public async Task<AdminEntityResult> UpdateAsync(AdminEntityChange<Supplier> change, CancellationToken ct) =>
+        await commands.ChangeAsync(Guid.Parse(change.Id!), change.Values, admin.Actor.Id, ct)
+            ? AdminEntityResult.Success()
+            : AdminEntityResult.NotFound();
+
+    public Task<AdminEntityResult> DeleteAsync(AdminEntityChange<Supplier> change, CancellationToken ct) =>
+        Task.FromResult(AdminEntityResult.Rejected("SupplierDeleteNotAllowed"));
+}
+```
+
+- `AddEntity` registers the handler as a keyed scoped `IAdminEntityHandler<TEntity>` with the
+  entity key. It runs in a new DI scope for each write, with the entity timeout. Inject
+  `IAdminContext` for the actor, the IP address and the correlation ID.
+- AdminKit still does: the field checks (validation steps 1 to 4), the permission check, the
+  scope guard (an update or a delete of a row outside the scope, or deleted, is "not found" and
+  the handler is not called), and the audit. Your handler does the rest: its own checks, the
+  change and the save. `e.Validate` and `IValidatableObject` run on the EF path only.
+- `change.Values` has the changed fields by key (every set field on create), typed for the field.
+  `change.ApplyTo(entity)` runs the registered setters (a member with a public setter, or a
+  computed `set`); read a member without a public setter from `Values`.
+  `change.OriginalVersion` has the concurrency token values that the form loaded: compare them and
+  return `Conflict()` for a stale row.
+- With a handler, a member field without a public setter is written only when it has
+  `.Editable()` (a generated key, a generated value and a token stay read-only). Without it, the
+  field is shown and never sent. `Editable()` without a handler, or on a computed field, stops the
+  start. `Create` needs no public parameterless constructor. `SoftDelete` hides the deleted rows from the list and the scope guard; your
+  `DeleteAsync` decides how to delete.
+- Results: `Success(id)` (a create returns the key of the new row; without it the form opens the
+  list), `NotFound()`, `Invalid(fieldErrors, message)`, `Conflict(message)` and
+  `Rejected(message)`. Messages are strings keys or text; they show on the form and are never
+  audited. An exception is audited as a failure with its type name, and the form shows a general
+  error.
+- For the audit values (`AuditValues()`), AdminKit reads the row before the call and again after
+  a success. The two reads are outside your transaction, so a parallel write can show in the diff.
+  When the read after a success fails (it has a time limit of 5 seconds), the write is still a
+  success: the audit `after` has the changed keys and `"after_values": "unavailable"`.
+- AdminKit calls only the methods of the enabled operations. Return `Rejected(...)` from the
+  others.
+
 ### Audit
 
 Each write has an `attempted` entry and a result entry: `entities.<key>.create`, `.update` or
@@ -236,8 +331,8 @@ entry).
 - `.AuditValues()` on a field also stores its old and new value (`values`). It is not allowed on a
   sensitive member. The values pass the audit redaction.
 - A delete stores only the row title: `{ "title": "Desk lamp" }`.
-- Failure reasons: `not_found`, `invalid (<keys>)`, `conflict`, `in_use`, `duplicate`, or the
-  exception type name.
+- Failure reasons: `not_found`, `invalid (<keys>)`, `conflict`, `in_use`, `duplicate`,
+  `rejected` (a handler), or the exception type name.
 
 ## Permissions and menu
 
@@ -263,5 +358,8 @@ context that is not registered, an entity that is not in the model or has no sin
 member that is not a mapped property, an unsupported type, a filter or search that does not fit
 the kind, a computed sort, filter or search that does not translate to SQL, the sensitive
 member rules (also `AuditValues()` on a sensitive member), a field rule on the wrong kind,
-`Create` without a public parameterless constructor, `Create` or `Update` without a writable
-field, and a soft-delete member of another type or an unknown query filter name. The model checks read `context.Model` only. They make no database query.
+`Create` without a public parameterless constructor (unless the entity has a handler), `Create`
+or `Update` without a writable field, a soft-delete member of another type or an unknown query
+filter name, a reference field that is not a foreign key to its target or whose expressions do
+not translate to SQL, a handler on an entity without a write operation or without its keyed
+registration, and `Editable()` without a handler or on a computed field. The model checks read `context.Model` only. They make no database query.

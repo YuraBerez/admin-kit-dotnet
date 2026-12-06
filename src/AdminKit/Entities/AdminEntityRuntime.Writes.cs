@@ -26,6 +26,11 @@ internal sealed partial class AdminEntity<TContext, TEntity>
     public override async Task<AdminEntityWriteResult> CreateAsync(IServiceProvider services, AdminEntityWrite write, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(write);
+        if (HasHandler)
+        {
+            return await HandleAsync(services, write, AdminEntityVerbs.Create, cancellationToken).ConfigureAwait(false);
+        }
+
         var (context, owned) = Required(services);
         using (owned)
         {
@@ -59,10 +64,15 @@ internal sealed partial class AdminEntity<TContext, TEntity>
     public override async Task<AdminEntityWriteResult> UpdateAsync(IServiceProvider services, AdminEntityWrite write, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(write);
+        if (HasHandler)
+        {
+            return await HandleAsync(services, write, AdminEntityVerbs.Update, cancellationToken).ConfigureAwait(false);
+        }
+
         var (context, owned) = Required(services);
         using (owned)
         {
-            var row = await GuardAsync(context, write.Id, cancellationToken).ConfigureAwait(false);
+            var row = await GuardAsync(context, write.Id, tracked: true, cancellationToken).ConfigureAwait(false);
             var before = row is null ? null : AdminEntityAudit.Shape(this, write.Values.Keys, m => m.Read(row));
             var entry = AdminEntityAudit.Entry(this, AdminEntityVerbs.Update, write.Id, before, write.Reason);
             return await Audit(services).WriteAroundAsync(
@@ -100,10 +110,15 @@ internal sealed partial class AdminEntity<TContext, TEntity>
     public override async Task<AdminEntityWriteResult> DeleteAsync(IServiceProvider services, AdminEntityWrite write, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(write);
+        if (HasHandler)
+        {
+            return await HandleAsync(services, write, AdminEntityVerbs.Delete, cancellationToken).ConfigureAwait(false);
+        }
+
         var (context, owned) = Required(services);
         using (owned)
         {
-            var row = await GuardAsync(context, write.Id, cancellationToken).ConfigureAwait(false);
+            var row = await GuardAsync(context, write.Id, tracked: true, cancellationToken).ConfigureAwait(false);
             var before = row is null ? null : AdminEntityAudit.Deleted(Title(row));
             var entry = AdminEntityAudit.Entry(this, AdminEntityVerbs.Delete, write.Id, before, write.Reason);
             return await Audit(services).WriteAroundAsync(
@@ -138,8 +153,8 @@ internal sealed partial class AdminEntity<TContext, TEntity>
 
     private static IAdminAuditLog Audit(IServiceProvider services) => services.GetRequiredService<IAdminAuditLog>();
 
-    /// <summary>The scope guard: the tracked row with the key through the read pipeline base, or null.</summary>
-    private async Task<TEntity?> GuardAsync(TContext context, string? id, CancellationToken cancellationToken)
+    /// <summary>The scope guard: the row with the key through the read pipeline base (tracked for the EF path), or null.</summary>
+    private async Task<TEntity?> GuardAsync(TContext context, string? id, bool tracked, CancellationToken cancellationToken)
     {
         var key = KeyOf(context);
         if (ParseId(key.ClrType, id) is not { } value)
@@ -149,10 +164,10 @@ internal sealed partial class AdminEntity<TContext, TEntity>
 
         var parameter = Expression.Parameter(typeof(TEntity), "e");
         var match = Expression.Lambda<Func<TEntity, bool>>(Expression.Equal(KeyAccess(parameter, key), Box(value, key.ClrType)), parameter);
-        var row = await Rows(context, tracked: true).Where(match).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
+        var row = await Rows(context, tracked).Where(match).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
 
         // A second safety net: a row that the context does not track would save nothing.
-        if (row is not null && context.Entry(row).State == EntityState.Detached)
+        if (tracked && row is not null && context.Entry(row).State == EntityState.Detached)
         {
             context.Attach(row);
         }

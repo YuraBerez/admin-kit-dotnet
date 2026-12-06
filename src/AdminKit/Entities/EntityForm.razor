@@ -91,6 +91,9 @@
     private Dictionary<string, string> _original = new(StringComparer.Ordinal);
     private Dictionary<string, string> _fieldErrors = new(StringComparer.Ordinal);
 
+    // The chosen target row of each reference field (its key text is in _form).
+    private Dictionary<string, AdminEntityOption?> _choices = new(StringComparer.Ordinal);
+
     /// <summary>The entity key from the route of the page.</summary>
     [Parameter]
     public string Entity { get; set; } = string.Empty;
@@ -156,6 +159,12 @@
             f => _record is null ? Default(f) : AdminEntityValues.ToText(f, _record.Values[IndexOf(f)]),
             StringComparer.Ordinal);
         _form = new Dictionary<string, string>(_original, StringComparer.Ordinal);
+        _choices = _entity.WritableFields(Create).Where(f => f.Reference is not null).ToDictionary(
+            f => f.Key,
+            f => _record?.Values[IndexOf(f)] is { } value && !ReferenceEquals(value, AdminEntityValues.Masked)
+                ? new AdminEntityOption(AdminEntityValues.ToText(f, value), Values.Format(_entity, f, value, list: false))
+                : null,
+            StringComparer.Ordinal);
         _loaded = true;
     }
 
@@ -242,13 +251,18 @@
         switch (result.Status)
         {
             case AdminEntityWriteStatus.Succeeded:
-                Navigation.NavigateTo(EntityList.DetailHref(entity, result.Id ?? Id!));
+                // A host handler can create a row without giving its key: the list then opens.
+                var target = result.Id ?? Id;
+                Navigation.NavigateTo(target is null ? $"{AdminEntityCatalog.ModuleId}/{entity.Key}" : EntityList.DetailHref(entity, target));
                 break;
             case AdminEntityWriteStatus.NotFound:
                 Show(L["EntityWriteNotFound"], reload: false);
                 break;
             case AdminEntityWriteStatus.Conflict:
-                Show(L["EntityWriteConflict"], reload: true);
+                Show(result.Message ?? L["EntityWriteConflict"], reload: true);
+                break;
+            case AdminEntityWriteStatus.Rejected:
+                Show(result.Message ?? L["EntityWriteRejected"], reload: false);
                 break;
             case AdminEntityWriteStatus.Duplicate:
                 Show(L["EntityWriteDuplicate"], reload: false);
@@ -288,6 +302,43 @@
         _fieldErrors.Remove(key);
     }
 
+    private void Choose(string key, AdminEntityOption? choice)
+    {
+        _choices[key] = choice;
+        SetField(key, choice?.Id);
+    }
+
+    /// <summary>The choices of a reference field for the typed text; a failed search shows no choice (the form stays usable).</summary>
+    private async Task<IEnumerable<AdminEntityOption>> SearchAsync(AdminEntityMember field, string? text, CancellationToken token)
+    {
+        var current = _choices.GetValueOrDefault(field.Key);
+
+        // The text of the chosen row is not a search: the picker then shows the first rows.
+        var search = string.IsNullOrWhiteSpace(text) || string.Equals(text, current?.Display, StringComparison.Ordinal) ? null : text.Trim();
+        try
+        {
+            return await Rows.SearchReferenceAsync(_entity!, field.Key, search is { Length: > AdminEntityQuery.MaxSearchLength } ? search[..AdminEntityQuery.MaxSearchLength] : search, token);
+        }
+        catch (AdminEntityException)
+        {
+            return [];
+        }
+    }
+
+    // A pair is two inputs: the form text is "lat, lng" (blank when both are blank), parsed at the save.
+    private string PairPart(string key, int index)
+    {
+        var parts = _form.GetValueOrDefault(key, string.Empty).Split(',', 2, StringSplitOptions.TrimEntries);
+        return index < parts.Length ? parts[index] : string.Empty;
+    }
+
+    private void SetPair(string key, int index, string? value)
+    {
+        var lat = index == 0 ? value?.Trim() ?? string.Empty : PairPart(key, 0);
+        var lng = index == 1 ? value?.Trim() ?? string.Empty : PairPart(key, 1);
+        SetField(key, lat.Length == 0 && lng.Length == 0 ? string.Empty : lat + ", " + lng);
+    }
+
     private RenderFragment Input(AdminEntityMember field) => __builder =>
     {
         var name = Values.Label(_entity!, field.Label);
@@ -321,6 +372,19 @@
                 }
               }
             </MudSelect>
+        }
+        else if (field.Reference is not null)
+        {
+            <MudAutocomplete Variant="Variant.Outlined" Margin="Margin.Dense" T="AdminEntityOption" Value="@_choices.GetValueOrDefault(field.Key)" ValueChanged="@(v => Choose(field.Key, v))" SearchFunc="@((text, token) => SearchAsync(field, text, token))" ToStringFunc="@(o => o?.Display)" DebounceInterval="300" MaxItems="AdminEntityReference.MaxResults" Clearable="true" ResetValueOnEmptyText="true" Label="@label" Placeholder="@L["EntityReferenceSearch"]" Required="field.IsRequired" Error="@(error is not null)" ErrorText="@error" Class="@(css + " adminkit-entity-reference")">
+              <NoItemsTemplate><MudText Typo="Typo.body2" Class="px-4 py-2">@L["EntityReferenceNone"]</MudText></NoItemsTemplate>
+            </MudAutocomplete>
+        }
+        else if (field.Kind == AdminEntityKind.LatLng)
+        {
+            <div class="adminkit-entity-pair">
+              <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" T="string" InputType="InputType.Number" Value="@PairPart(field.Key, 0)" ValueChanged="@(v => SetPair(field.Key, 0, v))" Immediate="true" MaxLength="40" Label="@L["EntityFieldLat", name]" HelperText="−90 … 90" Required="field.IsRequired" Error="@(error is not null)" ErrorText="@error" Class="@(css + " adminkit-entity-lat")" />
+              <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" T="string" InputType="InputType.Number" Value="@PairPart(field.Key, 1)" ValueChanged="@(v => SetPair(field.Key, 1, v))" Immediate="true" MaxLength="40" Label="@L["EntityFieldLng", name]" HelperText="−180 … 180" Required="field.IsRequired" Error="@(error is not null)" Class="@(css + " adminkit-entity-lng")" />
+            </div>
         }
         else
         {

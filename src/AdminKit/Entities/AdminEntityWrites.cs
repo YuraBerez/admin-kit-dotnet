@@ -21,6 +21,9 @@ internal enum AdminEntityWriteStatus
 
     /// <summary>A unique index has the value already.</summary>
     Duplicate,
+
+    /// <summary>A host handler refused the change; <see cref="AdminEntityWriteResult.Message"/> says why.</summary>
+    Rejected,
 }
 
 /// <summary>
@@ -34,13 +37,17 @@ internal sealed class AdminEntityWriteResult
 {
     private static readonly IReadOnlyDictionary<string, string> NoErrors = new Dictionary<string, string>(StringComparer.Ordinal);
 
-    private AdminEntityWriteResult(AdminEntityWriteStatus status, string? id, IReadOnlyDictionary<string, string>? errors, object? auditAfter)
+    private AdminEntityWriteResult(AdminEntityWriteStatus status, string? id, IReadOnlyDictionary<string, string>? errors, object? auditAfter, string? message = null)
     {
         Status = status;
         Id = id;
         Errors = errors ?? NoErrors;
         AuditAfter = auditAfter;
+        Message = message;
     }
+
+    /// <summary>The message of a host handler (localized) for <see cref="AdminEntityWriteStatus.Rejected"/> or <see cref="AdminEntityWriteStatus.Conflict"/>, or null for the default text. Never audited.</summary>
+    public string? Message { get; }
 
     public AdminEntityWriteStatus Status { get; }
 
@@ -61,7 +68,9 @@ internal sealed class AdminEntityWriteResult
 
     public static AdminEntityWriteResult Invalid(IReadOnlyDictionary<string, string> errors) => new(AdminEntityWriteStatus.Invalid, null, errors, null);
 
-    public static AdminEntityWriteResult Conflict() => new(AdminEntityWriteStatus.Conflict, null, null, null);
+    public static AdminEntityWriteResult Conflict(string? message = null) => new(AdminEntityWriteStatus.Conflict, null, null, null, message);
+
+    public static AdminEntityWriteResult Rejected(string message) => new(AdminEntityWriteStatus.Rejected, null, null, null, message);
 
     public static AdminEntityWriteResult InUse() => new(AdminEntityWriteStatus.InUse, null, null, null);
 
@@ -81,6 +90,7 @@ internal static class AdminEntityAudit
     public const string Conflict = "conflict";
     public const string InUse = "in_use";
     public const string Duplicate = "duplicate";
+    public const string Rejected = "rejected";
 
     /// <summary>The entry of a write: action <c>entities.&lt;key&gt;.&lt;verb&gt;</c>, target type <c>entities.&lt;key&gt;</c>.</summary>
     public static AdminAuditEntry Entry(AdminEntity entity, string verb, string? id, object? before, string? reason)
@@ -107,6 +117,7 @@ internal static class AdminEntityAudit
             AdminEntityWriteStatus.Invalid => AdminAuditResult.Failed(InvalidReason(entity, result)),
             AdminEntityWriteStatus.Conflict => AdminAuditResult.Failed(Conflict),
             AdminEntityWriteStatus.InUse => AdminAuditResult.Failed(InUse),
+            AdminEntityWriteStatus.Rejected => AdminAuditResult.Failed(Rejected),
             _ => AdminAuditResult.Failed(Duplicate),
         };
     }
@@ -118,7 +129,8 @@ internal static class AdminEntityAudit
     /// <param name="entity">The entity.</param>
     /// <param name="keys">The changed field keys.</param>
     /// <param name="value">The value to store for a field: the old value (before) or the new one (after).</param>
-    public static Dictionary<string, object?> Shape(AdminEntity entity, IEnumerable<string> keys, Func<AdminEntityMember, object?> value)
+    /// <param name="values">False to store the keys only (the row could not be read).</param>
+    public static Dictionary<string, object?> Shape(AdminEntity entity, IEnumerable<string> keys, Func<AdminEntityMember, object?> value, bool values = true)
     {
         ArgumentNullException.ThrowIfNull(entity);
         ArgumentNullException.ThrowIfNull(keys);
@@ -126,10 +138,10 @@ internal static class AdminEntityAudit
         var set = keys.ToHashSet(StringComparer.Ordinal);
         var fields = entity.Fields.Where(f => set.Contains(f.Key)).ToList();
         var shape = new Dictionary<string, object?>(StringComparer.Ordinal) { ["changed"] = fields.Select(f => f.Key).ToList() };
-        var values = fields.Where(f => f.AuditValues && !f.Sensitive).ToDictionary(f => f.Key, f => Value(f, value(f)), StringComparer.Ordinal);
-        if (values.Count > 0)
+        var stored = fields.Where(f => values && f.AuditValues && !f.Sensitive).ToDictionary(f => f.Key, f => Value(f, value(f)), StringComparer.Ordinal);
+        if (stored.Count > 0)
         {
-            shape["values"] = values;
+            shape["values"] = stored;
         }
 
         return shape;
