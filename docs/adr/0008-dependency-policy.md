@@ -37,7 +37,7 @@ Option 3:
 - `AdminKit.Identity`: `AdminKit`, and through it `AdminKit.Abstractions` and EF Core (amended
   2026-12-05, see below). Identity is in the shared framework.
 - `AdminKit.StoreBilling`: `AdminKit`, the `StoreBilling` core package and
-  `StoreBilling.Entitlements`, version range `[0.2.0, 0.3.0)` (amended 2026-12-05, see below).
+  `StoreBilling.Entitlements`, version range `[0.2.0, 0.4.0)` (amended 2026-12-05 and 2026-12-06, see below).
   The host adds the store packages it uses (App Store, Google Play, Stripe). AdminKit does not
   reference a store SDK or Stripe.net.
 - Not used: mediator libraries, object mappers, validation libraries, `Newtonsoft.Json`. JSON uses
@@ -61,6 +61,13 @@ Option 3:
 The package adds no NuGet package of its own: `UserManager<TUser>`, `IdentityUser<TKey>` and the
 token providers are in the shared framework `Microsoft.AspNetCore.App`. The EF Core Identity
 store (`Microsoft.AspNetCore.Identity.EntityFrameworkCore`) is a test-only reference.
+
+## Amendment (2026-12-06)
+
+The range is now `[0.2.0, 0.4.0)`. StoreBilling 0.3.0 only adds members; its one new abstract
+member is on `IEntitlementService`, which `AdminKit.StoreBilling` does not implement, and the
+old `RevokeGrantAsync(Guid, ...)` overload stays. The unit tests restore the lowest version
+(0.2.0) and the test host uses 0.3.0, so CI runs both ends of the range.
 
 ## Amendment (2026-12-05, #12)
 
