@@ -742,7 +742,7 @@ migration, no EF Core type.
   validated path type; the service and every store check it. A store skips and counts a stored key
   that is not a valid path.
 - **Stores.** The local file system store is in `AdminKit.Files`. Azure Blob and S3 stores come in
-  their own packages. The public URL is `PublicBaseUrl` plus the path, built when it is read.
+  their own packages (`AdminKit.Files.S3` uses `AWSSDK.S3`; create-only through `If-None-Match: *`). The public URL is `PublicBaseUrl` plus the path, built when it is read.
 - **Upload pipeline.** Normalize the name, check the extension, copy the stream to a temp file
   (counting the real bytes), check the first bytes against the extension, then write create-only
   with a free name. The browser content type is never used. Types with active content (HTML, SVG,

@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <Description>S3 store for the AdminKit Files module: AWS S3 and S3-compatible services (Cloudflare R2, MinIO). Create-only uploads, folder markers and a key prefix.</Description>
+    <RootNamespace>AdminKit</RootNamespace>
+    <PackageTags>$(PackageTags);files;uploads;s3;aws;r2;minio</PackageTags>
+    <!-- The store uses the internal content type table of the core, so it needs the core of the same version. -->
+    <ExactProjectReferenceVersions>true</ExactProjectReferenceVersions>
+    <!-- First release: no package validation baseline (Directory.Build.targets). -->
+    <AdminKitFirstRelease>true</AdminKitFirstRelease>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <!-- ADR-0008 (amendment for #88): a version range. The lower bound is the version that the tests restore
+       (NuGet picks the lowest version that fits); the upper bound is the next major version. -->
+  <ItemGroup>
+    <PackageReference Include="AWSSDK.S3" Version="[4.0.14, 5.0.0)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\AdminKit.Files\AdminKit.Files.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="AdminKit.Files.S3.Tests" />
+  </ItemGroup>
+
+</Project>

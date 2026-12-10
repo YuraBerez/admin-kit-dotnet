@@ -49,6 +49,7 @@ step "format" dotnet format "$solution" --no-restore --verify-no-changes --sever
 step "unit tests" dotnet test tests/AdminKit.Tests --no-build -c Release
 step "billing tests" dotnet test tests/AdminKit.StoreBilling.Tests --no-build -c Release
 step "files tests" dotnet test tests/AdminKit.Files.Tests --no-build -c Release
+step "s3 tests" dotnet test tests/AdminKit.Files.S3.Tests --no-build -c Release
 step "integration tests" dotnet test tests/AdminKit.IntegrationTests --no-build -c Release
 step "sql server tests" dotnet test tests/AdminKit.SqlServer.IntegrationTests --no-build -c Release
 step "sqlite tests" dotnet test tests/AdminKit.Sqlite.IntegrationTests --no-build -c Release
