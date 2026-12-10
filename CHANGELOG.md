@@ -8,6 +8,15 @@ All notable changes are listed here. The format follows
 
 ### Added
 
+- Feature flags (#95, ADR-0014), part 2: the page `/flags` for bool flags. It lists the declared keys
+  by group with the value, the source (Override, Configuration, Code default, Not set), the last change
+  and the rule errors and warnings. An admin with `flags.manage` changes or resets a key in a panel
+  with a required reason; a rule error blocks the save, a warning needs a confirmation, and a
+  conflict loads the row again and keeps the typed text. An admin with `flags.view` only sees no
+  control; a session without MFA sees the controls and gets the step-up link on use. Keys that are not
+  declared are listed with Reset only. `AdminFeatureFlagsBuilder.UseStrings<T>()` makes descriptions
+  and groups resource keys. The page needs the menu item "Feature flags" in the group Administration.
+  The package is still not packed (part 4). Also: a poller that a host disposes twice no longer throws.
 - Feature flags (#95, ADR-0014), part 1: the data and the runtime of `AdminKit.FeatureFlags`, with bool
   flags and no page yet. The project is not packed until part 4. The host declares each key in code
   (`AddFeatureFlags(builder.Configuration, f => f.AddFlag(...))`); only declared keys can change, and

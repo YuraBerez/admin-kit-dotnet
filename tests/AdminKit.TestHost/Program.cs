@@ -37,6 +37,8 @@ namespace AdminKit.TestHost;
 /// (the entities <c>product</c> and <c>ledger_entry</c> of <see cref="TestShop"/>; the host creates and
 /// seeds their tables in the schema <c>app</c>; <c>AdminKit:EntityDelaySeconds</c> delays every ledger
 /// query and <c>AdminKit:EntityTimeoutSeconds</c> sets the ledger timeout), <c>Jwt:Key</c> (base64),
+/// <c>AdminKit:FeatureFlags</c> (the feature flags module with three bool flags, one with a very long key;
+/// the sources of the test host come last, so <c>LaterSources</c> is <c>Warn</c>),
 /// <c>AdminKit:CodeRoles:&lt;name&gt;</c> (a code role with comma-separated permissions),
 /// <c>AdminKit:AllowUnpersistedDataProtectionKeys</c>, <c>AdminKit:SkipAuditStartCheck</c> (a host
 /// without a database), <c>PersistKeys</c> (default true),
@@ -164,6 +166,18 @@ public sealed class Program
         if (entities)
         {
             TestShop.Add(services, adminKit, configuration);
+        }
+
+        if (configuration.GetValue<bool>("AdminKit:FeatureFlags"))
+        {
+            adminKit.AddFeatureFlags(builder.Configuration, f =>
+            {
+                f.LaterSources = AdminFeatureFlagLaterSources.Warn;
+                f.AddFlag("Checkout:NewFlow", d => { d.Description = "New checkout pages for every customer of the test shop"; d.Group = "Checkout"; });
+                f.AddFlag("Search:Suggestions", d => { d.Default = true; d.Group = "Checkout"; });
+                f.AddFlag("Experiments:AVeryLongSegmentNameThatKeepsGoingForTheOverflowCheck:AnotherVeryLongSegmentNameWithoutAnyBreak:Enabled", d => d.Description = "A key and a description with no break opportunity: Thisisaverylongwordwithoutanyspacesatalltoseethatthelayoutwraps");
+                f.Requires("Checkout:NewFlow", "Search:Suggestions");
+            });
         }
 
         var filesRoot = configuration["AdminKit:Files"];

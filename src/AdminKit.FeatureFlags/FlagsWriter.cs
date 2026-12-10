@@ -4,19 +4,26 @@ using Microsoft.EntityFrameworkCore;
 namespace AdminKit.FeatureFlags;
 
 /// <summary>One write of an override, as the service decided it.</summary>
-/// <param name="Declaration">The declared key.</param>
+/// <param name="Declaration">The declared key, or null when the row of a key that is not declared is removed.</param>
 /// <param name="Value">The new canonical value, or null for a reset (delete the row).</param>
 /// <param name="StoredKey">The key of the existing row, or null when there is no row.</param>
 /// <param name="Versions">The (key, version) set of the fresh read that the checks used.</param>
 /// <param name="Reason">The reason of the admin.</param>
 /// <param name="Audit">The audit entry of the change.</param>
 internal sealed record FlagWrite(
-    FlagDeclaration Declaration,
+    FlagDeclaration? Declaration,
     string? Value,
     string? StoredKey,
     IReadOnlyDictionary<string, int> Versions,
     string Reason,
     AdminAuditEntry Audit);
+
+/// <summary>The write of the service; a seam so that the page tests need no database.</summary>
+internal interface IFlagWriter
+{
+    /// <returns>True when the change is saved; false for a conflict.</returns>
+    Task<bool> WriteAsync(FlagWrite write, CancellationToken cancellationToken);
+}
 
 /// <summary>
 /// Writes an override and its audit entry in one unit of work (plan 7). It takes
@@ -28,8 +35,10 @@ internal sealed class FlagsWriter(
     AdminDbContextFactory contexts,
     IAdminAuditLog audit,
     IAdminContext admin,
-    TimeProvider time)
+    TimeProvider time) : IFlagWriter
 {
+    private const string NeedsDeclaration = "A write of a value needs a declaration.";
+
     /// <returns>True when the change is saved; false for a conflict.</returns>
     public async Task<bool> WriteAsync(FlagWrite write, CancellationToken cancellationToken)
     {
@@ -77,11 +86,12 @@ internal sealed class FlagsWriter(
             }
             else if (row is null)
             {
+                var declaration = write.Declaration ?? throw new InvalidOperationException(NeedsDeclaration);
                 context.FeatureFlagOverrides.Add(new AdminFeatureFlagOverride
                 {
-                    Key = write.Declaration.Key,
+                    Key = declaration.Key,
                     Kind = AdminFeatureFlagOverride.DeclaredKind,
-                    ValueType = FlagValues.StoredName(write.Declaration.Type),
+                    ValueType = FlagValues.StoredName(declaration.Type),
                     Value = write.Value,
                     Reason = write.Reason,
                     UpdatedAt = time.GetUtcNow(),
@@ -91,9 +101,10 @@ internal sealed class FlagsWriter(
             }
             else
             {
+                var declaration = write.Declaration ?? throw new InvalidOperationException(NeedsDeclaration);
                 row.Kind = AdminFeatureFlagOverride.DeclaredKind;
                 row.ValueSchema = null;
-                row.ValueType = FlagValues.StoredName(write.Declaration.Type);
+                row.ValueType = FlagValues.StoredName(declaration.Type);
                 row.Value = write.Value;
                 row.Reason = write.Reason;
                 row.UpdatedAt = time.GetUtcNow();

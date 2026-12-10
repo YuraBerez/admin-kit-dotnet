@@ -39,3 +39,7 @@ AdminKit.IAdminFeatureFlagRule.CheckAsync(AdminKit.AdminFeatureFlagRuleContext! 
 Microsoft.Extensions.DependencyInjection.FeatureFlagReaderServiceCollectionExtensions
 static AdminKit.AdminKitBuilderFeatureFlagsExtensions.AddFeatureFlags(this AdminKit.AdminKitBuilder! builder, Microsoft.Extensions.Configuration.IConfigurationBuilder! configuration, System.Action<AdminKit.AdminFeatureFlagsBuilder!>! configure) -> AdminKit.AdminKitBuilder!
 static Microsoft.Extensions.DependencyInjection.FeatureFlagReaderServiceCollectionExtensions.AddAdminKitFeatureFlagReader(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, Microsoft.Extensions.Configuration.IConfigurationBuilder! configuration, System.Action<AdminKit.AdminKitOptions!>! database, System.Action<AdminKit.AdminFeatureFlagsBuilder!>! configure) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+AdminKit.AdminFeatureFlagsBuilder.UseStrings<TResources>() -> AdminKit.AdminFeatureFlagsBuilder!
+AdminKit.FeatureFlags.Pages.FlagsPage
+AdminKit.FeatureFlags.Pages.FlagsPage.Dispose() -> void
+AdminKit.FeatureFlags.Pages.FlagsPage.FlagsPage() -> void

@@ -1,0 +1,184 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="FlagsTitle" xml:space="preserve">
+    <value>Feature flags</value>
+  </data>
+  <data name="FlagsPermissionView" xml:space="preserve">
+    <value>View the feature flags</value>
+  </data>
+  <data name="FlagsPermissionManage" xml:space="preserve">
+    <value>Change and reset the feature flags</value>
+  </data>
+  <data name="FlagsSubtitle" xml:space="preserve">
+    <value>Turn a declared flag on or off without a restart. Each change is saved with a reason and is written to the audit log.</value>
+  </data>
+  <data name="FlagsLoading" xml:space="preserve">
+    <value>Loading the feature flags</value>
+  </data>
+  <data name="FlagsNone" xml:space="preserve">
+    <value>No feature flags are declared.</value>
+  </data>
+  <data name="FlagsNoneGuide" xml:space="preserve">
+    <value>Read how to declare a flag</value>
+  </data>
+  <data name="FlagsFilter" xml:space="preserve">
+    <value>Filter by key or description</value>
+  </data>
+  <data name="FlagsOther" xml:space="preserve">
+    <value>Other</value>
+  </data>
+  <data name="FlagsColKey" xml:space="preserve">
+    <value>Key</value>
+  </data>
+  <data name="FlagsColType" xml:space="preserve">
+    <value>Type</value>
+  </data>
+  <data name="FlagsColValue" xml:space="preserve">
+    <value>Value</value>
+  </data>
+  <data name="FlagsColChanged" xml:space="preserve">
+    <value>Last change</value>
+  </data>
+  <data name="FlagsTypeBool" xml:space="preserve">
+    <value>Flag</value>
+  </data>
+  <data name="FlagsOn" xml:space="preserve">
+    <value>On</value>
+  </data>
+  <data name="FlagsOff" xml:space="preserve">
+    <value>Off</value>
+  </data>
+  <data name="FlagsNotSet" xml:space="preserve">
+    <value>Not set</value>
+  </data>
+  <data name="FlagsSourceOverride" xml:space="preserve">
+    <value>Override</value>
+  </data>
+  <data name="FlagsSourceConfiguration" xml:space="preserve">
+    <value>Configuration</value>
+  </data>
+  <data name="FlagsSourceCodeDefault" xml:space="preserve">
+    <value>Code default</value>
+  </data>
+  <data name="FlagsSourceNotSet" xml:space="preserve">
+    <value>Not set</value>
+  </data>
+  <data name="FlagsIgnoredTypeChanged" xml:space="preserve">
+    <value>Ignored (type changed)</value>
+  </data>
+  <data name="FlagsIgnoredValueNotValid" xml:space="preserve">
+    <value>Ignored (value not valid)</value>
+  </data>
+  <data name="FlagsIgnoredDynamic" xml:space="preserve">
+    <value>Ignored (dynamic keys are off)</value>
+  </data>
+  <data name="FlagsIgnoredNotDeclared" xml:space="preserve">
+    <value>Not declared</value>
+  </data>
+  <data name="FlagsConfigurationValue" xml:space="preserve">
+    <value>Configuration: {0}</value>
+  </data>
+  <data name="FlagsCodeDefaultValue" xml:space="preserve">
+    <value>Code default: {0}</value>
+  </data>
+  <data name="FlagsConfigurationInvalid" xml:space="preserve">
+    <value>The configuration value is not a valid flag value.</value>
+  </data>
+  <data name="FlagsChangedBy" xml:space="preserve">
+    <value>{0} at {1}</value>
+  </data>
+  <data name="FlagsNever" xml:space="preserve">
+    <value>No override</value>
+  </data>
+  <data name="FlagsNotReadable" xml:space="preserve">
+    <value>The overrides cannot be read. The list shows the configuration values.</value>
+  </data>
+  <data name="FlagsRetry" xml:space="preserve">
+    <value>Retry</value>
+  </data>
+  <data name="FlagsEdit" xml:space="preserve">
+    <value>Change</value>
+  </data>
+  <data name="FlagsReset" xml:space="preserve">
+    <value>Reset</value>
+  </data>
+  <data name="FlagsRemovedTitle" xml:space="preserve">
+    <value>Overrides of keys that are not declared</value>
+  </data>
+  <data name="FlagsRemovedHelp" xml:space="preserve">
+    <value>No declaration names these keys, so the application ignores them. You can only reset them.</value>
+  </data>
+  <data name="FlagsEditTitle" xml:space="preserve">
+    <value>Change {0}</value>
+  </data>
+  <data name="FlagsResetTitle" xml:space="preserve">
+    <value>Reset {0}</value>
+  </data>
+  <data name="FlagsAppliesNow" xml:space="preserve">
+    <value>Applies now: {0} ({1})</value>
+  </data>
+  <data name="FlagsAfterReset" xml:space="preserve">
+    <value>After the reset: {0} ({1})</value>
+  </data>
+  <data name="FlagsValueLabel" xml:space="preserve">
+    <value>Value</value>
+  </data>
+  <data name="FlagsReason" xml:space="preserve">
+    <value>Reason</value>
+  </data>
+  <data name="FlagsReasonHelp" xml:space="preserve">
+    <value>Say why. The reason goes to the audit log.</value>
+  </data>
+  <data name="FlagsSave" xml:space="preserve">
+    <value>Save</value>
+  </data>
+  <data name="FlagsConfirmReset" xml:space="preserve">
+    <value>Reset</value>
+  </data>
+  <data name="FlagsCancel" xml:space="preserve">
+    <value>Cancel</value>
+  </data>
+  <data name="FlagsUnderstand" xml:space="preserve">
+    <value>I understand</value>
+  </data>
+  <data name="FlagsWarningsTitle" xml:space="preserve">
+    <value>Check this before you save</value>
+  </data>
+  <data name="FlagsErrorsTitle" xml:space="preserve">
+    <value>The change is refused</value>
+  </data>
+  <data name="FlagsConflict" xml:space="preserve">
+    <value>Another admin changed this value. The row was loaded again.</value>
+  </data>
+  <data name="FlagsSaved" xml:space="preserve">
+    <value>Saved. Other processes apply it within {0} seconds.</value>
+  </data>
+  <data name="FlagsSaveFailed" xml:space="preserve">
+    <value>The change could not be saved. Try again.</value>
+  </data>
+  <data name="FlagsNotFound" xml:space="preserve">
+    <value>This key is not on the list any more. The list was loaded again.</value>
+  </data>
+  <data name="FlagsStepUp" xml:space="preserve">
+    <value>Confirm your identity to change a flag.</value>
+  </data>
+  <data name="FlagsStepUpLink" xml:space="preserve">
+    <value>Confirm with a code</value>
+  </data>
+  <data name="FlagsForbidden" xml:space="preserve">
+    <value>You do not have the permission to do this.</value>
+  </data>
+  <data name="FlagsRuleFailed" xml:space="preserve">
+    <value>A rule check failed.</value>
+  </data>
+  <data name="FlagsLoadFailed" xml:space="preserve">
+    <value>The list could not be loaded. Try again.</value>
+  </data>
+  <data name="FlagsClose" xml:space="preserve">
+    <value>Close</value>
+  </data>
+</root>

@@ -1,6 +1,8 @@
+using AdminKit.FeatureFlags.Pages;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using MudBlazor;
 
 namespace AdminKit.FeatureFlags;
 
@@ -14,23 +16,26 @@ internal static class FlagsPermissions
     public const string Manage = "flags.manage";
 }
 
-/// <summary>The module of the feature flags (ID <c>flags</c>). The page comes in the next part of #95.</summary>
+/// <summary>The module of the feature flags (ID <c>flags</c>): the permissions, the page and the menu item.</summary>
 internal sealed class FlagsModule : IAdminModule
 {
     public const string ModuleId = "flags";
 
     public string Id => ModuleId;
 
-    public string DisplayName => "Feature flags";
+    public string DisplayName => "FlagsTitle";
 
     public void Configure(IAdminModuleBuilder builder)
     {
         ArgumentNullException.ThrowIfNull(builder);
         builder
-            .AddPermission(FlagsPermissions.View, "Read the feature flags", AdminBuiltInRoles.Admin)
-            .AddPermission(FlagsPermissions.Manage, "Change the feature flags", AdminBuiltInRoles.None, sensitive: true);
+            .UseStrings<FlagsStrings>()
+            .AddPermission(FlagsPermissions.View, "FlagsPermissionView", AdminBuiltInRoles.Admin)
+            .AddPermission(FlagsPermissions.Manage, "FlagsPermissionManage", AdminBuiltInRoles.None, sensitive: true)
+            .AddPages(typeof(FlagsModule).Assembly)
+            .AddMenuItem<FlagsPage>("FlagsTitle", "admin", Icons.Material.Outlined.Flag, 150);
         builder.Services.TryAddSingleton<FlagRuleRunner>();
-        builder.Services.TryAddScoped<FlagsWriter>();
+        builder.Services.TryAddScoped<IFlagWriter, FlagsWriter>();
         builder.Services.TryAddScoped<FlagsService>();
     }
 }

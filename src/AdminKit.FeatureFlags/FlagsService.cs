@@ -29,6 +29,7 @@ internal sealed record FlagListRow(
     bool ConfigurationValueValid,
     FlagRow? Override,
     FlagIgnoreCause? Ignored,
+    FlagRow? IgnoredRow,
     IReadOnlyList<FlagIssue> Issues);
 
 /// <summary>The list of the page: the declared keys and the rows of keys that are not declared.</summary>
@@ -46,7 +47,7 @@ internal sealed partial class FlagsService(
     FlagsConfiguration configuration,
     FlagRuleRunner rules,
     IServiceProvider services,
-    FlagsWriter writer,
+    IFlagWriter writer,
     FlagsPoller poller,
     ILogger<FlagsService> logger)
 {
@@ -80,6 +81,7 @@ internal sealed partial class FlagsService(
             return new FlagListRow(d, state.Effective(d.Key), state.SourceOf(d.Key), lower,
                 lower is null || FlagValues.IsValidConfigurationValue(d, lower), valid,
                 ignored is { Key: not null } i ? i.Value.Cause : null,
+                ignored is { Key: not null } r ? r.Value.Row : null,
                 [.. issues.Where(x => string.Equals(x.Key, d.Key, StringComparison.OrdinalIgnoreCase))]);
         }).ToList();
         var notDeclared = snapshot?.Ignored.Values.Where(i => i.Cause is FlagIgnoreCause.NotDeclared or FlagIgnoreCause.DynamicKeysOff).ToList() ?? [];
@@ -102,12 +104,15 @@ internal sealed partial class FlagsService(
         CancellationToken cancellationToken)
     {
         await authorization.EnsurePermissionAsync(FlagsPermissions.Manage, cancellationToken).ConfigureAwait(false);
+        var trimmed = reason?.Trim() ?? string.Empty;
         if (settings.Find(key) is not { } declaration)
         {
-            return FlagChangeResult.Of(FlagChangeStatus.NotFound, "The key is not declared.");
+            // Q10: the row of a key that is no longer declared can only be reset (removed).
+            return isReset
+                ? await ResetUndeclaredAsync(key, expectedVersion, trimmed, cancellationToken).ConfigureAwait(false)
+                : FlagChangeResult.Of(FlagChangeStatus.NotFound, "The key is not declared.");
         }
 
-        var trimmed = reason?.Trim() ?? string.Empty;
         if (trimmed.Length is 0 or > ReasonMaxLength)
         {
             return FlagChangeResult.Of(FlagChangeStatus.Invalid, $"A reason of 1 to {ReasonMaxLength} characters is required.");
@@ -191,6 +196,44 @@ internal sealed partial class FlagsService(
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             LogRefreshAfterCommitFailed(logger, ex.GetType().Name);
+        }
+
+        return FlagChangeResult.Of(FlagChangeStatus.Saved);
+    }
+
+    // Q10: removes the row of a key that no declaration names. It is not in the configuration (the
+    // provider holds declared keys only), so no rule or options check applies; the lock and the
+    // version set check of the writer still apply.
+    private async Task<FlagChangeResult> ResetUndeclaredAsync(string key, int? expectedVersion, string reason, CancellationToken cancellationToken)
+    {
+        if (reason.Length is 0 or > ReasonMaxLength)
+        {
+            return FlagChangeResult.Of(FlagChangeStatus.Invalid, $"A reason of 1 to {ReasonMaxLength} characters is required.");
+        }
+
+        var rows = await reader.ReadAsync(cancellationToken).ConfigureAwait(false);
+        var stored = rows.FirstOrDefault(r => string.Equals(r.Key, key, StringComparison.Ordinal));
+        if (stored is null)
+        {
+            return FlagChangeResult.Of(FlagChangeStatus.NotFound, "The key is not declared.");
+        }
+
+        if (stored.Version != expectedVersion)
+        {
+            return FlagChangeResult.Of(FlagChangeStatus.Conflict, "Another admin changed this value.");
+        }
+
+        var entry = new AdminAuditEntry(
+            "flags.reset",
+            TargetType,
+            stored.Key,
+            Before: new { value = stored.Value, source = FlagSource.Override.ToString() },
+            After: new { value = (string?)null, source = FlagSource.NotSet.ToString(), warnings = Array.Empty<string>() },
+            Reason: reason);
+        var versions = rows.ToDictionary(r => r.Key, r => r.Version, StringComparer.Ordinal);
+        if (!await writer.WriteAsync(new FlagWrite(null, null, stored.Key, versions, reason, entry), cancellationToken).ConfigureAwait(false))
+        {
+            return FlagChangeResult.Of(FlagChangeStatus.Conflict, "Another admin changed a feature flag. The list was loaded again.");
         }
 
         return FlagChangeResult.Of(FlagChangeStatus.Saved);

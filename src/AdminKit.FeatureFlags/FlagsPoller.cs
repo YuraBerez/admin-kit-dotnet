@@ -63,8 +63,9 @@ internal sealed partial class FlagsPoller(
 
     public async ValueTask DisposeAsync()
     {
+        // A host can dispose the poller twice (it is a singleton and a hosted service), so it ends once.
         await StoppingAsync(CancellationToken.None).ConfigureAwait(false);
-        _stop?.Dispose();
+        Interlocked.Exchange(ref _stop, null)?.Dispose();
         _gate.Dispose();
     }
 

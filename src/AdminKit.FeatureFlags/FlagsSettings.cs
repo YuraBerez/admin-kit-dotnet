@@ -41,6 +41,9 @@ internal sealed class FlagsSettings
 
     public AdminFeatureFlagLaterSources LaterSources { get; private init; }
 
+    /// <summary>The resources type of <c>UseStrings</c>, or null: descriptions and groups show as they are.</summary>
+    public Type? StringsType { get; private init; }
+
     /// <summary>True for <c>AddAdminKitFeatureFlagReader</c>: no module, no writes.</summary>
     public bool ReaderMode { get; private init; }
 
@@ -104,6 +107,7 @@ internal sealed class FlagsSettings
             RequireInitialLoad = builder.RequireInitialLoad,
             LaterSources = builder.LaterSources,
             ReaderMode = readerMode,
+            StringsType = builder.StringsType,
             Rules = rules,
             RuleTypes = ruleTypes,
             LiveOptions = liveOptions,
