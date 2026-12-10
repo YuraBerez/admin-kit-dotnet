@@ -160,6 +160,58 @@ public sealed class ServiceTests
         Assert.Equal(FlagChangeStatus.Invalid, result.Status);
     }
 
+    // Q10, FF15
+    [Fact]
+    public async Task The_row_of_a_key_that_is_not_declared_can_be_reset()
+    {
+        var store = new MemoryFlagStore();
+        store.Add(TestFlags.Row("Old:Flag", "true", version: 2));
+        var service = Service(f => f.AddFlag("Checkout:NewFlow"), rows: [.. store.Rows], reader: store, writer: store);
+
+        var result = await service.ResetAsync("Old:Flag", 2, Reason, false, CancellationToken.None);
+
+        Assert.Equal(FlagChangeStatus.Saved, result.Status);
+        var write = Assert.Single(store.Writes);
+        Assert.Equal(("Old:Flag", (string?)null, "flags.reset", "feature_flag"), (write.StoredKey, write.Value, write.Audit.Action, write.Audit.TargetType));
+        Assert.Null(write.Declaration);
+    }
+
+    [Theory]
+    [InlineData(1, "Ticket 42", "Conflict")]
+    [InlineData(null, "Ticket 42", "Conflict")]
+    [InlineData(2, "  ", "Invalid")]
+    public async Task A_reset_of_an_undeclared_row_checks_the_version_and_the_reason(int? version, string reason, string expected)
+    {
+        var store = new MemoryFlagStore();
+        store.Add(TestFlags.Row("Old:Flag", "true", version: 2));
+        var service = Service(f => f.AddFlag("Checkout:NewFlow"), reader: store, writer: store);
+
+        var result = await service.ResetAsync("Old:Flag", version, reason, false, CancellationToken.None);
+
+        Assert.Equal(expected, result.Status.ToString());
+        Assert.Empty(store.Writes);
+    }
+
+    [Fact]
+    public async Task A_reset_of_a_key_with_no_row_and_no_declaration_is_not_found()
+    {
+        var store = new MemoryFlagStore();
+        var service = Service(f => f.AddFlag("Checkout:NewFlow"), reader: store, writer: store);
+
+        var result = await service.ResetAsync("Old:Flag", null, Reason, false, CancellationToken.None);
+
+        Assert.Equal(FlagChangeStatus.NotFound, result.Status);
+    }
+
+    [Fact]
+    public void UseStrings_keeps_the_marker_type_for_the_page()
+    {
+        var settings = TestFlags.Settings(f => f.UseStrings<ServiceTests>().AddFlag("Checkout:NewFlow"));
+
+        Assert.Equal(typeof(ServiceTests), settings.StringsType);
+        Assert.Null(TestFlags.Settings(f => f.AddFlag("Checkout:NewFlow")).StringsType);
+    }
+
     // FF10
     [Fact]
     public async Task Every_method_checks_its_permission_first()
@@ -215,7 +267,8 @@ public sealed class ServiceTests
         FlagRow[]? rows = null,
         IFlagRowReader? reader = null,
         Action<IServiceCollection>? services = null,
-        TestAuthorization? authorization = null)
+        TestAuthorization? authorization = null,
+        IFlagWriter? writer = null)
     {
         var flags = new AdminFeatureFlagsBuilder();
         configure(flags);
@@ -237,8 +290,8 @@ public sealed class ServiceTests
             Runner(settings, time, container),
             container,
 
-            // The writer needs a database; these tests end before the write (FeatureFlagSuite covers it).
-            null!,
+            // Without a writer the tests end before the write (FeatureFlagSuite covers the database write).
+            writer!,
             TestFlags.Poller(settings, reader, provider, root, time),
             NullLogger<FlagsService>.Instance);
         service.BeforeWrite = _ => throw new WriteReachedException();

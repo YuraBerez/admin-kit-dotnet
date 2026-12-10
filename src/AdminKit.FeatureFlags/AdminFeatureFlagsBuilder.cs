@@ -42,6 +42,20 @@ public sealed class AdminFeatureFlagsBuilder
     /// </summary>
     public AdminFeatureFlagLaterSources LaterSources { get; set; }
 
+    /// <summary>
+    /// Makes the descriptions and groups of the declared keys keys of <c>IStringLocalizer&lt;TResources&gt;</c>.
+    /// A text that is not a key of the resources shows as it is, so plain texts still work.
+    /// </summary>
+    /// <typeparam name="TResources">The marker type of the resources of the host.</typeparam>
+    /// <returns>This builder.</returns>
+    public AdminFeatureFlagsBuilder UseStrings<TResources>()
+    {
+        StringsType = typeof(TResources);
+        return this;
+    }
+
+    internal Type? StringsType { get; private set; }
+
     /// <summary>Declares a bool flag that admins can turn on and off.</summary>
     /// <param name="key">The configuration key, for example <c>Checkout:NewFlow</c>.</param>
     /// <param name="configure">Sets the description, the group and the code default.</param>

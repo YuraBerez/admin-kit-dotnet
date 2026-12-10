@@ -710,6 +710,20 @@ Where the code of PR 1 differs from this plan:
 Tests first: the unit tests and the provider suite were written with the code in this PR, not as a
 separate failing commit.
 
+## 18. Implementation notes (PR 2)
+
+Where the code of PR 2 differs from this plan:
+
+| Plan | Code | Why |
+|---|---|---|
+| Change and reset dialogs (8) | Inline panels above the list (`role="alertdialog"`) | The shell has no dialog or snackbar provider; the Files page uses inline panels too |
+| Snackbar after Save (8) | A success alert at the top of the page | No snackbar provider |
+| `wwwroot/flags.css` (2) | No stylesheet | The shell loads only `adminkit.css`; layout uses the MudBlazor grid and utility classes |
+| Reset of a key that is not declared (Q10, 7) | `ResetAsync` removes the row of an undeclared key (`flags.reset` audit, lock and version check); `SetAsync` still gives `NotFound` | PR 1 returned `NotFound`, so the page could not offer the Reset of Q10 |
+| Step-up on the page (8) | The step-up link shows when an admin uses a control without an MFA session (the controls show before) | As the plan says; the check is `EnsurePermissionAsync(flags.manage)` on load, whose reason tells "no MFA" from "no permission" |
+| The service writes through `FlagsWriter` | The service uses the internal `IFlagWriter` | A seam for the page tests, which need no database |
+| Poller dispose | `FlagsPoller.DisposeAsync` can run twice | A host disposes the singleton and the hosted service; the second call threw (found by the host tests) |
+
 ## Revision log
 
 | Round | Change |

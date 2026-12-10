@@ -80,7 +80,7 @@ tests/AdminKit.Sqlite.IntegrationTests/    the suites on SQLite (temporary files
 tests/AdminKit.Identity.Tests/   Identity store tests (Testcontainers PostgreSQL)
 tests/AdminKit.PackageTests/     host built from the packed .nupkg, not a project reference (Docker)
 tests/AdminKit.StoreBilling.Tests/ subscriptions module unit and component tests (xUnit, bUnit)
-tests/AdminKit.FeatureFlags.Tests/ feature flags unit tests (the database suite is in AdminKit.Database.Shared)
+tests/AdminKit.FeatureFlags.Tests/ feature flags unit and component tests (the database suite is in AdminKit.Database.Shared)
 samples/AdminKit.Sample/         minimal host; not packed
 docs/                            architecture, ADRs (docs/adr/)
 scripts/check.sh                 the full local gate

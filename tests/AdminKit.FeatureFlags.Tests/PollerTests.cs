@@ -29,6 +29,18 @@ public sealed class PollerTests
         await poller.StoppingAsync(CancellationToken.None);
     }
 
+    // A host disposes the poller as a singleton and as a hosted service.
+    [Fact]
+    public async Task The_poller_can_be_disposed_twice()
+    {
+        var (root, provider) = TestFlags.Configuration();
+        var poller = TestFlags.Poller(Settings, new FakeReader(), provider, root, new FakeTimeProvider());
+        await poller.StartingAsync(CancellationToken.None);
+
+        await poller.DisposeAsync();
+        await poller.DisposeAsync();
+    }
+
     // FF3 with a fake clock: before the interval the old value, after it the new one.
     [Fact]
     public async Task A_change_applies_within_the_interval_and_not_before()
