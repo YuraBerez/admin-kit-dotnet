@@ -30,7 +30,7 @@ public sealed class PackagedHost : IAsyncLifetime
     // cache, and the host must get the packages of this build.
     private static readonly string TestVersion = "99.0.0-packagetest." + DateTime.UtcNow.ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture);
 
-    private static readonly string[] Projects = ["AdminKit.Abstractions", "AdminKit", "AdminKit.PostgreSql", "AdminKit.SqlServer", "AdminKit.Sqlite", "AdminKit.Files", "AdminKit.Files.AzureBlob", "AdminKit.Files.S3"];
+    private static readonly string[] Projects = ["AdminKit.Abstractions", "AdminKit", "AdminKit.PostgreSql", "AdminKit.SqlServer", "AdminKit.Sqlite", "AdminKit.Files", "AdminKit.Files.AzureBlob", "AdminKit.Files.S3", "AdminKit.FeatureFlags"];
 
     private string Feed => Path.Combine(_work, "feed");
 
@@ -209,6 +209,70 @@ public sealed class PackagedHost : IAsyncLifetime
 
             app.MapAdminKit("/admin");
             app.Run();
+            """);
+        var build = await RunAsync(dir, "dotnet", ["build", "-c", "Release", "-nodeReuse:false", "--disable-build-servers"]);
+        Assert.True(build.ExitCode == 0, build.Output);
+        return dir;
+    }
+
+    /// <summary>
+    /// Builds a PostgreSQL host with the feature flags module from the packed packages: declared keys of
+    /// three types, dynamic keys, <c>AddLiveOptions</c> and the open client endpoint <c>/remote-config</c>.
+    /// </summary>
+    public async Task<string> BuildFlagsHostAsync(string name)
+    {
+        var dir = Path.Combine(_work, name);
+        Directory.CreateDirectory(dir);
+        await WriteNuGetConfigAsync(dir);
+        await File.WriteAllTextAsync(Path.Combine(dir, "Host.csproj"), $"""
+            <Project Sdk="Microsoft.NET.Sdk.Web">
+              <PropertyGroup>
+                <TargetFramework>net10.0</TargetFramework>
+                <ImplicitUsings>enable</ImplicitUsings>
+                <Nullable>enable</Nullable>
+                <RequiresAspNetWebAssets>true</RequiresAspNetWebAssets>
+              </PropertyGroup>
+              <ItemGroup>
+                <PackageReference Include="AdminKit" Version="{_version}" />
+                <PackageReference Include="AdminKit.PostgreSql" Version="{_version}" />
+                <PackageReference Include="AdminKit.FeatureFlags" Version="{_version}" />
+              </ItemGroup>
+            </Project>
+            """);
+        await File.WriteAllTextAsync(Path.Combine(dir, "Program.cs"), """
+            using AdminKit;
+
+            var builder = WebApplication.CreateBuilder(args);
+            builder.Services.AddOptions<CheckoutOptions>().BindConfiguration("Checkout");
+            builder.Services.AddAdminKit(o =>
+                {
+                    o.UseNpgsql(builder.Configuration.GetConnectionString("AdminKit")!);
+                    o.TotpIssuer = "Example Admin";
+                    o.ApplyMigrationsOnStart = true;
+                    o.AllowUnpersistedDataProtectionKeys = true;
+                })
+                .AddFeatureFlags(builder.Configuration, f => f
+                    .AddFlag("Checkout:NewFlow", d => { d.Description = "New checkout pages"; d.Group = "Checkout"; })
+                    .AddString("Banner:Text", d => { d.Group = "Content"; d.MaxLength = 200; d.Default = "Welcome"; d.Public = true; })
+                    .AddInteger("Checkout:MaxItems", d => { d.Group = "Checkout"; d.Min = 1; d.Max = 100; d.Default = 20; })
+                    .AllowDynamicKeys()
+                    .AddLiveOptions<CheckoutOptions>("Checkout"));
+
+            var app = builder.Build();
+            if (await app.RunAdminKitCommandsAsync(args))
+            {
+                return;
+            }
+
+            app.MapAdminKit("/admin");
+            app.MapAdminKitRemoteConfig("/remote-config").AllowAnonymous();
+            app.Run();
+
+            sealed class CheckoutOptions
+            {
+                public int MaxItems { get; set; } = 20;
+                public bool NewFlow { get; set; }
+            }
             """);
         var build = await RunAsync(dir, "dotnet", ["build", "-c", "Release", "-nodeReuse:false", "--disable-build-servers"]);
         Assert.True(build.ExitCode == 0, build.Output);

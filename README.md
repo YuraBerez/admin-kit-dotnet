@@ -37,6 +37,7 @@ PostgreSQL, SQL Server or SQLite database, behind its own authentication.
 | `AdminKit.Files` | Files module: upload static files, copy a permanent public URL. Local store; no database. Guide: [docs/files.md](docs/files.md) |
 | `AdminKit.Files.AzureBlob` | Azure Blob Storage store for the Files module ([guide](docs/files.md#azure-blob-storage)) |
 | `AdminKit.Files.S3` | Files store on AWS S3, Cloudflare R2 or MinIO (`UseS3`). Guide: [docs/files.md](docs/files.md#s3-cloudflare-r2-and-minio) |
+| `AdminKit.FeatureFlags` | Feature flags and remote config: the host declares keys in code, admins change them on a page, every process applies the change with no restart. Typed values, dynamic keys, live options, a client endpoint. Guide: [docs/feature-flags.md](docs/feature-flags.md) |
 
 ## Requirements
 

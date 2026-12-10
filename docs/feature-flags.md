@@ -4,8 +4,22 @@
 each key in code; only a declared key can change. Plan: [plans/feature-flags.md](plans/feature-flags.md).
 Decision: [ADR-0014](adr/0014-feature-flags-module.md).
 
-> **Status.** The package is not published yet (part 4 of #95 packs it). This guide covers the
-> value types, the page, dynamic keys and the client endpoint.
+> **Status.** The package ships from version 0.5.0. The sample host
+> [`samples/AdminKit.Sample`](../samples/AdminKit.Sample) (`SampleFlags.cs` and `Program.cs`) uses the
+> module with declared keys, dynamic keys, `AddLiveOptions` and the client endpoint.
+
+## Install
+
+```bash
+dotnet add package AdminKit.FeatureFlags
+```
+
+Use the same version as `AdminKit` and the provider package (`AdminKit.PostgreSql`,
+`AdminKit.SqlServer` or `AdminKit.Sqlite`). `AdminKit.FeatureFlags` needs exactly the same version of
+`AdminKit`, because it uses internal types of the core. Run `admin-kit migrate` (or set
+`ApplyMigrationsOnStart`) once after the update: the version 0.5.0 adds the table
+`feature_flag_overrides` (a new table only; no existing row changes). A host that grants the runtime
+role by hand must grant the new table too; `admin-kit migrate --grant-to` does it.
 
 ## Add the module
 
@@ -22,6 +36,33 @@ that sets a declared key after it stops the start, because an override could nev
 
 A change applies in every process within `ReloadInterval` plus 5 seconds (35 seconds with the
 defaults). For that time two processes can show different values.
+
+The builder has three settings:
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `ReloadInterval` | 30 seconds | How often each process reads the table (5 seconds to 10 minutes). The read has a budget of 5 seconds |
+| `RequireInitialLoad` | `false` | `true` stops the start when the first read fails. `false` starts with the values of the configuration and applies the overrides at the first good read |
+| `LaterSources` | `Fail` | What the start does when a configuration source after the flags source sets a declared key. See [Later sources and test hosts](#later-sources-and-test-hosts) |
+
+Declare every key in one place (a static method that takes the builder), so the web host and a
+worker use the same declarations:
+
+```csharp
+static class Flags
+{
+    public static void Declare(AdminFeatureFlagsBuilder f) => f
+        .AddFlag("Checkout:NewFlow")
+        .AddString("Banner:Text", d => d.Public = true);
+}
+
+builder.Services.AddAdminKit(o => o.UseNpgsql(connectionString))
+    .AddFeatureFlags(builder.Configuration, Flags.Declare);
+```
+
+Read a value like any configuration value: `configuration["Checkout:NewFlow"]`, or
+`configuration.GetValue<bool>("Checkout:NewFlow")`. The code `Default` is not put into
+`IConfiguration`; a key with no value reads as `null`.
 
 ## Value types
 
@@ -154,6 +195,95 @@ the Public switch) by their full keys:
 - The values are those of the `IConfiguration` of the process, so a change applies within the bound
   above.
 - Mark a key public only when every caller of the endpoint may read it.
+
+## Live options
+
+`AddLiveOptions<T>(sectionPath)` makes `IOptions<T>` show the current value, so a class that injects
+`IOptions<T>` sees a change with no restart and no change in its code:
+
+```csharp
+builder.Services.AddOptions<CheckoutOptions>().BindConfiguration("Checkout");
+builder.Services.AddAdminKit(o => o.UseNpgsql(connectionString))
+    .AddFeatureFlags(builder.Configuration, f => f
+        .AddFlag("Checkout:NewFlow")
+        .AddInteger("Checkout:MaxItems", d => { d.Min = 1; d.Max = 100; })
+        .AddLiveOptions<CheckoutOptions>("Checkout"));
+```
+
+- The host binds the options to the same path (`BindConfiguration` or `Configure<T>(section)`).
+- A consumer must read `IOptions<T>.Value` at each use and must not keep the object in a field.
+- Before a change of a key in the section is saved, AdminKit binds a new `T` with the new value and
+  runs every `IValidateOptions<T>` (data annotations and `Validate(...)` too). A failure refuses the
+  change with the messages of the validators.
+- Limits: only the default (unnamed) options are checked; `Configure` and `PostConfigure` delegates
+  are not replayed, so a validator that depends on them can pass here and fail later; a type that is
+  bound to another path than `sectionPath` gets the wrong check. The check runs in the admin
+  process only. A worker with other validators is the host's job.
+
+## A second process (worker reader)
+
+A worker or a second web host that has no admin reads the same values with
+`AddAdminKitFeatureFlagReader`:
+
+```csharp
+// Worker Program.cs: no admin pages, no sign-in, no writes.
+builder.Services.AddAdminKitFeatureFlagReader(
+    builder.Configuration,
+    o => o.UseNpgsql(connectionString),
+    Flags.Declare);
+```
+
+- It registers the data access, the configuration source, the poller and the live options. It adds no
+  module, no page and no audit, and it never writes.
+- Use the same declarations (`Flags.Declare`) as the web host, including `AllowDynamicKeys`. The same
+  declarations give the same filter, so both processes apply the same rows.
+- Call it in a container that has no `AddAdminKit`; it throws `InvalidOperationException` when AdminKit or
+  the flags module is already added. The web host uses `AddFeatureFlags`.
+- The reader needs only `SELECT` on the table `feature_flag_overrides` (schema `admin`; SQLite:
+  `admin_feature_flag_overrides`). Example for a read-only PostgreSQL user:
+
+  ```sql
+  GRANT USAGE ON SCHEMA admin TO worker_reader;
+  GRANT SELECT ON admin.feature_flag_overrides TO worker_reader;
+  ```
+
+  On SQL Server: `GRANT SELECT ON admin.feature_flag_overrides TO worker_reader;`.
+- The worker applies a change within the same bound as the web host.
+
+## Later sources and test hosts
+
+The flags source must be the last configuration source. A source that comes after it and sets a
+declared key stops the start, because an override of that key could never win. The message names the
+key and the provider type. Add `AddFeatureFlags` after Key Vault and other remote sources. To turn
+this one check into a start warning, set `LaterSources = AdminFeatureFlagLaterSources.Warn`.
+
+A `WebApplicationFactory` host adds the sources of `ConfigureAppConfiguration` after the sources of
+`Program.cs`, so after the flags source. If such a source sets a declared key, the start fails. Three
+ways out:
+
+1. Set the value in the test as an override, through the module (the service or a row in the table),
+   as production does.
+2. Set only keys that are not declared.
+3. Let the test host warn instead of fail:
+   `f.LaterSources = builder.Environment.IsEnvironment("Testing") ? AdminFeatureFlagLaterSources.Warn : AdminFeatureFlagLaterSources.Fail;`
+
+The AdminKit test host uses ways 1 and 3.
+
+## Troubleshooting
+
+| Symptom | Cause and fix |
+|---|---|
+| The start stops with `OptionsValidationException` and a list of problems | A declaration is wrong: a key that looks like a secret, a duplicate key, a limit out of range, a default that the declaration does not accept, a rule that names an unknown key, or a source after the flags source. Fix each line of the message |
+| The start names a "provider after the flags source" | Move `AddFeatureFlags` after that source, or set `LaterSources = Warn` for a test host |
+| The page says the database cannot be read | The migration did not run, or the runtime user has no `SELECT` on `feature_flag_overrides`. Run `admin-kit migrate` and grant the table. The page still shows the configuration values and turns Change and Reset off |
+| A change does not show in another process | It applies within `ReloadInterval` plus 5 seconds. A worker needs `AddAdminKitFeatureFlagReader` with the same declarations. Check the log for "the overrides cannot be read" |
+| The log says "these override rows are ignored" | A row has another type, or a value that the declaration does not accept now, or a dynamic key that is outside the prefix, shadowed by the configuration or a duplicate. The page shows the cause; Reset or Delete the row |
+| A flag does not turn on | A `Requires` rule or your own rule refuses the change; the panel shows the error. Turn on the required key first |
+| `IOptions<T>` does not change | Add `AddLiveOptions<T>(section)`, bind `T` to the same section, and read `Value` at each use |
+| A dynamic key cannot be made | The name is taken (also in another case), a configuration source already has the key or a parent or child of it, a quota is full (`MaxKeys`, `MaxTotalBytes`), or the name has a secret-like word |
+| `/remote-config` gives 401 | The endpoint needs authorization by default. Sign in with the policy of your host, or call `AllowAnonymous()` |
+| `/remote-config` has no value for a key | The key is not `Public`, has no value, or its stored value does not parse (the log names the key) |
+| A user cannot see or change a key | `flags.view` shows the page; `flags.manage` changes values and needs a session with MFA |
 
 ## Text of the page
 

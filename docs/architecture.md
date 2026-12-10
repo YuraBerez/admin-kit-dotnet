@@ -62,8 +62,7 @@ Database provider packages (ADR-0012), one for each host: `AdminKit.PostgreSql`
 has the internal dialect of its database and its own migrations, and references its EF Core
 provider and the core with an exact version. See [Database providers](#database-providers).
 
-All packages ship with the same version number. Later packages (feature flags, remote config,
-A/B tests, see #15; admin SSO) use the same module API. `AdminKit.Files` (files module, #88) is the
+All packages ship with the same version number. Later packages (A/B tests, see #15; admin SSO) use the same module API. `AdminKit.Files` (files module, #88) is the
 first package that does not touch the database; see [Files](#files-v05).
 
 | Version | Scope | Issues |
@@ -755,12 +754,12 @@ migration, no EF Core type.
 - **CSP.** `IAdminModuleBuilder.AddImageSource(origin)` adds an origin (scheme, host, port only) to
   `img-src` of the admin pages, so the preview can load the public URL.
 
-### Feature flags (#95, in progress)
+### Feature flags (v0.5)
 
 `AdminKit.FeatureFlags` lets admins change values that the host declares in code (decision:
 [ADR-0014](adr/0014-feature-flags-module.md), plan: [plans/feature-flags.md](plans/feature-flags.md)).
-Parts 1 to 3 have the data, the runtime, the page, the value types (bool, string, integer, number,
-JSON), dynamic keys and the client endpoint. The project is not packed until part 4.
+The package has the data, the runtime, the page, the value types (bool, string, integer, number,
+JSON), dynamic keys and the client endpoint. Host guide: [feature-flags.md](feature-flags.md).
 
 - **Friend assembly.** The package uses the table, the unit of work and the locks of the core, so it
   has the same version as the core (an exact dependency, as the provider packages).

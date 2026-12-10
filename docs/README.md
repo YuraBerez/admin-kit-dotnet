@@ -9,6 +9,6 @@
 | [identity.md](identity.md) | Guide for app users in ASP.NET Core Identity (`AdminKit.Identity`) |
 | [store-billing.md](store-billing.md) | Host guide of the subscriptions module `AdminKit.StoreBilling` |
 | [files.md](files.md) | Host guide of the files module `AdminKit.Files` |
-| [feature-flags.md](feature-flags.md) | Host guide of the feature flags module `AdminKit.FeatureFlags` (not packed yet) |
+| [feature-flags.md](feature-flags.md) | Host guide of the feature flags module `AdminKit.FeatureFlags` |
 | [adr/](adr/README.md) | Architecture decision records |
 | [plans/](plans/) | Implementation plans before code (plan review) |

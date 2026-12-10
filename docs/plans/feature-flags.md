@@ -747,6 +747,17 @@ Where the code of PR 3 differs from this plan:
 Tests first: as in PR 1 and PR 2, the unit tests and the suites were written with the code in this
 PR, not as a separate failing commit.
 
+## 20. Implementation notes (PR 4)
+
+Where the code of PR 4 differs from this plan:
+
+| Plan | Code | Why |
+|---|---|---|
+| Update `architecture.md` | The Feature flags section of `architecture.md` loses "in progress" and the "not packed" text; its text is the same as after PR 3 | Parts 1 to 3 already changed it |
+| `PublicAPI` files | No change in PR 4: it adds no public member. The release commit moves `Unshipped` to `Shipped` | The public API was complete after PR 3 |
+| Packed style test | `PackagedFlagsTests` builds a host from the packed packages, changes a declared key, makes a dynamic key and reads `/remote-config` (and its 304). The sign-in and style helpers of `PackagedFilesTests` moved to `PackagedBrowser` | Both packed tests need them |
+| The sample uses the module | `SampleFlags.cs` declares the keys; `Program.cs` adds `AddFeatureFlags` before `AddAdminFiles` (the Files builder is not an `AdminKitBuilder`) and opens `/remote-config` with `AllowAnonymous()` | The sample has no client sign-in |
+
 ## Revision log
 
 | Round | Change |

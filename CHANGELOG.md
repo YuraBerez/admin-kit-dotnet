@@ -8,6 +8,12 @@ All notable changes are listed here. The format follows
 
 ### Added
 
+- Feature flags (#95, ADR-0014), part 4: the package `AdminKit.FeatureFlags` is packed and published with
+  the other packages (eleven packages in a release). A host built from the packed packages changes a
+  declared key, makes a dynamic key and reads `/remote-config`; the page is checked at 360 and 1280 px.
+  The sample host declares keys of four types, allows dynamic keys, uses `AddLiveOptions` and maps the
+  client endpoint. The guide [docs/feature-flags.md](docs/feature-flags.md) now covers the install,
+  `AddLiveOptions`, the worker reader, `LaterSources`, test hosts, the permissions and troubleshooting.
 - Feature flags (#95, ADR-0014), part 3: value types, dynamic keys and the client endpoint. A host can
   declare string, integer, number and JSON keys (`AddString`, `AddInteger`, `AddNumber`, `AddJson`) with
   limits (`MaxLength`, `Pattern`, `Min`, `Max`, `MaxBytes`, `Validate`); every path checks the type and
@@ -18,7 +24,7 @@ All notable changes are listed here. The format follows
   `flags.delete`). A dynamic key never replaces a declared key or a configuration value: the start,
   the create and the poller check it. There is no rename. `MapAdminKitRemoteConfig(pattern)` gives the
   public keys as JSON with an `ETag` and 304; it needs authorization by default. A JSON key with child
-  keys in the configuration stops the start. The package is still not packed (part 4).
+  keys in the configuration stops the start.
 - Feature flags (#95, ADR-0014), part 2: the page `/flags` for bool flags. It lists the declared keys
   by group with the value, the source (Override, Configuration, Code default, Not set), the last change
   and the rule errors and warnings. An admin with `flags.manage` changes or resets a key in a panel
@@ -27,9 +33,9 @@ All notable changes are listed here. The format follows
   control; a session without MFA sees the controls and gets the step-up link on use. Keys that are not
   declared are listed with Reset only. `AdminFeatureFlagsBuilder.UseStrings<T>()` makes descriptions
   and groups resource keys. The page needs the menu item "Feature flags" in the group Administration.
-  The package is still not packed (part 4). Also: a poller that a host disposes twice no longer throws.
+  Also: a poller that a host disposes twice no longer throws.
 - Feature flags (#95, ADR-0014), part 1: the data and the runtime of `AdminKit.FeatureFlags`, with bool
-  flags and no page yet. The project is not packed until part 4. The host declares each key in code
+  flags and no page yet. The host declares each key in code
   (`AddFeatureFlags(builder.Configuration, f => f.AddFlag(...))`); only declared keys can change, and
   a key name that looks like a secret stops the start. The overrides are in the new table
   `feature_flag_overrides` (migration `FeatureFlagOverrides` for PostgreSQL, SQL Server and SQLite;
