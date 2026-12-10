@@ -6,6 +6,8 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-10
+
 ### Added
 
 - Feature flags (#95, ADR-0014), part 4: the package `AdminKit.FeatureFlags` is packed and published with
@@ -652,7 +654,8 @@ for ASP.NET Core Identity. Getting started: [docs/getting-started.md](docs/getti
   navigations (GET or HEAD, `navigate`, `document`). So a same-site page on another origin, which
   gets the `SameSite=Strict` cookie, cannot use an admin session in the background.
 
-[Unreleased]: https://github.com/YuraBerez/admin-kit-dotnet/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/YuraBerez/admin-kit-dotnet/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/YuraBerez/admin-kit-dotnet/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/YuraBerez/admin-kit-dotnet/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/YuraBerez/admin-kit-dotnet/compare/v0.2.2...v0.3.0
 [0.2.2]: https://github.com/YuraBerez/admin-kit-dotnet/compare/v0.2.1...v0.2.2

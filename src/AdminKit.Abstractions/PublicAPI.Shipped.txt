@@ -411,3 +411,4 @@ static AdminKit.AdminEntityResult.Invalid(System.Collections.Generic.IReadOnlyDi
 static AdminKit.AdminEntityResult.NotFound() -> AdminKit.AdminEntityResult!
 static AdminKit.AdminEntityResult.Rejected(string! message) -> AdminKit.AdminEntityResult!
 static AdminKit.AdminEntityResult.Success(string? id = null) -> AdminKit.AdminEntityResult!
+AdminKit.IAdminModuleBuilder.AddImageSource(string! origin) -> AdminKit.IAdminModuleBuilder!
