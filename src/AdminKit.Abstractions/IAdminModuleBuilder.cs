@@ -115,4 +115,24 @@ public interface IAdminModuleBuilder
     /// <returns>This builder.</returns>
     IAdminModuleBuilder AddAction<TTarget>(AdminActionDefinition<TTarget> action)
         where TTarget : notnull;
+
+    /// <summary>
+    /// Lets the admin pages load images from <paramref name="origin"/>: it is added to the
+    /// <c>img-src</c> directive of the Content Security Policy of the admin pages. Use it for a
+    /// module that shows images from another origin (for example a public file store). It is
+    /// recorded once for each distinct origin.
+    /// </summary>
+    /// <param name="origin">
+    /// An origin only: <c>https://host[:port]</c> (or <c>http://</c> for a loopback host). The host has
+    /// letters, digits, dots and hyphens, or is a bracketed IPv6 address. A path, a query, user
+    /// information, a wildcard, a quote, a semicolon, a comma or a space is refused.
+    /// </param>
+    /// <returns>This builder.</returns>
+    /// <exception cref="ArgumentException"><paramref name="origin"/> is not an origin.</exception>
+    /// <remarks>
+    /// This is a default interface member, so a type that implements the interface compiles without
+    /// it. AdminKit implements it; the default body is never run by AdminKit.
+    /// </remarks>
+    IAdminModuleBuilder AddImageSource(string origin) =>
+        throw new NotSupportedException("This IAdminModuleBuilder does not support AddImageSource.");
 }

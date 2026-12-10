@@ -116,6 +116,9 @@ internal sealed partial class AdminModuleCatalog
     /// <summary>The valid actions, sorted by order, title key and module order.</summary>
     public IReadOnlyList<AdminActionEntry> Actions { get; }
 
+    /// <summary>The distinct image origins of all modules, in order, for the CSP <c>img-src</c>.</summary>
+    public IReadOnlyList<string> ImageSources => [.. Modules.SelectMany(m => m.ImageSources).Distinct(StringComparer.Ordinal)];
+
     public IReadOnlyList<string> Errors { get; }
 
     /// <summary>The valid action with the ID, or null.</summary>

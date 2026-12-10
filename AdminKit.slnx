@@ -4,11 +4,13 @@
     <Project Path="src/AdminKit/AdminKit.csproj" />
     <Project Path="src/AdminKit.Abstractions/AdminKit.Abstractions.csproj" />
     <Project Path="src/AdminKit.StoreBilling/AdminKit.StoreBilling.csproj" />
+    <Project Path="src/AdminKit.Files/AdminKit.Files.csproj" />
   </Folder>
   <Folder Name="/tools/">
     <Project Path="tools/AdminKit.DesignHost/AdminKit.DesignHost.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/AdminKit.Files.Tests/AdminKit.Files.Tests.csproj" />
     <Project Path="tests/AdminKit.Identity.Tests/AdminKit.Identity.Tests.csproj" />
     <Project Path="tests/AdminKit.IntegrationTests/AdminKit.IntegrationTests.csproj" />
     <Project Path="tests/AdminKit.PackageTests/AdminKit.PackageTests.csproj" />
