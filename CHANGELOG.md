@@ -8,6 +8,10 @@ All notable changes are listed here. The format follows
 
 ### Added
 
+- Files module (#88), part 4: package tests for the Files packages. A host built from the packed `AdminKit.Files`
+  packages (not project references) signs in, uploads a file to the local store, copies its URL and
+  loads it through `UseAdminLocalFiles`; the page is checked at 360 and 1280 px. A host that references
+  `AdminKit.Files.AzureBlob` and `AdminKit.Files.S3` builds, and starts with each registration.
 - Files module (#88), part 2: the package `AdminKit.Files.AzureBlob` (`UseAzureBlob`): a blob container as the
   file store, with create-only writes (`If-None-Match: *`), folder marker blobs, an optional key
   prefix, `Content-Type`, `Cache-Control` and `Content-Disposition` on upload, and retry and time-out

@@ -650,7 +650,7 @@ Each PR: `scripts/check.sh` passes, `CHANGELOG.md` entry, `PublicAPI.Unshipped.t
    local contract, integration and style tests, sample, `docs/files.md` (local part), ADR-0013.
 2. **PR 2: `AdminKit.Files.AzureBlob`.** Store, options, Azurite contract fixture, docs part.
 3. **PR 3: `AdminKit.Files.S3`.** Store, options, MinIO contract fixture, docs part (AWS, R2).
-4. **PR 4: packaging.** `PackagedHost` and the packed style test, release count, README,
+4. **PR 4: packaging (done in #88 part 4).** `PackagedHost` and the packed style test, release count, README,
    architecture. Closes #88.
 
 PR 2 and PR 3 need only PR 1 and can run in parallel.
