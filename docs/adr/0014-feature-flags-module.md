@@ -1,6 +1,6 @@
 # 0014. Feature flags module: declared keys, an override table and a polling configuration source
 
-- Status: PROPOSED
+- Status: ACCEPTED
 - Date: 2026-12-10
 
 ## Context
@@ -42,11 +42,19 @@ three with no new dependency.
   holds only declared keys. A secret-like key name stops the start.
 - A hosted poller reads the table at start and then every `ReloadInterval` (default 30 seconds,
   5 seconds to 10 minutes). It sets the data of the configuration source and raises the reload
-  token only on a change. A read error keeps the last data. The bound: a committed change applies
-  in every process that can read the database within `ReloadInterval` plus the read timeout of
-  5 seconds. The admin's own process applies it at once.
+  token only on a change. It applies every declared check again, so a row that is out of range
+  is ignored. A read error keeps the last data. The bound: a committed change applies in every
+  process that can read the database within `ReloadInterval` plus a read budget of 5 seconds
+  (pool wait, connection open and query). The admin's own process applies it at once.
 - `AddLiveOptions<T>()` registers `IOptions<T>` as the current value of `IOptionsMonitor<T>`.
 - A worker uses `AddAdminKitFeatureFlagReader` (data access, source and poller only).
+- Optional dynamic keys (owner decision): an admin creates a typed key at runtime, only under a
+  fixed prefix (default `RemoteConfig`). It can never set a key outside the prefix, and never
+  shadow a declared key or a configuration key; a deploy value always wins. The row stores its
+  schema. Opt-in, with a key count and a size quota.
+- A write reads the table fresh, runs the rules and the options checks on that state, and then,
+  under a transaction lock, checks that no row version changed since that read (else a conflict).
+  So two admins cannot pass a rule together on old values.
 - Each set and reset writes its audit entry in the same unit of work as the row. Permissions:
   `flags.view` and `flags.manage` (sensitive, no built-in role).
 - Host rules (`IAdminFeatureFlagRule`) give errors that refuse a change and warnings that need a
