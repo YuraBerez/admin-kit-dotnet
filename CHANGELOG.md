@@ -8,6 +8,13 @@ All notable changes are listed here. The format follows
 
 ### Added
 
+- Files module (#88), part 2: the package `AdminKit.Files.AzureBlob` (`UseAzureBlob`): a blob container as the
+  file store, with create-only writes (`If-None-Match: *`), folder marker blobs, an optional key
+  prefix, `Content-Type`, `Cache-Control` and `Content-Disposition` on upload, and retry and time-out
+  options. It references `Azure.Storage.Blobs` and `AdminKit.Files` of the same version. Guide:
+  [docs/files.md](docs/files.md#azure-blob-storage).
+- The store contract says that the order across the pages of a listing is the order of the storage
+  (folders first only inside a page). The local store still lists folders first over all pages.
 - Files module (#88), part 3: the package `AdminKit.Files.S3` (`UseS3`): AWS S3, Cloudflare R2 and MinIO as
   the file store, with create-only writes (`If-None-Match: *`, or a `HEAD` check with
   `ConditionalWrites = false`), folder marker objects, an optional key prefix, `Content-Type` and

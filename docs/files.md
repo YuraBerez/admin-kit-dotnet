@@ -28,11 +28,54 @@ reports all option problems together.
 | Store | Package | Method |
 |---|---|---|
 | Local directory | `AdminKit.Files` | `UseLocalFileSystem` |
-| Azure Blob Storage | `AdminKit.Files.AzureBlob` (next release) | `UseAzureBlob` |
+| Azure Blob Storage | `AdminKit.Files.AzureBlob` | `UseAzureBlob` |
 | S3-compatible (AWS S3, R2, MinIO) | `AdminKit.Files.S3` | `UseS3` |
 
 You can write your own store: implement `IAdminFileStore` and register it with
 `AdminFilesBuilder.UseStore`. The store never overwrites a file and has no rename.
+
+## Azure Blob storage
+
+```csharp
+builder.Services.AddAdminKit(o => o.UseNpgsql(connectionString))
+    .AddAdminFiles(o => o.PublicBaseUrl = "https://example.blob.core.windows.net/files")
+    .UseAzureBlob(o =>
+    {
+        o.Container = "files";
+        o.ServiceUri = new Uri("https://example.blob.core.windows.net");
+        o.Credential = new ManagedIdentityCredential();   // from Azure.Identity, in your host
+    });
+```
+
+Reach the container in one of three ways (the start fails with none or with two): `ConnectionString`
+(a secret; keep it in your secret store), `ServiceUri` with a `Credential`, or `ContainerClientFactory`
+(your own client).
+
+| Option | Default | Rule |
+|---|---|---|
+| `Container` | required | 3 to 63 lower-case letters, digits and hyphens |
+| `KeyPrefix` | none | A folder inside the container, for example `media/uploads`. It is not in the public path, so `PublicBaseUrl` must point to it (`https://example.blob.core.windows.net/files/media/uploads`) |
+| `CreateContainerIfMissing` | false | Creates the container with **no** public access |
+| `NetworkTimeout` | 2 minutes | One network call to the storage |
+| `MaxRetries` | 3 | Exponential retry of transient failures |
+
+How it works: a write uses `If-None-Match: *`, so two uploads of one path never overwrite each other. Each write also stores a random upload ID in the blob metadata, so a retry of the SDK after a lost reply (which meets its own blob) is told from a real clash and does not leave a duplicate. `ServiceUri` must not carry a query string (a SAS token is not supported). An
+empty folder is the blob `<folder>/.folder` (no content; the list hides it). The module sets
+`Content-Type`, `Cache-Control` and, for text, JSON and zip, `Content-Disposition: attachment`. A blob
+whose name is not a valid path (for example upper case, in a shared container) is hidden and counted.
+A listing shows folders first inside a page; the order across pages is the order of the storage.
+
+**Make the files public, and only the files.**
+
+- Set the anonymous access level of the container to **Blob**: anyone can read a blob when they have its
+  URL. Never set **Container**: it lets anyone list all files. AdminKit lists and writes with its own
+  credential.
+- Turn on "Allow Blob anonymous access" for the storage account (it is off by default), or put a CDN
+  in front of a private container.
+- Blob storage cannot set `X-Content-Type-Options: nosniff`. Serve the files through a CDN or a custom
+  domain that adds it, from an origin that is separate from your application.
+- The identity of AdminKit needs the role Storage Blob Data Contributor on the container.
+- Deleting a file keeps copies in browser and CDN caches until `Cache-Control` ends.
 
 ## Options
 
