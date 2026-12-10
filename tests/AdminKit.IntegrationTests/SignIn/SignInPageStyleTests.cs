@@ -108,8 +108,9 @@ public sealed class SignInPageStyleTests(PostgresFixture postgres) : IClassFixtu
         await page.FillAsync("#adminkit-code", run.Host.Code(run.Secret!));
         await page.ClickAsync("button[type=submit]");
         await page.WaitForURLAsync(url => new Uri(url).AbsolutePath == "/admin/");
-        Assert.Equal(ProductName, (await page.Locator(".adminkit-product").First.TextContentAsync())?.Trim());
-        Assert.EndsWith(" - " + ProductName, await page.TitleAsync(), StringComparison.Ordinal);
+        // The brand and the title are set after the first render: wait for them, do not read them once.
+        await Assertions.Expect(page.Locator(".adminkit-product").First).ToHaveTextAsync(ProductName);
+        await Assertions.Expect(page).ToHaveTitleAsync(new System.Text.RegularExpressions.Regex(" - " + System.Text.RegularExpressions.Regex.Escape(ProductName) + "$"));
 
         await page.GotoAsync(run.Origin + "/admin/step-up");
         await AssertStylesAsync(page, "step-up");
