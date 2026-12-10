@@ -105,3 +105,6 @@ public sealed class SqlServerErrorWithoutSnapshotTests(SqlServerServer server) :
 
 [Collection(SqlServerTestGroup.Name)]
 public sealed class SqlServerSearchTests(SqlServerServer server) : SearchSuite(server.Snapshot);
+
+[Collection(SqlServerTestGroup.Name)]
+public sealed class SqlServerFeatureFlagTests(SqlServerServer server) : FeatureFlagSuite(server.Snapshot);

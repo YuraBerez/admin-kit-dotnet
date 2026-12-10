@@ -8,6 +8,20 @@ All notable changes are listed here. The format follows
 
 ### Added
 
+- Feature flags (#95, ADR-0014), part 1: the data and the runtime of `AdminKit.FeatureFlags`, with bool
+  flags and no page yet. The project is not packed until part 4. The host declares each key in code
+  (`AddFeatureFlags(builder.Configuration, f => f.AddFlag(...))`); only declared keys can change, and
+  a key name that looks like a secret stops the start. The overrides are in the new table
+  `feature_flag_overrides` (migration `FeatureFlagOverrides` for PostgreSQL, SQL Server and SQLite;
+  a new table only). A configuration source applies them; each process reads the table every
+  `ReloadInterval` (default 30 s) with a read budget of 5 s, so a change applies everywhere within
+  35 s. `AddLiveOptions<T>(section)` makes `IOptions<T>` show the current value and checks a change
+  against the validators of `T`. `Requires`, `RequiresConfiguration` and `AddRule<T>` refuse a change
+  or ask for a confirmation. A write reads the table fresh, then writes under a database lock with a
+  version check of all rows, and writes its audit entry (`flags.set`, `flags.reset`) in the same
+  transaction. Permissions `flags.view` and `flags.manage` (MFA session). A worker uses
+  `AddAdminKitFeatureFlagReader`. A host that grants the runtime role by hand must grant the new
+  table; `admin-kit migrate --grant-to` does it.
 - Files module (#88), part 4: package tests for the Files packages. A host built from the packed `AdminKit.Files`
   packages (not project references) signs in, uploads a file to the local store, copies its URL and
   loads it through `UseAdminLocalFiles`; the page is checked at 360 and 1280 px. A host that references

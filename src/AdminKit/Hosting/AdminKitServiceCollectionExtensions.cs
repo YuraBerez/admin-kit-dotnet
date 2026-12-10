@@ -54,10 +54,7 @@ public static class AdminKitServiceCollectionExtensions
         services.AddOptions<AdminKitOptions>().Configure(configure).ValidateOnStart();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<AdminKitOptions>, AdminKitOptionsValidator>());
 
-        services.AddSingleton<AdminKitDataSource>();
-        services.AddSingleton<AdminUnitOfWork>();
-        services.AddSingleton<IAdminUnitOfWork>(sp => sp.GetRequiredService<AdminUnitOfWork>());
-        services.AddSingleton<AdminDbContextFactory>();
+        AdminKitDataServices.Add(services);
         services.AddSingleton<AdminKitMigrator>();
         services.AddSingleton<AdminKitPath>();
         services.AddHostedService<AdminKitStartupService>();

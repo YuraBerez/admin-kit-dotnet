@@ -33,7 +33,8 @@ Architecture and decisions: [docs/](docs/README.md).
   severity change for a security rule. Do not suppress other analyzer rules to make the build
   pass either; the one exception is RS0041 in the Razor projects (ADR-0010).
 - **Public `.razor` components are allowed** ([ADR-0010](docs/adr/0010-razor-components-public-api.md)).
-  The Razor projects (`src/AdminKit`, `src/AdminKit.StoreBilling`) set
+  The Razor projects (`src/AdminKit`, `src/AdminKit.StoreBilling`, `src/AdminKit.Files`,
+  `src/AdminKit.FeatureFlags`) set
   `<NoWarn>$(NoWarn);RS0041</NoWarn>` in their own project files, because the generated
   `BuildRenderTree` is nullable-oblivious. No other project and no other rule is suppressed:
   RS0016 and RS0017 stay on, and the `PublicAPI` files keep the generated
@@ -68,6 +69,7 @@ src/AdminKit.Sqlite/             SQLite dialect and migrations (package)
 src/AdminKit.Abstractions/       contracts for host libraries (shared framework only)
 src/AdminKit.Identity/           ASP.NET Core Identity user store adapter (package)
 src/AdminKit.StoreBilling/       subscriptions module over StoreBilling.Entitlements (package)
+src/AdminKit.FeatureFlags/       feature flags and remote config module (not packed until #95 part 4)
 tools/AdminKit.DesignHost/       startup project for `dotnet ef`; not packed
 tests/AdminKit.Tests/            unit and component tests (xUnit, bUnit)
 tests/AdminKit.TestHost/         host for the integration tests (setting `Scenario`); not packed
@@ -78,6 +80,7 @@ tests/AdminKit.Sqlite.IntegrationTests/    the suites on SQLite (temporary files
 tests/AdminKit.Identity.Tests/   Identity store tests (Testcontainers PostgreSQL)
 tests/AdminKit.PackageTests/     host built from the packed .nupkg, not a project reference (Docker)
 tests/AdminKit.StoreBilling.Tests/ subscriptions module unit and component tests (xUnit, bUnit)
+tests/AdminKit.FeatureFlags.Tests/ feature flags unit tests (the database suite is in AdminKit.Database.Shared)
 samples/AdminKit.Sample/         minimal host; not packed
 docs/                            architecture, ADRs (docs/adr/)
 scripts/check.sh                 the full local gate

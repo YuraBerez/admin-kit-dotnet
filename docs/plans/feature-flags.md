@@ -694,6 +694,22 @@ now.
 | R5 | The friend assembly couples the package to one core version | Exact version dependency, as the provider packages |
 | R6 | A host with many keys polls a larger table | 500 keys and 16 KB caps; one indexed read each interval |
 
+## 17. Implementation notes (PR 1)
+
+Where the code of PR 1 differs from this plan:
+
+| Plan | Code | Why |
+|---|---|---|
+| Column `schema` (5) | `value_schema` | `SCHEMA` is a reserved word in T-SQL; the shared check constraint must work on all three databases without quotes |
+| Key and short columns `text` on PostgreSQL (5) | `character varying(n)` | EF Core makes `varchar(n)` from the shared `HasMaxLength`; the service checks the same limits |
+| `updated_at` from the database time (5) | `TimeProvider` of the host | The audit entry of the same transaction has the database time; the row time is for display only |
+| Public types in `AdminKit.FeatureFlags` (2) | Public types in namespace `AdminKit`, `AddAdminKitFeatureFlagReader` in `Microsoft.Extensions.DependencyInjection` | The same as `AdminKit.Files` and `AddAdminKit`; one `using` for the host |
+| `AdminFeatureFlagChange` as a record | A sealed class with an internal constructor | A small public API; rules only read it |
+| The page shows `UseStrings<T>` texts (3.1) | `UseStrings<T>` comes with the page (PR 2) | No text is shown in PR 1 |
+
+Tests first: the unit tests and the provider suite were written with the code in this PR, not as a
+separate failing commit.
+
 ## Revision log
 
 | Round | Change |

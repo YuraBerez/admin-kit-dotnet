@@ -142,6 +142,9 @@ internal sealed record AdminLock(long Key, string Name)
 
     /// <summary>One audit retention run at a time ("ADMKAUDT").</summary>
     public static readonly AdminLock AuditRetention = new(AdminAuditRetentionService.LockKey, "AdminKit.AuditRetention");
+
+    /// <summary>One feature flag write at a time, so a rule cannot pass on old values (ADR-0014; "ADMKFLAG").</summary>
+    public static readonly AdminLock FeatureFlags = new(0x41444D4B464C4147, "AdminKit.FeatureFlags");
 }
 
 /// <summary>The rights of the runtime user on the audit table.</summary>

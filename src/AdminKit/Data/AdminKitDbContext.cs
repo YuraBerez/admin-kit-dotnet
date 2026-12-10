@@ -41,6 +41,8 @@ internal sealed class AdminKitDbContext(DbContextOptions<AdminKitDbContext> opti
 
     public DbSet<AdminAuditEntryRow> AuditEntries => Set<AdminAuditEntryRow>();
 
+    public DbSet<AdminFeatureFlagOverride> FeatureFlagOverrides => Set<AdminFeatureFlagOverride>();
+
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
         ArgumentNullException.ThrowIfNull(configurationBuilder);
@@ -139,7 +141,30 @@ internal sealed class AdminKitDbContext(DbContextOptions<AdminKitDbContext> opti
         });
 
         modelBuilder.Entity<AdminAuditEntryRow>(ConfigureAudit);
+        modelBuilder.Entity<AdminFeatureFlagOverride>(ConfigureFeatureFlags);
         _dialect.ConfigureModel(modelBuilder);
+    }
+
+    // ADR-0014: one row for each key with an admin value. The dialect adds the store types and the
+    // JSON check of the schema column.
+    private static void ConfigureFeatureFlags(EntityTypeBuilder<AdminFeatureFlagOverride> flag)
+    {
+        flag.ToTable("feature_flag_overrides", t =>
+        {
+            t.HasCheckConstraint("ck_feature_flag_overrides_kind",
+                $"kind IN ('{AdminFeatureFlagOverride.DeclaredKind}', '{AdminFeatureFlagOverride.DynamicKind}')");
+            t.HasCheckConstraint("ck_feature_flag_overrides_value_type",
+                $"value_type IN ({string.Join(", ", AdminFeatureFlagOverride.ValueTypes.Select(v => $"'{v}'"))})");
+            t.HasCheckConstraint("ck_feature_flag_overrides_value_schema",
+                $"(kind = '{AdminFeatureFlagOverride.DeclaredKind}' AND value_schema IS NULL) OR (kind = '{AdminFeatureFlagOverride.DynamicKind}' AND value_schema IS NOT NULL)");
+        });
+        flag.HasKey(f => f.Key);
+        flag.Property(f => f.Key).HasMaxLength(AdminFeatureFlagOverride.KeyMaxLength);
+        flag.Property(f => f.Kind).HasMaxLength(16);
+        flag.Property(f => f.ValueType).HasMaxLength(16);
+        flag.Property(f => f.Reason).HasMaxLength(AdminFeatureFlagOverride.ReasonMaxLength);
+        flag.Property(f => f.UpdatedBy).HasMaxLength(AdminAuditEntryRow.ActorMaxLength);
+        flag.Property(f => f.Version).IsConcurrencyToken();
     }
 
     // The guard and the triggers are in the migrations of each provider (SQL); the model has the

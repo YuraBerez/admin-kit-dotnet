@@ -35,3 +35,5 @@ public sealed class PostgresAuditTests(PostgresDatabase database) : AuditSuite(d
 public sealed class PostgresErrorTests(PostgresDatabase database) : ErrorSuite(database), IClassFixture<PostgresDatabase>;
 
 public sealed class PostgresSearchTests(PostgresDatabase database) : SearchSuite(database), IClassFixture<PostgresDatabase>;
+
+public sealed class PostgresFeatureFlagTests(PostgresDatabase database) : FeatureFlagSuite(database), IClassFixture<PostgresDatabase>;

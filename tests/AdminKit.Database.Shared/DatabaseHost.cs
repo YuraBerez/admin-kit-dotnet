@@ -20,10 +20,14 @@ internal sealed class DatabaseHost : IDisposable
 
     public string ConnectionString { get; }
 
-    public static async Task<DatabaseHost> CreateAsync(IAdminDatabase database, Action<AdminKitOptions>? configure = null, bool migrate = true)
+    public static async Task<DatabaseHost> CreateAsync(
+        IAdminDatabase database,
+        Action<AdminKitOptions>? configure = null,
+        bool migrate = true,
+        Action<HostApplicationBuilder, AdminKitBuilder>? extend = null)
     {
         var connectionString = await database.CreateDatabaseAsync();
-        var host = Build(database, connectionString, configure);
+        var host = Build(database, connectionString, configure, extend);
         if (migrate)
         {
             await host.Services.GetRequiredService<AdminKitMigrator>().MigrateAsync(null, CancellationToken.None);
@@ -32,16 +36,22 @@ internal sealed class DatabaseHost : IDisposable
         return new DatabaseHost(host, connectionString);
     }
 
-    public static IHost Build(IAdminDatabase database, string connectionString, Action<AdminKitOptions>? configure = null)
+    /// <summary>Builds the host; <paramref name="extend"/> adds more services (for example a module) after AddAdminKit.</summary>
+    public static IHost Build(
+        IAdminDatabase database,
+        string connectionString,
+        Action<AdminKitOptions>? configure = null,
+        Action<HostApplicationBuilder, AdminKitBuilder>? extend = null)
     {
         var builder = Microsoft.Extensions.Hosting.Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings());
         builder.Services.AddLogging();
-        builder.Services.AddAdminKit(o =>
+        var adminKit = builder.Services.AddAdminKit(o =>
         {
             o.TotpIssuer = "AdminKit Test";
             database.Use(o, connectionString);
             configure?.Invoke(o);
         });
+        extend?.Invoke(builder, adminKit);
         return builder.Build();
     }
 

@@ -40,6 +40,8 @@
     <InternalsVisibleTo Include="AdminKit.PostgreSql" />
     <InternalsVisibleTo Include="AdminKit.SqlServer" />
     <InternalsVisibleTo Include="AdminKit.Sqlite" />
+    <!-- ADR-0014: the feature flags package uses the table, the unit of work and the locks of the core. -->
+    <InternalsVisibleTo Include="AdminKit.FeatureFlags" />
     <InternalsVisibleTo Include="AdminKit.SqlServer.IntegrationTests" />
     <InternalsVisibleTo Include="AdminKit.Sqlite.IntegrationTests" />
   </ItemGroup>

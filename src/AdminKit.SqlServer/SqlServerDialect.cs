@@ -185,6 +185,13 @@ internal sealed class SqlServerDialect : AdminDbDialect
             token.Property(t => t.Purpose).HasMaxLength(20).UseCollation(BinaryCollation);
         });
         builder.Entity<AdminRecoveryCode>().Property(c => c.CodeHash).HasMaxLength(32);
+        builder.Entity<AdminFeatureFlagOverride>(flag =>
+        {
+            flag.ToTable(t => t.HasCheckConstraint("ck_feature_flag_overrides_value_schema_json", "value_schema IS NULL OR ISJSON(value_schema) = 1"));
+            flag.Property(f => f.Key).UseCollation(BinaryCollation);
+            flag.Property(f => f.Kind).UseCollation(BinaryCollation);
+            flag.Property(f => f.ValueType).UseCollation(BinaryCollation);
+        });
         builder.Entity<AdminAuditEntryRow>(audit =>
         {
             audit.ToTable(t =>

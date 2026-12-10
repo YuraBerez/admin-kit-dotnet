@@ -28,6 +28,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\src\AdminKit.FeatureFlags\AdminKit.FeatureFlags.csproj" />
     <ProjectReference Include="..\..\samples\AdminKit.Sample\AdminKit.Sample.csproj" />
     <ProjectReference Include="..\AdminKit.TestHost\AdminKit.TestHost.csproj" />
   </ItemGroup>
