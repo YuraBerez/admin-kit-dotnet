@@ -13,6 +13,13 @@ All notable changes are listed here. The format follows
 - `AdminKit.StoreBilling` accepts StoreBilling 1.x (#102). The `StoreBilling.Entitlements` range is now
   `[0.3.0, 2.0.0)`, so a host on StoreBilling 1.0.0 no longer gets NU1608. The unit tests run on 0.3.0
   and the host tests on 1.0.0.
+- `docs/store-billing.md` and the start check message show the EF Core store call for both StoreBilling
+  versions (#102).
+
+### Changed
+
+- `AdminKit.StoreBilling` requires StoreBilling 0.3.0 or later. A host on StoreBilling 0.2.x upgrades
+  StoreBilling first (#102).
 
 ## [0.5.0] - 2026-12-10
 
