@@ -16,3 +16,4 @@ One file per decision: `NNNN-short-title.md`, numbered in order. Copy
 | [0009](0009-public-api-tracking.md) | Public API tracking and versioning | ACCEPTED |
 | [0010](0010-razor-components-public-api.md) | Public `.razor` components and the public API analyzers | ACCEPTED |
 | [0011](0011-entity-crud-host-dbcontext.md) | Entity CRUD over the host DbContext with an optional write handler | ACCEPTED |
+| [0013](0013-files-module.md) | Files module: a storage port with local, Azure Blob and S3 stores | PROPOSED |
