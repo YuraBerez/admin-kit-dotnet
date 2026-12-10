@@ -44,7 +44,8 @@ public sealed partial class ProviderModelTests
     public void PostgreSql_migrations_give_the_script_of_0_4_0()
     {
         using var context = Context("postgresql");
-        var script = context.GetService<IMigrator>().GenerateScript();
+        // The migrations of 0.4.0 never change (forward-only); later migrations add to the end.
+        var script = context.GetService<IMigrator>().GenerateScript(toMigration: "20261204130916_Audit");
         using var stream = typeof(ProviderModelTests).Assembly.GetManifestResourceStream("PostgreSqlMigrations-0.4.0.sql")!;
         var golden = new StreamReader(stream).ReadToEnd();
 

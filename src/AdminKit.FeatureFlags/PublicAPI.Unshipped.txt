@@ -1,0 +1,41 @@
+#nullable enable
+AdminKit.AdminFeatureFlagChange
+AdminKit.AdminFeatureFlagChange.IsReset.get -> bool
+AdminKit.AdminFeatureFlagChange.Key.get -> string!
+AdminKit.AdminFeatureFlagChange.Value.get -> string?
+AdminKit.AdminFeatureFlagLaterSources
+AdminKit.AdminFeatureFlagLaterSources.Fail = 0 -> AdminKit.AdminFeatureFlagLaterSources
+AdminKit.AdminFeatureFlagLaterSources.Warn = 1 -> AdminKit.AdminFeatureFlagLaterSources
+AdminKit.AdminFeatureFlagRuleContext
+AdminKit.AdminFeatureFlagRuleContext.Change.get -> AdminKit.AdminFeatureFlagChange?
+AdminKit.AdminFeatureFlagRuleContext.Configuration.get -> Microsoft.Extensions.Configuration.IConfiguration!
+AdminKit.AdminFeatureFlagRuleContext.Error(string! key, string! message) -> void
+AdminKit.AdminFeatureFlagRuleContext.GetValue(string! key) -> string?
+AdminKit.AdminFeatureFlagRuleContext.IsOn(string! key) -> bool
+AdminKit.AdminFeatureFlagRuleContext.Warning(string! key, string! message) -> void
+AdminKit.AdminFeatureFlagsBuilder
+AdminKit.AdminFeatureFlagsBuilder.AddFlag(string! key, System.Action<AdminKit.AdminFlagDefinition!>? configure = null) -> AdminKit.AdminFeatureFlagsBuilder!
+AdminKit.AdminFeatureFlagsBuilder.AddLiveOptions<TOptions>(string! sectionPath) -> AdminKit.AdminFeatureFlagsBuilder!
+AdminKit.AdminFeatureFlagsBuilder.AddRule<TRule>() -> AdminKit.AdminFeatureFlagsBuilder!
+AdminKit.AdminFeatureFlagsBuilder.LaterSources.get -> AdminKit.AdminFeatureFlagLaterSources
+AdminKit.AdminFeatureFlagsBuilder.LaterSources.set -> void
+AdminKit.AdminFeatureFlagsBuilder.ReloadInterval.get -> System.TimeSpan
+AdminKit.AdminFeatureFlagsBuilder.ReloadInterval.set -> void
+AdminKit.AdminFeatureFlagsBuilder.RequireInitialLoad.get -> bool
+AdminKit.AdminFeatureFlagsBuilder.RequireInitialLoad.set -> void
+AdminKit.AdminFeatureFlagsBuilder.Requires(string! key, string! requiredFlag) -> AdminKit.AdminFeatureFlagsBuilder!
+AdminKit.AdminFeatureFlagsBuilder.RequiresConfiguration(string! key, params string![]! configurationKeys) -> AdminKit.AdminFeatureFlagsBuilder!
+AdminKit.AdminFlagDefinition
+AdminKit.AdminFlagDefinition.AdminFlagDefinition() -> void
+AdminKit.AdminFlagDefinition.Default.get -> bool?
+AdminKit.AdminFlagDefinition.Default.set -> void
+AdminKit.AdminFlagDefinition.Description.get -> string?
+AdminKit.AdminFlagDefinition.Description.set -> void
+AdminKit.AdminFlagDefinition.Group.get -> string?
+AdminKit.AdminFlagDefinition.Group.set -> void
+AdminKit.AdminKitBuilderFeatureFlagsExtensions
+AdminKit.IAdminFeatureFlagRule
+AdminKit.IAdminFeatureFlagRule.CheckAsync(AdminKit.AdminFeatureFlagRuleContext! context, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
+Microsoft.Extensions.DependencyInjection.FeatureFlagReaderServiceCollectionExtensions
+static AdminKit.AdminKitBuilderFeatureFlagsExtensions.AddFeatureFlags(this AdminKit.AdminKitBuilder! builder, Microsoft.Extensions.Configuration.IConfigurationBuilder! configuration, System.Action<AdminKit.AdminFeatureFlagsBuilder!>! configure) -> AdminKit.AdminKitBuilder!
+static Microsoft.Extensions.DependencyInjection.FeatureFlagReaderServiceCollectionExtensions.AddAdminKitFeatureFlagReader(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, Microsoft.Extensions.Configuration.IConfigurationBuilder! configuration, System.Action<AdminKit.AdminKitOptions!>! database, System.Action<AdminKit.AdminFeatureFlagsBuilder!>! configure) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!

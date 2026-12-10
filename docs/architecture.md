@@ -389,6 +389,7 @@ the SQL Server and SQLite types.
 | `code_role_sync` | One row: the last sync that wrote the code roles | `id` (always 1, check constraint), `process_started_at`, `roles_hash` (SHA-256 of the declared set), `synced_at` |
 | `settings` | Admin and module settings | `key` (`text`), `value` (`jsonb`), `updated_at`, `updated_by` (`text`: an admin ID or a system actor such as `system:cli`) |
 | `data_protection_keys` | Opt-in Data Protection key ring (see below) | `id`, `friendly_name`, `xml` |
+| `feature_flag_overrides` | Admin values of feature flags (ADR-0014) | `key` (PK, the canonical key), `kind` (`declared`, `dynamic`, check), `value_schema` (JSON; null for `declared`, required for `dynamic`, check), `value_type` (`bool`, `string`, `integer`, `number`, `json`, check), `value`, `reason`, `updated_at`, `updated_by`, `version` (concurrency token) |
 
 Rules:
 
@@ -753,6 +754,30 @@ migration, no EF Core type.
   permission first.
 - **CSP.** `IAdminModuleBuilder.AddImageSource(origin)` adds an origin (scheme, host, port only) to
   `img-src` of the admin pages, so the preview can load the public URL.
+
+### Feature flags (#95, in progress)
+
+`AdminKit.FeatureFlags` lets admins change values that the host declares in code (decision:
+[ADR-0014](adr/0014-feature-flags-module.md), plan: [plans/feature-flags.md](plans/feature-flags.md)).
+Part 1 has the data and the runtime for bool flags; the page, the other value types, dynamic keys
+and the client endpoint follow. The project is not packed until part 4.
+
+- **Friend assembly.** The package uses the table, the unit of work and the locks of the core, so it
+  has the same version as the core (an exact dependency, as the provider packages).
+- **Whitelist.** Only declared keys change. The configuration source holds declared keys only, so a
+  row written to the table directly cannot set another key. A row with another type, or a value that
+  fails a declared check, is ignored.
+- **Reload.** `FlagsPoller` (a hosted lifecycle service) reads the table on start and every
+  `ReloadInterval` (default 30 s) with one budget of 5 s for the pool wait, the open and the query.
+  It raises the reload token only on a change and keeps the last data on an error. A change applies
+  in every process within the interval plus the budget, and at once in the process of the admin.
+- **Writes.** Permission, value checks, a fresh read of the table, options validation
+  (`AddLiveOptions<T>(section)`) and rules on that state, then one unit of work: the transaction
+  lock `AdminLock.FeatureFlags`, a check that no row version changed since the fresh read (else a
+  conflict), the row, and the audit entry (`flags.set`, `flags.reset`, target `feature_flag`).
+- **Permissions.** `flags.view` (Admin) and `flags.manage` (sensitive, no built-in role).
+- **Worker.** `AddAdminKitFeatureFlagReader` registers the data access, the source and the poller
+  only (no admin, no writes).
 
 ## Permissions
 

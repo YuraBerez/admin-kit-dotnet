@@ -271,6 +271,70 @@ namespace AdminKit.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("AdminKit.Data.AdminFeatureFlagOverride", b =>
+                {
+                    b.Property<string>("Key")
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("key");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("kind");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("reason");
+
+                    b.Property<long>("UpdatedAt")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("updated_at");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("updated_by");
+
+                    b.Property<string>("Value")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("value");
+
+                    b.Property<string>("ValueSchema")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("value_schema");
+
+                    b.Property<string>("ValueType")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("value_type");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("version");
+
+                    b.HasKey("Key")
+                        .HasName("pk_admin_feature_flag_overrides");
+
+                    b.ToTable("admin_feature_flag_overrides", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_feature_flag_overrides_kind", "kind IN ('declared', 'dynamic')");
+
+                            t.HasCheckConstraint("ck_feature_flag_overrides_value_schema", "(kind = 'declared' AND value_schema IS NULL) OR (kind = 'dynamic' AND value_schema IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_feature_flag_overrides_value_schema_json", "value_schema IS NULL OR json_valid(value_schema)");
+
+                            t.HasCheckConstraint("ck_feature_flag_overrides_value_type", "value_type IN ('bool', 'string', 'integer', 'number', 'json')");
+                        });
+                });
+
             modelBuilder.Entity("AdminKit.Data.AdminInvitation", b =>
                 {
                     b.Property<Guid>("Id")

@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk.Razor">
+
+  <PropertyGroup>
+    <Description>Feature flags and remote config for AdminKit: the host declares the keys in code, admins change them in the admin, and every process applies the change through IConfiguration with no restart.</Description>
+    <PackageTags>$(PackageTags);feature-flags;remote-config;configuration</PackageTags>
+    <!-- ADR-0014: the package uses internal types of the core, so it needs the core of the same version. -->
+    <ExactProjectReferenceVersions>true</ExactProjectReferenceVersions>
+    <!-- No release yet, so no baseline (Directory.Build.targets). Remove the line after its first release. -->
+    <AdminKitFirstRelease>true</AdminKitFirstRelease>
+    <!-- Plan section 15: not packed until the page and the packaging PR (PR 4), so a tag between the
+         PRs cannot publish a package without its page. PR 4 removes this line and changes the release count. -->
+    <IsPackable>false</IsPackable>
+    <!-- ADR-0010: the generated BuildRenderTree of a page is nullable-oblivious; the router needs public pages. -->
+    <NoWarn>$(NoWarn);RS0041</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\AdminKit\AdminKit.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="AdminKit.FeatureFlags.Tests" />
+    <InternalsVisibleTo Include="AdminKit.IntegrationTests" />
+    <InternalsVisibleTo Include="AdminKit.SqlServer.IntegrationTests" />
+    <InternalsVisibleTo Include="AdminKit.Sqlite.IntegrationTests" />
+  </ItemGroup>
+
+</Project>

@@ -88,6 +88,28 @@ internal static class AdminDbErrors
         }
     }
 
+    /// <summary>
+    /// True when <paramref name="exception"/> or an inner exception says that a table does not exist:
+    /// PostgreSQL 42P01, SQL Server 208, SQLite "no such table". A host can start before the migration.
+    /// </summary>
+    public static bool IsMissingTable(Exception? exception)
+    {
+        for (var current = exception; current is not null; current = current.InnerException)
+        {
+            if (current is DbException db)
+            {
+                return db.GetType().FullName switch
+                {
+                    SqlServerException => Read(db, "Number") == 208,
+                    SqliteException => db.Message.Contains("no such table", StringComparison.Ordinal),
+                    _ => db.SqlState == "42P01",
+                };
+            }
+        }
+
+        return false;
+    }
+
     private static int? Read(DbException exception, string name)
     {
         var property = Properties.GetOrAdd((exception.GetType(), name), key => key.Type.GetProperty(key.Name, BindingFlags.Public | BindingFlags.Instance));

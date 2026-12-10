@@ -113,6 +113,7 @@ internal sealed class PostgreSqlDialect : AdminDbDialect
     internal override void ConfigureModel(ModelBuilder builder)
     {
         builder.Entity<AdminSetting>().Property(s => s.Value).HasColumnType("jsonb");
+        builder.Entity<AdminFeatureFlagOverride>().Property(f => f.ValueSchema).HasColumnType("jsonb");
         builder.Entity<DataProtectionKey>().Property(k => k.Id).UseIdentityAlwaysColumn();
         builder.Entity<AdminAuditEntryRow>(audit =>
         {
