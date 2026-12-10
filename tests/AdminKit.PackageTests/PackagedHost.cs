@@ -30,7 +30,7 @@ public sealed class PackagedHost : IAsyncLifetime
     // cache, and the host must get the packages of this build.
     private static readonly string TestVersion = "99.0.0-packagetest." + DateTime.UtcNow.ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture);
 
-    private static readonly string[] Projects = ["AdminKit.Abstractions", "AdminKit", "AdminKit.PostgreSql", "AdminKit.SqlServer", "AdminKit.Sqlite"];
+    private static readonly string[] Projects = ["AdminKit.Abstractions", "AdminKit", "AdminKit.PostgreSql", "AdminKit.SqlServer", "AdminKit.Sqlite", "AdminKit.Files", "AdminKit.Files.AzureBlob", "AdminKit.Files.S3"];
 
     private string Feed => Path.Combine(_work, "feed");
 
@@ -94,19 +94,7 @@ public sealed class PackagedHost : IAsyncLifetime
         };
         var dir = Path.Combine(_work, name);
         Directory.CreateDirectory(dir);
-        await File.WriteAllTextAsync(Path.Combine(dir, "nuget.config"), $"""
-            <configuration>
-              <packageSources>
-                <clear />
-                <add key="local" value="{Feed}" />
-                <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
-              </packageSources>
-              <packageSourceMapping>
-                <packageSource key="local"><package pattern="AdminKit*" /></packageSource>
-                <packageSource key="nuget.org"><package pattern="*" /></packageSource>
-              </packageSourceMapping>
-            </configuration>
-            """);
+        await WriteNuGetConfigAsync(dir);
         await File.WriteAllTextAsync(Path.Combine(dir, "Host.csproj"), $"""
             <Project Sdk="Microsoft.NET.Sdk.Web">
               <PropertyGroup>
@@ -140,6 +128,114 @@ public sealed class PackagedHost : IAsyncLifetime
         var build = await RunAsync(dir, "dotnet", ["build", "-c", "Release", "-nodeReuse:false", "--disable-build-servers"]);
         Assert.True(build.ExitCode == 0, build.Output);
         return (dir, build.Output);
+    }
+
+    /// <summary>
+    /// Builds a PostgreSQL host with the Files module from the packed packages. It references
+    /// <c>AdminKit.Files</c>, <c>AdminKit.Files.AzureBlob</c> and <c>AdminKit.Files.S3</c>, so the build is the
+    /// test that all three register. The setting <c>Files:Store</c> chooses the store at start: empty for the
+    /// local directory <c>Files:Root</c>, or <c>s3</c> or <c>azure</c> with fake settings (no network at start).
+    /// </summary>
+    public async Task<string> BuildFilesHostAsync(string name)
+    {
+        var dir = Path.Combine(_work, name);
+        Directory.CreateDirectory(dir);
+        await WriteNuGetConfigAsync(dir);
+        await File.WriteAllTextAsync(Path.Combine(dir, "Host.csproj"), $"""
+            <Project Sdk="Microsoft.NET.Sdk.Web">
+              <PropertyGroup>
+                <TargetFramework>net10.0</TargetFramework>
+                <ImplicitUsings>enable</ImplicitUsings>
+                <Nullable>enable</Nullable>
+                <RequiresAspNetWebAssets>true</RequiresAspNetWebAssets>
+              </PropertyGroup>
+              <ItemGroup>
+                <PackageReference Include="AdminKit" Version="{_version}" />
+                <PackageReference Include="AdminKit.PostgreSql" Version="{_version}" />
+                <PackageReference Include="AdminKit.Files" Version="{_version}" />
+                <PackageReference Include="AdminKit.Files.AzureBlob" Version="{_version}" />
+                <PackageReference Include="AdminKit.Files.S3" Version="{_version}" />
+              </ItemGroup>
+            </Project>
+            """);
+        await File.WriteAllTextAsync(Path.Combine(dir, "Program.cs"), """
+            using AdminKit;
+
+            var builder = WebApplication.CreateBuilder(args);
+            var origin = Environment.GetEnvironmentVariable("ASPNETCORE_URLS") ?? "http://127.0.0.1:5000";
+            var root = builder.Configuration["Files:Root"] ?? Path.Combine(Path.GetTempPath(), "example-files");
+            var store = builder.Configuration["Files:Store"];
+            var files = builder.Services.AddAdminKit(o =>
+                {
+                    o.UseNpgsql(builder.Configuration.GetConnectionString("AdminKit")!);
+                    o.TotpIssuer = "Example Admin";
+                    o.ApplyMigrationsOnStart = true;
+                    o.AllowUnpersistedDataProtectionKeys = true;
+                })
+                .AddAdminFiles(o => o.PublicBaseUrl = origin + "/uploads");
+            switch (store)
+            {
+                case "s3":
+                    files.UseS3(o =>
+                    {
+                        o.Bucket = "example-media";
+                        o.Region = "eu-west-1";
+                        o.AccessKey = "example-access-key";
+                        o.SecretKey = "example-secret-key";
+                    });
+                    break;
+                case "azure":
+                    files.UseAzureBlob(o =>
+                    {
+                        o.Container = "example-media";
+                        o.ConnectionString = "UseDevelopmentStorage=true";
+                    });
+                    break;
+                default:
+                    files.UseLocalFileSystem(o => o.RootDirectory = root);
+                    break;
+            }
+
+            var app = builder.Build();
+            if (await app.RunAdminKitCommandsAsync(args))
+            {
+                return;
+            }
+
+            if (string.IsNullOrEmpty(store))
+            {
+                app.UseAdminLocalFiles("/uploads", root);
+            }
+
+            app.MapAdminKit("/admin");
+            app.Run();
+            """);
+        var build = await RunAsync(dir, "dotnet", ["build", "-c", "Release", "-nodeReuse:false", "--disable-build-servers"]);
+        Assert.True(build.ExitCode == 0, build.Output);
+        return dir;
+    }
+
+    /// <summary>Runs <c>admin-kit &lt;args&gt;</c> on the built host and returns the exit code and the output.</summary>
+    public static async Task<(int ExitCode, string Output)> RunCommandAsync(string dir, string connectionString, IReadOnlyDictionary<string, string> environment, params string[] args)
+    {
+        var start = new ProcessStartInfo("dotnet", ["exec", Path.Combine(dir, "bin", "Release", "net10.0", "Host.dll"), "admin-kit", .. args])
+        {
+            WorkingDirectory = dir,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            Environment = { ["ASPNETCORE_ENVIRONMENT"] = "Development", ["ConnectionStrings__AdminKit"] = connectionString },
+        };
+        foreach (var (key, value) in environment)
+        {
+            start.Environment[key] = value;
+        }
+
+        using var process = Process.Start(start)!;
+        var output = process.StandardOutput.ReadToEndAsync();
+        var error = process.StandardError.ReadToEndAsync();
+        using var timeout = new CancellationTokenSource(CommandTimeout);
+        await process.WaitForExitAsync(timeout.Token);
+        return (process.ExitCode, await output + await error);
     }
 
     /// <summary>Starts the built host and returns the status of <paramref name="path"/>.</summary>
@@ -210,6 +306,21 @@ public sealed class PackagedHost : IAsyncLifetime
             await host.WaitForExitAsync();
         }
     }
+
+    private async Task WriteNuGetConfigAsync(string dir) =>
+        await File.WriteAllTextAsync(Path.Combine(dir, "nuget.config"), $"""
+            <configuration>
+              <packageSources>
+                <clear />
+                <add key="local" value="{Feed}" />
+                <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
+              </packageSources>
+              <packageSourceMapping>
+                <packageSource key="local"><package pattern="AdminKit*" /></packageSource>
+                <packageSource key="nuget.org"><package pattern="*" /></packageSource>
+              </packageSourceMapping>
+            </configuration>
+            """);
 
     private async Task<(int ExitCode, string Output)> RunAsync(string workingDirectory, string file, string[] args)
     {
