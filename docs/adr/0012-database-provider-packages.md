@@ -1,6 +1,6 @@
 # 0012. Database provider packages with an internal dialect
 
-- Status: PROPOSED
+- Status: ACCEPTED
 - Date: 2026-12-10
 
 ## Context
@@ -30,8 +30,9 @@ Option 2.
   its EF Core provider (AdminKit makes its own context and connection) and the core with an exact
   version. The dialect also checks the core version at start.
 - PostgreSQL keeps the behaviour, the schema and the migration IDs of 0.4.0. An existing database
-  needs no migration. `UseNpgsql` becomes an extension method with the same signature, so a host
-  adds one package and changes no source line.
+  needs no migration. `UseNpgsql` becomes an extension method with the same signature in namespace
+  `Microsoft.Extensions.DependencyInjection` (as `AddAdminKit`), so a host adds one package and
+  changes no source line.
 - SQL Server 2019 and later, and Azure SQL Database: `UPDLOCK, ROWLOCK` row locks, `sp_getapplock`,
   `SqlException` numbers, the IP as `varbinary(16)` with a byte range filter, T-SQL guard
   triggers, `DENY` for the runtime user, and a start check from the database permissions.

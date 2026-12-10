@@ -1,7 +1,9 @@
 # Implementation plan: database provider packages (#86)
 
 - Issue: #86 (database provider packages: PostgreSQL, SQL Server and SQLite).
-- Status: PLAN (waits for review). No code yet.
+- Status: APPROVED (plan review round 1, with the four fixes of the review: options namespace,
+  SQL Server rights on the audit table, guard table rights, `LIKE` escape). Q1 to Q10 use their
+  default.
 - Maintainer decisions: four symmetric packages. `AdminKit` is the provider-neutral core with no
   database driver. `AdminKit.PostgreSql` keeps the behaviour and the migrations of 0.4.0, so an
   existing database needs no migration. `AdminKit.SqlServer` supports SQL Server 2019 and later
@@ -9,7 +11,7 @@
   it cannot make the audit log immutable in the database, and the docs say so. Each provider
   package ships its own migration set. The break goes into the next minor (0.5.0) with migration
   steps.
-- Decision record: [ADR-0012](../adr/0012-database-provider-packages.md) (PROPOSED). It amends
+- Decision record: [ADR-0012](../adr/0012-database-provider-packages.md) (ACCEPTED). It amends
   ADR-0003 ("PostgreSQL only") and ADR-0008 (new provider dependencies).
 
 ## 1. Package layout
@@ -63,7 +65,8 @@ internal abstract class AdminDbDialect
     internal abstract void ConfigureModel(ModelBuilder b);
 
     // Statements that LINQ cannot express (section 3).
-    internal abstract IQueryable<T> ForUpdate<T>(DbContext c, IEntityType table, string column, object value) where T : class;
+    // Rows that match all filters (column = value, AND), locked to the end of the transaction.
+    internal abstract IQueryable<T> ForUpdate<T>(DbContext c, params (string Column, object Value)[] filters) where T : class;
     internal abstract Task<ReservedAdmin?> ReserveAttemptAsync(DbContext c, AttemptReservation r, CancellationToken ct);
     internal abstract Task<DateTimeOffset> DatabaseNowAsync(DbContext c, CancellationToken ct);
     internal virtual Expression<Func<AdminAuditEntryRow, bool>> AfterCursor(DateTimeOffset at, long id, bool newer);
@@ -95,8 +98,10 @@ How a provider plugs in:
    internal `AdminKitOptions.Dialect`. A second call with another provider throws
    `InvalidOperationException`.
 2. `UseNpgsql` replaces the instance method of 0.4.0 with an extension method of the same name
-   and signature in namespace `AdminKit`. A PostgreSQL host adds the package and changes no
-   source line (section 7).
+   and signature in namespace `Microsoft.Extensions.DependencyInjection`, the namespace of
+   `AddAdminKit`. A host that has no `using AdminKit;` (the getting-started sample, the packed
+   test host) still finds it. A PostgreSQL host adds the package and changes no source line
+   (section 7).
 3. The options validator reports a missing dialect: "AdminKit has no database. Call
    o.UseNpgsql, o.UseSqlServer or o.UseSqlite (packages AdminKit.PostgreSql, AdminKit.SqlServer,
    AdminKit.Sqlite)."
@@ -132,7 +137,7 @@ The `CASE` expressions of today become C# conditional expressions, which EF Core
 |---|---|---|---|---|
 | R1 | `Auth/AdminCredentialService.ReserveAsync` (attempt reservation) | One `UPDATE admin.admins SET access_failed_count = CASE ..., lockout_end = CASE ... WHERE id = @id AND (lockout_end IS NULL OR lockout_end <= @now) RETURNING ...` | The same `UPDATE` with `OUTPUT inserted.password_hash, ...` in place of `RETURNING` (no trigger on `admins`, so `OUTPUT` without `INTO` is allowed); `CASE WHEN inserted.lockout_end IS NOT NULL THEN 1 ELSE 0 END` for the Boolean | The same `UPDATE ... RETURNING` (SQLite 3.35 and later) |
 | R2 | Other raw `UPDATE`s in `AdminCredentialService`, `AdminSignInService`, `AdminEnrollment` (TOTP step, recovery code use, lockout reset, pending sign-in, password hash, pending secret) | `ExecuteSqlAsync` with conditions in `WHERE` | LINQ `ExecuteUpdateAsync` with the same condition (all three) | as SQL Server |
-| R3 | Row locks: `AdminRoleAssignmentService` (SuperAdmin role row), `AdminRoleService` (role row), `AdminSuperAdminRole`, `AdminLinkService` (invitation and token by hash), `AdminProfileService` (admin row) | `FromSql("SELECT * FROM t WHERE c = @v FOR UPDATE")` | `SELECT * FROM t WITH (UPDLOCK, ROWLOCK) WHERE c = @v`. `UPDLOCK` keeps the lock to the end of the transaction and reads the last committed row also with `READ_COMMITTED_SNAPSHOT` (the Azure SQL Database default) | Plain `SELECT`. The unit of work starts each transaction with `BEGIN IMMEDIATE`, so it holds the database write lock already (section 4.4) |
+| R3 | Row locks (`ForUpdate` with one or more `column = value` filters; the token lookups in `AdminLinkService` use two: `token_hash` and `purpose`): `AdminRoleAssignmentService` (SuperAdmin role row), `AdminRoleService` (role row), `AdminSuperAdminRole`, `AdminLinkService` (invitation and token by hash), `AdminProfileService` (admin row) | `FromSql("SELECT * FROM t WHERE c = @v FOR UPDATE")` | `SELECT * FROM t WITH (UPDLOCK, ROWLOCK) WHERE c = @v`. `UPDLOCK` keeps the lock to the end of the transaction and reads the last committed row also with `READ_COMMITTED_SNAPSHOT` (the Azure SQL Database default) | Plain `SELECT`. The unit of work starts each transaction with `BEGIN IMMEDIATE`, so it holds the database write lock already (section 4.4) |
 | R4 | `Audit/AdminAuditReader` keyset cursor | `EF.Functions.LessThan(ValueTuple.Create(e.OccurredAt, e.Id), ...)` (Npgsql row value) | `occurred_at < @t OR (occurred_at = @t AND id < @id)` (default body of `AfterCursor`) | as SQL Server |
 | R5 | `AdminAuditReader` IP filter | `inet` column; `EF.Functions.ContainedByOrEqual(e.Ip, cidr)` and the IPv4-mapped form | `varbinary(16)`. The converter writes every address as 16 bytes (IPv4 as `::ffff:a.b.c.d`) and reads a mapped address back as IPv4. A network is the byte range `[low, high]`; the filter is `ip BETWEEN @low AND @high` through a `DbFunction` with a translation that only the SQL Server and SQLite models register | `BLOB`, 16 bytes, the same converter and range (SQLite compares blobs with `memcmp`) |
 | R6 | `Audit/AdminAuditRetentionService` cutoff | `SELECT now() - make_interval(days => @d)` | `SELECT DATEADD(day, -@d, SYSUTCDATETIME())` as `datetimeoffset` | The app clock (`TimeProvider`): SQLite runs in the host process, so the "database clock" is the same clock |
@@ -160,7 +165,7 @@ each key (`AdminKit.Migrate`, `AdminKit.Grant`, `AdminKit.CodeRoles`, `AdminKit.
 | E1 | Unique: `AdminRoleService`, `AdminManagementService`, `AdminLinkService`, `Cli/AdminAccountCommands` | `23505` | 2627, 2601 | 2067 (`UNIQUE`), 1555 (`PRIMARYKEY`) |
 | E2 | Foreign key on insert or update: `AdminRoleAssignmentService`, `AdminLinkService` | `23503` | 547 on `INSERT` / `UPDATE` | 787 (`FOREIGNKEY`) |
 | E3 | Row in use on delete | `23503`, `23001` | 547 on `DELETE` | 787 |
-| E4 | Audit guard: `AdminAuditRetentionService` | `42501` (trigger or missing right) | 50001 (the guard trigger `THROW`), 229 and 230 (permission denied) | 1811 (`SQLITE_CONSTRAINT_TRIGGER`, from `RAISE(ABORT, ...)`) |
+| E4 | Audit guard: `AdminAuditRetentionService` | `42501` (trigger or missing right) | 50001 (the guard trigger `THROW`), 229 and 230 (permission denied), 547 from the retention `DELETE` (a row in the truncate guard table) | 1811 (`SQLITE_CONSTRAINT_TRIGGER`, from `RAISE(ABORT, ...)`) |
 
 The core catches `DbUpdateException` and `DbException` and asks `dialect.Classify(ex)`. No
 `PostgresException` stays in the core. SQL Server 547 also covers a `CHECK` constraint; the
@@ -173,7 +178,7 @@ provider.
 
 | # | Place | Today | Change |
 |---|---|---|---|
-| H1 | `AdminEntityRuntime`, `AdminEntityReference`: search | `NpgsqlDbFunctionsExtensions.ILike` by reflection on the type | The search picks the function by the provider name of the host context. Npgsql: `ILike`, found at run time in the loaded provider assembly (the host context uses it, so it is loaded; no compile reference). Every other provider: `EF.Functions.Like` (SQL Server: case-insensitive with the usual `_CI_` collation; SQLite: case-insensitive for ASCII only). Documented in `docs/entities.md` (Q4) |
+| H1 | `AdminEntityRuntime`, `AdminEntityReference`: search | `NpgsqlDbFunctionsExtensions.ILike` by reflection on the type | The search picks the function by the provider name of the host context. Npgsql: `ILike`, found at run time in the loaded provider assembly (the host context uses it, so it is loaded; no compile reference). `LikePattern` (`Entities/AdminEntityMember.cs`) also escapes `[` as `\[` (today only `\`, `%`, `_`): on SQL Server `[...]` is a character class; `\[` is a literal `[` on the three providers (with `ESCAPE '\'`, as today). A test searches for `a[b]%_c` on each provider. Every other provider: `EF.Functions.Like` (SQL Server: case-insensitive with the usual `_CI_` collation; SQLite: case-insensitive for ASCII only). Documented in `docs/entities.md` (Q4) |
 | H2 | `AdminEntityRuntime.Writes`: duplicate, in use, missing reference | `PostgresException` codes | The classifier of the provider of the host context, from a static table of the three classifiers in the core that matches on the exception type name and reads the code through `DbException.SqlState` (Npgsql), or the `Number` / `SqliteExtendedErrorCode` property found by name. An unknown provider gives the general save error of today (Q4) |
 | H3 | `AdminEntityRuntime`: JSON columns | store type `json` or `jsonb` | Also `json` on SQL Server 2025 and Azure SQL Database. No change in the code |
 
@@ -204,9 +209,9 @@ provider.
 | O1 | `AdminKitOptions.UseNpgsql` (public, instance) | becomes an extension method in `AdminKit.PostgreSql` (section 6) | `UseSqlServer` | `UseSqlite` |
 | O2 | `Hosting/AdminKitOptionsValidator` | `NpgsqlConnectionStringBuilder` | `SqlConnectionStringBuilder`; the user of `MigrationsConnectionString` is `User ID` (none with integrated or Entra ID authentication: then the check reads `USER_NAME()` at migration time) | `SqliteConnectionStringBuilder`. `MigrationsConnectionString` is allowed (same file); `MigrationsGrantTo` is an options error ("SQLite has no database roles") |
 | O3 | `Data/RoleName` | not empty, not `public`, not `pg_*` | not empty, not `public`, `dbo`, `guest`, `sys`, `INFORMATION_SCHEMA`, not `db_*` | `--grant-to` gives exit code 2 |
-| O4 | `AdminKitMigrator.CheckGrantRoleAsync` | `pg_roles`, `pg_has_role`, owner checks | the user exists in `sys.database_principals`; it is not the migration user or `dbo`; `EXECUTE AS USER = @u` and then `HAS_PERMS_BY_NAME` for `ALTER` and `CONTROL` on schema `admin`, `ALTER ANY SCHEMA`, `ALTER ANY ROLE`, `ALTER ANY USER`, `IMPERSONATE`, and `IS_ROLEMEMBER` for `db_owner`, `db_ddladmin`, `db_securityadmin`, then `REVERT`. Any of them = exit code 2 (it can disable the triggers) | not used |
-| O5 | `GrantRuntimeRightsAsync` | `GRANT` on schema, tables, sequences; `REVOKE UPDATE, TRUNCATE, ...` on `audit_entries` | `GRANT SELECT, INSERT, UPDATE, DELETE ON SCHEMA::admin TO [u]` (also the tables of later migrations), `DENY UPDATE ON admin.audit_entries`, `DENY SELECT, INSERT, UPDATE, DELETE ON admin.__migrations_history`. The name is a parameter and the batch uses `QUOTENAME` | not used |
-| O6 | `Audit/AdminAuditStartCheck` (runtime connection) | `has_table_privilege`, `pg_has_role`, `rolsuper` | `OBJECT_ID('admin.audit_entries')`, `HAS_PERMS_BY_NAME(..., 'INSERT')`, `'UPDATE'`, `'ALTER'`, `IS_ROLEMEMBER('db_owner')`, `'db_ddladmin'`, `HAS_PERMS_BY_NAME(NULL, 'DATABASE', 'ALTER ANY SCHEMA')`. Same results: missing table or no `INSERT` stops the start; owner rights give the warning; `UPDATE` without owner rights gives the "grant again" warning | the table and the four guard triggers exist in `sqlite_master`, else the start stops. One information line at each start: "SQLite cannot protect the audit log from a process that can write the database file" |
+| O4 | `AdminKitMigrator.CheckGrantRoleAsync` | `pg_roles`, `pg_has_role`, owner checks | The user exists in `sys.database_principals`; it is not the migration user, `dbo` or the owner of schema `admin`. Then `EXECUTE AS USER = @u` and, as that user (effective rights, so also through roles and groups): `HAS_PERMS_BY_NAME('admin.audit_entries', 'OBJECT', p)` for `ALTER`, `CONTROL`, `TAKE OWNERSHIP`, `UPDATE`; `HAS_PERMS_BY_NAME('admin', 'SCHEMA', p)` for `ALTER`, `CONTROL`, `TAKE OWNERSHIP`; `HAS_PERMS_BY_NAME(owner, 'USER', 'IMPERSONATE')` for the owner of schema `admin`, the migration user and `dbo`; `HAS_PERMS_BY_NAME(NULL, 'DATABASE', p)` for `CONTROL`, `ALTER ANY SCHEMA`, `ALTER ANY ROLE`, `ALTER ANY USER`; `IS_ROLEMEMBER` for `db_owner`, `db_ddladmin`, `db_securityadmin`; then `REVERT`. Any of them = exit code 2 (it can disable the triggers or become the owner). One test for each path | not used |
+| O5 | `GrantRuntimeRightsAsync` | `GRANT` on schema, tables, sequences; `REVOKE UPDATE, TRUNCATE, ...` on `audit_entries` | `GRANT SELECT, INSERT, UPDATE, DELETE ON SCHEMA::admin TO [u]` (also the tables of later migrations), `DENY UPDATE ON admin.audit_entries`, `DENY SELECT, INSERT, UPDATE, DELETE ON admin.__migrations_history`, `DENY INSERT, UPDATE, DELETE ON admin.audit_truncate_guard` (a guard row would make each retention `DELETE` fail with 547). The name is a parameter and the batch uses `QUOTENAME` | not used |
+| O6 | `Audit/AdminAuditStartCheck` (runtime connection) | `has_table_privilege`, `pg_has_role`, `rolsuper` | `OBJECT_ID('admin.audit_entries')`; `HAS_PERMS_BY_NAME('admin.audit_entries', 'OBJECT', ...)` for `INSERT`, `UPDATE`; owner rights = the same list as O4 for the current user (object `ALTER`, `CONTROL`, `TAKE OWNERSHIP`; schema `ALTER`, `CONTROL`, `TAKE OWNERSHIP`; `IMPERSONATE` on the schema owner, the migration user when known, and `dbo`; database `CONTROL`, `ALTER ANY SCHEMA`; `db_owner`, `db_ddladmin`). The current user is the schema owner or `dbo` = owner rights. Same results as PostgreSQL: missing table or no `INSERT` stops the start; owner rights give the warning; `UPDATE` without owner rights gives the "grant again" warning. One test for each path | the table and the four guard triggers exist in `sqlite_master`, else the start stops. One information line at each start: "SQLite cannot protect the audit log from a process that can write the database file" |
 | O7 | `Cli/AdminAccountCommands` | `PostgresException` 23505 | classifier (E1) | classifier (E1) |
 
 ## 4. Provider details
@@ -228,7 +233,10 @@ model and the remaining raw SQL (R1, R3, R8, O5, O6) take the names from the EF 
 - `TRUNCATE` does not fire a trigger. It needs `ALTER` on the table, which the runtime user does
   not have. A second guard: a small table `audit_truncate_guard` with a foreign key to
   `audit_entries(id)` and no rows. A table that a foreign key references cannot be truncated, also
-  by its owner (Q8).
+  by its owner (Q8). The runtime user gets `DENY INSERT, UPDATE, DELETE` on the guard table (O5),
+  so it cannot add a row that blocks the retention `DELETE`. If a row is there all the same (the
+  owner added it), the `DELETE` fails with 547; the retention classifier maps 547 on this table to
+  `Guard` (E4), so the run stops with the guard entry.
 - A guard error in a trigger is `THROW 50001`. In a trigger, `XACT_ABORT` is on, so the
   transaction of the unit rolls back, as on PostgreSQL.
 
@@ -284,8 +292,9 @@ Package validation against 0.4.0 reports this removal (a binary break). A
 `CompatibilitySuppressions.xml` in the core lists it. The baseline of `Directory.Build.props`
 moves to 0.4.0, and its condition skips the three new packages (no earlier release).
 
-New, each in `PublicAPI.Unshipped.txt` of its package, namespace `AdminKit` (the namespace that
-hosts already import for `AddAdminKit`):
+New, each in `PublicAPI.Unshipped.txt` of its package, namespace
+`Microsoft.Extensions.DependencyInjection` (the namespace of `AddAdminKit`, so a host needs no new
+`using`):
 
 ```csharp
 // AdminKit.PostgreSql
@@ -314,7 +323,8 @@ PostgreSQL host:
 
 1. Add the package `AdminKit.PostgreSql` with the same version as `AdminKit`.
 2. Build. `o.UseNpgsql(connectionString)` compiles without a change (it is now an extension
-   method of the new package, in namespace `AdminKit`).
+   method of the new package, in namespace `Microsoft.Extensions.DependencyInjection`, as
+   `AddAdminKit`).
 3. Deploy. No migration runs: the migration IDs and the schema do not change. `admin-kit migrate`
    reports nothing to apply.
 
@@ -414,7 +424,7 @@ today (`ShellPageStyleTests`, `SignInPageStyleTests`, `BrowserCspTests`) stay on
 package test `The_packaged_pages_have_their_styles_and_the_host_brand_colour` becomes a theory
 over the three providers: the packed host references `AdminKit` and one provider package from the
 local feed, starts on that database, and checks the stylesheet, the input and button borders, and
-no horizontal scroll at 360 px and 1280 px, as today. One more packed-host test signs in with a
+no horizontal scroll at 360 px and 1280 px, as today. The packed host `Program.cs` keeps the text of 0.4.0 (no `using AdminKit;`, `o.UseNpgsql(...)`); it only gets the `AdminKit.PostgreSql` package reference. Its build is the test that a PostgreSQL host compiles with no source change (section 7). One more packed-host test signs in with a
 SuperAdmin made by `admin-kit create-superadmin` on each provider (the end-to-end path through the
 packages).
 
@@ -443,7 +453,7 @@ coverage stays as today.
 
 ## 11. Documentation
 
-- ADR-0012 (new, PROPOSED in this pull request, ACCEPTED at merge). ADR-0003 gets "Amended by
+- ADR-0012 (new, ACCEPTED after the plan review). ADR-0003 gets "Amended by
   ADR-0012" (PostgreSQL only); ADR-0008 lists the provider dependencies.
 - `docs/architecture.md`: the package diagram; the data model with a column of store types for
   each provider; migrations; "Database roles" for PostgreSQL and SQL Server, and the SQLite text;
