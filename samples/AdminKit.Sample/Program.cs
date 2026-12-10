@@ -7,6 +7,7 @@ using Npgsql;
 
 var builder = WebApplication.CreateBuilder(args);
 
+var SampleFilesDirectory = Path.Combine(Path.GetTempPath(), "adminkit-sample-files");
 string ConnectionString() => builder.Configuration.GetConnectionString("AdminKit")
     ?? throw new InvalidOperationException("The connection string 'AdminKit' is not set.");
 
@@ -104,7 +105,11 @@ builder.Services.AddAdminKit(o =>
     })
     // The billing module: the catalog page, the dead-letter page, and the "Subscriptions" tab on
     // the customer detail page (customers are StoreBilling subjects of type "user").
-    .AddStoreBilling(b => b.MapUserType("customer").UseDeadLetters<SampleDeadLetterStore>());
+    .AddStoreBilling(b => b.MapUserType("customer").UseDeadLetters<SampleDeadLetterStore>())
+    // The Files module with the local store: files go to a temp folder and are served at /uploads
+    // (docs/files.md). A real host sets a CDN or storage URL and a durable store.
+    .AddAdminFiles(o => o.PublicBaseUrl = "http://localhost:5080/uploads")
+    .UseLocalFileSystem(o => o.RootDirectory = SampleFilesDirectory);
 
 var app = builder.Build();
 
@@ -118,6 +123,7 @@ if (await app.RunAdminKitCommandsAsync(args))
 await SampleData.InitializeAsync(app.Services, seed: app.Environment.IsDevelopment(), app.Lifetime.ApplicationStopping);
 await MemberData.InitializeAsync(app.Services, seed: app.Environment.IsDevelopment(), app.Lifetime.ApplicationStopping);
 
+app.UseAdminLocalFiles("/uploads", SampleFilesDirectory);
 app.MapAdminKit();
 
 // The admin is under /admin. A request without an admin session goes to its login page.

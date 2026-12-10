@@ -1,0 +1,166 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="FilesTitle" xml:space="preserve">
+    <value>Files</value>
+  </data>
+  <data name="FilesPermissionView" xml:space="preserve">
+    <value>View and copy the URLs of files</value>
+  </data>
+  <data name="FilesPermissionUpload" xml:space="preserve">
+    <value>Upload files and create folders</value>
+  </data>
+  <data name="FilesPermissionDelete" xml:space="preserve">
+    <value>Delete files and empty folders</value>
+  </data>
+  <data name="FilesPublicBanner" xml:space="preserve">
+    <value>Files are public. Anyone with the link can open them.</value>
+  </data>
+  <data name="FilesBreadcrumb" xml:space="preserve">
+    <value>Folder path</value>
+  </data>
+  <data name="FilesRoot" xml:space="preserve">
+    <value>Files</value>
+  </data>
+  <data name="FilesNewFolder" xml:space="preserve">
+    <value>New folder</value>
+  </data>
+  <data name="FilesFolderName" xml:space="preserve">
+    <value>Folder name</value>
+  </data>
+  <data name="FilesCreate" xml:space="preserve">
+    <value>Create</value>
+  </data>
+  <data name="FilesCancel" xml:space="preserve">
+    <value>Cancel</value>
+  </data>
+  <data name="FilesDropZone" xml:space="preserve">
+    <value>Drop files here or choose files</value>
+  </data>
+  <data name="FilesDropHint" xml:space="preserve">
+    <value>Up to {0} for each file. Allowed: {1}.</value>
+  </data>
+  <data name="FilesQueued" xml:space="preserve">
+    <value>Waiting</value>
+  </data>
+  <data name="FilesUploading" xml:space="preserve">
+    <value>Uploading</value>
+  </data>
+  <data name="FilesUploadingPercent" xml:space="preserve">
+    <value>Uploading, {0}%</value>
+  </data>
+  <data name="FilesSavedAs" xml:space="preserve">
+    <value>Saved as {0}</value>
+  </data>
+  <data name="FilesCanceled" xml:space="preserve">
+    <value>Canceled</value>
+  </data>
+  <data name="FilesCancelUpload" xml:space="preserve">
+    <value>Cancel upload</value>
+  </data>
+  <data name="FilesClear" xml:space="preserve">
+    <value>Clear</value>
+  </data>
+  <data name="FilesCopyUrl" xml:space="preserve">
+    <value>Copy URL</value>
+  </data>
+  <data name="FilesUrlCopied" xml:space="preserve">
+    <value>URL copied.</value>
+  </data>
+  <data name="FilesCopyManually" xml:space="preserve">
+    <value>Copy the URL from this field.</value>
+  </data>
+  <data name="FilesPreview" xml:space="preserve">
+    <value>Preview</value>
+  </data>
+  <data name="FilesOpenInTab" xml:space="preserve">
+    <value>Open in a new tab</value>
+  </data>
+  <data name="FilesClose" xml:space="preserve">
+    <value>Close</value>
+  </data>
+  <data name="FilesDelete" xml:space="preserve">
+    <value>Delete</value>
+  </data>
+  <data name="FilesDeleteTitle" xml:space="preserve">
+    <value>Delete this file?</value>
+  </data>
+  <data name="FilesDeleteFolderTitle" xml:space="preserve">
+    <value>Delete this empty folder?</value>
+  </data>
+  <data name="FilesDeleteText" xml:space="preserve">
+    <value>The link stops working. Copies can stay in browsers and on a CDN.</value>
+  </data>
+  <data name="FilesLoading" xml:space="preserve">
+    <value>Loading files</value>
+  </data>
+  <data name="FilesEmptyRoot" xml:space="preserve">
+    <value>No files yet.</value>
+  </data>
+  <data name="FilesEmptyFolder" xml:space="preserve">
+    <value>This folder is empty.</value>
+  </data>
+  <data name="FilesRetry" xml:space="preserve">
+    <value>Retry</value>
+  </data>
+  <data name="FilesLoadMore" xml:space="preserve">
+    <value>Load more</value>
+  </data>
+  <data name="FilesColName" xml:space="preserve">
+    <value>Name</value>
+  </data>
+  <data name="FilesColSize" xml:space="preserve">
+    <value>Size</value>
+  </data>
+  <data name="FilesColModified" xml:space="preserve">
+    <value>Modified</value>
+  </data>
+  <data name="FilesHidden" xml:space="preserve">
+    <value>{0} items are hidden because their names are not supported.</value>
+  </data>
+  <data name="FilesInvalidFolder" xml:space="preserve">
+    <value>The folder in the address is not valid.</value>
+  </data>
+  <data name="FilesErrTooLarge" xml:space="preserve">
+    <value>The file is larger than {0}.</value>
+  </data>
+  <data name="FilesErrType" xml:space="preserve">
+    <value>This file type is not allowed.</value>
+  </data>
+  <data name="FilesErrMismatch" xml:space="preserve">
+    <value>The content does not match the file type.</value>
+  </data>
+  <data name="FilesErrName" xml:space="preserve">
+    <value>This name cannot be used.</value>
+  </data>
+  <data name="FilesErrInterrupted" xml:space="preserve">
+    <value>The upload was interrupted.</value>
+  </data>
+  <data name="FilesErrTooMany" xml:space="preserve">
+    <value>Too many files selected.</value>
+  </data>
+  <data name="FilesErrNameTaken" xml:space="preserve">
+    <value>No free name was found for this file.</value>
+  </data>
+  <data name="FilesErrNotFound" xml:space="preserve">
+    <value>The file does not exist any more.</value>
+  </data>
+  <data name="FilesErrNotEmpty" xml:space="preserve">
+    <value>The folder is not empty.</value>
+  </data>
+  <data name="FilesErrAccess" xml:space="preserve">
+    <value>The file store refused access. Check its credentials.</value>
+  </data>
+  <data name="FilesErrInvalid" xml:space="preserve">
+    <value>This path or name is not valid.</value>
+  </data>
+  <data name="FilesErrUnavailable" xml:space="preserve">
+    <value>The file store is not reachable.</value>
+  </data>
+  <data name="FilesForbidden" xml:space="preserve">
+    <value>You do not have permission for this action.</value>
+  </data>
+</root>

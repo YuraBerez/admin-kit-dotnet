@@ -1,5 +1,6 @@
 using System.Net;
 using System.Security.Cryptography;
+using AdminKit.Modules;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
@@ -38,7 +39,7 @@ internal static class AdminSecurityHeaders
 {
     public const string HstsValue = "max-age=31536000";
 
-    public static string ContentSecurityPolicy(string nonce) =>
+    public static string ContentSecurityPolicy(string nonce, IReadOnlyList<string>? imageSources = null) =>
         "default-src 'self'; " +
         // 'strict-dynamic': only scripts with the nonce, and the scripts that they load (Blazor JS
         // initializers, the import() of adminkit-session.js). A CSP3 browser then ignores 'self', so
@@ -48,8 +49,14 @@ internal static class AdminSecurityHeaders
         // Blazor and MudBlazor set style attributes and MudThemeProvider renders an inline <style>;
         // a nonce does not cover style attributes.
         "style-src 'self' 'unsafe-inline'; " +
-        "img-src 'self' data:; connect-src 'self'; font-src 'self'; object-src 'none'; " +
+        ImageSourceDirective(imageSources) + "; connect-src 'self'; font-src 'self'; object-src 'none'; " +
         "frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
+
+    // Each origin was checked by AdminImageSourceOrigin when the module recorded it.
+    private static string ImageSourceDirective(IReadOnlyList<string>? imageSources) =>
+        imageSources is { Count: > 0 }
+            ? "img-src 'self' data: " + string.Join(' ', imageSources)
+            : "img-src 'self' data:";
 
     public static Task InvokeAsync(HttpContext context, RequestDelegate next)
     {
@@ -89,7 +96,8 @@ internal static class AdminSecurityHeaders
         }
 
         // A host policy stays; both apply, so the stricter result counts.
-        headers.Append("Content-Security-Policy", ContentSecurityPolicy(AdminCspNonce.Get(context)));
+        var imageSources = context.RequestServices?.GetService<AdminModuleCatalog>()?.ImageSources;
+        headers.Append("Content-Security-Policy", ContentSecurityPolicy(AdminCspNonce.Get(context), imageSources));
         SetIfAbsent(headers, "Permissions-Policy", "camera=(), microphone=(), geolocation=()");
 
         var guard = headers as AdminResponseHeaders;

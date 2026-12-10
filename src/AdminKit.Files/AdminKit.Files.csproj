@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk.Razor">
+
+  <PropertyGroup>
+    <Description>Files module for AdminKit: upload static files to a local directory or a blob store and copy a permanent public URL. Defines the storage port that the Azure Blob and S3 packages implement.</Description>
+    <PackageTags>$(PackageTags);files;uploads;static-files</PackageTags>
+    <!-- No release yet, so no baseline (Directory.Build.targets). Remove the line after its first release. -->
+    <AdminKitFirstRelease>true</AdminKitFirstRelease>
+    <!-- ADR-0010: the generated BuildRenderTree of a page is nullable-oblivious; the router needs public pages. -->
+    <NoWarn>$(NoWarn);RS0041</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\AdminKit\AdminKit.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="AdminKit.Files.Tests" />
+    <InternalsVisibleTo Include="AdminKit.IntegrationTests" />
+    <InternalsVisibleTo Include="AdminKit.TestHost" />
+  </ItemGroup>
+
+</Project>

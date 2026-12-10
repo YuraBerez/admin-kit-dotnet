@@ -1,0 +1,139 @@
+#nullable enable
+AdminKit.AdminFileEntry
+AdminKit.AdminFileEntry.<Clone>$() -> AdminKit.AdminFileEntry!
+AdminKit.AdminFileEntry.AdminFileEntry(AdminKit.AdminFilePath Path, bool IsFolder, long? Size, string? ContentType, System.DateTimeOffset? LastModified) -> void
+AdminKit.AdminFileEntry.ContentType.get -> string?
+AdminKit.AdminFileEntry.ContentType.init -> void
+AdminKit.AdminFileEntry.Deconstruct(out AdminKit.AdminFilePath Path, out bool IsFolder, out long? Size, out string? ContentType, out System.DateTimeOffset? LastModified) -> void
+AdminKit.AdminFileEntry.Equals(AdminKit.AdminFileEntry? other) -> bool
+AdminKit.AdminFileEntry.IsFolder.get -> bool
+AdminKit.AdminFileEntry.IsFolder.init -> void
+AdminKit.AdminFileEntry.LastModified.get -> System.DateTimeOffset?
+AdminKit.AdminFileEntry.LastModified.init -> void
+AdminKit.AdminFileEntry.Path.get -> AdminKit.AdminFilePath
+AdminKit.AdminFileEntry.Path.init -> void
+AdminKit.AdminFileEntry.Size.get -> long?
+AdminKit.AdminFileEntry.Size.init -> void
+AdminKit.AdminFileFolderDeleteOutcome
+AdminKit.AdminFileFolderDeleteOutcome.Deleted = 0 -> AdminKit.AdminFileFolderDeleteOutcome
+AdminKit.AdminFileFolderDeleteOutcome.NotEmpty = 2 -> AdminKit.AdminFileFolderDeleteOutcome
+AdminKit.AdminFileFolderDeleteOutcome.NotFound = 1 -> AdminKit.AdminFileFolderDeleteOutcome
+AdminKit.AdminFilePage
+AdminKit.AdminFilePage.<Clone>$() -> AdminKit.AdminFilePage!
+AdminKit.AdminFilePage.AdminFilePage(System.Collections.Generic.IReadOnlyList<AdminKit.AdminFileEntry!>! Entries, string? Continuation, int SkippedCount) -> void
+AdminKit.AdminFilePage.Continuation.get -> string?
+AdminKit.AdminFilePage.Continuation.init -> void
+AdminKit.AdminFilePage.Deconstruct(out System.Collections.Generic.IReadOnlyList<AdminKit.AdminFileEntry!>! Entries, out string? Continuation, out int SkippedCount) -> void
+AdminKit.AdminFilePage.Entries.get -> System.Collections.Generic.IReadOnlyList<AdminKit.AdminFileEntry!>!
+AdminKit.AdminFilePage.Entries.init -> void
+AdminKit.AdminFilePage.Equals(AdminKit.AdminFilePage? other) -> bool
+AdminKit.AdminFilePage.SkippedCount.get -> int
+AdminKit.AdminFilePage.SkippedCount.init -> void
+AdminKit.AdminFilePath
+AdminKit.AdminFilePath.AdminFilePath() -> void
+AdminKit.AdminFilePath.Combine(string! segment) -> AdminKit.AdminFilePath
+AdminKit.AdminFilePath.Equals(AdminKit.AdminFilePath other) -> bool
+AdminKit.AdminFilePath.IsEmpty.get -> bool
+AdminKit.AdminFilePath.Name.get -> string!
+AdminKit.AdminFilePath.Parent.get -> AdminKit.AdminFilePath?
+AdminKit.AdminFilePath.Segments.get -> System.Collections.Generic.IReadOnlyList<string!>!
+AdminKit.AdminFilePath.Value.get -> string!
+AdminKit.AdminFilePutOutcome
+AdminKit.AdminFilePutOutcome.AlreadyExists = 1 -> AdminKit.AdminFilePutOutcome
+AdminKit.AdminFilePutOutcome.Created = 0 -> AdminKit.AdminFilePutOutcome
+AdminKit.AdminFilePutRequest
+AdminKit.AdminFilePutRequest.<Clone>$() -> AdminKit.AdminFilePutRequest!
+AdminKit.AdminFilePutRequest.AdminFilePutRequest(AdminKit.AdminFilePath Path, System.IO.Stream! Content, long Length, string! ContentType, string! CacheControl, string? ContentDisposition) -> void
+AdminKit.AdminFilePutRequest.CacheControl.get -> string!
+AdminKit.AdminFilePutRequest.CacheControl.init -> void
+AdminKit.AdminFilePutRequest.Content.get -> System.IO.Stream!
+AdminKit.AdminFilePutRequest.Content.init -> void
+AdminKit.AdminFilePutRequest.ContentDisposition.get -> string?
+AdminKit.AdminFilePutRequest.ContentDisposition.init -> void
+AdminKit.AdminFilePutRequest.ContentType.get -> string!
+AdminKit.AdminFilePutRequest.ContentType.init -> void
+AdminKit.AdminFilePutRequest.Deconstruct(out AdminKit.AdminFilePath Path, out System.IO.Stream! Content, out long Length, out string! ContentType, out string! CacheControl, out string? ContentDisposition) -> void
+AdminKit.AdminFilePutRequest.Equals(AdminKit.AdminFilePutRequest? other) -> bool
+AdminKit.AdminFilePutRequest.Length.get -> long
+AdminKit.AdminFilePutRequest.Length.init -> void
+AdminKit.AdminFilePutRequest.Path.get -> AdminKit.AdminFilePath
+AdminKit.AdminFilePutRequest.Path.init -> void
+AdminKit.AdminFileStoreErrorKind
+AdminKit.AdminFileStoreErrorKind.AccessDenied = 1 -> AdminKit.AdminFileStoreErrorKind
+AdminKit.AdminFileStoreErrorKind.Invalid = 3 -> AdminKit.AdminFileStoreErrorKind
+AdminKit.AdminFileStoreErrorKind.NotFound = 2 -> AdminKit.AdminFileStoreErrorKind
+AdminKit.AdminFileStoreErrorKind.Unavailable = 0 -> AdminKit.AdminFileStoreErrorKind
+AdminKit.AdminFileStoreException
+AdminKit.AdminFileStoreException.AdminFileStoreException() -> void
+AdminKit.AdminFileStoreException.AdminFileStoreException(AdminKit.AdminFileStoreErrorKind kind, string! message, System.Exception? innerException = null) -> void
+AdminKit.AdminFileStoreException.AdminFileStoreException(string! message) -> void
+AdminKit.AdminFileStoreException.AdminFileStoreException(string! message, System.Exception! innerException) -> void
+AdminKit.AdminFileStoreException.Kind.get -> AdminKit.AdminFileStoreErrorKind
+AdminKit.AdminFilesBuilder
+AdminKit.AdminFilesBuilder.Services.get -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+AdminKit.AdminFilesBuilder.UseLocalFileSystem(System.Action<AdminKit.AdminLocalFilesOptions!>! configure) -> AdminKit.AdminFilesBuilder!
+AdminKit.AdminFilesBuilder.UseStore(string! name, System.Func<System.IServiceProvider!, AdminKit.IAdminFileStore!>! factory, System.Func<System.Collections.Generic.IEnumerable<string!>!>? validate = null) -> AdminKit.AdminFilesBuilder!
+AdminKit.AdminFilesOptions
+AdminKit.AdminFilesOptions.AdminFilesOptions() -> void
+AdminKit.AdminFilesOptions.AllowedContentTypes.get -> System.Collections.Generic.IList<string!>!
+AdminKit.AdminFilesOptions.CacheControl.get -> string!
+AdminKit.AdminFilesOptions.CacheControl.set -> void
+AdminKit.AdminFilesOptions.MaxConcurrentUploads.get -> int
+AdminKit.AdminFilesOptions.MaxConcurrentUploads.set -> void
+AdminKit.AdminFilesOptions.MaxFileSize.get -> long
+AdminKit.AdminFilesOptions.MaxFileSize.set -> void
+AdminKit.AdminFilesOptions.MaxFilesPerUpload.get -> int
+AdminKit.AdminFilesOptions.MaxFilesPerUpload.set -> void
+AdminKit.AdminFilesOptions.PageSize.get -> int
+AdminKit.AdminFilesOptions.PageSize.set -> void
+AdminKit.AdminFilesOptions.PublicBaseUrl.get -> string?
+AdminKit.AdminFilesOptions.PublicBaseUrl.set -> void
+AdminKit.AdminFilesOptions.TempDirectory.get -> string?
+AdminKit.AdminFilesOptions.TempDirectory.set -> void
+AdminKit.AdminFilesOptions.ThumbnailMaxSize.get -> long
+AdminKit.AdminFilesOptions.ThumbnailMaxSize.set -> void
+AdminKit.AdminKitBuilderFilesExtensions
+AdminKit.AdminLocalFilesOptions
+AdminKit.AdminLocalFilesOptions.AdminLocalFilesOptions() -> void
+AdminKit.AdminLocalFilesOptions.RootDirectory.get -> string?
+AdminKit.AdminLocalFilesOptions.RootDirectory.set -> void
+AdminKit.Files.Pages.FilesPage
+AdminKit.Files.Pages.FilesPage.DisposeAsync() -> System.Threading.Tasks.ValueTask
+AdminKit.Files.Pages.FilesPage.FilesPage() -> void
+AdminKit.Files.Pages.FilesPage.FolderQuery.get -> string?
+AdminKit.Files.Pages.FilesPage.FolderQuery.set -> void
+AdminKit.IAdminFileStore
+AdminKit.IAdminFileStore.CreateFolderAsync(AdminKit.AdminFilePath folder, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+AdminKit.IAdminFileStore.DeleteAsync(AdminKit.AdminFilePath path, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<bool>!
+AdminKit.IAdminFileStore.DeleteFolderAsync(AdminKit.AdminFilePath folder, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<AdminKit.AdminFileFolderDeleteOutcome>!
+AdminKit.IAdminFileStore.ListAsync(AdminKit.AdminFilePath? folder, string? continuation, int pageSize, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<AdminKit.AdminFilePage!>!
+AdminKit.IAdminFileStore.PutAsync(AdminKit.AdminFilePutRequest! request, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<AdminKit.AdminFilePutOutcome>!
+AdminKit.LocalFilesApplicationBuilderExtensions
+const AdminKit.AdminFilePath.MaxDepth = 8 -> int
+const AdminKit.AdminFilePath.MaxLength = 400 -> int
+const AdminKit.AdminFilePath.MaxSegmentLength = 100 -> int
+override AdminKit.AdminFileEntry.Equals(object? obj) -> bool
+override AdminKit.AdminFileEntry.GetHashCode() -> int
+override AdminKit.AdminFileEntry.ToString() -> string!
+override AdminKit.AdminFilePage.Equals(object? obj) -> bool
+override AdminKit.AdminFilePage.GetHashCode() -> int
+override AdminKit.AdminFilePage.ToString() -> string!
+override AdminKit.AdminFilePath.Equals(object? obj) -> bool
+override AdminKit.AdminFilePath.GetHashCode() -> int
+override AdminKit.AdminFilePath.ToString() -> string!
+override AdminKit.AdminFilePutRequest.Equals(object? obj) -> bool
+override AdminKit.AdminFilePutRequest.GetHashCode() -> int
+override AdminKit.AdminFilePutRequest.ToString() -> string!
+static AdminKit.AdminFileEntry.operator !=(AdminKit.AdminFileEntry? left, AdminKit.AdminFileEntry? right) -> bool
+static AdminKit.AdminFileEntry.operator ==(AdminKit.AdminFileEntry? left, AdminKit.AdminFileEntry? right) -> bool
+static AdminKit.AdminFilePage.operator !=(AdminKit.AdminFilePage? left, AdminKit.AdminFilePage? right) -> bool
+static AdminKit.AdminFilePage.operator ==(AdminKit.AdminFilePage? left, AdminKit.AdminFilePage? right) -> bool
+static AdminKit.AdminFilePath.IsValidSegment(System.ReadOnlySpan<char> segment) -> bool
+static AdminKit.AdminFilePath.Parse(string? text) -> AdminKit.AdminFilePath
+static AdminKit.AdminFilePath.TryParse(string? text, out AdminKit.AdminFilePath path) -> bool
+static AdminKit.AdminFilePath.operator !=(AdminKit.AdminFilePath left, AdminKit.AdminFilePath right) -> bool
+static AdminKit.AdminFilePath.operator ==(AdminKit.AdminFilePath left, AdminKit.AdminFilePath right) -> bool
+static AdminKit.AdminFilePutRequest.operator !=(AdminKit.AdminFilePutRequest? left, AdminKit.AdminFilePutRequest? right) -> bool
+static AdminKit.AdminFilePutRequest.operator ==(AdminKit.AdminFilePutRequest? left, AdminKit.AdminFilePutRequest? right) -> bool
+static AdminKit.AdminKitBuilderFilesExtensions.AddAdminFiles(this AdminKit.AdminKitBuilder! builder, System.Action<AdminKit.AdminFilesOptions!>! configure) -> AdminKit.AdminFilesBuilder!
+static AdminKit.LocalFilesApplicationBuilderExtensions.UseAdminLocalFiles(this Microsoft.AspNetCore.Builder.IApplicationBuilder! app, string! requestPath, string! rootDirectory, string! cacheControl = "public, max-age=86400") -> Microsoft.AspNetCore.Builder.IApplicationBuilder!

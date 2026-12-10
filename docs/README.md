@@ -8,5 +8,6 @@
 | [entities.md](entities.md) | Host guide of entities from your own EF Core `DbContext`: list, filters, detail page, sensitive members |
 | [identity.md](identity.md) | Guide for app users in ASP.NET Core Identity (`AdminKit.Identity`) |
 | [store-billing.md](store-billing.md) | Host guide of the subscriptions module `AdminKit.StoreBilling` |
+| [files.md](files.md) | Host guide of the files module `AdminKit.Files` |
 | [adr/](adr/README.md) | Architecture decision records |
 | [plans/](plans/) | Implementation plans before code (plan review) |

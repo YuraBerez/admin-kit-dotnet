@@ -1,1 +1,2 @@
 #nullable enable
+AdminKit.IAdminModuleBuilder.AddImageSource(string! origin) -> AdminKit.IAdminModuleBuilder!

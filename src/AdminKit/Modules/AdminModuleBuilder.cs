@@ -81,6 +81,9 @@ internal sealed class AdminModuleEntry(IAdminModule module, string id, string di
 
     public List<AdminActionRegistration> Actions { get; } = [];
 
+    /// <summary>The origins that the admin pages may load images from (<c>img-src</c>).</summary>
+    public List<string> ImageSources { get; } = [];
+
     /// <summary>"Module 'id' (Type)", the start of every error line of this module.</summary>
     public string Name => $"Module '{Id}' ({Type.FullName})";
 }
@@ -209,6 +212,19 @@ internal sealed class AdminModuleBuilder(AdminModuleEntry entry, IServiceCollect
             action.EntityKey,
             action.ChecksItself,
             action.OnDeletedRows);
+    }
+
+    public IAdminModuleBuilder AddImageSource(string origin)
+    {
+        ArgumentNullException.ThrowIfNull(origin);
+        ThrowIfFrozen();
+        var normalized = AdminImageSourceOrigin.Normalize(origin);
+        if (!entry.ImageSources.Contains(normalized))
+        {
+            entry.ImageSources.Add(normalized);
+        }
+
+        return this;
     }
 
     public void Freeze() => _frozen = true;

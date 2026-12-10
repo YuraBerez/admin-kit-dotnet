@@ -37,7 +37,7 @@ internal sealed class SignInHost : IAsyncDisposable
     /// Starts a host. <paramref name="options"/> are <see cref="AdminKitOptions"/> keys, for example
     /// <c>Session:IdleTimeout</c>; <paramref name="extra"/> are other host settings; <paramref name="database"/>
     /// is a database to share with another host (default: a new one); <paramref name="kestrel"/>
-    /// starts a real server for a browser instead of the test server.
+    /// starts a real server for a browser instead of the test server (on <paramref name="kestrelPort"/>, or a free port when it is 0).
     /// </summary>
     public static async Task<SignInHost> CreateAsync(
         PostgresFixture postgres,
@@ -45,7 +45,8 @@ internal sealed class SignInHost : IAsyncDisposable
         IReadOnlyDictionary<string, string?>? extra = null,
         string? database = null,
         Action<IServiceCollection>? services = null,
-        bool kestrel = false)
+        bool kestrel = false,
+        int kestrelPort = 0)
     {
         database ??= await postgres.CreateDatabaseAsync();
         var time = new FakeTimeProvider(new DateTimeOffset(2026, 12, 4, 12, 0, 0, TimeSpan.Zero));
@@ -74,7 +75,7 @@ internal sealed class SignInHost : IAsyncDisposable
         if (kestrel)
         {
             // A real server on a free port, for a browser.
-            factory.UseKestrel(0);
+            factory.UseKestrel(kestrelPort);
             factory.StartServer();
         }
         else

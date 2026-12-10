@@ -23,6 +23,7 @@
     <ProjectReference Include="..\..\src\AdminKit.PostgreSql\AdminKit.PostgreSql.csproj" />
     <ProjectReference Include="..\..\src\AdminKit.Identity\AdminKit.Identity.csproj" />
     <ProjectReference Include="..\..\src\AdminKit.StoreBilling\AdminKit.StoreBilling.csproj" />
+    <ProjectReference Include="..\..\src\AdminKit.Files\AdminKit.Files.csproj" />
     <ProjectReference Include="..\AdminKit.TestModule\AdminKit.TestModule.csproj" />
   </ItemGroup>
 
