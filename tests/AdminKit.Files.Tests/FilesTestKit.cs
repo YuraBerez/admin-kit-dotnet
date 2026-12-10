@@ -63,6 +63,10 @@ internal sealed class MemoryStore : IAdminFileStore
 
     public int PutCalls { get; private set; }
 
+    public int Skipped { get; set; }
+
+    public string? NextToken { get; set; }
+
     public Task<AdminFilePage> ListAsync(AdminFilePath? folder, string? continuation, int pageSize, CancellationToken cancellationToken)
     {
         if (Fail is not null)
@@ -76,7 +80,7 @@ internal sealed class MemoryStore : IAdminFileStore
             .Select(kv => new AdminFileEntry(AdminFilePath.Parse(kv.Key), false, kv.Value.Bytes.Length, kv.Value.Request.ContentType, DateTimeOffset.UnixEpoch))
             .ToList();
         entries.AddRange(Folders.Where(k => k.StartsWith(prefix, StringComparison.Ordinal) && !k[prefix.Length..].Contains('/')).Select(k => new AdminFileEntry(AdminFilePath.Parse(k), true, null, null, null)));
-        return Task.FromResult(new AdminFilePage(entries, null, 0));
+        return Task.FromResult(new AdminFilePage(entries, continuation is null ? NextToken : null, Skipped));
     }
 
     public async Task<AdminFilePutOutcome> PutAsync(AdminFilePutRequest request, CancellationToken cancellationToken)

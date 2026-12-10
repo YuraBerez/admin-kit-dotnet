@@ -35,6 +35,7 @@ public sealed partial class FilesPage
     private FileItem? _delete;
 
     /// <summary>The folder to show (query value <c>folder</c>); empty for the root.</summary>
+    [Parameter]
     [SupplyParameterFromQuery(Name = "folder")]
     public string? FolderQuery { get; set; }
 
@@ -52,6 +53,7 @@ public sealed partial class FilesPage
         _preview = null;
         _delete = null;
         _error = null;
+        var invalid = false;
         if (key.Length > 0)
         {
             if (AdminFilePath.TryParse(key, out var parsed))
@@ -60,13 +62,18 @@ public sealed partial class FilesPage
             }
             else
             {
-                _error = L["FilesInvalidFolder"];
+                invalid = true;
             }
         }
 
         _canUpload = await Access.HasPermissionAsync(FilesPermissions.Upload, _disposed.Token);
         _canDelete = await Access.HasPermissionAsync(FilesPermissions.Delete, _disposed.Token);
         await LoadAsync();
+        if (invalid)
+        {
+            _error = L["FilesInvalidFolder"];
+            _canRetry = false;
+        }
     }
 
     /// <inheritdoc/>
