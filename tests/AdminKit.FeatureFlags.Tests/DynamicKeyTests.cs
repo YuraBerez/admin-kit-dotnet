@@ -427,6 +427,45 @@ public sealed class DynamicKeyTests
         Assert.Empty(store.Writes);
     }
 
+    // Review #100
+    [Fact]
+    public async Task A_value_set_that_grows_the_total_over_the_quota_is_refused_and_a_smaller_one_is_not()
+    {
+        var flags = new AdminFeatureFlagsBuilder().AllowDynamicKeys(d => d.MaxTotalBytes = 64 * 1024);
+        var store = new MemoryFlagStore();
+        var schema = new DynamicSchema(FlagValueType.String, new FlagLimits(MaxLength: 16384), null, false).ToJson();
+        foreach (var (name, size) in new[] { ("A", 10000), ("B", 16384), ("C", 16384), ("D", 16384), ("E", 5000) })
+        {
+            store.Add(TestFlags.Row("RemoteConfig:" + name, new string('x', size), "string", "dynamic", schema: schema));
+        }
+
+        var parts = PageHarness.Parts(flags.Build(false), flags, store, new TestAuthorization(FlagsPermissions.Manage));
+
+        var grow = await parts.Flags.SetAsync("RemoteConfig:A", new string('y', 16384), 1, Reason, false, CancellationToken.None);
+        var same = await parts.Flags.SetAsync("RemoteConfig:A", new string('y', 10000), 1, Reason, false, CancellationToken.None);
+
+        Assert.Equal((FlagChangeStatus.Invalid, "The limit for the size of all values is reached."), (grow.Status, grow.Messages[0]));
+        Assert.Equal(FlagChangeStatus.Saved, same.Status);
+    }
+
+    [Fact]
+    public void Rows_that_differ_only_in_case_do_not_throw_and_none_of_them_applies()
+    {
+        var flags = new AdminFeatureFlagsBuilder().AllowDynamicKeys();
+        var schema = new DynamicSchema(FlagValueType.String, FlagLimits.None, null, false).ToJson();
+
+        var snapshot = FlagsSnapshot.Create(flags.Build(false),
+        [
+            TestFlags.Row("RemoteConfig:Promo", "1", "string", "dynamic", schema: schema),
+            TestFlags.Row("RemoteConfig:PROMO", "2", "string", "dynamic", schema: schema),
+            TestFlags.Row("RemoteConfig:Ok", "3", "string", "dynamic", schema: schema),
+        ]);
+
+        Assert.Equal(["RemoteConfig:Ok"], snapshot.Values.Keys);
+        Assert.Equal(2, snapshot.DynamicRows.Count(r => r.Ignored == FlagIgnoreCause.Duplicate));
+        Assert.Single(snapshot.Dynamic);
+    }
+
     private sealed class NoXRule : IAdminFeatureFlagRule
     {
         public ValueTask CheckAsync(AdminFeatureFlagRuleContext context, CancellationToken cancellationToken)

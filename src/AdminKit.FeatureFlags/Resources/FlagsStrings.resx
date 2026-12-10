@@ -295,4 +295,7 @@
   <data name="FlagsTypeHelp" xml:space="preserve">
     <value>The type cannot change after the key is created.</value>
   </data>
+  <data name="FlagsIgnoredDuplicate" xml:space="preserve">
+    <value>Ignored (same name as another key, differing in case)</value>
+  </data>
 </root>

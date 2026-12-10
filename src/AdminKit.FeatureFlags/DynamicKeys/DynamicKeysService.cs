@@ -187,7 +187,8 @@ internal sealed class DynamicKeysService(
 
         var rows = await reader.ReadAsync(cancellationToken).ConfigureAwait(false);
         var snapshot = FlagsSnapshot.Create(settings, rows, Shadows);
-        var current = snapshot.DynamicRows.FirstOrDefault(r => string.Equals(r.Row.Key, key, StringComparison.OrdinalIgnoreCase));
+        var current = snapshot.DynamicRows.FirstOrDefault(r => string.Equals(r.Row.Key, key, StringComparison.Ordinal))
+            ?? snapshot.DynamicRows.FirstOrDefault(r => string.Equals(r.Row.Key, key, StringComparison.OrdinalIgnoreCase));
         if (current is null)
         {
             return FlagChangeResult.Of(FlagChangeStatus.NotFound, "The key does not exist.");

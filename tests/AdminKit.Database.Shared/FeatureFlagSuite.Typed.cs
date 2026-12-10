@@ -228,4 +228,54 @@ public abstract partial class FeatureFlagSuite
         Assert.Equal("Hello", configuration[Promo]);
         await poller.StoppingAsync(CancellationToken.None);
     }
+
+    // Review #100: keys that differ only in case collide in IConfiguration but not in the key column.
+    [Fact]
+    public async Task Two_dynamic_rows_that_differ_only_in_case_are_ignored_and_each_can_be_deleted()
+    {
+        using var host = await TypedHostAsync();
+        var schema = PublicText.ToJson();
+        await InsertAsync(host, Row("RemoteConfig:Promo", kind: "dynamic", value: "one", type: "string", schema: schema));
+        await InsertAsync(host, Row("RemoteConfig:promo", kind: "dynamic", value: "two", type: "string", schema: schema));
+        await InsertAsync(host, Row("RemoteConfig:Fine", kind: "dynamic", value: "applies", type: "string", schema: schema));
+        var poller = host.Get<FlagsPoller>();
+
+        await poller.StartingAsync(CancellationToken.None);
+        Assert.True(await poller.RefreshAsync(CancellationToken.None));
+
+        var configuration = host.Get<IConfiguration>();
+        Assert.Equal("applies", configuration["RemoteConfig:Fine"]);
+        Assert.Null(configuration["RemoteConfig:Promo"]);
+        Assert.Equal(FlagIgnoreCause.Duplicate, poller.Last!.Ignored["RemoteConfig:Promo"].Cause);
+        Assert.Equal(FlagIgnoreCause.Duplicate, poller.Last.Ignored["RemoteConfig:promo"].Cause);
+        var list = await WithServiceAsync(host, s => s.ListAsync(CancellationToken.None));
+        Assert.Equal(
+            [("RemoteConfig:Fine", null), ("RemoteConfig:Promo", FlagIgnoreCause.Duplicate), ("RemoteConfig:promo", FlagIgnoreCause.Duplicate)],
+            list.Dynamic!.Rows.Select(r => (r.Row.Key, r.Ignored)));
+
+        Assert.Equal(FlagChangeStatus.Saved, (await WithDynamicAsync(host, d => d.DeleteAsync("RemoteConfig:promo", 1, Reason, false, CancellationToken.None))).Status);
+        Assert.Equal(FlagChangeStatus.Saved, (await WithServiceAsync(host, s => s.SetAsync("RemoteConfig:Fine", "changed", 1, Reason, false, CancellationToken.None))).Status);
+        await poller.RefreshAsync(CancellationToken.None);
+        Assert.Equal("one", configuration["RemoteConfig:Promo"]);
+        Assert.Equal(FlagChangeStatus.Saved, (await WithDynamicAsync(host, d => d.CreateAsync("Other", PublicText, "v", Reason, false, CancellationToken.None))).Status);
+        await poller.StoppingAsync(CancellationToken.None);
+    }
+
+    // Review #100: a value set must not grow the total over MaxTotalBytes.
+    [Fact]
+    public async Task A_value_set_cannot_grow_the_dynamic_values_over_the_total_size_quota()
+    {
+        using var host = await FlagsHostAsync(declare: f => f.AllowDynamicKeys(d => { d.MaxTotalBytes = 64 * 1024; d.MaxKeys = 10; }));
+        var schema = new DynamicSchema(FlagValueType.String, new FlagLimits(MaxLength: 16384), null, false);
+        foreach (var (name, size) in new[] { ("A", 10000), ("B", 16384), ("C", 16384), ("D", 16384), ("E", 5000) })
+        {
+            Assert.Equal(FlagChangeStatus.Saved, (await WithDynamicAsync(host, d => d.CreateAsync(name, schema, new string('x', size), Reason, false, CancellationToken.None))).Status);
+        }
+
+        var grow = await WithServiceAsync(host, s => s.SetAsync("RemoteConfig:A", new string('y', 16384), 1, Reason, false, CancellationToken.None));
+        var shrink = await WithServiceAsync(host, s => s.SetAsync("RemoteConfig:A", "small", 1, Reason, false, CancellationToken.None));
+
+        Assert.Equal((FlagChangeStatus.Invalid, "The limit for the size of all values is reached."), (grow.Status, grow.Messages[0]));
+        Assert.Equal(FlagChangeStatus.Saved, shrink.Status);
+    }
 }

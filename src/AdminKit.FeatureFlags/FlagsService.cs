@@ -175,6 +175,18 @@ internal sealed partial class FlagsService(
         }
 
         var snapshot = FlagsSnapshot.Create(settings, rows, Shadows);
+        if (dynamicRow is not null && value is not null && settings.Dynamic is { } quota)
+        {
+            // The quota of all dynamic values (plan 3.4). A value that does not grow is always allowed. The
+            // fresh read is the one that the writer checks again under the lock, so the total cannot move.
+            var oldBytes = System.Text.Encoding.UTF8.GetByteCount(dynamicRow.Row.Value);
+            var newBytes = System.Text.Encoding.UTF8.GetByteCount(value);
+            if (newBytes > oldBytes && snapshot.DynamicBytes - oldBytes + newBytes > quota.MaxTotalBytes)
+            {
+                return FlagChangeResult.Of(FlagChangeStatus.Invalid, "The limit for the size of all values is reached.");
+            }
+        }
+
         var state = new FlagsState(settings, snapshot.Values, configuration.Lower);
         var after = state.With(declaration.Key, value);
         var outcome = await checks.RunAsync(state, after, declaration.Key, isReset, confirmWarnings, cancellationToken).ConfigureAwait(false);

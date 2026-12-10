@@ -22,6 +22,9 @@ internal enum FlagIgnoreCause
 
     /// <summary>A dynamic key that is the parent of another dynamic key (one key cannot be a value and a section).</summary>
     Conflicts,
+
+    /// <summary>Two dynamic rows have keys that differ only in case (a direct write); every one of them is ignored.</summary>
+    Duplicate,
 }
 
 /// <summary>A dynamic row under the prefix: valid (<see cref="Ignored"/> is null) or ignored with its cause.</summary>
@@ -77,6 +80,13 @@ internal sealed class FlagsSnapshot
         var valid = new Dictionary<string, FlagRow>(StringComparer.OrdinalIgnoreCase);
         var ignored = new Dictionary<string, (FlagRow, FlagIgnoreCause)>(StringComparer.Ordinal);
         var dynamicRows = new List<FlagDynamicRow>();
+        rows = [.. rows];
+
+        // The key column is case-sensitive but IConfiguration is not. Rows that collide without case
+        // would make one key two values, so none of them applies; the admin can still delete each.
+        var duplicates = rows.Where(r => r.Kind == AdminFeatureFlagOverride.DynamicKind)
+            .GroupBy(r => r.Key, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1)
+            .SelectMany(g => g).Select(r => r.Key).ToHashSet(StringComparer.Ordinal);
         foreach (var row in rows)
         {
             if (row.Kind == AdminFeatureFlagOverride.DynamicKind)
@@ -88,6 +98,11 @@ internal sealed class FlagsSnapshot
                 else if (!settings.Dynamic.IsUnder(row.Key))
                 {
                     ignored[row.Key] = (row, FlagIgnoreCause.NotDeclared);
+                }
+                else if (duplicates.Contains(row.Key))
+                {
+                    var known = ClassifyDynamic(settings, row, shadows);
+                    dynamicRows.Add(known with { Ignored = FlagIgnoreCause.Duplicate });
                 }
                 else
                 {
@@ -123,7 +138,7 @@ internal sealed class FlagsSnapshot
             }
         }
 
-        dynamicRows.Sort((a, b) => string.Compare(a.Row.Key, b.Row.Key, StringComparison.OrdinalIgnoreCase));
+        dynamicRows.Sort((a, b) => string.Compare(a.Row.Key, b.Row.Key, StringComparison.OrdinalIgnoreCase) is var c and not 0 ? c : string.CompareOrdinal(a.Row.Key, b.Row.Key));
         foreach (var dynamicRow in dynamicRows)
         {
             if (dynamicRow.Ignored is { } cause)
