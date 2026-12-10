@@ -97,7 +97,10 @@ All notable changes are listed here. The format follows
   1. Add the package `AdminKit.PostgreSql` with the same version as `AdminKit`.
   2. Build: `o.UseNpgsql(connectionString)` compiles without a change. A library compiled
      against 0.4 that calls `UseNpgsql` must be compiled again.
-  3. Deploy: no migration runs. The migration IDs, the history table and the schema do not change.
+  3. Run the migrations (`admin-kit migrate`, or the migrate step of your host). 0.5.0 adds the
+     table `feature_flag_overrides` (migration `FeatureFlagOverrides`, for every provider). The
+     switch to the provider package changes no migration ID, history table or schema, but this new
+     table must be created. A host that grants the runtime role by hand must grant it too.
 - Entity search on a host context escapes `[` (a character class on SQL Server) and uses `LIKE`
   on a provider other than PostgreSQL. Write errors (duplicate, in use, missing reference) are
   read for PostgreSQL, SQL Server and SQLite contexts.

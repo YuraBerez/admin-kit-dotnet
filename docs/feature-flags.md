@@ -177,6 +177,8 @@ app.MapAdminKitRemoteConfig("/remote-config");                    // the host po
 app.MapAdminKitRemoteConfig("/remote-config").AllowAnonymous();   // explicit opt-out
 ```
 
+Use `AllowAnonymous()` only when every public key may be read by anyone. The sample opens the endpoint because it has no client sign-in.
+
 `GET` gives the keys that the host marked public (declared keys with `Public = true`, dynamic keys with
 the Public switch) by their full keys:
 
@@ -281,7 +283,7 @@ The AdminKit test host uses ways 1 and 3.
 | A flag does not turn on | A `Requires` rule or your own rule refuses the change; the panel shows the error. Turn on the required key first |
 | `IOptions<T>` does not change | Add `AddLiveOptions<T>(section)`, bind `T` to the same section, and read `Value` at each use |
 | A dynamic key cannot be made | The name is taken (also in another case), a configuration source already has the key or a parent or child of it, a quota is full (`MaxKeys`, `MaxTotalBytes`), or the name has a secret-like word |
-| `/remote-config` gives 401 | The endpoint needs authorization by default. Sign in with the policy of your host, or call `AllowAnonymous()` |
+| `/remote-config` gives 401 | The endpoint needs authorization by default. Sign in with the policy of your host first. Use `AllowAnonymous()` only when every public key may be read by anyone; the sample opens the endpoint because it has no client sign-in |
 | `/remote-config` has no value for a key | The key is not `Public`, has no value, or its stored value does not parse (the log names the key) |
 | A user cannot see or change a key | `flags.view` shows the page; `flags.manage` changes values and needs a session with MFA |
 
