@@ -16,12 +16,26 @@ dotnet add package AdminKit.StoreBilling
 ```
 
 The package references `AdminKit` and `StoreBilling.Entitlements` (version range
-`[0.2.0, 0.4.0)`, tested with 0.2.0 and 0.3.0), which brings the `StoreBilling` core package. It references no store SDK. You
+`[0.3.0, 2.0.0)`, tested with 0.3.0 and 1.0.0), which brings the `StoreBilling` core package. It references no store SDK. You
 add the store packages that you use (`StoreBilling.AppStore`, `StoreBilling.GooglePlay`,
 `StoreBilling.Stripe`) and an entitlements store yourself.
 
 StoreBilling is 0.x, so a minor version can break its API. A new StoreBilling minor version comes
 with a new AdminKit version.
+
+## EF Core store by StoreBilling version
+
+The call that selects the EF Core entitlements store depends on the StoreBilling version:
+
+- **StoreBilling 0.3.x:** reference `StoreBilling.Entitlements.EntityFrameworkCore`, call
+  `ApplyStoreBillingEntitlements(...)` in `OnModelCreating`, and register the store with
+  `UseEntityFrameworkCoreStore<TContext>()`.
+- **StoreBilling 1.x:** `UseEntityFrameworkCoreStore<TContext>()` is removed. Reference the package of your
+  database (`StoreBilling.Entitlements.EntityFrameworkCore.PostgreSql`, `.SqlServer` or `.Sqlite`). Call
+  `ApplyStoreBillingEntitlementsForPostgreSql(...)` in `OnModelCreating` and register the store with
+  `UsePostgreSqlStore<TContext>()`. The store call of each package is `UsePostgreSqlStore<TContext>()`
+  (`.PostgreSql`), `UseSqlServerStore<TContext>()` (`.SqlServer`) or `UseSqliteStore<TContext>()`
+  (`.Sqlite`).
 
 ## Register
 
@@ -39,7 +53,7 @@ builder.Services.AddStoreBilling()
         .AddFeature("offline_maps")
         .AddEntitlement("premium", "offline_maps")
         .MapProduct(Store.AppStore, "com.example.premium.monthly", "premium")
-        .UseEntityFrameworkCoreStore<ShopDbContext>(seedCatalogIfEmpty: true));
+        .UseEntityFrameworkCoreStore<ShopDbContext>(seedCatalogIfEmpty: true)); // StoreBilling 0.3.x; see below for 1.x
 
 // 2. AdminKit with a user type and the billing module.
 builder.Services.AddAdminKit(o => o.UseNpgsql(connectionString)) // or UseSqlServer, UseSqlite
@@ -121,7 +135,7 @@ Rules of an edit:
   first, nothing is saved and the page loads the catalog again.
 - **Cache time.** StoreBilling clears the catalog cache of this instance only. Other instances use
   the change after `EntitlementOptions.CatalogCacheDuration` (default 30 seconds).
-- **EF Core seed warning.** With `UseEntityFrameworkCoreStore<TContext>()` and an in-code catalog,
+- **EF Core seed warning.** With an EF Core store (`UseEntityFrameworkCoreStore<TContext>()` on 0.3.x, `UsePostgreSqlStore<TContext>()`, `UseSqlServerStore<TContext>()` or `UseSqliteStore<TContext>()` on 1.x) and an in-code catalog,
   the in-code catalog is only the seed of an empty database. After an admin edit, StoreBilling logs
   a Warning (event 6011, "catalog differs from the seed") once per process. This is expected. To
   stop it, keep the in-code catalog equal to the stored one, or remove the in-code definitions after

@@ -3,7 +3,7 @@
   <!-- Package validation against the last release. A package that has no release yet sets
        AdminKitFirstRelease in its project file; it gets a baseline from the release after its first one. -->
   <PropertyGroup Condition="'$(IsAdminKitPackage)' == 'true' and '$(AdminKitFirstRelease)' != 'true'">
-    <PackageValidationBaselineVersion>0.4.0</PackageValidationBaselineVersion>
+    <PackageValidationBaselineVersion>0.5.0</PackageValidationBaselineVersion>
   </PropertyGroup>
 
   <!-- ADR-0012: a provider package uses the internal dialect seam of the AdminKit core, so it needs the

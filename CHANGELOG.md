@@ -6,6 +6,21 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-11
+
+### Fixed
+
+- `AdminKit.StoreBilling` accepts StoreBilling 1.x (#102). The `StoreBilling.Entitlements` range is now
+  `[0.3.0, 2.0.0)`, so a host on StoreBilling 1.0.0 no longer gets NU1608. The unit tests run on 0.3.0
+  and the host tests on 1.0.0.
+- `docs/store-billing.md` and the start check message show the EF Core store call for both StoreBilling
+  versions (#102).
+
+### Changed
+
+- `AdminKit.StoreBilling` requires StoreBilling 0.3.0 or later. A host on StoreBilling 0.2.x upgrades
+  StoreBilling first (#102).
+
 ## [0.5.0] - 2026-12-10
 
 ### Added
@@ -658,6 +673,7 @@ for ASP.NET Core Identity. Getting started: [docs/getting-started.md](docs/getti
   gets the `SameSite=Strict` cookie, cannot use an admin session in the background.
 
 [Unreleased]: https://github.com/YuraBerez/admin-kit-dotnet/compare/v0.5.0...HEAD
+[0.5.1]: https://github.com/YuraBerez/admin-kit-dotnet/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/YuraBerez/admin-kit-dotnet/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/YuraBerez/admin-kit-dotnet/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/YuraBerez/admin-kit-dotnet/compare/v0.2.2...v0.3.0

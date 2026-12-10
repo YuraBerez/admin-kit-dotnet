@@ -229,7 +229,7 @@ public sealed class Program
                     else if (billing == "ef")
                     {
                         services.AddDbContext<TestBillingDbContext>(o => o.UseNpgsql(configuration.GetConnectionString("AdminKit")));
-                        e.UseEntityFrameworkCoreStore<TestBillingDbContext>();
+                        e.UsePostgreSqlStore<TestBillingDbContext>();
                     }
                     else
                     {

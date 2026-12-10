@@ -23,7 +23,7 @@ internal sealed partial class BillingStartCheck(IServiceProviderIsService servic
         {
             return ValidateOptionsResult.Fail(
                 $"AddStoreBilling: {string.Join(" and ", missing)} {(missing.Count == 1 ? "is" : "are")} not registered. " +
-                "Call services.AddStoreBilling().AddEntitlements(e => ...) with an entitlements store, for example UseInMemoryStore() or UseEntityFrameworkCoreStore<TContext>().");
+                "Call services.AddStoreBilling().AddEntitlements(e => ...) with an entitlements store, for example UseInMemoryStore(), UseEntityFrameworkCoreStore<TContext>() (StoreBilling 0.3.x) or UsePostgreSqlStore<TContext>() (StoreBilling 1.x, or the SQL Server or SQLite equivalent).");
         }
 
         // B6.
