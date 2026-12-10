@@ -728,6 +728,10 @@ Where the code differs from sections 1 to 17, and what the build showed.
 - **After #87.** The Files project sets `AdminKitFirstRelease` (the baseline mechanism of #87) in place
   of an empty baseline version. The Files test project references the shared framework, as the other
   test projects do, so restore needs no `NuGetAudit=false`. The release package count is 8.
+- **Azure (PR 2).** `UseAzureBlob`; the contract tests also run on Azurite (`Category=Docker`, with
+  `--skipApiVersionCheck`). The shared contract changed in two places: across pages the order is the
+  order of the storage (a blob store cannot sort folders before files over all pages), and the
+  skipped count is only checked as a sum. The local store keeps its stronger order (own test).
 - **Packed-host test, Azure and S3** stay in PR 4, PR 2 and PR 3.
 
 ## Revision log

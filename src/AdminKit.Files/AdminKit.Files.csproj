@@ -19,6 +19,8 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="AdminKit.Files.Tests" />
+    <InternalsVisibleTo Include="AdminKit.Files.AzureBlob.Tests" />
+    <InternalsVisibleTo Include="AdminKit.Files.S3.Tests" />
     <InternalsVisibleTo Include="AdminKit.IntegrationTests" />
     <InternalsVisibleTo Include="AdminKit.TestHost" />
   </ItemGroup>

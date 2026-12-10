@@ -33,6 +33,26 @@ public sealed class LocalFileStoreTests : FileStoreContractTests
     }
 
     [Fact]
+    public async Task The_local_store_counts_skipped_keys_on_the_last_page_and_keeps_folders_first_over_all_pages()
+    {
+        await Store.CreateFolderAsync(AdminFilePath.Parse("z"), default);
+        foreach (var name in new[] { "a.png", "b.png", "c.png" })
+        {
+            await Store.PutAsync(Request(name), default);
+        }
+
+        await PutForeignAsync("Bad.PNG");
+
+        var first = await Store.ListAsync(null, null, 2, default);
+        var last = await Store.ListAsync(null, first.Continuation, 2, default);
+        var all = await Store.ListAsync(null, last.Continuation, 2, default);
+
+        Assert.Equal(["z", "a.png"], first.Entries.Select(e => e.Path.Value));
+        Assert.Equal(0, first.SkippedCount);
+        Assert.Equal(1, last.SkippedCount + all.SkippedCount);
+    }
+
+    [Fact]
     public async Task A_write_leaves_no_temp_file_also_after_a_refused_one()
     {
         await Store.PutAsync(Request("a.png"), default);

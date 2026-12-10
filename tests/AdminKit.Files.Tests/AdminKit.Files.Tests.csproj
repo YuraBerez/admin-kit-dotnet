@@ -22,4 +22,10 @@
     <ProjectReference Include="..\..\src\AdminKit.Files\AdminKit.Files.csproj" />
   </ItemGroup>
 
+  <!-- The store packages run the shared store contract tests of this project (FileStoreContractTests). -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="AdminKit.Files.AzureBlob.Tests" />
+    <InternalsVisibleTo Include="AdminKit.Files.S3.Tests" />
+  </ItemGroup>
+
 </Project>

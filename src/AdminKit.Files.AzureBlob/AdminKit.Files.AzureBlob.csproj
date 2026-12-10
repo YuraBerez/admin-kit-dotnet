@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <Description>Azure Blob Storage store for the AdminKit Files module: stores the files in a blob container.</Description>
+    <RootNamespace>AdminKit</RootNamespace>
+    <PackageTags>$(PackageTags);files;uploads;azure;blob-storage</PackageTags>
+    <ExactProjectReferenceVersions>true</ExactProjectReferenceVersions>
+    <!-- No release yet, so no baseline (Directory.Build.targets). Remove the line after its first release. -->
+    <AdminKitFirstRelease>true</AdminKitFirstRelease>
+  </PropertyGroup>
+
+  <!-- AdminKit.Files is a Razor class library on ASP.NET Core; the shared framework also prunes its packages from restore. -->
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <!-- ADR-0008 (amendment for #88): the one new dependency. MIT; the lowest version that the tests run on. -->
+  <ItemGroup>
+    <PackageReference Include="Azure.Storage.Blobs" Version="12.30.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\AdminKit.Files\AdminKit.Files.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="AdminKit.Files.AzureBlob.Tests" />
+  </ItemGroup>
+
+</Project>

@@ -93,3 +93,19 @@ with an exact version and one EF Core provider of major 10:
 
 A host gets the driver of its own database only. AdminKit pins the major version of EF Core and of
 the provider that the host selects.
+
+## Amendment (2026-12-10, #88)
+
+[ADR-0013](0013-files-module.md): `AdminKit.Files.AzureBlob` references `Azure.Storage.Blobs`
+**12.30.2** (MIT) and `AdminKit.Files` of the same version (exact, as the provider packages do).
+`AdminKit.Files` itself adds no package. Checks against the criteria above:
+
+- Licence: MIT for `Azure.Storage.Blobs` and for the packages it brings: `Azure.Core`,
+  `Azure.Storage.Common`, `System.ClientModel`, `System.IO.Hashing`, `System.Memory.Data` and
+  `Microsoft.Bcl.AsyncInterfaces`. No native code, no graphics library.
+- Maintained: a Microsoft package with releases every few weeks (12.30.2 is the current release).
+- Version rule: the project references the lowest version that the tests run on. NuGet resolves the
+  lowest applicable version, so a host gets 12.30.2 unless its own packages need a newer one. A new
+  minor version of `Azure.Storage.Blobs` is a reviewed change; the major version is pinned to 12.
+- NuGetAudit and the CI vulnerable-package check cover the whole tree.
+- `Testcontainers.Azurite` is a test-only reference.

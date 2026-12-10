@@ -8,6 +8,13 @@ All notable changes are listed here. The format follows
 
 ### Added
 
+- Files module (#88), part 2: the package `AdminKit.Files.AzureBlob` (`UseAzureBlob`): a blob container as the
+  file store, with create-only writes (`If-None-Match: *`), folder marker blobs, an optional key
+  prefix, `Content-Type`, `Cache-Control` and `Content-Disposition` on upload, and retry and time-out
+  options. It references `Azure.Storage.Blobs` and `AdminKit.Files` of the same version. Guide:
+  [docs/files.md](docs/files.md#azure-blob-storage).
+- The store contract says that the order across the pages of a listing is the order of the storage
+  (folders first only inside a page). The local store still lists folders first over all pages.
 - Database provider packages (#86, ADR-0012): `AdminKit.PostgreSql` (`o.UseNpgsql`),
   `AdminKit.SqlServer` (`o.UseSqlServer`; SQL Server 2019 or later and Azure SQL Database) and
   `AdminKit.Sqlite` (`o.UseSqlite`; small or local hosts). Each package has the dialect of its
