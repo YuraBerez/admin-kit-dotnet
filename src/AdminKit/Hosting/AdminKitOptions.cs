@@ -1,4 +1,5 @@
 using AdminKit.Authorization;
+using AdminKit.Data;
 
 namespace AdminKit;
 
@@ -7,8 +8,11 @@ public sealed class AdminKitOptions
 {
     private readonly List<AdminCodeRole> _codeRoles = [];
 
-    /// <summary>The runtime connection string, set by <see cref="UseNpgsql"/>.</summary>
+    /// <summary>The runtime connection string, set by the options method of a provider package (<c>UseNpgsql</c>, <c>UseSqlServer</c>, <c>UseSqlite</c>).</summary>
     internal string? ConnectionString { get; private set; }
+
+    /// <summary>The database dialect, set with <see cref="ConnectionString"/>.</summary>
+    internal AdminDbDialect? Dialect { get; private set; }
 
     /// <summary>
     /// The connection string for migrations, for a separate migration role that owns schema
@@ -107,13 +111,21 @@ public sealed class AdminKitOptions
     /// <summary>True after <see cref="StoreDataProtectionKeysInAdminSchema"/>.</summary>
     internal bool StoreKeysInAdminSchema { get; private set; }
 
-    /// <summary>Sets the PostgreSQL connection string that AdminKit uses at run time. Required.</summary>
-    /// <param name="connectionString">An Npgsql connection string to the host's database.</param>
-    /// <returns>These options.</returns>
-    /// <exception cref="ArgumentException"><paramref name="connectionString"/> is null, empty or white space.</exception>
-    public AdminKitOptions UseNpgsql(string connectionString)
+    /// <summary>
+    /// Sets the database. Called by the options method of a provider package. A second call with
+    /// another provider throws.
+    /// </summary>
+    internal AdminKitOptions UseDatabase(AdminDbDialect dialect, string connectionString)
     {
+        ArgumentNullException.ThrowIfNull(dialect);
         ArgumentException.ThrowIfNullOrWhiteSpace(connectionString);
+        if (Dialect is not null && Dialect.GetType() != dialect.GetType())
+        {
+            throw new InvalidOperationException(
+                $"AdminKit already uses {Dialect.Name} ({Dialect.OptionsMethod}). Call only one of o.UseNpgsql, o.UseSqlServer or o.UseSqlite.");
+        }
+
+        Dialect = dialect;
         ConnectionString = connectionString;
         return this;
     }

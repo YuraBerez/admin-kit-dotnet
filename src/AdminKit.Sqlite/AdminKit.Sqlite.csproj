@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <Description>SQLite for AdminKit, for small or local hosts: the dialect (the database write lock, times as sortable integers) and the AdminKit migrations for SQLite. SQLite cannot make the audit log immutable; see the README.</Description>
+    <RootNamespace>AdminKit</RootNamespace>
+    <PackageTags>$(PackageTags);sqlite</PackageTags>
+    <ExactProjectReferenceVersions>true</ExactProjectReferenceVersions>
+    <!-- First release: no package validation baseline (Directory.Build.targets). -->
+    <AdminKitFirstRelease>true</AdminKitFirstRelease>
+  </PropertyGroup>
+
+  <!-- The core is a Razor class library on ASP.NET Core; the shared framework also prunes its packages from restore. -->
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <!-- ADR-0012: the core with an exact version (Directory.Build.targets), because this package uses
+       its internal dialect seam; and the EF Core provider, because AdminKit makes its own context. -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.16" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\AdminKit\AdminKit.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="AdminKit.Tests" />
+    <InternalsVisibleTo Include="AdminKit.Sqlite.IntegrationTests" />
+    <InternalsVisibleTo Include="AdminKit.DesignHost" />
+  </ItemGroup>
+
+</Project>

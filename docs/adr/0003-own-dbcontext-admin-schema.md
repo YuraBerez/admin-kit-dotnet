@@ -1,6 +1,6 @@
 # 0003. Own DbContext, migrations and schema `admin` in PostgreSQL
 
-- Status: ACCEPTED
+- Status: ACCEPTED (amended by [ADR-0012](0012-database-provider-packages.md): PostgreSQL, SQL Server and SQLite)
 - Date: 2026-12-04
 
 ## Context
@@ -41,3 +41,12 @@ Option 3, PostgreSQL only.
 - Migrations are forward-only. A shipped migration never changes.
 - With one database role for migrations and runtime, the audit triggers protect against bugs and
   the UI only, not against code that can drop a trigger.
+
+## Amendment (2026-12-10, #86)
+
+[ADR-0012](0012-database-provider-packages.md) replaces "PostgreSQL only". The own context, the
+schema `admin` (on SQLite the table prefix `admin_`), the own history table, the shared unit of
+work and the two-user setup stay. Each provider package ships its own migrations; the
+PostgreSQL migrations of 0.4.0 move to `AdminKit.PostgreSql` without a change. On SQLite the
+audit triggers protect against bugs only.
+

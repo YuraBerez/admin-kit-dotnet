@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 namespace AdminKit.Data;
 
@@ -11,19 +12,19 @@ namespace AdminKit.Data;
 internal sealed class AdminDbContextFactory(
     AdminKitDataSource dataSource,
     AdminUnitOfWork unitOfWork,
+    IOptions<AdminKitOptions> options,
     ILoggerFactory loggerFactory)
 {
     public async Task<AdminKitDbContext> CreateAsync(CancellationToken cancellationToken = default)
     {
+        var dialect = AdminKitDataSource.DialectOf(options.Value);
         if (unitOfWork.Current is { } unit)
         {
-            var context = new AdminKitDbContext(AdminKitDbContextOptions.Create(
-                b => b.UseNpgsql(unit.Connection, AdminKitDbContextOptions.ConfigureNpgsql), loggerFactory));
+            var context = new AdminKitDbContext(AdminKitDbContextOptions.Create(dialect, unit.Connection, loggerFactory));
             await context.Database.UseTransactionAsync(unit.Transaction, cancellationToken).ConfigureAwait(false);
             return context;
         }
 
-        return new AdminKitDbContext(AdminKitDbContextOptions.Create(
-            b => b.UseNpgsql(dataSource.DataSource, AdminKitDbContextOptions.ConfigureNpgsql), loggerFactory));
+        return new AdminKitDbContext(AdminKitDbContextOptions.Create(dialect, dataSource.DataSource, loggerFactory));
     }
 }

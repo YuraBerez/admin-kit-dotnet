@@ -2,7 +2,6 @@ using AdminKit.Auth;
 using AdminKit.Authorization;
 using AdminKit.Data;
 using Microsoft.EntityFrameworkCore;
-using Npgsql;
 
 namespace AdminKit.Roles;
 
@@ -156,7 +155,7 @@ internal sealed class AdminRoleAssignmentService(
                 {
                     await context.SaveChangesAsync(ct).ConfigureAwait(false);
                 }
-                catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.ForeignKeyViolation })
+                catch (DbUpdateException ex) when (AdminDbErrors.Classify(ex) == AdminDbError.ForeignKey)
                 {
                     // A role that was deleted after the read above.
                     throw new AdminRoleException(AdminRoleError.NotFound, "A role does not exist.", innerException: ex);
@@ -248,9 +247,9 @@ internal sealed class AdminRoleAssignmentService(
         }
     }
 
-    // Spike P4: FromSql with FOR UPDATE holds the row lock in the unit's transaction.
+    // The row lock of ForUpdate (FOR UPDATE, UPDLOCK) holds to the end of the unit's transaction.
     private static async Task LockSuperAdminRoleAsync(AdminKitDbContext context, CancellationToken cancellationToken) =>
-        await context.Roles.FromSql($"SELECT * FROM admin.roles WHERE id = {AdminBuiltInRoleIds.SuperAdmin} FOR UPDATE").AsNoTracking().ToListAsync(cancellationToken).ConfigureAwait(false);
+        await context.Dialect.ForUpdate<AdminRole>(context, (nameof(AdminRole.Id), AdminBuiltInRoleIds.SuperAdmin)).AsNoTracking().ToListAsync(cancellationToken).ConfigureAwait(false);
 
     // Call after LockSuperAdminRoleAsync in the same transaction: a parallel change waits, then counts again.
     private static async Task EnsureNotLastAsync(AdminKitDbContext context, Guid adminId, CancellationToken cancellationToken)

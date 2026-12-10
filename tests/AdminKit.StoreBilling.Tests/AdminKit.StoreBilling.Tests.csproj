@@ -1,5 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk.Razor">
 
+  <!-- The shared framework prunes its own packages (for example Microsoft.Extensions.Validation) from restore. -->
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
   <ItemGroup>
     <PackageReference Include="bunit" Version="2.15.2" />
     <PackageReference Include="coverlet.collector" Version="10.1.1" />
@@ -12,10 +17,13 @@
   <ItemGroup>
     <Using Include="Bunit" />
     <Using Include="Xunit" />
+    <!-- UseNpgsql is in the namespace of AddAdminKit (ADR-0012). -->
+    <Using Include="Microsoft.Extensions.DependencyInjection" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\AdminKit.StoreBilling\AdminKit.StoreBilling.csproj" />
+    <ProjectReference Include="..\..\src\AdminKit.PostgreSql\AdminKit.PostgreSql.csproj" />
   </ItemGroup>
 
 </Project>

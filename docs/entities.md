@@ -17,7 +17,7 @@ second is the entity type.
 ```csharp
 builder.Services.AddDbContext<ShopDbContext>(o => o.UseNpgsql(connectionString));
 
-builder.Services.AddAdminKit(o => o.UseNpgsql(connectionString))
+builder.Services.AddAdminKit(o => o.UseNpgsql(connectionString)) // or UseSqlServer, UseSqlite
     .AddEntity<ShopDbContext, Product>("product", e =>
     {
         e.DisplayName = "Products";                        // a strings key or text
@@ -122,8 +122,14 @@ is the end of the day.
 
 ### The list
 
-- **Search**: the columns with `.Search()` (text only), case-insensitive, joined with OR. The
-  characters `%`, `_` and `\` in the search text have no special meaning.
+- **Search**: the columns with `.Search()` (text only), joined with OR. The characters `%`, `_`,
+  `[` and `\` in the search text have no special meaning. The search uses the provider of your
+  context, not the AdminKit database: `ILIKE` on PostgreSQL (case-insensitive); `LIKE` on the other
+  providers, which follows the collation of the column on SQL Server (usually case-insensitive)
+  and ignores the case of ASCII letters only on SQLite.
+- **Write errors** (`duplicate`, `in_use`, a missing reference) are read from the database error
+  of the provider of your context: PostgreSQL, SQL Server and SQLite. Another provider gives the
+  general save error.
 - **Filters**: `.Filter()` or `.Filter(AdminFilterKind.Range)`.
 - **Sort**: `.Sort()` lets the admin sort by the column. `.DefaultSort(descending)` sorts when
   the admin chose no sort. The key is always the last sort, so the order is stable.

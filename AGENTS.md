@@ -7,8 +7,8 @@ This file is the single source of truth for AI assistants that work in this repo
 
 AdminKit is a standalone, open-source admin panel for ASP.NET Core backends, shipped as a Blazor
 Razor Class Library on NuGet. A host adds it with `AddAdminKit` and `MapAdminKit`. It targets
-`net10.0` only and supports PostgreSQL only. It has no dependency on, and no knowledge of, any
-application that uses it.
+`net10.0` only and supports PostgreSQL, SQL Server and SQLite through one provider package each
+(ADR-0012). It has no dependency on, and no knowledge of, any application that uses it.
 
 Architecture and decisions: [docs/](docs/README.md).
 
@@ -53,14 +53,18 @@ Architecture and decisions: [docs/](docs/README.md).
    scripts/check.sh --verbose  # full output
    ```
 
-   Docker must run (the integration tests start PostgreSQL with Testcontainers). Set
+   Docker must run (the integration tests start PostgreSQL and SQL Server with Testcontainers;
+   `ADMINKIT_TEST_MSSQL_IMAGE` changes the SQL Server image). Set
    `FORBIDDEN_PATTERNS` to also run the content check.
 4. Add a `CHANGELOG.md` entry under `[Unreleased]`.
 
 ## Layout
 
 ```text
-src/AdminKit/                    the package (Razor Class Library)
+src/AdminKit/                    the package (Razor Class Library); no database driver
+src/AdminKit.PostgreSql/         PostgreSQL dialect and migrations (package)
+src/AdminKit.SqlServer/          SQL Server and Azure SQL Database dialect and migrations (package)
+src/AdminKit.Sqlite/             SQLite dialect and migrations (package)
 src/AdminKit.Abstractions/       contracts for host libraries (shared framework only)
 src/AdminKit.Identity/           ASP.NET Core Identity user store adapter (package)
 src/AdminKit.StoreBilling/       subscriptions module over StoreBilling.Entitlements (package)
@@ -68,17 +72,22 @@ tools/AdminKit.DesignHost/       startup project for `dotnet ef`; not packed
 tests/AdminKit.Tests/            unit and component tests (xUnit, bUnit)
 tests/AdminKit.TestHost/         host for the integration tests (setting `Scenario`); not packed
 tests/AdminKit.IntegrationTests/ host tests (WebApplicationFactory + Testcontainers PostgreSQL)
+tests/AdminKit.Database.Shared/  provider-neutral database suites (source only, linked into the three projects)
+tests/AdminKit.SqlServer.IntegrationTests/ the suites and the rights tests on SQL Server (Testcontainers)
+tests/AdminKit.Sqlite.IntegrationTests/    the suites on SQLite (temporary files)
 tests/AdminKit.Identity.Tests/   Identity store tests (Testcontainers PostgreSQL)
 tests/AdminKit.PackageTests/     host built from the packed .nupkg, not a project reference (Docker)
 tests/AdminKit.StoreBilling.Tests/ subscriptions module unit and component tests (xUnit, bUnit)
 samples/AdminKit.Sample/         minimal host; not packed
 docs/                            architecture, ADRs (docs/adr/)
 scripts/check.sh                 the full local gate
+scripts/add-migration.sh         adds a migration for each database provider
 scripts/check-content.sh         forbidden-content check used by CI
 docker-compose.yml               local PostgreSQL for the sample host
 ```
 
-Migrations: see `CONTRIBUTING.md` (generated migration classes are made `internal`).
+Migrations: see `CONTRIBUTING.md` (one migration for each provider; generated migration classes
+are made `internal`).
 
 Only the projects under `src/` are packed. `Directory.Build.props` gives them the package
 metadata, XML docs and the public API analyzers.

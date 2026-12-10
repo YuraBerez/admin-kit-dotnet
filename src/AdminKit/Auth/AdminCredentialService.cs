@@ -97,7 +97,7 @@ internal sealed partial class AdminCredentialService(
         {
             var hash = passwordHasher.Hash(password);
             await unitOfWork.ExecuteAsync(
-                ct => ExecuteAsync(c => c.Database.ExecuteSqlAsync($"UPDATE admin.admins SET password_hash = {hash} WHERE id = {id}", ct), ct),
+                ct => ExecuteAsync(c => c.Admins.Where(a => a.Id == id).ExecuteUpdateAsync(s => s.SetProperty(a => a.PasswordHash, hash), ct), ct),
                 cancellationToken).ConfigureAwait(false);
         }
 
@@ -165,22 +165,20 @@ internal sealed partial class AdminCredentialService(
             {
                 var rows = await ExecuteAsync(
                     c => pendingNonceHash is null
-                        ? c.Database.ExecuteSqlAsync(
-                            $"""
-                            UPDATE admin.admins
-                            SET totp_last_time_step = {step}, access_failed_count = 0, lockout_end = NULL
-                            WHERE id = {adminId} AND (totp_last_time_step IS NULL OR totp_last_time_step < {step})
-                            """,
-                            ct)
-                        : c.Database.ExecuteSqlAsync(
-                            $"""
-                            UPDATE admin.admins
-                            SET totp_last_time_step = {step}, access_failed_count = 0, lockout_end = NULL,
-                                pending_sign_in_hash = NULL, pending_sign_in_step = NULL, last_sign_in_at = {now}
-                            WHERE id = {adminId} AND (totp_last_time_step IS NULL OR totp_last_time_step < {step})
-                              AND pending_sign_in_hash = {pendingNonceHash}
-                            """,
-                            ct),
+                        ? c.Admins
+                            .Where(a => a.Id == adminId && (a.TotpLastTimeStep == null || a.TotpLastTimeStep < step))
+                            .ExecuteUpdateAsync(
+                                s => s.SetProperty(a => a.TotpLastTimeStep, step).SetProperty(a => a.AccessFailedCount, 0)
+                                    .SetProperty(a => a.LockoutEnd, (DateTimeOffset?)null),
+                                ct)
+                        : c.Admins
+                            .Where(a => a.Id == adminId && (a.TotpLastTimeStep == null || a.TotpLastTimeStep < step) && a.PendingSignInHash == pendingNonceHash)
+                            .ExecuteUpdateAsync(
+                                s => s.SetProperty(a => a.TotpLastTimeStep, step).SetProperty(a => a.AccessFailedCount, 0)
+                                    .SetProperty(a => a.LockoutEnd, (DateTimeOffset?)null)
+                                    .SetProperty(a => a.PendingSignInHash, (byte[]?)null).SetProperty(a => a.PendingSignInStep, (string?)null)
+                                    .SetProperty(a => a.LastSignInAt, now),
+                                ct),
                     ct).ConfigureAwait(false);
                 if (rows == 1)
                 {
@@ -238,12 +236,9 @@ internal sealed partial class AdminCredentialService(
                 async ct =>
                 {
                     var consumed = await ExecuteAsync(
-                        c => c.Database.ExecuteSqlAsync(
-                            $"""
-                            UPDATE admin.admin_recovery_codes SET used_at = {now}
-                            WHERE admin_id = {adminId} AND code_hash = {hash} AND used_at IS NULL
-                            """,
-                            ct),
+                        c => c.RecoveryCodes
+                            .Where(r => r.AdminId == adminId && r.CodeHash == hash && r.UsedAt == null)
+                            .ExecuteUpdateAsync(s => s.SetProperty(r => r.UsedAt, now), ct),
                         ct).ConfigureAwait(false);
                     if (consumed != 1)
                     {
@@ -252,15 +247,12 @@ internal sealed partial class AdminCredentialService(
 
                     var reset = await ExecuteAsync(
                         c => pendingNonceHash is null
-                            ? c.Database.ExecuteSqlAsync(
-                                $"UPDATE admin.admins SET access_failed_count = 0, lockout_end = NULL WHERE id = {adminId}", ct)
-                            : c.Database.ExecuteSqlAsync(
-                                $"""
-                                UPDATE admin.admins
-                                SET access_failed_count = 0, lockout_end = NULL,
-                                    pending_sign_in_hash = NULL, pending_sign_in_step = NULL, last_sign_in_at = {now}
-                                WHERE id = {adminId} AND pending_sign_in_hash = {pendingNonceHash}
-                                """,
+                            ? c.Admins.Where(a => a.Id == adminId).ExecuteUpdateAsync(
+                                s => s.SetProperty(a => a.AccessFailedCount, 0).SetProperty(a => a.LockoutEnd, (DateTimeOffset?)null), ct)
+                            : c.Admins.Where(a => a.Id == adminId && a.PendingSignInHash == pendingNonceHash).ExecuteUpdateAsync(
+                                s => s.SetProperty(a => a.AccessFailedCount, 0).SetProperty(a => a.LockoutEnd, (DateTimeOffset?)null)
+                                    .SetProperty(a => a.PendingSignInHash, (byte[]?)null).SetProperty(a => a.PendingSignInStep, (string?)null)
+                                    .SetProperty(a => a.LastSignInAt, now),
                                 ct),
                         ct).ConfigureAwait(false);
                     if (reset != 1)
@@ -305,17 +297,32 @@ internal sealed partial class AdminCredentialService(
         var lockoutEnd = now + signIn.LockoutDuration;
         return unitOfWork.ExecuteAsync(
             ct => ExecuteAsync(
-                async c => (await c.Database.SqlQuery<ReservedAdmin>(
-                    $"""
-                    UPDATE admin.admins
-                    SET access_failed_count = CASE WHEN lockout_end IS NOT NULL THEN 1 ELSE access_failed_count + 1 END,
-                        lockout_end = CASE WHEN (CASE WHEN lockout_end IS NOT NULL THEN 1 ELSE access_failed_count + 1 END) >= {max}
-                                           THEN {lockoutEnd} ELSE NULL END
-                    WHERE id = {adminId} AND (lockout_end IS NULL OR lockout_end <= {now})
-                    RETURNING password_hash AS "PasswordHash", is_active AS "IsActive", mfa_enabled AS "MfaEnabled",
-                              totp_secret AS "TotpSecret", totp_last_time_step AS "TotpLastTimeStep",
-                              security_stamp AS "SecurityStamp", lockout_end IS NOT NULL AS "LockedNow"
-                    """).ToListAsync(ct).ConfigureAwait(false)).SingleOrDefault(),
+                async c =>
+                {
+                    // One conditional UPDATE counts the attempt and checks the lockout (the SET
+                    // expressions read the old row). It locks the row to the commit, so the read
+                    // after it in the same transaction sees this attempt's values.
+                    var counted = await c.Admins
+                        .Where(a => a.Id == adminId && (a.LockoutEnd == null || a.LockoutEnd <= now))
+                        .ExecuteUpdateAsync(
+                            s => s.SetProperty(a => a.AccessFailedCount, a => a.LockoutEnd != null ? 1 : a.AccessFailedCount + 1)
+                                .SetProperty(
+                                    a => a.LockoutEnd,
+                                    a => (a.LockoutEnd != null ? 1 : a.AccessFailedCount + 1) >= max ? lockoutEnd : (DateTimeOffset?)null),
+                            ct).ConfigureAwait(false);
+                    return counted == 0
+                        ? null
+                        : await c.Admins.AsNoTracking().Where(a => a.Id == adminId).Select(a => new ReservedAdmin
+                        {
+                            PasswordHash = a.PasswordHash,
+                            IsActive = a.IsActive,
+                            MfaEnabled = a.MfaEnabled,
+                            TotpSecret = a.TotpSecret,
+                            TotpLastTimeStep = a.TotpLastTimeStep,
+                            SecurityStamp = a.SecurityStamp,
+                            LockedNow = a.LockoutEnd != null,
+                        }).SingleAsync(ct).ConfigureAwait(false);
+                },
                 ct),
             cancellationToken);
     }

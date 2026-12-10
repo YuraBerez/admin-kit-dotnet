@@ -48,7 +48,7 @@ public sealed class SupportModule : IAdminModule
 }
 
 // Program.cs
-builder.Services.AddAdminKit(o => o.UseNpgsql(connectionString))
+builder.Services.AddAdminKit(o => o.UseNpgsql(connectionString)) // or UseSqlServer, UseSqlite
     .AddModule<SupportModule>();
 ```
 

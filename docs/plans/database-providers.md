@@ -1,9 +1,9 @@
 # Implementation plan: database provider packages (#86)
 
 - Issue: #86 (database provider packages: PostgreSQL, SQL Server and SQLite).
-- Status: APPROVED (plan review round 1, with the four fixes of the review: options namespace,
+- Status: IMPLEMENTED (plan review round 1, with the four fixes of the review: options namespace,
   SQL Server rights on the audit table, guard table rights, `LIKE` escape). Q1 to Q10 use their
-  default.
+  default. The differences from this plan are in section 16.
 - Maintainer decisions: four symmetric packages. `AdminKit` is the provider-neutral core with no
   database driver. `AdminKit.PostgreSql` keeps the behaviour and the migrations of 0.4.0, so an
   existing database needs no migration. `AdminKit.SqlServer` supports SQL Server 2019 and later
@@ -547,3 +547,47 @@ One pull request (this one), in commits that each build and pass the tests:
   the window.
 - Risk: `EF.Functions.Like` on a host context with a case-sensitive collation gives a
   case-sensitive search. Documented (H1).
+
+## 16. Plan deviations
+
+The code differs from the plan in these points:
+
+1. **Error classification and search are in the core, not in the dialect.** `AdminDbErrors`
+   reads the three providers by exception type name and property name. The host entity context can
+   use another provider than the AdminKit database (Q4), so one classifier for every context is
+   simpler than a dialect member. For the same reason the search function (`ILIKE` or `LIKE`) is
+   chosen in `AdminEntityExpressions.LikeMethod` from the provider of the host context.
+2. **No `ReserveAttemptAsync` in the dialect.** The attempt reservation (R1) is also LINQ: one
+   conditional `ExecuteUpdate` (the `SET` expressions read the old row), then a read of the row in
+   the same transaction. The update locks the row to the commit, so the read sees the values of
+   this attempt. The parallel-burst test passes on the three providers.
+3. **New shared suites, not moved PostgreSQL tests.** `tests/AdminKit.Database.Shared` has new
+   provider-neutral suites (migrations, unit of work and row locks, audit, errors and accounts,
+   search), linked into the three projects. All PostgreSQL integration tests of 0.4.0 stay
+   unchanged, which pins the PostgreSQL behaviour more strongly than a move.
+4. **O4 does not refuse a user for `UPDATE` on the audit table.** The grant gives
+   `DENY UPDATE`, and `DENY` wins over a grant through a role (for example `db_datawriter`). The
+   start check (O6) still reports an `UPDATE` right as the "grant again" warning.
+5. **The sample stays on PostgreSQL.** Its own data (Identity, its schemas, the health check) is
+   PostgreSQL code of the sample, not of AdminKit. The packaged-host test starts a host from the
+   packed packages on each provider instead, so `docker-compose.yml` has no SQL Server profile.
+6. **No separate packed-host sign-in test.** The packed PostgreSQL host must keep the
+   `Program.cs` of 0.4.0 (the compile test of review item 1), which has no command line. The style
+   theory starts the packed host on each provider with `ApplyMigrationsOnStart` and loads the
+   sign-in page and the shell, which covers the migrations and the data access of the packages.
+7. **SQLite guard and time.** SQLite has two guard triggers (update, delete). The audit time is a
+   column default from the database clock (`julianday('now')` as UTC microseconds), and the
+   retention cutoff uses the same clock, not `TimeProvider`.
+8. **Golden script.** The PostgreSQL script of 0.4.0 comes from a build of `main`; the test
+   replaces the EF Core product version in the history rows before the comparison.
+9. **Lengths (Q7).** The services already check the e-mail (254 characters) and the role name, so
+   no new length check was needed for the SQL Server column lengths.
+10. **Dependency patch.** The .NET security release of 2026-12-10 made restore fail on 10.0.15
+    packages, also on `main`. This pull request moves the Microsoft.* packages to 10.0.16, adds the
+    `Microsoft.AspNetCore.App` framework reference to the test projects (it prunes the vulnerable
+    transitive `Microsoft.Extensions.Validation`) and pins `Microsoft.Bcl.Cryptography` 10.0.16 in
+    the test host.
+11. **Package tests.** The packed test packages get the version `99.0.0-packagetest.<time>`:
+    package validation puts the released 0.4.0 baseline into the same NuGet cache, and the host
+    must get the packages of this build.
+

@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The shared framework prunes its own packages (for example Microsoft.Extensions.Validation) from restore. -->
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="coverlet.collector" Version="10.1.1" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="4.0.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+    <!-- UseSqlServer and UseSqlite are in the namespace of AddAdminKit (ADR-0012). -->
+    <Using Include="Microsoft.Extensions.DependencyInjection" />
+  </ItemGroup>
+
+  <!-- ADR-0012: the provider-neutral database suites. -->
+  <ItemGroup>
+    <Compile Include="..\AdminKit.Database.Shared\*.cs" Link="Database\%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\AdminKit.Sqlite\AdminKit.Sqlite.csproj" />
+  </ItemGroup>
+
+</Project>

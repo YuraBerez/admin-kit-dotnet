@@ -37,7 +37,8 @@ internal sealed class AdminEnrollmentService(
     public async Task<byte[]> RestartPendingSecretAsync(Guid adminId, CancellationToken cancellationToken)
     {
         await QueryAsync(
-            c => c.Database.ExecuteSqlAsync($"UPDATE admin.admins SET totp_pending_secret = NULL, version = version + 1 WHERE id = {adminId}", cancellationToken),
+            c => c.Admins.Where(a => a.Id == adminId).ExecuteUpdateAsync(
+                s => s.SetProperty(a => a.TotpPendingSecret, (byte[]?)null).SetProperty(a => a.Version, a => a.Version + 1), cancellationToken),
             cancellationToken).ConfigureAwait(false);
         return await GetOrCreatePendingSecretAsync(adminId, cancellationToken).ConfigureAwait(false);
     }
@@ -58,9 +59,10 @@ internal sealed class AdminEnrollmentService(
 
             // Only replaces the value that was read, so two parallel page loads show one secret.
             var rows = await QueryAsync(
-                c => stored is null
-                    ? c.Database.ExecuteSqlAsync($"UPDATE admin.admins SET totp_pending_secret = {protectedSecret}, version = version + 1 WHERE id = {adminId} AND totp_pending_secret IS NULL", cancellationToken)
-                    : c.Database.ExecuteSqlAsync($"UPDATE admin.admins SET totp_pending_secret = {protectedSecret}, version = version + 1 WHERE id = {adminId} AND totp_pending_secret = {stored}", cancellationToken),
+                c => (stored is null
+                        ? c.Admins.Where(a => a.Id == adminId && a.TotpPendingSecret == null)
+                        : c.Admins.Where(a => a.Id == adminId && a.TotpPendingSecret == stored))
+                    .ExecuteUpdateAsync(s => s.SetProperty(a => a.TotpPendingSecret, protectedSecret).SetProperty(a => a.Version, a => a.Version + 1), cancellationToken),
                 cancellationToken).ConfigureAwait(false);
             if (rows == 1)
             {
@@ -133,25 +135,24 @@ internal sealed class AdminEnrollmentService(
                 await using (context.ConfigureAwait(false))
                 {
                     var rows = pendingNonceHash is null
-                        ? await context.Database.ExecuteSqlAsync(
-                            $"""
-                            UPDATE admin.admins
-                            SET totp_secret = totp_pending_secret, totp_pending_secret = NULL, totp_last_time_step = {step},
-                                mfa_enabled = true, access_failed_count = 0, lockout_end = NULL,
-                                security_stamp = {stamp}, version = version + 1
-                            WHERE id = {adminId} AND totp_pending_secret = {stored} AND security_stamp = {expectedStamp} AND is_active
-                            """,
-                            ct).ConfigureAwait(false)
-                        : await context.Database.ExecuteSqlAsync(
-                            $"""
-                            UPDATE admin.admins
-                            SET totp_secret = totp_pending_secret, totp_pending_secret = NULL, totp_last_time_step = {step},
-                                mfa_enabled = true, access_failed_count = 0, lockout_end = NULL,
-                                pending_sign_in_hash = NULL, pending_sign_in_step = NULL, last_sign_in_at = {now},
-                                security_stamp = {stamp}, version = version + 1
-                            WHERE id = {adminId} AND pending_sign_in_hash = {pendingNonceHash} AND totp_pending_secret = {stored}
-                            """,
-                            ct).ConfigureAwait(false);
+                        ? await context.Admins
+                            .Where(a => a.Id == adminId && a.TotpPendingSecret == stored && a.SecurityStamp == expectedStamp && a.IsActive)
+                            .ExecuteUpdateAsync(
+                                s => s.SetProperty(a => a.TotpSecret, a => a.TotpPendingSecret).SetProperty(a => a.TotpPendingSecret, (byte[]?)null)
+                                    .SetProperty(a => a.TotpLastTimeStep, step).SetProperty(a => a.MfaEnabled, true)
+                                    .SetProperty(a => a.AccessFailedCount, 0).SetProperty(a => a.LockoutEnd, (DateTimeOffset?)null)
+                                    .SetProperty(a => a.SecurityStamp, stamp).SetProperty(a => a.Version, a => a.Version + 1),
+                                ct).ConfigureAwait(false)
+                        : await context.Admins
+                            .Where(a => a.Id == adminId && a.PendingSignInHash == pendingNonceHash && a.TotpPendingSecret == stored)
+                            .ExecuteUpdateAsync(
+                                s => s.SetProperty(a => a.TotpSecret, a => a.TotpPendingSecret).SetProperty(a => a.TotpPendingSecret, (byte[]?)null)
+                                    .SetProperty(a => a.TotpLastTimeStep, step).SetProperty(a => a.MfaEnabled, true)
+                                    .SetProperty(a => a.AccessFailedCount, 0).SetProperty(a => a.LockoutEnd, (DateTimeOffset?)null)
+                                    .SetProperty(a => a.PendingSignInHash, (byte[]?)null).SetProperty(a => a.PendingSignInStep, (string?)null)
+                                    .SetProperty(a => a.LastSignInAt, now)
+                                    .SetProperty(a => a.SecurityStamp, stamp).SetProperty(a => a.Version, a => a.Version + 1),
+                                ct).ConfigureAwait(false);
                     if (rows != 1)
                     {
                         return false;

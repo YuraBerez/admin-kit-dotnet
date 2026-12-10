@@ -14,7 +14,8 @@
     <PackageReference Include="MudBlazor" Version="9.14.0" />
     <!-- ADR-0008: the QR code of the TOTP enrollment; pinned, an update is a reviewed change. -->
     <PackageReference Include="Net.Codecrete.QrCodeGenerator" Version="3.2.1" />
-    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.4" />
+    <!-- ADR-0012: provider-neutral; each provider package (AdminKit.PostgreSql, .SqlServer, .Sqlite) brings its EF Core provider. -->
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" Version="10.0.16" />
   </ItemGroup>
 
   <ItemGroup>
@@ -35,6 +36,12 @@
     <InternalsVisibleTo Include="AdminKit.IntegrationTests" />
     <InternalsVisibleTo Include="AdminKit.DesignHost" />
     <InternalsVisibleTo Include="AdminKit.TestHost" />
+    <!-- ADR-0012: the provider packages implement the internal dialect (same version, exact dependency). -->
+    <InternalsVisibleTo Include="AdminKit.PostgreSql" />
+    <InternalsVisibleTo Include="AdminKit.SqlServer" />
+    <InternalsVisibleTo Include="AdminKit.Sqlite" />
+    <InternalsVisibleTo Include="AdminKit.SqlServer.IntegrationTests" />
+    <InternalsVisibleTo Include="AdminKit.Sqlite.IntegrationTests" />
   </ItemGroup>
 
 </Project>

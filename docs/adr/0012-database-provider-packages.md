@@ -39,9 +39,10 @@ Option 2.
 - SQLite: the database write lock (`BEGIN IMMEDIATE`) in place of row and advisory locks, times as
   `INTEGER` microseconds, the IP as a 16-byte `BLOB`, table prefix `admin_`. The guard triggers
   stop bugs only; SQLite cannot make the audit log immutable. The docs say so.
-- Raw SQL that LINQ can express becomes `ExecuteUpdate` / `ExecuteDelete`. Raw SQL remains only for
-  row locks, the attempt reservation with `RETURNING` / `OUTPUT`, the database clock, locks and
-  rights checks.
+- Raw SQL that LINQ can express becomes `ExecuteUpdate` / `ExecuteDelete`, also the attempt
+  reservation (one conditional `UPDATE`, then a read of the locked row in the same transaction).
+  Raw SQL remains only for row locks, the database clock, locks, the IP range filter and the
+  rights checks, with the table names from the model.
 - The break goes into 0.5.0, with migration steps in the CHANGELOG and the README.
 
 Details: [plan](../plans/database-providers.md).

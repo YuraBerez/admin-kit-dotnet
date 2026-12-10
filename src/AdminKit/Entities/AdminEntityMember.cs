@@ -4,6 +4,7 @@ using System.Reflection;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Microsoft.EntityFrameworkCore;
 
 namespace AdminKit.Entities;
 
@@ -403,12 +404,38 @@ internal static class AdminEntityExpressions
         return Expression.Lambda<Action<object, object?>>(Expression.Block(locals, steps), entity, value).Compile();
     }
 
-    /// <summary>An <c>ILIKE</c> pattern for "contains <paramref name="text"/>": <c>%</c>, <c>_</c> and <c>\</c> are escaped with <c>\</c>.</summary>
+    /// <summary>
+    /// A <c>LIKE</c> pattern for "contains <paramref name="text"/>": <c>\</c>, <c>%</c>, <c>_</c> and <c>[</c>
+    /// are escaped with <c>\</c> (the query gives <c>ESCAPE '\'</c>). SQL Server reads <c>[...]</c> as a
+    /// character class; <c>\[</c> is a literal <c>[</c> on every provider.
+    /// </summary>
     public static string LikePattern(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
-        return "%" + text.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("%", "\\%", StringComparison.Ordinal).Replace("_", "\\_", StringComparison.Ordinal) + "%";
+        return "%" + text.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("%", "\\%", StringComparison.Ordinal)
+            .Replace("_", "\\_", StringComparison.Ordinal).Replace("[", "\\[", StringComparison.Ordinal) + "%";
     }
+
+    /// <summary>
+    /// The "contains" function for a host context: <c>ILIKE</c> on PostgreSQL (found at run time in the
+    /// loaded Npgsql provider, so the core has no reference to it), else <c>LIKE</c>. <c>LIKE</c> is
+    /// case-insensitive on SQL Server with the usual <c>_CI_</c> collation and on SQLite for ASCII.
+    /// </summary>
+    public static MethodInfo LikeMethod(DbContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        return string.Equals(context.Database.ProviderName, NpgsqlProvider, StringComparison.Ordinal) && NpgsqlILike.Value is { } ilike ? ilike : Like;
+    }
+
+    private const string NpgsqlProvider = "Npgsql.EntityFrameworkCore.PostgreSQL";
+
+    private static readonly Type[] LikeParameters = [typeof(DbFunctions), typeof(string), typeof(string), typeof(string)];
+
+    private static readonly MethodInfo Like = typeof(DbFunctionsExtensions).GetMethod(nameof(DbFunctionsExtensions.Like), LikeParameters)!;
+
+    private static readonly Lazy<MethodInfo?> NpgsqlILike = new(() =>
+        Type.GetType("Microsoft.EntityFrameworkCore.NpgsqlDbFunctionsExtensions, Npgsql.EntityFrameworkCore.PostgreSQL", throwOnError: false)
+            ?.GetMethod("ILike", LikeParameters));
 
     /// <summary>The body of <paramref name="lambda"/> with its parameter replaced by <paramref name="parameter"/> (a parameter or any expression of its type).</summary>
     public static Expression Bind(LambdaExpression lambda, Expression parameter) =>

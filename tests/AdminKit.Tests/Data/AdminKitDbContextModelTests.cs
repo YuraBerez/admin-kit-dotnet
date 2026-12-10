@@ -11,8 +11,7 @@ public sealed partial class AdminKitDbContextModelTests : IDisposable
 {
     // No connection is opened: building the model and reading the migrations need no database.
     private readonly AdminKitDbContext _context = new(AdminKitDbContextOptions.Create(
-        b => b.UseNpgsql("Host=localhost;Database=model_test", AdminKitDbContextOptions.ConfigureNpgsql),
-        loggerFactory: null));
+        PostgreSqlDialect.Instance, "Host=localhost;Database=model_test", loggerFactory: null));
 
     [GeneratedRegex("^[a-z][a-z0-9_]*$")]
     private static partial Regex SnakeCase();

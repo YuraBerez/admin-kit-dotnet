@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <Description>SQL Server 2019 and later and Azure SQL Database for AdminKit: the dialect (UPDLOCK row locks, application locks, the audit guard triggers, the permission checks and grants) and the AdminKit migrations for SQL Server.</Description>
+    <RootNamespace>AdminKit</RootNamespace>
+    <PackageTags>$(PackageTags);sqlserver;azure-sql</PackageTags>
+    <ExactProjectReferenceVersions>true</ExactProjectReferenceVersions>
+    <!-- First release: no package validation baseline (Directory.Build.targets). -->
+    <AdminKitFirstRelease>true</AdminKitFirstRelease>
+  </PropertyGroup>
+
+  <!-- The core is a Razor class library on ASP.NET Core; the shared framework also prunes its packages from restore. -->
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <!-- ADR-0012: the core with an exact version (Directory.Build.targets), because this package uses
+       its internal dialect seam; and the EF Core provider, because AdminKit makes its own context. -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.16" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\AdminKit\AdminKit.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="AdminKit.Tests" />
+    <InternalsVisibleTo Include="AdminKit.SqlServer.IntegrationTests" />
+    <InternalsVisibleTo Include="AdminKit.DesignHost" />
+  </ItemGroup>
+
+</Project>

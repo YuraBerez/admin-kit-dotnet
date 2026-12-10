@@ -4,15 +4,23 @@
     <Description>Host for the AdminKit integration tests. The setting Scenario selects its pipeline. Not packed.</Description>
   </PropertyGroup>
 
+  <!-- The shared framework prunes its own packages (for example Microsoft.Extensions.Validation) from restore. -->
   <ItemGroup>
-    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.15" />
-    <PackageReference Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" Version="10.0.15" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.16" />
+    <!-- Transitive through Microsoft.IdentityModel.Tokens; the patched version (GHSA-jhxf-6qff-p2jg). -->
+    <PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
+    <PackageReference Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" Version="10.0.16" />
     <!-- Test only: the EF Core catalog store on PostgreSQL (AdminKit:Billing = ef). AdminKit never references it. -->
     <PackageReference Include="StoreBilling.Entitlements.EntityFrameworkCore" Version="0.3.0" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\AdminKit\AdminKit.csproj" />
+    <ProjectReference Include="..\..\src\AdminKit.PostgreSql\AdminKit.PostgreSql.csproj" />
     <ProjectReference Include="..\..\src\AdminKit.Identity\AdminKit.Identity.csproj" />
     <ProjectReference Include="..\..\src\AdminKit.StoreBilling\AdminKit.StoreBilling.csproj" />
     <ProjectReference Include="..\AdminKit.TestModule\AdminKit.TestModule.csproj" />

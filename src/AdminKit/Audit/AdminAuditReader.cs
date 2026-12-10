@@ -138,15 +138,13 @@ internal sealed class AdminAuditReader(
     internal static IQueryable<Row> PageQuery(AdminKitDbContext context, AdminAuditPageRequest request, DateTimeOffset now)
     {
         var entries = context.AuditEntries.AsNoTracking();
-        var query = Filter(entries, entries, request.Filter, now);
+        var query = Filter(context, entries, entries, request.Filter, now);
 
         if (request.Cursor is { } cursor)
         {
             var at = cursor.OccurredAt.ToUniversalTime();
             var id = cursor.Id;
-            query = request.Direction == AdminAuditDirection.Newer
-                ? query.Where(e => EF.Functions.GreaterThan(ValueTuple.Create(e.OccurredAt, e.Id), ValueTuple.Create(at, id)))
-                : query.Where(e => EF.Functions.LessThan(ValueTuple.Create(e.OccurredAt, e.Id), ValueTuple.Create(at, id)));
+            query = query.Where(context.Dialect.AuditCursor(at, id, request.Direction == AdminAuditDirection.Newer));
         }
 
         query = request.Direction == AdminAuditDirection.Newer
@@ -159,7 +157,7 @@ internal sealed class AdminAuditReader(
     }
 
     private static IQueryable<AdminAuditEntryRow> Filter(
-        IQueryable<AdminAuditEntryRow> query, IQueryable<AdminAuditEntryRow> entries, AdminAuditFilter filter, DateTimeOffset now)
+        AdminKitDbContext context, IQueryable<AdminAuditEntryRow> query, IQueryable<AdminAuditEntryRow> entries, AdminAuditFilter filter, DateTimeOffset now)
     {
         if (filter.From is { } from)
         {
@@ -210,6 +208,7 @@ internal sealed class AdminAuditReader(
 
         // An IPv4 filter also matches the IPv4-mapped IPv6 form (::ffff:a.b.c.d): rows written before the
         // writer mapped them to IPv4 keep that form, and PostgreSQL inet does not treat them as equal.
+        // (SQL Server and SQLite store both forms as the same 16 bytes.)
         var v4 = filter.Ip?.Address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork;
         if (filter.Ip is { Prefix: null } ip)
         {
@@ -219,10 +218,7 @@ internal sealed class AdminAuditReader(
         }
         else if (filter.Ip is { Prefix: { } prefix } network)
         {
-            var cidr = new System.Net.IPNetwork(network.Address, prefix);
-            var mapped = v4 ? new System.Net.IPNetwork(network.Address.MapToIPv6(), prefix + AdminAuditIpFilter.MappedPrefix) : cidr;
-            query = query.Where(e => e.Ip != null
-                && (EF.Functions.ContainedByOrEqual(e.Ip, cidr) || EF.Functions.ContainedByOrEqual(e.Ip, mapped)));
+            query = context.Dialect.WhereIpIn(context, query, new System.Net.IPNetwork(network.Address, prefix));
         }
 
         switch (filter.Outcome)

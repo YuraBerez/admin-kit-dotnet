@@ -139,7 +139,7 @@ public sealed class AuditWriteTests(PostgresFixture postgres) : IClassFixture<Po
     {
         var db = await postgres.CreateDatabaseAsync();
         Assert.Equal(0, (await AdminKitHosts.RunAsync(o => o.UseNpgsql(db), "admin-kit", "migrate")).ExitCode);
-        await using var context = new AdminKitDbContext(AdminKitDbContextOptions.Create(b => b.UseNpgsql(db, AdminKitDbContextOptions.ConfigureNpgsql), null));
+        await using var context = new AdminKitDbContext(AdminKitDbContextOptions.Create(PostgreSqlDialect.Instance, db, null));
         var migrations = context.Database.GetMigrations().ToList();
         var before = migrations[migrations.FindIndex(m => m.EndsWith("_Audit", StringComparison.Ordinal)) - 1];
 

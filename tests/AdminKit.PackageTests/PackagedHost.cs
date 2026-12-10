@@ -15,7 +15,22 @@ public sealed class PackagedHost : IAsyncLifetime
     private readonly string _work = Path.Combine(Path.GetTempPath(), "adminkit-package-test-" + Guid.NewGuid().ToString("N"));
     private string _version = string.Empty;
 
+    /// <summary>The provider names of <see cref="BuildAsync"/>.</summary>
+    public const string PostgreSql = "postgresql";
+
+    /// <summary>SQL Server.</summary>
+    public const string SqlServer = "sqlserver";
+
+    /// <summary>SQLite.</summary>
+    public const string Sqlite = "sqlite";
+
     private static readonly TimeSpan CommandTimeout = TimeSpan.FromMinutes(5);
+
+    // A version that no release has: package validation puts the released baseline in the same NuGet
+    // cache, and the host must get the packages of this build.
+    private static readonly string TestVersion = "99.0.0-packagetest." + DateTime.UtcNow.ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture);
+
+    private static readonly string[] Projects = ["AdminKit.Abstractions", "AdminKit", "AdminKit.PostgreSql", "AdminKit.SqlServer", "AdminKit.Sqlite"];
 
     private string Feed => Path.Combine(_work, "feed");
 
@@ -28,27 +43,25 @@ public sealed class PackagedHost : IAsyncLifetime
         // restore, bin and obj never touch (or race) the other test assemblies.
         var copy = Path.Combine(_work, "source");
         var root = FindRepositoryRoot();
-        foreach (var file in new[] { "Directory.Build.props", "global.json", "README.md", ".editorconfig" })
+        foreach (var file in new[] { "Directory.Build.props", "Directory.Build.targets", "global.json", "README.md", ".editorconfig" })
         {
             Directory.CreateDirectory(copy);
             File.Copy(Path.Combine(root, file), Path.Combine(copy, file));
         }
 
-        foreach (var project in new[] { "AdminKit.Abstractions", "AdminKit" })
+        foreach (var project in Projects)
         {
             CopySource(Path.Combine(root, "src", project), Path.Combine(copy, "src", project));
         }
 
-        foreach (var project in new[] { "AdminKit.Abstractions", "AdminKit" })
+        foreach (var project in Projects)
         {
-            var pack = await RunAsync(copy, "dotnet", ["pack", Path.Combine("src", project), "-c", "Release", "-nodeReuse:false", "--disable-build-servers", "-o", Feed]);
+            var pack = await RunAsync(copy, "dotnet", ["pack", Path.Combine("src", project), "-c", "Release", "-nodeReuse:false", "--disable-build-servers", "-o", Feed, $"-p:Version={TestVersion}"]);
             Assert.True(pack.ExitCode == 0, pack.Output);
         }
 
-        var nupkg = Directory.GetFiles(Feed, "AdminKit.*.nupkg")
-            .Select(Path.GetFileName)
-            .Single(f => !f!.StartsWith("AdminKit.Abstractions.", StringComparison.Ordinal))!;
-        _version = nupkg["AdminKit.".Length..^".nupkg".Length];
+        var nupkg = Path.GetFileName(Directory.GetFiles(Feed, "AdminKit.Abstractions.*.nupkg").Single());
+        _version = nupkg["AdminKit.Abstractions.".Length..^".nupkg".Length];
     }
 
     public Task DisposeAsync()
@@ -65,9 +78,20 @@ public sealed class PackagedHost : IAsyncLifetime
         return Task.CompletedTask;
     }
 
-    /// <summary>Builds a host that has no Razor components. <paramref name="projectBody"/> goes into its project file.</summary>
-    public async Task<(string Dir, string BuildOutput)> BuildAsync(string name, string projectBody)
+    /// <summary>
+    /// Builds a host that has no Razor components. <paramref name="projectBody"/> goes into its project
+    /// file. The host references <c>AdminKit</c> and the package of <paramref name="provider"/>. The
+    /// PostgreSQL <c>Program.cs</c> is the one of 0.4.0 (no <c>using AdminKit;</c>): its build is the test
+    /// that a PostgreSQL host only adds a package (ADR-0012).
+    /// </summary>
+    public async Task<(string Dir, string BuildOutput)> BuildAsync(string name, string projectBody, string provider = PostgreSql)
     {
+        var (package, method) = provider switch
+        {
+            PostgreSql => ("AdminKit.PostgreSql", "UseNpgsql"),
+            SqlServer => ("AdminKit.SqlServer", "UseSqlServer"),
+            _ => ("AdminKit.Sqlite", "UseSqlite"),
+        };
         var dir = Path.Combine(_work, name);
         Directory.CreateDirectory(dir);
         await File.WriteAllTextAsync(Path.Combine(dir, "nuget.config"), $"""
@@ -93,6 +117,7 @@ public sealed class PackagedHost : IAsyncLifetime
               </PropertyGroup>
               <ItemGroup>
                 <PackageReference Include="AdminKit" Version="{_version}" />
+                <PackageReference Include="{package}" Version="{_version}" />
               </ItemGroup>
             </Project>
             """);
@@ -110,7 +135,7 @@ public sealed class PackagedHost : IAsyncLifetime
             var app = builder.Build();
             app.MapAdminKit("/admin");
             app.Run();
-            """);
+            """.Replace("o.UseNpgsql(", $"o.{method}(", StringComparison.Ordinal));
 
         var build = await RunAsync(dir, "dotnet", ["build", "-c", "Release", "-nodeReuse:false", "--disable-build-servers"]);
         Assert.True(build.ExitCode == 0, build.Output);

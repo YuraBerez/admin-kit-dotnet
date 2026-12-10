@@ -4,7 +4,6 @@ using AdminKit.Data;
 using AdminKit.Roles;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
-using Npgsql;
 
 namespace AdminKit.Accounts;
 
@@ -282,7 +281,7 @@ internal sealed class AdminManagementService(
                 return true;
             }, cancellationToken).ConfigureAwait(false);
         }
-        catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+        catch (DbUpdateException ex) when (AdminDbErrors.Classify(ex) == AdminDbError.Unique)
         {
             // A parallel invitation for the same email.
             throw new AdminAccountException(AdminAccountError.Concurrency, "Another invitation for this email was created at the same time.", ex);

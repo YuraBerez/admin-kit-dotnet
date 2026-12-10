@@ -61,8 +61,8 @@ internal sealed partial class AdminCodeRoleSync(
     public const string Actor = "system:role-sync";
 
     /// <summary>
-    /// The key of the transaction-level advisory lock of the sync: the ASCII text "AdmnKitR" as a
-    /// 64-bit integer. It never changes, so that every AdminKit version takes the same lock.
+    /// The key of the transaction-level lock of the sync (<see cref="AdminLock.CodeRoles"/>): the ASCII
+    /// text "AdmnKitR" as a 64-bit integer. It never changes, so that every AdminKit version takes the same lock.
     /// </summary>
     internal const long LockKey = 0x41646D6E4B697452;
 
@@ -217,7 +217,7 @@ internal sealed partial class AdminCodeRoleSync(
         var context = await factory.CreateAsync(cancellationToken).ConfigureAwait(false);
         await using (context.ConfigureAwait(false))
         {
-            await context.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock({LockKey})", cancellationToken).ConfigureAwait(false);
+            await AdminKitDataSource.DialectOf(options.Value).LockTransactionAsync(context, AdminLock.CodeRoles, cancellationToken).ConfigureAwait(false);
 
             var declared = options.Value.CodeRoles;
             var hash = Hash(declared);

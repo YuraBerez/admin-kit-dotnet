@@ -115,8 +115,7 @@ public sealed class RolesMigrationTests(PostgresFixture postgres) : IClassFixtur
         Assert.Empty(await context.Database.GetPendingMigrationsAsync());
     }
 
-    private static AdminKitDbContext Context(string db) => new(AdminKitDbContextOptions.Create(
-        b => b.UseNpgsql(db, AdminKitDbContextOptions.ConfigureNpgsql), loggerFactory: null));
+    private static AdminKitDbContext Context(string db) => new(AdminKitDbContextOptions.Create(PostgreSqlDialect.Instance, db, loggerFactory: null));
 
     private static Task Insert(string db, string name, string kind) => Sql.ExecAsync(db, """
         INSERT INTO admin.roles (id, name, normalized_name, kind, created_at, updated_at, updated_by, version)
