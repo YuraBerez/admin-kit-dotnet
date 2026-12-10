@@ -11,7 +11,7 @@ public sealed record AdminFileEntry(AdminFilePath Path, bool IsFolder, long? Siz
 /// <summary>One page of a folder listing.</summary>
 /// <param name="Entries">The entries of the page: folders first, then files.</param>
 /// <param name="Continuation">The token of the next page, or null for the last page.</param>
-/// <param name="SkippedCount">The number of entries of this page that the store skipped because their names are not valid paths.</param>
+/// <param name="SkippedCount">The number of entries that the store skipped on this page because their names are not valid paths. Each skipped entry is counted on exactly one page of a listing, so the sum over the pages is the number of hidden entries.</param>
 public sealed record AdminFilePage(IReadOnlyList<AdminFileEntry> Entries, string? Continuation, int SkippedCount);
 
 /// <summary>A file to write.</summary>

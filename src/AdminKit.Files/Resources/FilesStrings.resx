@@ -160,4 +160,7 @@
   <data name="FilesErrUnavailable" xml:space="preserve">
     <value>The file store is not reachable.</value>
   </data>
+  <data name="FilesForbidden" xml:space="preserve">
+    <value>You do not have permission for this action.</value>
+  </data>
 </root>

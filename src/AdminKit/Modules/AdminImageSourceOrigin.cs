@@ -46,7 +46,7 @@ internal static class AdminImageSourceOrigin
             return false;
         }
 
-        var loopback = host is "localhost" or "[::1]" || host.StartsWith("127.", StringComparison.Ordinal);
+        var loopback = IsLoopbackHost(host);
         if (scheme == "http" && !loopback)
         {
             return false;
@@ -54,6 +54,19 @@ internal static class AdminImageSourceOrigin
 
         normalized = port is null ? $"{scheme}://{host}" : $"{scheme}://{host}:{port}";
         return true;
+    }
+
+    // The exact name localhost, or an IP address that is a loopback address. A name that only
+    // starts with 127. (for example 127.evil.example) is a normal host name.
+    private static bool IsLoopbackHost(string host)
+    {
+        if (host == "localhost")
+        {
+            return true;
+        }
+
+        var literal = host.StartsWith('[') ? host[1..^1] : host;
+        return IPAddress.TryParse(literal, out var address) && IPAddress.IsLoopback(address);
     }
 
     private static bool TrySplitAuthority(string authority, out string host, out string? port)

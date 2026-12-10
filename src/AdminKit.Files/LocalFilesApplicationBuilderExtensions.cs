@@ -1,7 +1,6 @@
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.StaticFiles;
-using Microsoft.Extensions.FileProviders;
 
 namespace AdminKit;
 
@@ -13,7 +12,7 @@ public static class LocalFilesApplicationBuilderExtensions
     /// <see cref="AdminFilesOptions.PublicBaseUrl"/> can point to it. Call it before <c>MapAdminKit</c>.
     /// The files need no admin cookie. The response has <c>X-Content-Type-Options: nosniff</c> and
     /// <c>Content-Security-Policy: default-src 'none'; sandbox</c>, a content type from the supported
-    /// table only (an unknown extension is 404), no directory listing, and no link following. The
+    /// table only (an unknown extension is 404), no directory listing, and no link following (a file, or a directory above it, that is a symbolic link or a reparse point is 404). The
     /// store's temp folder and every path that starts with a dot return 404.
     /// </summary>
     /// <param name="app">The application.</param>
@@ -51,7 +50,7 @@ public static class LocalFilesApplicationBuilderExtensions
         });
         return app.UseStaticFiles(new StaticFileOptions
         {
-            FileProvider = new PhysicalFileProvider(root, Microsoft.Extensions.FileProviders.Physical.ExclusionFilters.Hidden | Microsoft.Extensions.FileProviders.Physical.ExclusionFilters.System),
+            FileProvider = new Files.RegularFilesFileProvider(root),
             RequestPath = prefix,
             ContentTypeProvider = contentTypes,
             ServeUnknownFileTypes = false,

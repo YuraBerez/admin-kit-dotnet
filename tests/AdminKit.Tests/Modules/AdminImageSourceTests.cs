@@ -11,6 +11,8 @@ public sealed class AdminImageSourceTests
     [InlineData("HTTPS://CDN.Example.COM:8443", "https://cdn.example.com:8443")]
     [InlineData("http://localhost:9000", "http://localhost:9000")]
     [InlineData("http://127.0.0.1:10000", "http://127.0.0.1:10000")]
+    [InlineData("http://127.0.0.2", "http://127.0.0.2")]
+    [InlineData("http://[::1]:9000", "http://[::1]:9000")]
     [InlineData("https://[2001:db8::1]:8443", "https://[2001:db8::1]:8443")]
     public void An_origin_is_accepted_and_normalized(string origin, string expected) =>
         Assert.Equal(expected, AdminImageSourceOrigin.Normalize(origin));
@@ -30,6 +32,11 @@ public sealed class AdminImageSourceTests
     [InlineData("https://a.example.com:99999")]
     [InlineData("https://a.example.com:")]
     [InlineData("http://cdn.example.com")]
+    [InlineData("http://127.evil.example")]
+    [InlineData("http://127.0.0.1.evil.example")]
+    [InlineData("http://localhost.evil.example")]
+    [InlineData("http://10.0.0.1")]
+    [InlineData("http://[2001:db8::1]")]
     [InlineData("javascript:alert(1)")]
     [InlineData("data:")]
     [InlineData("ftp://a.example.com")]

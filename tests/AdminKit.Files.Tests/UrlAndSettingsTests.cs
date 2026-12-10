@@ -20,6 +20,8 @@ public sealed class UrlAndSettingsTests
     [InlineData("https://cdn.example.com/#a")]
     [InlineData("https://user:pw@cdn.example.com")]
     [InlineData("ftp://cdn.example.com")]
+    [InlineData("http://127.evil.example")]
+    [InlineData("http://localhost.evil.example/files")]
     public void A_base_url_that_is_not_allowed_gives_null(string? value) =>
         Assert.Null(PublicUrlBuilder.NormalizeBase(value));
 

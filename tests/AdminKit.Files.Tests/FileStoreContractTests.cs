@@ -198,6 +198,36 @@ public abstract class FileStoreContractTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Skipped_keys_are_counted_once_over_all_pages_of_a_listing()
+    {
+        foreach (var name in new[] { "a.png", "b.png", "c.png" })
+        {
+            await Store.PutAsync(Request(name), default);
+        }
+
+        await PutForeignAsync("Bad One.PNG");
+        await PutForeignAsync("Bad Two.PNG");
+
+        var counts = new List<int>();
+        var seen = new List<string>();
+        string? token = null;
+        var pages = 0;
+        do
+        {
+            var page = await Store.ListAsync(null, token, 2, default);
+            counts.Add(page.SkippedCount);
+            seen.AddRange(page.Entries.Select(e => e.Path.Value));
+            token = page.Continuation;
+            pages++;
+        }
+        while (token is not null && pages < 10);
+
+        Assert.Equal(["a.png", "b.png", "c.png"], seen);
+        Assert.Equal(2, counts.Sum());
+        Assert.Equal(0, counts[0]);
+    }
+
+    [Fact]
     public async Task The_default_path_is_refused()
     {
         var error = await Assert.ThrowsAsync<AdminFileStoreException>(() => Store.DeleteAsync(default, default));

@@ -4,17 +4,22 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace AdminKit.Files.Tests;
 
 /// <summary>An authorization that grants a fixed set of permissions.</summary>
-internal sealed class FakeAccess(params string[] granted) : IAdminAuthorization
+internal sealed class FakeAccess(params string[] initial) : IAdminAuthorization
 {
+    private readonly HashSet<string> _granted = [.. initial];
+
     public List<string> Checked { get; } = [];
 
+    /// <summary>Removes a permission, as a role change does while the page is open.</summary>
+    public void Revoke(string permission) => _granted.Remove(permission);
+
     public Task<bool> HasPermissionAsync(string permission, CancellationToken cancellationToken = default) =>
-        Task.FromResult(granted.Contains(permission));
+        Task.FromResult(_granted.Contains(permission));
 
     public Task EnsurePermissionAsync(string permission, CancellationToken cancellationToken = default)
     {
         Checked.Add(permission);
-        return granted.Contains(permission)
+        return _granted.Contains(permission)
             ? Task.CompletedTask
             : throw new AdminForbiddenException(permission, AdminForbiddenReason.MissingPermission);
     }

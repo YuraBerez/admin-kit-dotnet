@@ -718,6 +718,13 @@ Where the code differs from sections 1 to 17, and what the build showed.
   `/uploads`; `AdminKit:FilesPublicBaseUrl` and `AdminKit:FilesMaxMegabytes` set the URL and the
   limit. `SignInHost.CreateAsync` has a new optional `kestrelPort`, so a test knows the origin
   before the host starts.
+- **Review fixes.** The public server uses `RegularFilesFileProvider` (no link of any kind is
+  followed, resolved below the real root). `AdminFilePage.SkippedCount` is counted once, on the page
+  where the listing passes the entry; the local store counts its skipped entries on the last page, and
+  the page sums the counts of the pages. The loopback test of `AddImageSource` parses the host
+  (`localhost` or a loopback IP address). A permission that is removed while the page is open gives
+  the text "You do not have permission for this action." in the list, the folder form, the delete
+  panel and the upload rows, and the page reads its permissions again.
 - **Packed-host test, Azure and S3** stay in PR 4, PR 2 and PR 3.
 
 ## Revision log

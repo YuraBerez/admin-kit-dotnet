@@ -199,6 +199,11 @@ public sealed class FilesHostTests(PostgresFixture postgres) : IClassFixture<Pos
         await File.WriteAllBytesAsync(Path.Combine(_root, "page.html"), "<script>alert(1)</script>"u8.ToArray());
         await File.WriteAllBytesAsync(Path.Combine(_root, "image.svg"), "<svg xmlns='http://www.w3.org/2000/svg'/>"u8.ToArray());
         Directory.CreateDirectory(Path.Combine(_root, "folder"));
+        var outside = Path.Combine(Path.GetTempPath(), "adminkit-files-it-outside-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(outside);
+        await File.WriteAllTextAsync(Path.Combine(outside, "secret.json"), "{\"key\":\"secret\"}");
+        File.CreateSymbolicLink(Path.Combine(_root, "x.json"), Path.Combine(outside, "secret.json"));
+        Directory.CreateSymbolicLink(Path.Combine(_root, "linked"), outside);
         await using var host = await SignInHost.CreateAsync(
             postgres,
             extra: new Dictionary<string, string?> { ["AdminKit:Files"] = _root });
@@ -210,12 +215,15 @@ public sealed class FilesHostTests(PostgresFixture postgres) : IClassFixture<Pos
         Assert.Equal("text/plain", text.Content.Headers.ContentType!.MediaType);
         Assert.Equal("attachment", text.Content.Headers.ContentDisposition!.DispositionType);
         Assert.Equal("nosniff", text.Headers.GetValues("X-Content-Type-Options").Single());
-        foreach (var path in new[] { "/uploads/.tmp/partial", "/uploads/page.html", "/uploads/image.svg", "/uploads/folder", "/uploads/folder/", "/uploads/", "/uploads/%2e%2e/appsettings.json", "/uploads/..%2f..%2fetc/passwd", "/uploads/.hidden" })
+        foreach (var path in new[] { "/uploads/.tmp/partial", "/uploads/page.html", "/uploads/image.svg", "/uploads/folder", "/uploads/folder/", "/uploads/", "/uploads/%2e%2e/appsettings.json", "/uploads/..%2f..%2fetc/passwd", "/uploads/.hidden", "/uploads/x.json", "/uploads/linked/secret.json" })
         {
             using var response = await client.GetAsync(path);
             Assert.True(response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.BadRequest or HttpStatusCode.Redirect or HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden, $"{path}: {(int)response.StatusCode}");
             Assert.NotEqual(HttpStatusCode.OK, response.StatusCode);
+            Assert.DoesNotContain("secret", await response.Content.ReadAsStringAsync(), StringComparison.Ordinal);
         }
+
+        Directory.Delete(outside, recursive: true);
     }
 
     [Fact]

@@ -139,6 +139,22 @@ public sealed partial class FilesPage
             _canRetry = e.Error is FilesError.Unavailable;
             return false;
         }
+        catch (AdminForbiddenException)
+        {
+            await DeniedAsync();
+            return false;
+        }
+    }
+
+    // A permission can be removed while the page is open. Show the text, and read the permissions again.
+    private async Task DeniedAsync()
+    {
+        _error = ErrorText(FilesError.Forbidden);
+        _canRetry = false;
+        _preview = null;
+        _delete = null;
+        _canUpload = await Access.HasPermissionAsync(FilesPermissions.Upload, _disposed.Token);
+        _canDelete = await Access.HasPermissionAsync(FilesPermissions.Delete, _disposed.Token);
     }
 
     private async Task CreateFolderAsync()
@@ -154,6 +170,10 @@ public sealed partial class FilesPage
         {
             _error = ErrorText(e.Error);
             _canRetry = false;
+        }
+        catch (AdminForbiddenException)
+        {
+            await DeniedAsync();
         }
     }
 
@@ -193,6 +213,10 @@ public sealed partial class FilesPage
         {
             _error = ErrorText(e.Error);
             _canRetry = false;
+        }
+        catch (AdminForbiddenException)
+        {
+            await DeniedAsync();
         }
     }
 
@@ -270,7 +294,7 @@ public sealed partial class FilesPage
         catch (AdminForbiddenException)
         {
             row.Status = UploadStatus.Failed;
-            row.Failure = FilesError.AccessDenied;
+            row.Failure = FilesError.Forbidden;
         }
 
         StateHasChanged();
@@ -349,6 +373,7 @@ public sealed partial class FilesPage
         FilesError.NotFound => L["FilesErrNotFound"],
         FilesError.NotEmpty => L["FilesErrNotEmpty"],
         FilesError.AccessDenied => L["FilesErrAccess"],
+        FilesError.Forbidden => L["FilesForbidden"],
         FilesError.Invalid => L["FilesErrInvalid"],
         _ => L["FilesErrUnavailable"],
     };

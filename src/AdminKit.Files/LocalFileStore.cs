@@ -109,7 +109,8 @@ internal sealed class LocalFileStore : IAdminFileStore
             }
 
             var next = more && page.Count > 0 ? (page[^1].IsFolder ? "d" : "f") + page[^1].Path.Name : null;
-            return new AdminFilePage(page, next, skipped);
+            // A skipped entry has no place in the order, so it is counted once, on the last page.
+            return new AdminFilePage(page, next, more ? 0 : skipped);
         });
     }
 

@@ -89,7 +89,7 @@ A public URL needs a server.
 
 **Local store.** `UseAdminLocalFiles(requestPath, rootDirectory)` serves the directory. It sets
 `X-Content-Type-Options: nosniff` and `Content-Security-Policy: default-src 'none'; sandbox`, serves
-only the types of the table, serves no directory listing, and returns 404 for a dot path (the
+only the types of the table, serves no directory listing, serves only regular files (a file, or a directory above it, that is a symbolic link or a reparse point gives 404), and returns 404 for a dot path (the
 `.tmp` folder of the store). Give the process write access to the directory only.
 The directory must be on a file system that supports exclusive create (every local file system
 does; some network file systems do not).

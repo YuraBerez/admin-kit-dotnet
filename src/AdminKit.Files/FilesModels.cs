@@ -14,6 +14,7 @@ internal enum FilesError
     NameNotUsable,
     UploadInterrupted,
     NameTaken,
+    Forbidden,
 }
 
 /// <summary>A refused or failed operation. It has no message text for the user: the page maps <see cref="Error"/>.</summary>

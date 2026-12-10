@@ -15,6 +15,7 @@ public sealed class FilesPageTests : BunitContext, IDisposable
     private readonly string _temp = Path.Combine(Path.GetTempPath(), "adminkit-files-page-" + Guid.NewGuid().ToString("N"));
     private readonly MemoryStore _store = new();
     private readonly RecordingAudit _audit = new();
+    private FakeAccess _access = new();
 
     public FilesPageTests()
     {
@@ -42,7 +43,11 @@ public sealed class FilesPageTests : BunitContext, IDisposable
         }
     }
 
-    private void Grant(params string[] permissions) => Services.AddSingleton<IAdminAuthorization>(new FakeAccess(permissions));
+    private void Grant(params string[] permissions)
+    {
+        _access = new FakeAccess(permissions);
+        Services.AddSingleton<IAdminAuthorization>(_access);
+    }
 
     private static Func<Stream> Open(byte[] bytes) => () => new MemoryStream(bytes);
 
@@ -376,5 +381,82 @@ public sealed class FilesPageTests : BunitContext, IDisposable
         Assert.DoesNotContain(".svg", accept, StringComparison.Ordinal);
         Assert.DoesNotContain(".html", accept, StringComparison.Ordinal);
         Assert.DoesNotContain(".zip", accept, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_delete_permission_removed_while_the_page_is_open_shows_the_permission_text_and_hides_delete()
+    {
+        await SeedAsync("a.png", Samples.Png);
+        var page = RenderPage();
+        page.Find(".adminkit-files-delete-button").Click();
+        _access.Revoke(FilesPermissions.Delete);
+
+        page.Find(".adminkit-files-delete-confirm").Click();
+
+        page.WaitForAssertion(() =>
+        {
+            Assert.Contains("You do not have permission for this action.", page.Find(".adminkit-files-error").TextContent, StringComparison.Ordinal);
+            Assert.Empty(page.FindAll(".adminkit-files-delete-button"));
+            Assert.Empty(page.FindAll(".adminkit-files-delete"));
+        });
+        Assert.Single(_store.Files);
+    }
+
+    [Fact]
+    public void An_upload_permission_removed_while_the_page_is_open_shows_the_text_for_a_folder_and_for_a_file()
+    {
+        var page = RenderPage();
+        page.Find(".adminkit-files-new-folder").Click();
+        page.Find(".adminkit-files-folder-name input").Input("docs");
+        _access.Revoke(FilesPermissions.Upload);
+
+        page.Find(".adminkit-files-folder-create").Click();
+
+        page.WaitForAssertion(() =>
+        {
+            Assert.Contains("You do not have permission for this action.", page.Find(".adminkit-files-error").TextContent, StringComparison.Ordinal);
+            Assert.Empty(page.FindAll(".adminkit-files-input"));
+        });
+        Assert.Empty(_store.Folders);
+    }
+
+    [Fact]
+    public void A_file_upload_after_the_permission_was_removed_shows_the_text_in_its_row()
+    {
+        var page = RenderPage();
+        _access.Revoke(FilesPermissions.Upload);
+
+        Upload(page, ("a.png", Samples.Png));
+
+        page.WaitForAssertion(() => Assert.Contains("You do not have permission for this action.", page.Find(".adminkit-files-uploads").TextContent, StringComparison.Ordinal));
+        Assert.Empty(_store.Files);
+    }
+
+    [Fact]
+    public async Task A_view_permission_removed_while_the_page_is_open_shows_the_text_when_the_list_loads_again()
+    {
+        await SeedAsync("a.png", Samples.Png);
+        _store.NextToken = "t";
+        var page = RenderPage();
+        _access.Revoke(FilesPermissions.View);
+
+        page.Find(".adminkit-files-more").Click();
+
+        page.WaitForAssertion(() => Assert.Contains("You do not have permission for this action.", page.Find(".adminkit-files-error").TextContent, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task The_hidden_count_is_summed_over_the_pages_of_a_listing()
+    {
+        await SeedAsync("a.png", Samples.Png);
+        _store.NextToken = "t";
+        _store.Skipped = 1;
+        var page = RenderPage();
+        _store.NextToken = null;
+        _store.Skipped = 2;
+
+        page.Find(".adminkit-files-more").Click();
+
+        page.WaitForAssertion(() => Assert.Contains("3 items are hidden", page.Find(".adminkit-files-hidden").TextContent, StringComparison.Ordinal));
     }
 }
