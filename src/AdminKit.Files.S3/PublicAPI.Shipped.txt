@@ -1,1 +1,27 @@
 #nullable enable
+AdminKit.AdminFilesBuilderS3Extensions
+AdminKit.AdminS3FilesOptions
+AdminKit.AdminS3FilesOptions.AccessKey.get -> string?
+AdminKit.AdminS3FilesOptions.AccessKey.set -> void
+AdminKit.AdminS3FilesOptions.AdminS3FilesOptions() -> void
+AdminKit.AdminS3FilesOptions.Bucket.get -> string?
+AdminKit.AdminS3FilesOptions.Bucket.set -> void
+AdminKit.AdminS3FilesOptions.ClientFactory.get -> System.Func<System.IServiceProvider!, Amazon.S3.IAmazonS3!>?
+AdminKit.AdminS3FilesOptions.ClientFactory.set -> void
+AdminKit.AdminS3FilesOptions.ConditionalWrites.get -> bool
+AdminKit.AdminS3FilesOptions.ConditionalWrites.set -> void
+AdminKit.AdminS3FilesOptions.ForcePathStyle.get -> bool
+AdminKit.AdminS3FilesOptions.ForcePathStyle.set -> void
+AdminKit.AdminS3FilesOptions.KeyPrefix.get -> string?
+AdminKit.AdminS3FilesOptions.KeyPrefix.set -> void
+AdminKit.AdminS3FilesOptions.MaxErrorRetry.get -> int
+AdminKit.AdminS3FilesOptions.MaxErrorRetry.set -> void
+AdminKit.AdminS3FilesOptions.Region.get -> string?
+AdminKit.AdminS3FilesOptions.Region.set -> void
+AdminKit.AdminS3FilesOptions.SecretKey.get -> string?
+AdminKit.AdminS3FilesOptions.SecretKey.set -> void
+AdminKit.AdminS3FilesOptions.ServiceUrl.get -> string?
+AdminKit.AdminS3FilesOptions.ServiceUrl.set -> void
+AdminKit.AdminS3FilesOptions.Timeout.get -> System.TimeSpan
+AdminKit.AdminS3FilesOptions.Timeout.set -> void
+static AdminKit.AdminFilesBuilderS3Extensions.UseS3(this AdminKit.AdminFilesBuilder! builder, System.Action<AdminKit.AdminS3FilesOptions!>! configure) -> AdminKit.AdminFilesBuilder!

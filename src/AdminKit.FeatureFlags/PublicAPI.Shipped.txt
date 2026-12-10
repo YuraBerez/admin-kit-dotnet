@@ -1,1 +1,107 @@
 #nullable enable
+AdminKit.AdminFeatureFlagChange
+AdminKit.AdminFeatureFlagChange.IsReset.get -> bool
+AdminKit.AdminFeatureFlagChange.Key.get -> string!
+AdminKit.AdminFeatureFlagChange.Value.get -> string?
+AdminKit.AdminFeatureFlagLaterSources
+AdminKit.AdminFeatureFlagLaterSources.Fail = 0 -> AdminKit.AdminFeatureFlagLaterSources
+AdminKit.AdminFeatureFlagLaterSources.Warn = 1 -> AdminKit.AdminFeatureFlagLaterSources
+AdminKit.AdminFeatureFlagRuleContext
+AdminKit.AdminFeatureFlagRuleContext.Change.get -> AdminKit.AdminFeatureFlagChange?
+AdminKit.AdminFeatureFlagRuleContext.Configuration.get -> Microsoft.Extensions.Configuration.IConfiguration!
+AdminKit.AdminFeatureFlagRuleContext.Error(string! key, string! message) -> void
+AdminKit.AdminFeatureFlagRuleContext.GetValue(string! key) -> string?
+AdminKit.AdminFeatureFlagRuleContext.IsOn(string! key) -> bool
+AdminKit.AdminFeatureFlagRuleContext.Warning(string! key, string! message) -> void
+AdminKit.AdminFeatureFlagsBuilder
+AdminKit.AdminFeatureFlagsBuilder.AddFlag(string! key, System.Action<AdminKit.AdminFlagDefinition!>? configure = null) -> AdminKit.AdminFeatureFlagsBuilder!
+AdminKit.AdminFeatureFlagsBuilder.AddLiveOptions<TOptions>(string! sectionPath) -> AdminKit.AdminFeatureFlagsBuilder!
+AdminKit.AdminFeatureFlagsBuilder.AddRule<TRule>() -> AdminKit.AdminFeatureFlagsBuilder!
+AdminKit.AdminFeatureFlagsBuilder.LaterSources.get -> AdminKit.AdminFeatureFlagLaterSources
+AdminKit.AdminFeatureFlagsBuilder.LaterSources.set -> void
+AdminKit.AdminFeatureFlagsBuilder.ReloadInterval.get -> System.TimeSpan
+AdminKit.AdminFeatureFlagsBuilder.ReloadInterval.set -> void
+AdminKit.AdminFeatureFlagsBuilder.RequireInitialLoad.get -> bool
+AdminKit.AdminFeatureFlagsBuilder.RequireInitialLoad.set -> void
+AdminKit.AdminFeatureFlagsBuilder.Requires(string! key, string! requiredFlag) -> AdminKit.AdminFeatureFlagsBuilder!
+AdminKit.AdminFeatureFlagsBuilder.RequiresConfiguration(string! key, params string![]! configurationKeys) -> AdminKit.AdminFeatureFlagsBuilder!
+AdminKit.AdminFlagDefinition
+AdminKit.AdminFlagDefinition.AdminFlagDefinition() -> void
+AdminKit.AdminFlagDefinition.Default.get -> bool?
+AdminKit.AdminFlagDefinition.Default.set -> void
+AdminKit.AdminKitBuilderFeatureFlagsExtensions
+AdminKit.IAdminFeatureFlagRule
+AdminKit.IAdminFeatureFlagRule.CheckAsync(AdminKit.AdminFeatureFlagRuleContext! context, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
+Microsoft.Extensions.DependencyInjection.FeatureFlagReaderServiceCollectionExtensions
+static AdminKit.AdminKitBuilderFeatureFlagsExtensions.AddFeatureFlags(this AdminKit.AdminKitBuilder! builder, Microsoft.Extensions.Configuration.IConfigurationBuilder! configuration, System.Action<AdminKit.AdminFeatureFlagsBuilder!>! configure) -> AdminKit.AdminKitBuilder!
+static Microsoft.Extensions.DependencyInjection.FeatureFlagReaderServiceCollectionExtensions.AddAdminKitFeatureFlagReader(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, Microsoft.Extensions.Configuration.IConfigurationBuilder! configuration, System.Action<AdminKit.AdminKitOptions!>! database, System.Action<AdminKit.AdminFeatureFlagsBuilder!>! configure) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+AdminKit.AdminFeatureFlagsBuilder.UseStrings<TResources>() -> AdminKit.AdminFeatureFlagsBuilder!
+AdminKit.FeatureFlags.Pages.FlagsPage
+AdminKit.FeatureFlags.Pages.FlagsPage.Dispose() -> void
+AdminKit.FeatureFlags.Pages.FlagsPage.FlagsPage() -> void
+AdminKit.AdminDynamicKeysDefinition
+AdminKit.AdminDynamicKeysDefinition.AdminDynamicKeysDefinition() -> void
+AdminKit.AdminDynamicKeysDefinition.MaxKeys.get -> int
+AdminKit.AdminDynamicKeysDefinition.MaxKeys.set -> void
+AdminKit.AdminDynamicKeysDefinition.MaxTotalBytes.get -> int
+AdminKit.AdminDynamicKeysDefinition.MaxTotalBytes.set -> void
+AdminKit.AdminDynamicKeysDefinition.Prefix.get -> string!
+AdminKit.AdminDynamicKeysDefinition.Prefix.set -> void
+AdminKit.AdminFeatureFlagsBuilder.AddInteger(string! key, System.Action<AdminKit.AdminIntegerDefinition!>? configure = null) -> AdminKit.AdminFeatureFlagsBuilder!
+AdminKit.AdminFeatureFlagsBuilder.AddJson(string! key, System.Action<AdminKit.AdminJsonDefinition!>? configure = null) -> AdminKit.AdminFeatureFlagsBuilder!
+AdminKit.AdminFeatureFlagsBuilder.AddNumber(string! key, System.Action<AdminKit.AdminNumberDefinition!>? configure = null) -> AdminKit.AdminFeatureFlagsBuilder!
+AdminKit.AdminFeatureFlagsBuilder.AddString(string! key, System.Action<AdminKit.AdminStringDefinition!>? configure = null) -> AdminKit.AdminFeatureFlagsBuilder!
+AdminKit.AdminFeatureFlagsBuilder.AllowDynamicKeys(System.Action<AdminKit.AdminDynamicKeysDefinition!>? configure = null) -> AdminKit.AdminFeatureFlagsBuilder!
+AdminKit.AdminFlagDefinitionBase
+AdminKit.AdminFlagDefinitionBase.Description.get -> string?
+AdminKit.AdminFlagDefinitionBase.Description.set -> void
+AdminKit.AdminFlagDefinitionBase.Group.get -> string?
+AdminKit.AdminFlagDefinitionBase.Group.set -> void
+AdminKit.AdminFlagDefinitionBase.Public.get -> bool
+AdminKit.AdminFlagDefinitionBase.Public.set -> void
+AdminKit.AdminIntegerDefinition
+AdminKit.AdminIntegerDefinition.AdminIntegerDefinition() -> void
+AdminKit.AdminIntegerDefinition.Default.get -> long?
+AdminKit.AdminIntegerDefinition.Default.set -> void
+AdminKit.AdminIntegerDefinition.Max.get -> long?
+AdminKit.AdminIntegerDefinition.Max.set -> void
+AdminKit.AdminIntegerDefinition.Min.get -> long?
+AdminKit.AdminIntegerDefinition.Min.set -> void
+AdminKit.AdminJsonDefinition
+AdminKit.AdminJsonDefinition.AdminJsonDefinition() -> void
+AdminKit.AdminJsonDefinition.Default.get -> string?
+AdminKit.AdminJsonDefinition.Default.set -> void
+AdminKit.AdminJsonDefinition.MaxBytes.get -> int?
+AdminKit.AdminJsonDefinition.MaxBytes.set -> void
+AdminKit.AdminJsonDefinition.Validate.get -> System.Func<System.Text.Json.JsonElement, string?>?
+AdminKit.AdminJsonDefinition.Validate.set -> void
+AdminKit.AdminNumberDefinition
+AdminKit.AdminNumberDefinition.AdminNumberDefinition() -> void
+AdminKit.AdminNumberDefinition.Default.get -> decimal?
+AdminKit.AdminNumberDefinition.Default.set -> void
+AdminKit.AdminNumberDefinition.Max.get -> decimal?
+AdminKit.AdminNumberDefinition.Max.set -> void
+AdminKit.AdminNumberDefinition.Min.get -> decimal?
+AdminKit.AdminNumberDefinition.Min.set -> void
+AdminKit.AdminStringDefinition
+AdminKit.AdminStringDefinition.AdminStringDefinition() -> void
+AdminKit.AdminStringDefinition.Default.get -> string?
+AdminKit.AdminStringDefinition.Default.set -> void
+AdminKit.AdminStringDefinition.MaxLength.get -> int?
+AdminKit.AdminStringDefinition.MaxLength.set -> void
+AdminKit.AdminStringDefinition.Pattern.get -> string?
+AdminKit.AdminStringDefinition.Pattern.set -> void
+Microsoft.AspNetCore.Builder.RemoteConfigEndpointRouteBuilderExtensions
+static Microsoft.AspNetCore.Builder.RemoteConfigEndpointRouteBuilderExtensions.MapAdminKitRemoteConfig(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints, string! pattern = "/remote-config") -> Microsoft.AspNetCore.Builder.IEndpointConventionBuilder!
+AdminKit.FeatureFlags.Pages.FlagDynamicSection
+AdminKit.FeatureFlags.Pages.FlagDynamicSection.FlagDynamicSection() -> void
+AdminKit.FeatureFlags.Pages.FlagPanelView
+AdminKit.FeatureFlags.Pages.FlagPanelView.FlagPanelView() -> void
+AdminKit.FeatureFlags.Pages.FlagSchemaFields
+AdminKit.FeatureFlags.Pages.FlagSchemaFields.FlagSchemaFields() -> void
+AdminKit.FeatureFlags.Pages.FlagValueEditor
+AdminKit.FeatureFlags.Pages.FlagValueEditor.FlagValueEditor() -> void
+~override AdminKit.FeatureFlags.Pages.FlagDynamicSection.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+~override AdminKit.FeatureFlags.Pages.FlagPanelView.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+~override AdminKit.FeatureFlags.Pages.FlagSchemaFields.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+~override AdminKit.FeatureFlags.Pages.FlagValueEditor.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void

@@ -37,6 +37,7 @@ PostgreSQL, SQL Server or SQLite database, behind its own authentication.
 | `AdminKit.Files` | Files module: upload static files, copy a permanent public URL. Local store; no database. Guide: [docs/files.md](docs/files.md) |
 | `AdminKit.Files.AzureBlob` | Azure Blob Storage store for the Files module ([guide](docs/files.md#azure-blob-storage)) |
 | `AdminKit.Files.S3` | Files store on AWS S3, Cloudflare R2 or MinIO (`UseS3`). Guide: [docs/files.md](docs/files.md#s3-cloudflare-r2-and-minio) |
+| `AdminKit.FeatureFlags` | Feature flags and remote config: the host declares keys in code, admins change them on a page, every process applies the change with no restart. Typed values, dynamic keys, live options, a client endpoint. Guide: [docs/feature-flags.md](docs/feature-flags.md) |
 
 ## Requirements
 
@@ -72,12 +73,17 @@ apply them. The behaviour is the same on the three databases, with these excepti
 
 ### Upgrade from 0.4 (PostgreSQL)
 
-0.5.0 moves the PostgreSQL support into its own package. This is a breaking change:
+0.5.0 moves the PostgreSQL support into its own package and adds the table `feature_flag_overrides`.
+The package move is a breaking change:
 
 1. Add the package `AdminKit.PostgreSql` with the same version as `AdminKit`.
 2. Build. `o.UseNpgsql(connectionString)` compiles without a change: it is now an extension method
    of the new package, in the namespace of `AddAdminKit`.
-3. Deploy. No migration runs: the migration IDs, the history table and the schema do not change.
+3. Run the migrations before or at the deploy (`admin-kit migrate`, or the migrate step of your host).
+   0.5.0 adds the table `feature_flag_overrides` to every provider. The switch to the provider
+   package changes no migration ID, history table or schema, but this new table must be created.
+   A host that grants the runtime role by hand must grant the new table (`admin-kit migrate
+   --grant-to` does it).
 
 A library that was compiled against 0.4 and calls `UseNpgsql` must be compiled again.
 

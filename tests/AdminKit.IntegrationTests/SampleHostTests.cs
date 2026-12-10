@@ -28,6 +28,20 @@ public sealed class SampleHostTests(SampleHostFactory factory) : IClassFixture<S
     }
 
     [Fact]
+    public async Task Remote_config_gives_the_public_keys_of_the_sample()
+    {
+        using var client = factory.CreateClient();
+
+        using var response = await client.GetAsync(new Uri("/remote-config", UriKind.Relative));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var body = await response.Content.ReadAsStringAsync();
+        Assert.Contains("\"values\"", body, StringComparison.Ordinal);
+        Assert.Contains("Banner:Text", body, StringComparison.Ordinal);
+        Assert.DoesNotContain("Checkout:NewFlow", body, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task The_admin_shell_assets_are_served()
     {
         using var client = factory.CreateClient();

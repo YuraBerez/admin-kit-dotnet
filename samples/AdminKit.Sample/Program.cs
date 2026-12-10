@@ -27,6 +27,10 @@ builder.Services.AddSingleton<SampleMailer>();
 // StoreBilling with the in-memory entitlements store and a small catalog (see SampleBilling.cs).
 builder.Services.AddSampleStoreBilling();
 
+// The options of the "Checkout" section. The flags module (AddLiveOptions) makes IOptions<CheckoutOptions>
+// show the current value.
+builder.Services.AddOptions<CheckoutOptions>().BindConfiguration("Checkout");
+
 builder.Services.AddAdminKit(o =>
 {
     o.UseNpgsql(ConnectionString());
@@ -106,6 +110,9 @@ builder.Services.AddAdminKit(o =>
     // The billing module: the catalog page, the dead-letter page, and the "Subscriptions" tab on
     // the customer detail page (customers are StoreBilling subjects of type "user").
     .AddStoreBilling(b => b.MapUserType("customer").UseDeadLetters<SampleDeadLetterStore>())
+    // Feature flags and remote config: the declared keys are in SampleFlags.cs; an admin with
+    // flags.manage changes them on the page, and every process applies the change (docs/feature-flags.md).
+    .AddFeatureFlags(builder.Configuration, f => SampleFlags.Declare(f))
     // The Files module with the local store: files go to a temp folder and are served at /uploads
     // (docs/files.md). A real host sets a CDN or storage URL and a durable store.
     .AddAdminFiles(o => o.PublicBaseUrl = "http://localhost:5080/uploads")
@@ -125,6 +132,10 @@ await MemberData.InitializeAsync(app.Services, seed: app.Environment.IsDevelopme
 
 app.UseAdminLocalFiles("/uploads", SampleFilesDirectory);
 app.MapAdminKit();
+
+// The public keys of the feature flags as JSON for clients. The endpoint needs authorization by
+// default; the sample opens it, because it has no client login (docs/feature-flags.md).
+app.MapAdminKitRemoteConfig("/remote-config").AllowAnonymous();
 
 // The admin is under /admin. A request without an admin session goes to its login page.
 app.MapGet("/", () => Results.Redirect("/admin/"));

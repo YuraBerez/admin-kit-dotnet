@@ -69,7 +69,7 @@ src/AdminKit.Sqlite/             SQLite dialect and migrations (package)
 src/AdminKit.Abstractions/       contracts for host libraries (shared framework only)
 src/AdminKit.Identity/           ASP.NET Core Identity user store adapter (package)
 src/AdminKit.StoreBilling/       subscriptions module over StoreBilling.Entitlements (package)
-src/AdminKit.FeatureFlags/       feature flags and remote config module (not packed until #95 part 4)
+src/AdminKit.FeatureFlags/       feature flags and remote config module (package)
 tools/AdminKit.DesignHost/       startup project for `dotnet ef`; not packed
 tests/AdminKit.Tests/            unit and component tests (xUnit, bUnit)
 tests/AdminKit.TestHost/         host for the integration tests (setting `Scenario`); not packed
