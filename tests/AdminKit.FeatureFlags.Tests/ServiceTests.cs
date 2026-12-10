@@ -282,13 +282,15 @@ public sealed class ServiceTests
         var container = collection.BuildServiceProvider();
         reader ??= new FakeReader(rows ?? []);
         var time = new FakeTimeProvider();
+        var configuration = new FlagsConfiguration(root, provider);
+        var runner = Runner(settings, time, container);
         var service = new FlagsService(
             authorization ?? new TestAuthorization(FlagsPermissions.View, FlagsPermissions.Manage),
             settings,
             reader,
-            new FlagsConfiguration(root, provider),
-            Runner(settings, time, container),
-            container,
+            configuration,
+            runner,
+            new FlagChecks(settings, configuration, runner, container),
 
             // Without a writer the tests end before the write (FeatureFlagSuite covers the database write).
             writer!,

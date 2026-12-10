@@ -1,0 +1,92 @@
+@using System.ComponentModel
+@using AdminKit.FeatureFlags
+@using Microsoft.AspNetCore.Components
+@using Microsoft.Extensions.Localization
+@using MudBlazor
+@namespace AdminKit.FeatureFlags.Pages
+@attribute [EditorBrowsable(EditorBrowsableState.Never)]
+@inject IStringLocalizer<FlagsStrings> L
+@* The schema fields of a dynamic key (docs/plans/feature-flags.md, section 8): the type (only for a
+   new key; it is fixed after the create), the limits of the type, the description and the public
+   switch. The panel holds the state. The type is public only because Razor components are public; it
+   is not a contract. *@
+@if (Panel is { } panel)
+{
+  var errors = panel.SchemaErrors();
+  @if (panel.Kind == FlagPanelKind.Create)
+  {
+    <MudSelect T="string" Variant="Variant.Outlined" Value="FlagValues.StoredName(panel.Type)" ValueChanged="v => TypeChangedAsync(panel, v)" Label="@L["FlagsType"]" HelperText="@L["FlagsTypeHelp"]" Class="adminkit-flags-type">
+      @foreach (var type in Enum.GetValues<FlagValueType>())
+      {
+        <MudSelectItem T="string" Value="@FlagValues.StoredName(type)">@TypeName(type)</MudSelectItem>
+      }
+    </MudSelect>
+  }
+  @switch (panel.Type)
+  {
+    case FlagValueType.String:
+      <MudTextField T="string" Variant="Variant.Outlined" Value="panel.MaxLengthText" ValueChanged="v => ChangedAsync(panel, x => x.MaxLengthText = v)" Immediate="true" InputMode="InputMode.numeric" Label="@L["FlagsMaxLength"]" Placeholder="1000"
+                    Error="@errors.ContainsKey("maxLength")" ErrorText="@Field(errors, "maxLength")" Class="adminkit-flags-max-length" />
+      break;
+    case FlagValueType.Integer:
+    case FlagValueType.Number:
+      <MudTextField T="string" Variant="Variant.Outlined" Value="panel.MinText" ValueChanged="v => ChangedAsync(panel, x => x.MinText = v)" Immediate="true" Label="@L["FlagsMin"]"
+                    Error="@errors.ContainsKey("min")" ErrorText="@Field(errors, "min")" Class="adminkit-flags-min" />
+      <MudTextField T="string" Variant="Variant.Outlined" Value="panel.MaxText" ValueChanged="v => ChangedAsync(panel, x => x.MaxText = v)" Immediate="true" Label="@L["FlagsMax"]"
+                    Error="@errors.ContainsKey("max")" ErrorText="@Field(errors, "max")" Class="adminkit-flags-max" />
+      break;
+    case FlagValueType.Json:
+      <MudTextField T="string" Variant="Variant.Outlined" Value="panel.MaxBytesText" ValueChanged="v => ChangedAsync(panel, x => x.MaxBytesText = v)" Immediate="true" InputMode="InputMode.numeric" Label="@L["FlagsMaxBytes"]" Placeholder="16384"
+                    Error="@errors.ContainsKey("maxBytes")" ErrorText="@Field(errors, "maxBytes")" Class="adminkit-flags-max-bytes" />
+      break;
+    default:
+      break;
+  }
+  <MudTextField T="string" Variant="Variant.Outlined" Value="panel.Description" ValueChanged="v => ChangedAsync(panel, x => x.Description = v ?? string.Empty)" Immediate="true" Label="@L["FlagsDescription"]"
+                MaxLength="@DynamicSchema.DescriptionMaxLength" Class="adminkit-flags-description-input" />
+  @if (errors.TryGetValue("schema", out var schemaProblem))
+  {
+    <MudText Typo="Typo.caption" Color="Color.Error" Class="adminkit-flags-schema-error" Style="word-break: break-word">@schemaProblem</MudText>
+  }
+  <MudSwitch T="bool" Value="panel.Public" ValueChanged="v => ChangedAsync(panel, x => x.Public = v)" Color="Color.Primary" Label="@L["FlagsPublicSwitch"]" Class="adminkit-flags-public-switch" />
+  <MudText Typo="Typo.caption" Class="adminkit-flags-public-help">@L["FlagsPublicHelp"]</MudText>
+  @if (errors.TryGetValue("value", out var currentValue))
+  {
+    <MudAlert Severity="Severity.Error" Dense="true" Class="adminkit-flags-schema-value-error mt-2" Style="word-break: break-word">@currentValue</MudAlert>
+  }
+}
+
+@code {
+    [CascadingParameter]
+    private FlagPanelContext? Context { get; set; }
+
+    private FlagPanel? Panel => Context?.Panel;
+
+    private string TypeName(FlagValueType type) => type switch
+    {
+        FlagValueType.Bool => L["FlagsTypeBool"].Value,
+        FlagValueType.String => L["FlagsTypeString"].Value,
+        FlagValueType.Integer => L["FlagsTypeInteger"].Value,
+        FlagValueType.Number => L["FlagsTypeNumber"].Value,
+        _ => L["FlagsTypeJson"].Value,
+    };
+
+    private static string? Field(IReadOnlyDictionary<string, string> errors, string field) => errors.TryGetValue(field, out var text) ? text : null;
+
+    private Task ChangedAsync(FlagPanel panel, Action<FlagPanel> change)
+    {
+        change(panel);
+        panel.ClearResults();
+        return Context!.Changed.InvokeAsync();
+    }
+
+    private Task TypeChangedAsync(FlagPanel panel, string? name)
+    {
+        panel.Type = FlagValues.FromStoredName(name) ?? FlagValueType.String;
+        panel.Text = string.Empty;
+        panel.BoolValue = false;
+        panel.MinText = panel.MaxText = panel.MaxLengthText = panel.MaxBytesText = string.Empty;
+        panel.ClearResults();
+        return Context!.Changed.InvokeAsync();
+    }
+}

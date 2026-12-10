@@ -12,7 +12,7 @@ namespace AdminKit.Database.Tests;
 /// The feature flags on one provider (ADR-0014, plan section 12): the table, the write with the lock and
 /// the audit, write skew, the poller on rows written directly, a missing table, and two processes.
 /// </summary>
-public abstract class FeatureFlagSuite(IAdminDatabase database)
+public abstract partial class FeatureFlagSuite(IAdminDatabase database)
 {
     private const string Reason = "Ticket 42";
 
@@ -214,7 +214,8 @@ public abstract class FeatureFlagSuite(IAdminDatabase database)
     private Task<DatabaseHost> FlagsHostAsync(
         Dictionary<string, string?>? lower = null,
         bool migrate = true,
-        Action<IServiceCollection>? extra = null) =>
+        Action<IServiceCollection>? extra = null,
+        Action<AdminFeatureFlagsBuilder>? declare = null) =>
         DatabaseHost.CreateAsync(database, migrate: migrate, extend: (builder, adminKit) =>
         {
             builder.Configuration.AddInMemoryCollection(lower ?? new Dictionary<string, string?>
@@ -223,12 +224,18 @@ public abstract class FeatureFlagSuite(IAdminDatabase database)
                 ["Search:Suggestions"] = "true",
             });
             builder.Services.AddOptions<CheckoutOptions>().BindConfiguration("Checkout");
-            adminKit.AddFeatureFlags(builder.Configuration, Declare);
+            adminKit.AddFeatureFlags(builder.Configuration, declare ?? Declare);
 
             // The suites have no signed-in admin; the permission checks are unit tests (ServiceTests).
             builder.Services.AddScoped<IAdminAuthorization, AllowAll>();
             extra?.Invoke(builder.Services);
         });
+
+    private static async Task<T> WithDynamicAsync<T>(DatabaseHost host, Func<DynamicKeysService, Task<T>> work)
+    {
+        await using var scope = host.Host.Services.CreateAsyncScope();
+        return await work(scope.ServiceProvider.GetRequiredService<DynamicKeysService>());
+    }
 
     private static async Task<T> WithServiceAsync<T>(DatabaseHost host, Func<FlagsService, Task<T>> work)
     {

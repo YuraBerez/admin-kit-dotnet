@@ -158,6 +158,88 @@ public sealed class FeatureFlagsPageHostTests(PostgresFixture postgres) : IClass
         Assert.True(await page.Locator(".adminkit-flags-save").IsDisabledAsync());
     }
 
+    // FF10 for the dynamic keys: New key, Edit schema and Delete follow flags.manage; the MFA session does not hide them.
+    [Fact]
+    public async Task The_dynamic_controls_follow_flags_manage_and_the_session_does_not_hide_them()
+    {
+        var db = await MigratedDatabaseAsync();
+        await Sql.ExecAsync(db, """
+            INSERT INTO admin.feature_flag_overrides (key, kind, value_schema, value_type, value, reason, updated_at, updated_by, version)
+            VALUES ('RemoteConfig:Promo', 'dynamic', CAST('{"type":"string","public":true}' AS jsonb), 'string', 'Hello', 'test', now(), 'system:test', 1)
+            """);
+        await using var host = PipelineHost.Create("jwt", connectionString: db, mfa: AdminMfaPolicy.SensitivePermissionsOnly, extra: FlagsOn);
+        using var client = host.Client();
+        var viewer = await RoleRows.AdminWithAsync(db, View);
+        var manager = await RoleRows.AdminWithAsync(db, View, Manage);
+        string[] controls = ["adminkit-flags-new-key", "adminkit-flags-edit-schema", "adminkit-flags-delete"];
+
+        var viewOnly = await BodyAsync(client, host.AdminCookie(viewer, mfa: true));
+        var managed = await BodyAsync(client, host.AdminCookie(manager, mfa: true));
+        var noMfa = await BodyAsync(client, host.AdminCookie(manager, mfa: false));
+
+        Assert.Contains("adminkit-flags-dynamic-row", viewOnly, StringComparison.Ordinal);
+        Assert.Contains("Dynamic keys (RemoteConfig)", viewOnly, StringComparison.Ordinal);
+        Assert.All(controls, c => Assert.DoesNotContain(c, viewOnly, StringComparison.Ordinal));
+        Assert.All(controls, c => Assert.Contains(c, managed, StringComparison.Ordinal));
+        Assert.All(controls, c => Assert.Contains(c, noMfa, StringComparison.Ordinal));
+        Assert.DoesNotContain("adminkit-flags-step-up", noMfa, StringComparison.Ordinal);
+    }
+
+    // FF31, FF38, FF24: a dynamic key through the circuit: made, applied, audited, given by the endpoint, styled, and deleted.
+    [Fact]
+    public async Task A_dynamic_key_is_made_and_deleted_through_the_circuit_and_the_panels_are_styled()
+    {
+        Assert.Equal(0, Install.Value);
+        var port = FreePort();
+        var origin = "http://localhost:" + port;
+        await using var host = await SignInHost.CreateAsync(postgres, extra: FlagsOn.ToDictionary(p => p.Key, p => p.Value), kestrel: true, kestrelPort: port);
+        var secret = await host.EnableTotpAsync(await host.CreateAdminAsync());
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(new BrowserTypeLaunchOptions { Headless = true });
+        var page = await browser.NewPageAsync();
+        await SignInAsync(page, origin, host, secret);
+        await page.GotoAsync(origin + "/admin/flags");
+        await page.Locator(".adminkit-flags-dynamic").WaitForAsync();
+        await page.WaitForLoadStateAsync(LoadState.NetworkIdle);
+        await AssertStyledAsync(page, "dynamic section");
+
+        await page.ClickAsync(".adminkit-flags-new-key");
+        await page.Locator(".adminkit-flags-panel").WaitForAsync();
+        await page.FillAsync(".adminkit-flags-name input", "Promo:Text");
+        await page.FillAsync(".adminkit-flags-max-length input", "100");
+        await page.FillAsync(".adminkit-flags-text textarea", "Spring sale");
+        await page.FillAsync(".adminkit-flags-description-input input", "A promo text with a long description that the page must wrap and not overflow at 360 pixels");
+        await page.Locator(".adminkit-flags-public-switch").ClickAsync();
+        await page.FillAsync(".adminkit-flags-reason textarea", "Spring campaign");
+        await AssertStyledAsync(page, "new key panel");
+        await page.ClickAsync(".adminkit-flags-save");
+        await page.Locator(".adminkit-flags-message").WaitForAsync(new LocatorWaitForOptions { Timeout = 15000 });
+
+        Assert.Equal("Spring sale", host.Factory.Services.GetRequiredService<IConfiguration>()["RemoteConfig:Promo:Text"]);
+        using (var client = new HttpClient())
+        {
+            var body = await client.GetStringAsync(origin + "/remote-config-open");
+            Assert.Contains("\"RemoteConfig:Promo:Text\":\"Spring sale\"", body, StringComparison.Ordinal);
+        }
+
+        var audit = await host.ScalarAsync<string>(
+            "SELECT string_agg(action || ':' || coalesce(target_id, '') || ':' || coalesce(reason, ''), ',') FROM admin.audit_entries WHERE action = 'flags.create'");
+        Assert.Equal("flags.create:RemoteConfig:Promo:Text:Spring campaign", audit);
+        Assert.Equal("Spring sale", await page.Locator("[data-flag-key='RemoteConfig:Promo:Text'] .adminkit-flags-value").InnerTextAsync());
+        await AssertStyledAsync(page, "dynamic row");
+
+        await page.Locator("[data-flag-key='RemoteConfig:Promo:Text'] .adminkit-flags-delete").ClickAsync();
+        await page.Locator(".adminkit-flags-delete-public").WaitForAsync();
+        await AssertStyledAsync(page, "delete panel");
+        await page.FillAsync(".adminkit-flags-reason textarea", "Campaign over");
+        await page.ClickAsync(".adminkit-flags-save");
+        await page.Locator(".adminkit-flags-message").WaitForAsync(new LocatorWaitForOptions { Timeout = 15000 });
+
+        Assert.Null(host.Factory.Services.GetRequiredService<IConfiguration>()["RemoteConfig:Promo:Text"]);
+        Assert.Empty(await page.Locator(".adminkit-flags-dynamic-row").AllAsync());
+        Assert.Equal("1", await host.ScalarAsync<string>("SELECT count(*)::text FROM admin.audit_entries WHERE action = 'flags.delete'"));
+    }
+
     private async Task<string> MigratedDatabaseAsync()
     {
         var db = await postgres.CreateDatabaseAsync();

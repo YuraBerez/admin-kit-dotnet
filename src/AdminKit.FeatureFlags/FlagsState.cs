@@ -29,17 +29,20 @@ internal sealed class FlagsState
     /// <summary>The valid overrides by canonical key.</summary>
     public IReadOnlyDictionary<string, string> Overrides => _overrides;
 
-    /// <summary>The value of a declared key, or null (not declared, or no value).</summary>
+    /// <summary>
+    /// The value of a declared key, or of a dynamic key (an override with no lower value and no code
+    /// default), or null (not known, or no value).
+    /// </summary>
     public string? Effective(string key) =>
         _settings.Find(key) is { } declaration
             ? Override(declaration.Key) ?? Lower(declaration.Key) ?? declaration.Default
-            : null;
+            : Override(key);
 
     public FlagSource SourceOf(string key)
     {
         if (_settings.Find(key) is not { } declaration)
         {
-            return FlagSource.NotSet;
+            return Override(key) is not null ? FlagSource.Override : FlagSource.NotSet;
         }
 
         return Override(declaration.Key) is not null ? FlagSource.Override
@@ -71,9 +74,17 @@ internal sealed class FlagsState
     }
 
     /// <summary>
-    /// The values that the configuration shows for the declared keys in this state: the override, else
-    /// the lower value, else null (no value). The code default is not in the configuration (Q14).
+    /// The values that the configuration shows for the declared keys and the dynamic keys in this state: the
+    /// override, else the lower value, else null (no value). The code default is not in the configuration (Q14).
     /// </summary>
-    public Dictionary<string, string?> ConfigurationValues() =>
-        _settings.Declarations.ToDictionary(d => d.Key, d => Override(d.Key) ?? Lower(d.Key), StringComparer.OrdinalIgnoreCase);
+    public Dictionary<string, string?> ConfigurationValues()
+    {
+        var values = _settings.Declarations.ToDictionary(d => d.Key, d => Override(d.Key) ?? Lower(d.Key), StringComparer.OrdinalIgnoreCase);
+        foreach (var (key, value) in _overrides)
+        {
+            values.TryAdd(key, value);
+        }
+
+        return values;
+    }
 }

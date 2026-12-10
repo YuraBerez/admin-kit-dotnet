@@ -1,4 +1,4 @@
-using Microsoft.Extensions.Configuration;
+using AdminKit.Data;
 using Microsoft.Extensions.Logging;
 
 namespace AdminKit.FeatureFlags;
@@ -33,7 +33,17 @@ internal sealed record FlagListRow(
     IReadOnlyList<FlagIssue> Issues);
 
 /// <summary>The list of the page: the declared keys and the rows of keys that are not declared.</summary>
-internal sealed record FlagsList(bool OverridesReadable, IReadOnlyList<FlagListRow> Rows, IReadOnlyList<(FlagRow Row, FlagIgnoreCause Cause)> NotDeclared);
+internal sealed record FlagsList(
+    bool OverridesReadable,
+    IReadOnlyList<FlagListRow> Rows,
+    IReadOnlyList<(FlagRow Row, FlagIgnoreCause Cause)> NotDeclared,
+    FlagDynamicList? Dynamic = null);
+
+/// <summary>The dynamic keys of the list with the quota (plan 3.4); null on the list when they are not on.</summary>
+internal sealed record FlagDynamicList(DynamicKeySettings Settings, IReadOnlyList<FlagDynamicRow> Rows, long Bytes)
+{
+    public bool QuotaReached => Rows.Count >= Settings.MaxKeys;
+}
 
 /// <summary>
 /// The only path from the UI to the overrides (plan 7). Each method checks its permission first. A write
@@ -46,7 +56,7 @@ internal sealed partial class FlagsService(
     IFlagRowReader reader,
     FlagsConfiguration configuration,
     FlagRuleRunner rules,
-    IServiceProvider services,
+    FlagChecks checks,
     IFlagWriter writer,
     FlagsPoller poller,
     ILogger<FlagsService> logger)
@@ -63,7 +73,7 @@ internal sealed partial class FlagsService(
         FlagsSnapshot? snapshot = null;
         try
         {
-            snapshot = FlagsSnapshot.Create(settings, await reader.ReadAsync(cancellationToken).ConfigureAwait(false));
+            snapshot = FlagsSnapshot.Create(settings, await reader.ReadAsync(cancellationToken).ConfigureAwait(false), Shadows);
         }
         catch (Exception ex) when (!cancellationToken.IsCancellationRequested && ex is not OutOfMemoryException)
         {
@@ -85,7 +95,10 @@ internal sealed partial class FlagsService(
                 [.. issues.Where(x => string.Equals(x.Key, d.Key, StringComparison.OrdinalIgnoreCase))]);
         }).ToList();
         var notDeclared = snapshot?.Ignored.Values.Where(i => i.Cause is FlagIgnoreCause.NotDeclared or FlagIgnoreCause.DynamicKeysOff).ToList() ?? [];
-        return new FlagsList(snapshot is not null, rows, notDeclared);
+        var dynamic = settings.Dynamic is { } dynamicSettings
+            ? new FlagDynamicList(dynamicSettings, snapshot?.DynamicRows ?? [], snapshot?.DynamicBytes ?? 0)
+            : null;
+        return new FlagsList(snapshot is not null, rows, notDeclared, dynamic);
     }
 
     public Task<FlagChangeResult> SetAsync(string key, string? value, int? expectedVersion, string? reason, bool confirmWarnings, CancellationToken cancellationToken) =>
@@ -105,17 +118,36 @@ internal sealed partial class FlagsService(
     {
         await authorization.EnsurePermissionAsync(FlagsPermissions.Manage, cancellationToken).ConfigureAwait(false);
         var trimmed = reason?.Trim() ?? string.Empty;
-        if (settings.Find(key) is not { } declaration)
+        var declaration = settings.Find(key);
+        IReadOnlyList<FlagRow>? rows = null;
+        FlagDynamicRow? dynamicRow = null;
+        if (declaration is null)
         {
-            // Q10: the row of a key that is no longer declared can only be reset (removed).
-            return isReset
-                ? await ResetUndeclaredAsync(key, expectedVersion, trimmed, cancellationToken).ConfigureAwait(false)
-                : FlagChangeResult.Of(FlagChangeStatus.NotFound, "The key is not declared.");
+            // A dynamic key is known from the table only. Q10: the row of a key that is no longer
+            // declared can only be reset (removed).
+            rows = await reader.ReadAsync(cancellationToken).ConfigureAwait(false);
+            if (FlagsSnapshot.Create(settings, rows, Shadows).Dynamic.TryGetValue(key, out dynamicRow) && dynamicRow.Declaration is { } synthesized)
+            {
+                declaration = synthesized;
+            }
+            else if (isReset)
+            {
+                return await ResetUndeclaredAsync(key, expectedVersion, trimmed, rows, cancellationToken).ConfigureAwait(false);
+            }
+            else
+            {
+                return FlagChangeResult.Of(FlagChangeStatus.NotFound, "The key is not declared.");
+            }
         }
 
         if (trimmed.Length is 0 or > ReasonMaxLength)
         {
             return FlagChangeResult.Of(FlagChangeStatus.Invalid, $"A reason of 1 to {ReasonMaxLength} characters is required.");
+        }
+
+        if (isReset && dynamicRow is not null)
+        {
+            return FlagChangeResult.Of(FlagChangeStatus.Invalid, "A dynamic key has no lower value to go back to. Delete the key instead.");
         }
 
         string? value = null;
@@ -130,7 +162,7 @@ internal sealed partial class FlagsService(
         }
 
         // The fresh read: the checks use the table as it is now, not the configuration of this process.
-        var rows = await reader.ReadAsync(cancellationToken).ConfigureAwait(false);
+        rows ??= await reader.ReadAsync(cancellationToken).ConfigureAwait(false);
         var stored = rows.FirstOrDefault(r => string.Equals(r.Key, declaration.Key, StringComparison.OrdinalIgnoreCase));
         if (stored?.Version != expectedVersion)
         {
@@ -142,33 +174,28 @@ internal sealed partial class FlagsService(
             return FlagChangeResult.Of(FlagChangeStatus.Invalid, "The key has no override.");
         }
 
-        var snapshot = FlagsSnapshot.Create(settings, rows);
-        var state = new FlagsState(settings, snapshot.Values, configuration.Lower);
-        var after = state.With(declaration.Key, value);
-        if (ValidateOptions(declaration.Key, after) is { Count: > 0 } failures)
+        var snapshot = FlagsSnapshot.Create(settings, rows, Shadows);
+        if (dynamicRow is not null && value is not null && settings.Dynamic is { } quota)
         {
-            return new FlagChangeResult(FlagChangeStatus.Invalid, failures);
-        }
-
-        var change = new AdminFeatureFlagChange(declaration.Key, after.Effective(declaration.Key), isReset);
-        var afterIssues = await rules.RunAsync(after, change, configuration.Configuration, cancellationToken).ConfigureAwait(false);
-        if (afterIssues.Any(i => i.IsError))
-        {
-            var beforeErrors = (await rules.RunAsync(state, null, configuration.Configuration, cancellationToken).ConfigureAwait(false))
-                .Where(i => i.IsError).Select(i => (i.Key, i.Message)).ToHashSet();
-            var newErrors = afterIssues.Where(i => i.IsError && !beforeErrors.Contains((i.Key, i.Message))).Select(i => i.Message).Distinct().ToArray();
-            if (newErrors.Length > 0)
+            // The quota of all dynamic values (plan 3.4). A value that does not grow is always allowed. The
+            // fresh read is the one that the writer checks again under the lock, so the total cannot move.
+            var oldBytes = System.Text.Encoding.UTF8.GetByteCount(dynamicRow.Row.Value);
+            var newBytes = System.Text.Encoding.UTF8.GetByteCount(value);
+            if (newBytes > oldBytes && snapshot.DynamicBytes - oldBytes + newBytes > quota.MaxTotalBytes)
             {
-                return FlagChangeResult.Of(FlagChangeStatus.Refused, newErrors);
+                return FlagChangeResult.Of(FlagChangeStatus.Invalid, "The limit for the size of all values is reached.");
             }
         }
 
-        var warnings = afterIssues.Where(i => !i.IsError).Select(i => i.Message).Distinct().ToArray();
-        if (warnings.Length > 0 && !confirmWarnings)
+        var state = new FlagsState(settings, snapshot.Values, configuration.Lower);
+        var after = state.With(declaration.Key, value);
+        var outcome = await checks.RunAsync(state, after, declaration.Key, isReset, confirmWarnings, cancellationToken).ConfigureAwait(false);
+        if (outcome.Stop is { } stop)
         {
-            return FlagChangeResult.Of(FlagChangeStatus.NeedsConfirmation, warnings);
+            return stop;
         }
 
+        var warnings = outcome.Warnings;
         var entry = new AdminAuditEntry(
             isReset ? "flags.reset" : "flags.set",
             TargetType,
@@ -182,36 +209,28 @@ internal sealed partial class FlagsService(
             await hook(cancellationToken).ConfigureAwait(false);
         }
 
-        if (!await writer.WriteAsync(new FlagWrite(declaration, value, stored?.Key, versions, trimmed, entry), cancellationToken).ConfigureAwait(false))
+        var write = new FlagWrite(declaration, value, stored?.Key, versions, trimmed, entry, stored?.Kind ?? AdminFeatureFlagOverride.DeclaredKind, stored?.ValueSchema);
+        if (!await writer.WriteAsync(write, cancellationToken).ConfigureAwait(false))
         {
             return FlagChangeResult.Of(FlagChangeStatus.Conflict, "Another admin changed a feature flag. The list was loaded again.");
         }
 
-        // The change is committed. A failed refresh here must not show an error for a saved change:
-        // the poller applies it at the next interval.
-        try
-        {
-            await poller.RefreshAsync(cancellationToken).ConfigureAwait(false);
-        }
-        catch (Exception ex) when (ex is not OutOfMemoryException)
-        {
-            LogRefreshAfterCommitFailed(logger, ex.GetType().Name);
-        }
-
+        await poller.ApplyCommittedAsync(cancellationToken).ConfigureAwait(false);
         return FlagChangeResult.Of(FlagChangeStatus.Saved);
     }
+
+    private bool Shadows(string key) => settings.Dynamic is { } dynamic && configuration.LowerShadows(key, dynamic.Prefix);
 
     // Q10: removes the row of a key that no declaration names. It is not in the configuration (the
     // provider holds declared keys only), so no rule or options check applies; the lock and the
     // version set check of the writer still apply.
-    private async Task<FlagChangeResult> ResetUndeclaredAsync(string key, int? expectedVersion, string reason, CancellationToken cancellationToken)
+    private async Task<FlagChangeResult> ResetUndeclaredAsync(string key, int? expectedVersion, string reason, IReadOnlyList<FlagRow> rows, CancellationToken cancellationToken)
     {
         if (reason.Length is 0 or > ReasonMaxLength)
         {
             return FlagChangeResult.Of(FlagChangeStatus.Invalid, $"A reason of 1 to {ReasonMaxLength} characters is required.");
         }
 
-        var rows = await reader.ReadAsync(cancellationToken).ConfigureAwait(false);
         var stored = rows.FirstOrDefault(r => string.Equals(r.Key, key, StringComparison.Ordinal));
         if (stored is null)
         {
@@ -238,40 +257,6 @@ internal sealed partial class FlagsService(
 
         return FlagChangeResult.Of(FlagChangeStatus.Saved);
     }
-
-    // Plan 4.5: bind the section of each live options type that the key touches from a candidate
-    // configuration (the host configuration, then the declared keys as they are after the change) and
-    // run the validators of the type.
-    private List<string> ValidateOptions(string key, FlagsState after)
-    {
-        var failures = new List<string>();
-        var bindings = settings.LiveOptions.Where(b => b.Covers(key)).ToList();
-        if (bindings.Count == 0)
-        {
-            return failures;
-        }
-
-        var candidate = new ConfigurationBuilder()
-            .AddConfiguration(configuration.Configuration, shouldDisposeConfiguration: false)
-            .AddInMemoryCollection(after.ConfigurationValues())
-            .Build();
-        try
-        {
-            foreach (var binding in bindings)
-            {
-                failures.AddRange(binding.Validate(services, candidate));
-            }
-        }
-        finally
-        {
-            (candidate as IDisposable)?.Dispose();
-        }
-
-        return failures;
-    }
-
-    [LoggerMessage(EventId = 41, Level = LogLevel.Warning, Message = "AdminKit feature flags: the change is saved, but the refresh after the commit failed ({Exception}). The next poll applies it.")]
-    private static partial void LogRefreshAfterCommitFailed(ILogger logger, string exception);
 
     [LoggerMessage(EventId = 40, Level = LogLevel.Warning, Message = "AdminKit feature flags: the list cannot read the overrides ({Exception}).")]
     private static partial void LogListReadFailed(ILogger logger, string exception);

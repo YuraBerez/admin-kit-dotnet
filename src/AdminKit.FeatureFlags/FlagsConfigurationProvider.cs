@@ -71,6 +71,51 @@ internal sealed class FlagsConfiguration(IConfiguration configuration, FlagsConf
         return null;
     }
 
+    /// <summary>True when a provider below the flags source has a child key under <paramref name="key"/>.</summary>
+    public bool LowerHasChildren(string key)
+    {
+        var providers = Providers;
+        var index = IndexOf(providers);
+        for (var i = 0; i < (index < 0 ? providers.Count : index); i++)
+        {
+            if (providers[i].GetChildKeys([], key).Any())
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// True when a dynamic key would shadow the configuration (plan 3.4): a provider below the flags
+    /// source has a value or a child at <paramref name="key"/>, or a value at a parent of it down to
+    /// <paramref name="prefix"/> (a parent that has a value cannot also be a section).
+    /// </summary>
+    public bool LowerShadows(string key, string prefix)
+    {
+        if (Lower(key) is not null || LowerHasChildren(key))
+        {
+            return true;
+        }
+
+        for (var parent = ParentOf(key); parent is not null && parent.Length >= prefix.Length; parent = ParentOf(parent))
+        {
+            if (Lower(parent) is not null)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static string? ParentOf(string key)
+    {
+        var index = key.LastIndexOf(':');
+        return index < 0 ? null : key[..index];
+    }
+
     /// <summary>The providers after the flags source that set <paramref name="key"/>.</summary>
     public IEnumerable<string> LaterSetters(string key)
     {

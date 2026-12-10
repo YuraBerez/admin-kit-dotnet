@@ -1,0 +1,57 @@
+@using System.ComponentModel
+@using AdminKit.FeatureFlags
+@using Microsoft.AspNetCore.Components
+@using Microsoft.Extensions.Localization
+@using MudBlazor
+@namespace AdminKit.FeatureFlags.Pages
+@attribute [EditorBrowsable(EditorBrowsableState.Never)]
+@inject IStringLocalizer<FlagsStrings> L
+@* The editor of one value for its type (docs/plans/feature-flags.md, section 8): a switch for a bool,
+   a text field with a counter for a string, a numeric field for an integer or a number (the invariant
+   format; the culture of the admin is not used), a monospace text area with the parse error under it
+   for JSON. The panel gives the type and the limits. The type is public only because Razor
+   components are public; it is not a contract. *@
+@if (Panel is { } panel)
+{
+  var error = panel.ValueError;
+  switch (panel.Type)
+  {
+    case FlagValueType.Bool:
+      <MudSwitch T="bool" Value="panel.BoolValue" ValueChanged="v => ChangedAsync(panel, v)" Color="Color.Primary" Label="@L["FlagsValueLabel"]" Class="adminkit-flags-switch" />
+      break;
+    case FlagValueType.String:
+      <MudTextField T="string" Variant="Variant.Outlined" Value="panel.Text" ValueChanged="v => ChangedAsync(panel, v)" Immediate="true" Lines="3" Label="@L["FlagsValueLabel"]"
+                    Counter="@panel.TextMaxLength" MaxLength="@panel.TextMaxLength" Error="@(error is not null)" ErrorText="@error" Class="adminkit-flags-text" />
+      break;
+    case FlagValueType.Integer:
+    case FlagValueType.Number:
+      <MudTextField T="string" Variant="Variant.Outlined" Value="panel.Text" ValueChanged="v => ChangedAsync(panel, v)" Immediate="true" Label="@L["FlagsValueLabel"]"
+                    InputMode="@(panel.Type == FlagValueType.Integer ? InputMode.numeric : InputMode.@decimal)" Error="@(error is not null)" ErrorText="@error" Class="adminkit-flags-number" />
+      break;
+    default:
+      <MudTextField T="string" Variant="Variant.Outlined" Value="panel.Text" ValueChanged="v => ChangedAsync(panel, v)" Immediate="true" Lines="8" Label="@L["FlagsValueLabel"]"
+                    Error="@(error is not null)" ErrorText="@error" Style="font-family: monospace" Class="adminkit-flags-json" />
+      break;
+  }
+}
+
+@code {
+    [CascadingParameter]
+    private FlagPanelContext? Context { get; set; }
+
+    private FlagPanel? Panel => Context?.Panel;
+
+    private Task ChangedAsync(FlagPanel panel, bool value)
+    {
+        panel.BoolValue = value;
+        panel.ClearResults();
+        return Context!.Changed.InvokeAsync();
+    }
+
+    private Task ChangedAsync(FlagPanel panel, string? value)
+    {
+        panel.Text = value ?? string.Empty;
+        panel.ClearResults();
+        return Context!.Changed.InvokeAsync();
+    }
+}

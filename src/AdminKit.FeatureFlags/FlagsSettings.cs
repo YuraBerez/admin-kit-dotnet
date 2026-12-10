@@ -44,6 +44,9 @@ internal sealed class FlagsSettings
     /// <summary>The resources type of <c>UseStrings</c>, or null: descriptions and groups show as they are.</summary>
     public Type? StringsType { get; private init; }
 
+    /// <summary>The settings of the dynamic keys, or null when they are not on (plan 3.4).</summary>
+    public DynamicKeySettings? Dynamic { get; private init; }
+
     /// <summary>True for <c>AddAdminKitFeatureFlagReader</c>: no module, no writes.</summary>
     public bool ReaderMode { get; private init; }
 
@@ -88,7 +91,17 @@ internal sealed class FlagsSettings
             else
             {
                 valid.Add(declaration);
+                problems.AddRange(declaration.Limits.Problems(declaration.Type).Select(p => $"\"{declaration.Key}\": {p}"));
+                if (declaration.Default is not null && !FlagValues.TryParse(declaration, declaration.Default, out _, out var defaultError))
+                {
+                    problems.Add($"\"{declaration.Key}\": the default is not valid. {defaultError}");
+                }
             }
+        }
+
+        if (builder.DynamicKeys is { } dynamicKeys)
+        {
+            problems.AddRange(dynamicKeys.Problems(valid));
         }
 
         if (declared.Count > MaxKeys)
@@ -108,6 +121,7 @@ internal sealed class FlagsSettings
             LaterSources = builder.LaterSources,
             ReaderMode = readerMode,
             StringsType = builder.StringsType,
+            Dynamic = builder.DynamicKeys,
             Rules = rules,
             RuleTypes = ruleTypes,
             LiveOptions = liveOptions,

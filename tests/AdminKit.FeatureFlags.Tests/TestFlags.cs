@@ -16,8 +16,8 @@ internal static class TestFlags
         return builder.Build(readerMode);
     }
 
-    public static FlagRow Row(string key, string value, string type = "bool", string kind = "declared", int version = 1) =>
-        new(key, kind, type, value, version, "admin-1", DateTimeOffset.UnixEpoch);
+    public static FlagRow Row(string key, string value, string type = "bool", string kind = "declared", int version = 1, string? schema = null) =>
+        new(key, kind, type, value, version, "admin-1", DateTimeOffset.UnixEpoch, schema);
 
     /// <summary>A configuration root: the lower values, then the flags source, then optional later values.</summary>
     public static (IConfigurationRoot Root, FlagsConfigurationProvider Provider) Configuration(
@@ -42,7 +42,7 @@ internal static class TestFlags
         FlagsConfigurationProvider provider,
         IConfiguration configuration,
         FakeTimeProvider time) =>
-        new(settings, reader, provider, StartCheck(settings, configuration, provider), time, NullLogger<FlagsPoller>.Instance)
+        new(settings, reader, provider, new FlagsConfiguration(configuration, provider), StartCheck(settings, configuration, provider), time, NullLogger<FlagsPoller>.Instance)
         {
             FirstPollOffset = () => TimeSpan.Zero,
         };

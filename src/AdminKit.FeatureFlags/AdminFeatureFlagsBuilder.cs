@@ -1,3 +1,5 @@
+using System.Text.Json;
+using System.Text.RegularExpressions;
 using AdminKit.FeatureFlags;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -64,8 +66,103 @@ public sealed class AdminFeatureFlagsBuilder
     {
         var definition = new AdminFlagDefinition();
         configure?.Invoke(definition);
-        _declarations.Add(new FlagDeclaration(key ?? string.Empty, FlagValueType.Bool, definition.Description, definition.Group,
-            definition.Default is { } value ? FlagValues.Format(value) : null));
+        return Declare(key, FlagValueType.Bool, definition, definition.Default is { } value ? FlagValues.Format(value) : null, FlagLimits.None);
+    }
+
+    /// <summary>Declares a string key that admins can change.</summary>
+    /// <param name="key">The configuration key, for example <c>Banner:Text</c>.</param>
+    /// <param name="configure">Sets the description, the group, the limits and the code default.</param>
+    /// <returns>This builder.</returns>
+    public AdminFeatureFlagsBuilder AddString(string key, Action<AdminStringDefinition>? configure = null)
+    {
+        var definition = new AdminStringDefinition();
+        configure?.Invoke(definition);
+        Regex? pattern = null;
+        if (definition.Pattern is not null)
+        {
+            try
+            {
+                pattern = new Regex(definition.Pattern, RegexOptions.CultureInvariant, FlagValues.PatternTimeout);
+            }
+            catch (ArgumentException)
+            {
+                _problems.Add($"\"{key}\": the pattern is not a valid regular expression.");
+            }
+        }
+
+        return Declare(key, FlagValueType.String, definition, definition.Default, new FlagLimits(MaxLength: definition.MaxLength), pattern);
+    }
+
+    /// <summary>Declares an integer key (a <see cref="long"/>) that admins can change.</summary>
+    /// <param name="key">The configuration key, for example <c>Search:PageSize</c>.</param>
+    /// <param name="configure">Sets the description, the group, the limits and the code default.</param>
+    /// <returns>This builder.</returns>
+    public AdminFeatureFlagsBuilder AddInteger(string key, Action<AdminIntegerDefinition>? configure = null)
+    {
+        var definition = new AdminIntegerDefinition();
+        configure?.Invoke(definition);
+        return Declare(key, FlagValueType.Integer, definition, definition.Default is { } value ? FlagValues.Format(value) : null, new FlagLimits(definition.Min, definition.Max));
+    }
+
+    /// <summary>Declares a number key (a <see cref="decimal"/>) that admins can change.</summary>
+    /// <param name="key">The configuration key, for example <c>Pricing:Discount</c>.</param>
+    /// <param name="configure">Sets the description, the group, the limits and the code default.</param>
+    /// <returns>This builder.</returns>
+    public AdminFeatureFlagsBuilder AddNumber(string key, Action<AdminNumberDefinition>? configure = null)
+    {
+        var definition = new AdminNumberDefinition();
+        configure?.Invoke(definition);
+        return Declare(key, FlagValueType.Number, definition, definition.Default is { } value ? FlagValues.Format(value) : null, new FlagLimits(definition.Min, definition.Max));
+    }
+
+    /// <summary>
+    /// Declares a JSON key that admins can change. The value is one JSON text at the key; it is not
+    /// split into child keys. Read it with <c>JsonSerializer.Deserialize&lt;T&gt;(configuration[key])</c>.
+    /// </summary>
+    /// <param name="key">The configuration key, for example <c>Home:Sections</c>.</param>
+    /// <param name="configure">Sets the description, the group, the limits, the check and the code default.</param>
+    /// <returns>This builder.</returns>
+    public AdminFeatureFlagsBuilder AddJson(string key, Action<AdminJsonDefinition>? configure = null)
+    {
+        var definition = new AdminJsonDefinition();
+        configure?.Invoke(definition);
+        return Declare(key, FlagValueType.Json, definition, definition.Default, new FlagLimits(MaxBytes: definition.MaxBytes), validate: definition.Validate);
+    }
+
+    /// <summary>
+    /// Lets admins create keys of their own on the page, at runtime, under one prefix (plan 3.4). A
+    /// dynamic key is remote config for clients first; the server can read it as
+    /// <c>configuration["&lt;Prefix&gt;:&lt;name&gt;"]</c>. A dynamic key never replaces a declared key or a
+    /// configuration key. Off by default.
+    /// </summary>
+    /// <param name="configure">Sets the prefix and the quota.</param>
+    /// <returns>This builder.</returns>
+    public AdminFeatureFlagsBuilder AllowDynamicKeys(Action<AdminDynamicKeysDefinition>? configure = null)
+    {
+        var definition = new AdminDynamicKeysDefinition();
+        configure?.Invoke(definition);
+        DynamicKeys = new DynamicKeySettings(definition.Prefix ?? string.Empty, definition.MaxKeys, definition.MaxTotalBytes);
+        return this;
+    }
+
+    internal DynamicKeySettings? DynamicKeys { get; private set; }
+
+    private AdminFeatureFlagsBuilder Declare(
+        string key,
+        FlagValueType type,
+        AdminFlagDefinitionBase definition,
+        string? defaultValue,
+        FlagLimits limits,
+        Regex? pattern = null,
+        Func<JsonElement, string?>? validate = null)
+    {
+        _declarations.Add(new FlagDeclaration(key ?? string.Empty, type, definition.Description, definition.Group, defaultValue)
+        {
+            Public = definition.Public,
+            Limits = limits,
+            Pattern = pattern,
+            Validate = validate,
+        });
         return this;
     }
 
@@ -161,22 +258,6 @@ public sealed class AdminFeatureFlagsBuilder
             register(services);
         }
     }
-}
-
-/// <summary>The description, group and code default of a declared bool flag.</summary>
-public sealed class AdminFlagDefinition
-{
-    /// <summary>A text for the admin page (or a resource key).</summary>
-    public string? Description { get; set; }
-
-    /// <summary>The group of the flag on the admin page.</summary>
-    public string? Group { get; set; }
-
-    /// <summary>
-    /// The value that the admin page shows when no override and no configuration value exists. It is
-    /// not put into the configuration; keep the default of the host in its options class.
-    /// </summary>
-    public bool? Default { get; set; }
 }
 
 /// <summary>What the start does when a later configuration source sets a declared key.</summary>

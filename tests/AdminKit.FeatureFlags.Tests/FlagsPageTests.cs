@@ -42,10 +42,17 @@ public sealed class FlagsPageTests : BunitContext, IAsyncLifetime
         Assert.Empty(settings.Problems);
         Services.AddSingleton(settings);
         Services.AddSingleton<IAdminAuthorization>(_access);
-        Services.AddScoped(_ => PageHarness.Service(settings, _flags, _store, _access, _lower));
+        RegisterParts(settings);
         var page = Render<FlagsPage>();
         page.WaitForState(() => page.FindAll(".adminkit-flags-loading").Count == 0);
         return page;
+    }
+
+    private void RegisterParts(FlagsSettings settings)
+    {
+        Services.AddScoped(_ => PageHarness.Parts(settings, _flags, _store, _access, _lower));
+        Services.AddScoped(sp => sp.GetRequiredService<FlagParts>().Flags);
+        Services.AddScoped(sp => sp.GetRequiredService<FlagParts>().Dynamic);
     }
 
     private static void Type(IRenderedComponent<FlagsPage> page, string reason) =>
@@ -110,7 +117,7 @@ public sealed class FlagsPageTests : BunitContext, IAsyncLifetime
         var settings = _flags.Build(readerMode: false);
         Services.AddSingleton(settings);
         Services.AddSingleton<IAdminAuthorization>(_access);
-        Services.AddScoped(_ => PageHarness.Service(settings, _flags, _store, _access));
+        RegisterParts(settings);
 
         var page = Render<FlagsPage>();
 
@@ -494,7 +501,7 @@ public sealed class FlagsPageTests : BunitContext, IAsyncLifetime
         Services.AddSingleton(settings);
         Services.AddSingleton<IAdminAuthorization>(_access);
         _access.ViewFails = true;
-        Services.AddScoped(_ => PageHarness.Service(settings, _flags, _store, _access));
+        RegisterParts(settings);
 
         var page = Render<FlagsPage>();
 

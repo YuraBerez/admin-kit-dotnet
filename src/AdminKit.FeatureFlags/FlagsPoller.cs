@@ -13,6 +13,7 @@ internal sealed partial class FlagsPoller(
     FlagsSettings settings,
     IFlagRowReader reader,
     FlagsConfigurationProvider provider,
+    FlagsConfiguration configuration,
     FlagsStartCheck startCheck,
     TimeProvider time,
     ILogger<FlagsPoller> logger) : IHostedLifecycleService, IAsyncDisposable
@@ -92,7 +93,7 @@ internal sealed partial class FlagsPoller(
                 }
             }
 
-            var snapshot = FlagsSnapshot.Create(settings, rows);
+            var snapshot = FlagsSnapshot.Create(settings, rows, Shadows);
             ReportIgnored(snapshot);
             if (_failing)
             {
@@ -122,6 +123,25 @@ internal sealed partial class FlagsPoller(
             _gate.Release();
         }
     }
+
+    /// <summary>
+    /// Applies a change that is committed. A failed refresh here must not show an error for a saved change:
+    /// the poller applies it at the next interval.
+    /// </summary>
+    public async Task ApplyCommittedAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await RefreshAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            LogRefreshAfterCommitFailed(logger, ex.GetType().Name);
+        }
+    }
+
+    // A dynamic key never wins against the configuration of the deploy (plan 3.4).
+    private bool Shadows(string key) => settings.Dynamic is { } dynamic && configuration.LowerShadows(key, dynamic.Prefix);
 
     private async Task RunAsync(CancellationToken cancellationToken)
     {
@@ -199,6 +219,9 @@ internal sealed partial class FlagsPoller(
 
     [LoggerMessage(EventId = 7, Level = LogLevel.Error, Message = "AdminKit feature flags: a poll failed ({Exception}). The next poll runs at the next interval.")]
     private static partial void LogPollFailed(ILogger logger, string exception);
+
+    [LoggerMessage(EventId = 41, Level = LogLevel.Warning, Message = "AdminKit feature flags: the change is saved, but the refresh after the commit failed ({Exception}). The next poll applies it.")]
+    private static partial void LogRefreshAfterCommitFailed(ILogger logger, string exception);
 
     [LoggerMessage(EventId = 5, Level = LogLevel.Information, Message = "AdminKit feature flags: {Count} overrides apply now.")]
     private static partial void LogApplied(ILogger logger, int count);
