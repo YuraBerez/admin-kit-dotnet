@@ -125,8 +125,12 @@ public sealed class SqlServerRightsTests(SqlServerServer server)
     [InlineData("dbo")]
     [InlineData("PUBLIC")]
     [InlineData("guest")]
+    [InlineData("sys")]
+    [InlineData("INFORMATION_SCHEMA")]
+    [InlineData("public")]
     [InlineData("db_owner")]
-    public async Task Built_in_principals_are_a_usage_error(string role)
+    [InlineData("u23456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789")]
+    public async Task Built_in_principals_and_over_length_names_are_a_usage_error(string role)
     {
         using var host = await DatabaseHost.CreateAsync(server.Snapshot, migrate: false);
 

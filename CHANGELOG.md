@@ -25,6 +25,9 @@ All notable changes are listed here. The format follows
   stop a process that can write the database file from changing the audit log: the start logs it,
   and `--grant-to` and `MigrationsGrantTo` are refused.
 - `scripts/add-migration.sh` adds a migration for the three providers.
+- The runtime role name of `--grant-to` and `MigrationsGrantTo` is refused before any SQL when it
+  is longer than the database limit (PostgreSQL 63 bytes, SQL Server 128 characters): the driver
+  or the server cuts a longer name, which could then match another role.
 
 ### Changed
 

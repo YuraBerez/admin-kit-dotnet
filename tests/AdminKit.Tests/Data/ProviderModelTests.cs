@@ -156,6 +156,11 @@ public sealed partial class ProviderModelTests
     [InlineData("runtime", null)]
     [InlineData("dbo", "built-in")]
     [InlineData("Public", "built-in")]
+    [InlineData("public", "built-in")]
+    [InlineData("guest", "built-in")]
+    [InlineData("sys", "built-in")]
+    [InlineData("INFORMATION_SCHEMA", "built-in")]
+    [InlineData("db_owner", "fixed database roles")]
     [InlineData("db_datawriter", "fixed database roles")]
     [InlineData(" ", "empty")]
     public void Sql_server_runtime_user_names(string role, string? error)
@@ -170,6 +175,51 @@ public sealed partial class ProviderModelTests
         {
             Assert.Contains(error, result, StringComparison.Ordinal);
         }
+    }
+
+    [Theory]
+    [InlineData(128, null)]
+    [InlineData(129, "longer than 128")]
+    public void Sql_server_user_name_is_at_most_128_characters(int length, string? error)
+    {
+        var name = new string('u', length);
+
+        var result = SqlServerDialect.Instance.ValidateRuntimeRole(name);
+        var options = new AdminKit.Hosting.AdminKitOptionsValidator().Validate(null, new AdminKitOptions
+        {
+            TotpIssuer = "x",
+            MigrationsConnectionString = "Server=localhost;User ID=mig;Password=x",
+            MigrationsGrantTo = name,
+        }.UseSqlServer("Server=localhost;User ID=run;Password=x"));
+
+        if (error is null)
+        {
+            Assert.Null(result);
+            Assert.DoesNotContain(options.Failures ?? [], f => f.Contains("longer", StringComparison.Ordinal));
+        }
+        else
+        {
+            Assert.Contains(error, result, StringComparison.Ordinal);
+            Assert.Contains(options.Failures!, f => f.Contains(error, StringComparison.Ordinal));
+        }
+    }
+
+    [Fact]
+    public async Task Sql_server_check_refuses_an_over_length_name_before_any_sql() =>
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            SqlServerDialect.Instance.CheckRuntimeRoleAsync("Server=203.0.113.1;Connect Timeout=1", new string('u', 129), CancellationToken.None));
+
+    [Fact]
+    public void Postgres_role_name_over_63_bytes_is_refused_in_the_options()
+    {
+        var result = new AdminKit.Hosting.AdminKitOptionsValidator().Validate(null, new AdminKitOptions
+        {
+            TotpIssuer = "x",
+            MigrationsConnectionString = "Host=localhost;Username=mig",
+            MigrationsGrantTo = new string('r', 64),
+        }.UseNpgsql("Host=localhost;Username=run"));
+
+        Assert.Contains(result.Failures!, f => f.Contains("63 bytes", StringComparison.Ordinal));
     }
 
     [Theory]

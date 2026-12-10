@@ -18,6 +18,9 @@ internal sealed class SqlServerDialect : AdminDbDialect
     /// <summary>Ordinal and case-sensitive, as the PostgreSQL default for key strings.</summary>
     internal const string BinaryCollation = "Latin1_General_100_BIN2";
 
+    /// <summary>The longest SQL Server user name (<c>sysname</c>).</summary>
+    internal const int MaxUserNameLength = 128;
+
     /// <summary>The error number of the audit guard triggers.</summary>
     internal const int GuardError = 50001;
 
@@ -262,6 +265,13 @@ internal sealed class SqlServerDialect : AdminDbDialect
             return "the role name is empty.";
         }
 
+        // A sysname has at most 128 characters; a longer parameter value would be cut and could
+        // match another user. The check runs before any SQL.
+        if (role.Length > MaxUserNameLength)
+        {
+            return $"the user name is longer than {MaxUserNameLength} characters, the SQL Server limit.";
+        }
+
         if (role.ToUpperInvariant() is "PUBLIC" or "DBO" or "GUEST" or "SYS" or "INFORMATION_SCHEMA")
         {
             return $"'{role}' is a built-in principal; grant to a separate runtime user.";
@@ -275,6 +285,7 @@ internal sealed class SqlServerDialect : AdminDbDialect
     // Runs before the migration, so a rejected user leaves the database unchanged.
     internal override async Task CheckRuntimeRoleAsync(string connectionString, string role, CancellationToken cancellationToken)
     {
+        role = CheckedName(role);
         var connection = new SqlConnection(connectionString);
         await using (connection.ConfigureAwait(false))
         {
@@ -282,7 +293,7 @@ internal sealed class SqlServerDialect : AdminDbDialect
             var command = new SqlCommand(GrantRoleSql, connection);
             await using (command.ConfigureAwait(false))
             {
-                command.Parameters.Add(new SqlParameter("@role", SqlDbType.NVarChar, 128) { Value = role });
+                command.Parameters.Add(new SqlParameter("@role", SqlDbType.NVarChar, MaxUserNameLength) { Value = role });
                 var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
                 await using (reader.ConfigureAwait(false))
                 {
@@ -310,6 +321,7 @@ internal sealed class SqlServerDialect : AdminDbDialect
 
     internal override async Task GrantRuntimeRightsAsync(string connectionString, string role, CancellationToken cancellationToken)
     {
+        role = CheckedName(role);
         var connection = new SqlConnection(connectionString);
         await using (connection.ConfigureAwait(false))
         {
@@ -321,7 +333,7 @@ internal sealed class SqlServerDialect : AdminDbDialect
                 await using (command.ConfigureAwait(false))
                 {
                     command.Parameters.Add(new SqlParameter("@lock", SqlDbType.NVarChar, 255) { Value = AdminLock.Grant.Name });
-                    command.Parameters.Add(new SqlParameter("@role", SqlDbType.NVarChar, 128) { Value = role });
+                    command.Parameters.Add(new SqlParameter("@role", SqlDbType.NVarChar, MaxUserNameLength) { Value = role });
                     await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
                 }
 
@@ -344,6 +356,10 @@ internal sealed class SqlServerDialect : AdminDbDialect
             }
         }
     }
+
+    // A second guard for a caller that skipped ValidateRuntimeRole: never let SqlClient cut the name.
+    private static string CheckedName(string role) =>
+        role.Length <= MaxUserNameLength ? role : throw new ArgumentException($"The user name is longer than {MaxUserNameLength} characters.", nameof(role));
 
     /// <summary>
     /// The history table in schema <c>admin</c>, the migrations of this assembly, and compatibility
