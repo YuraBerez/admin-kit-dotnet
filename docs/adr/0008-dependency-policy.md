@@ -109,3 +109,13 @@ the provider that the host selects.
   minor version of `Azure.Storage.Blobs` is a reviewed change; the major version is pinned to 12.
 - NuGetAudit and the CI vulnerable-package check cover the whole tree.
 - `Testcontainers.Azurite` is a test-only reference.
+
+### AdminKit.Files.S3
+
+[ADR-0013](0013-files-module.md): `AdminKit.Files.S3` references `AWSSDK.S3` (Apache-2.0) with the
+range `[4.0.14, 5.0.0)`. Checks: the licence is Apache-2.0; the only dependency is `AWSSDK.Core`; the
+package has releases in the last month. The lower bound is the first version of 4.0 whose
+`AWSSDK.Core` is not affected by advisory GHSA-9cvc-h2w8-phrp (Core before 4.0.3.3), so the
+restore with NuGetAudit passes at the lowest version. The tests restore the lowest version of the
+range; the store contract tests also ran on the newest 4.x release. The 4.x major version is
+pinned; a new major version is a reviewed change. `Testcontainers.Minio` is test-only.

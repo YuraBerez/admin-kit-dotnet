@@ -15,6 +15,12 @@ All notable changes are listed here. The format follows
   [docs/files.md](docs/files.md#azure-blob-storage).
 - The store contract says that the order across the pages of a listing is the order of the storage
   (folders first only inside a page). The local store still lists folders first over all pages.
+- Files module (#88), part 3: the package `AdminKit.Files.S3` (`UseS3`): AWS S3, Cloudflare R2 and MinIO as
+  the file store, with create-only writes (`If-None-Match: *`, or a `HEAD` check with
+  `ConditionalWrites = false`), folder marker objects, an optional key prefix, `Content-Type` and
+  `Cache-Control` on upload, path-style addressing, a ready `IAmazonS3` from the host, and time-out and
+  retry options. It references `AWSSDK.S3` and `AdminKit.Files` of the same version. Guide:
+  [docs/files.md](docs/files.md#s3-cloudflare-r2-and-minio).
 - Database provider packages (#86, ADR-0012): `AdminKit.PostgreSql` (`o.UseNpgsql`),
   `AdminKit.SqlServer` (`o.UseSqlServer`; SQL Server 2019 or later and Azure SQL Database) and
   `AdminKit.Sqlite` (`o.UseSqlite`; small or local hosts). Each package has the dialect of its

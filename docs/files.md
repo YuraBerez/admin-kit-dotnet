@@ -29,7 +29,7 @@ reports all option problems together.
 |---|---|---|
 | Local directory | `AdminKit.Files` | `UseLocalFileSystem` |
 | Azure Blob Storage | `AdminKit.Files.AzureBlob` | `UseAzureBlob` |
-| S3-compatible (AWS S3, R2, MinIO) | `AdminKit.Files.S3` (next release) | `UseS3` |
+| S3-compatible (AWS S3, R2, MinIO) | `AdminKit.Files.S3` | `UseS3` |
 
 You can write your own store: implement `IAdminFileStore` and register it with
 `AdminFilesBuilder.UseStore`. The store never overwrites a file and has no rename.
@@ -144,6 +144,72 @@ does; some network file systems do not).
 - Set `X-Content-Type-Options: nosniff` at the CDN or the custom domain. Azure Blob and S3 cannot
   set it on an object.
 - The server must allow anonymous reading of single files and must **not** allow anonymous listing.
+
+## S3, Cloudflare R2 and MinIO
+
+Package `AdminKit.Files.S3` (it references `AWSSDK.S3` 4.0.14 or later 4.x and `AdminKit.Files` of the
+same version). It stores the files in a bucket of AWS S3 or of an S3-compatible service.
+
+```csharp
+builder.Services.AddAdminKit(o => o.UseNpgsql(connectionString))
+    .AddAdminFiles(o => o.PublicBaseUrl = "https://files.example.com")
+    .UseS3(o =>
+    {
+        o.Bucket = "example-media";
+        o.Region = "eu-west-1";   // no keys: the default AWS credential chain (role, environment, profile)
+    });
+```
+
+| Option | Default | Rule |
+|---|---|---|
+| `Bucket` | none, required | The bucket must exist. The store does not create it |
+| `ServiceUrl` | none (AWS S3) | The endpoint of R2 or MinIO. `https`, or `http` for a loopback or private host |
+| `Region` | SDK chain | `auto` for R2. With a `ServiceUrl` and no region, `us-east-1` signs the requests |
+| `AccessKey`, `SecretKey` | default chain | Both or neither. The store never logs them. Prefer the chain or a secret store over a literal in code |
+| `ForcePathStyle` | false | Set `true` for MinIO |
+| `ConditionalWrites` | true | See below |
+| `KeyPrefix` | none | A folder in the bucket, lower case segments (`uploads`, `site/media`) |
+| `Timeout` | 60 s | 1 s to 10 min, for each request |
+| `MaxErrorRetry` | 3 | 0 to 10. The SDK retries transient errors only |
+| `ClientFactory` | none | A ready `IAmazonS3` from the host. The store does not dispose it. The connection options above are then not used |
+
+| Service | Settings |
+|---|---|
+| AWS S3 | `Bucket`, `Region`. Attach the policy of the next section to the bucket |
+| Cloudflare R2 | `ServiceUrl = https://<account>.r2.cloudflarestorage.com`, `Region = "auto"`, an R2 API token as the keys. Make the bucket public with a custom domain, and use that domain in `PublicBaseUrl` |
+| MinIO | `ServiceUrl`, `ForcePathStyle = true`, the keys of a user that can read, write, list and delete in the bucket |
+
+**Create-only writes.** Each upload sends `If-None-Match: *`, so the service refuses a name that
+exists, and two admins that upload one name at the same moment get one file and one refusal. The
+module then picks the next free name. Each object carries a random upload id in its metadata
+(`x-amz-meta-adminkit-upload`). When the SDK retries a put after a lost reply and gets "exists", the store
+reads the id: the id of this call means the call created the file, so the result is success and no
+duplicate appears. AWS S3, Cloudflare R2 and current MinIO support the header.
+A service that rejects it answers `501`; the store then fails with a message that names the option.
+Set `ConditionalWrites = false` for such a service. The store then checks with a `HEAD` request
+before the upload. A service that **ignores** the header (no error, no check) is not detected
+by the store: set `ConditionalWrites = false` when your service is one of them. With the
+`HEAD` check, a name that exists is never overwritten by a later upload, but two uploads of one new
+name at the exact same moment can overwrite each other. Enable bucket versioning if that matters.
+
+**Public access.** The bucket must allow anonymous `s3:GetObject` and must not allow anonymous
+`s3:ListBucket`. Block public ACLs. The admin lists with its own credential. The credential needs
+`s3:GetObject`, `s3:PutObject`, `s3:DeleteObject` and `s3:ListBucket` on the bucket (and
+`s3:GetObject` is also used for the existence check before a delete). Set `PublicBaseUrl` to the
+public address of the bucket (or of a CDN in front of it) **plus** the `KeyPrefix`, for example
+`https://files.example.com/site/media` for `KeyPrefix = "site/media"`.
+
+**Behavior.**
+
+- A folder is a key prefix. An empty folder is a zero-byte object `<folder>/.folder`. The list hides it.
+- The list asks the service for one page for each call and keeps the order of the service
+  inside a page: folders first, then files, by name. The content type of a listed file comes from its
+  extension, because the list call does not return it. The stored object has the `Content-Type`,
+  `Cache-Control` and (for text and JSON) `Content-Disposition` that the upload set.
+- A key in the bucket or prefix that is not a valid path is skipped and counted, not an error.
+- Delete of a missing file gives "not found" (a `HEAD` request tells it from a delete).
+- An error does not carry the key, the bucket or a credential in its message.
+- The SDK sends no checksum header that the service does not require (R2 and older MinIO refuse it).
 
 ## Image preview
 
