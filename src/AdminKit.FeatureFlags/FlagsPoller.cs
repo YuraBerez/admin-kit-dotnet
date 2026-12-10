@@ -100,9 +100,18 @@ internal sealed partial class FlagsPoller(
             }
 
             Last = snapshot;
-            if (provider.Set(snapshot.Values))
+            try
             {
-                LogApplied(logger, snapshot.Values.Count);
+                if (provider.Set(snapshot.Values))
+                {
+                    LogApplied(logger, snapshot.Values.Count);
+                }
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                // The new data is set; a reload listener of the host (an options validation, an
+                // OnChange callback) failed. That is the host's error, not a failed read: keep polling.
+                LogListenerFailed(logger, ex.GetType().Name);
             }
 
             return true;
@@ -121,13 +130,27 @@ internal sealed partial class FlagsPoller(
             using var timer = new PeriodicTimer(settings.ReloadInterval, time);
             do
             {
-                await RefreshAsync(cancellationToken).ConfigureAwait(false);
+                await PollOnceAsync(cancellationToken).ConfigureAwait(false);
             }
             while (await timer.WaitForNextTickAsync(cancellationToken).ConfigureAwait(false));
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             // The host stops.
+        }
+    }
+
+    // One poll of the loop. No exception ends the loop: it is logged (the type only, never a value)
+    // and the next tick polls again.
+    private async Task PollOnceAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await RefreshAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested && ex is not OutOfMemoryException)
+        {
+            LogPollFailed(logger, ex.GetType().Name);
         }
     }
 
@@ -169,6 +192,12 @@ internal sealed partial class FlagsPoller(
 
     [LoggerMessage(EventId = 4, Level = LogLevel.Warning, Message = "AdminKit feature flags: these override rows are ignored: {Keys}.")]
     private static partial void LogIgnored(ILogger logger, string keys);
+
+    [LoggerMessage(EventId = 6, Level = LogLevel.Error, Message = "AdminKit feature flags: a configuration reload listener failed ({Exception}). The overrides are applied; the poll goes on.")]
+    private static partial void LogListenerFailed(ILogger logger, string exception);
+
+    [LoggerMessage(EventId = 7, Level = LogLevel.Error, Message = "AdminKit feature flags: a poll failed ({Exception}). The next poll runs at the next interval.")]
+    private static partial void LogPollFailed(ILogger logger, string exception);
 
     [LoggerMessage(EventId = 5, Level = LogLevel.Information, Message = "AdminKit feature flags: {Count} overrides apply now.")]
     private static partial void LogApplied(ILogger logger, int count);

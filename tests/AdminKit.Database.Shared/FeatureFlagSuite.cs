@@ -63,6 +63,22 @@ public abstract class FeatureFlagSuite(IAdminDatabase database)
         }
     }
 
+    // Review #97: the change is committed; a reload listener that throws must not turn it into an error.
+    [Fact]
+    public async Task A_failing_reload_listener_after_the_commit_still_gives_Saved()
+    {
+        using var host = await FlagsHostAsync();
+        var configuration = host.Get<IConfiguration>();
+        using var listener = Microsoft.Extensions.Primitives.ChangeToken.OnChange(configuration.GetReloadToken, () => throw new InvalidOperationException("host listener"));
+
+        var set = await WithServiceAsync(host, s => s.SetAsync("Checkout:NewFlow", "true", null, Reason, false, CancellationToken.None));
+
+        Assert.Equal(FlagChangeStatus.Saved, set.Status);
+        Assert.Equal("true", configuration["Checkout:NewFlow"]);
+        await using var context = await host.ContextAsync();
+        Assert.Equal("true", (await context.FeatureFlagOverrides.SingleAsync()).Value);
+    }
+
     [Fact]
     public async Task An_audit_failure_rolls_the_row_back()
     {

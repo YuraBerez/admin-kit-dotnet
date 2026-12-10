@@ -182,7 +182,17 @@ internal sealed partial class FlagsService(
             return FlagChangeResult.Of(FlagChangeStatus.Conflict, "Another admin changed a feature flag. The list was loaded again.");
         }
 
-        await poller.RefreshAsync(cancellationToken).ConfigureAwait(false);
+        // The change is committed. A failed refresh here must not show an error for a saved change:
+        // the poller applies it at the next interval.
+        try
+        {
+            await poller.RefreshAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            LogRefreshAfterCommitFailed(logger, ex.GetType().Name);
+        }
+
         return FlagChangeResult.Of(FlagChangeStatus.Saved);
     }
 
@@ -216,6 +226,9 @@ internal sealed partial class FlagsService(
 
         return failures;
     }
+
+    [LoggerMessage(EventId = 41, Level = LogLevel.Warning, Message = "AdminKit feature flags: the change is saved, but the refresh after the commit failed ({Exception}). The next poll applies it.")]
+    private static partial void LogRefreshAfterCommitFailed(ILogger logger, string exception);
 
     [LoggerMessage(EventId = 40, Level = LogLevel.Warning, Message = "AdminKit feature flags: the list cannot read the overrides ({Exception}).")]
     private static partial void LogListReadFailed(ILogger logger, string exception);

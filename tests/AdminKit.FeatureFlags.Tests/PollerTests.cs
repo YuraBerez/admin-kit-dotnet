@@ -87,6 +87,34 @@ public sealed class PollerTests
         Assert.False(await refresh.WaitAsync(TimeSpan.FromSeconds(10)));
     }
 
+    // Review #97: a reload listener of the host that throws (an options validation, an OnChange callback)
+    // must not end the poll loop; the data is applied and the next interval polls again.
+    [Fact]
+    public async Task A_failing_reload_listener_does_not_stop_the_poll_loop()
+    {
+        var rows = new List<FlagRow>();
+        var reader = new FakeReader(_ => Task.FromResult<IReadOnlyList<FlagRow>>([.. rows]));
+        var (root, provider) = TestFlags.Configuration();
+        var time = new FakeTimeProvider();
+        using var listener = Microsoft.Extensions.Primitives.ChangeToken.OnChange(root.GetReloadToken, () => throw new InvalidOperationException("host listener"));
+        await using var poller = TestFlags.Poller(Settings, reader, provider, root, time);
+        await poller.StartingAsync(CancellationToken.None);
+        await WaitUntilAsync(() => reader.Calls >= 2);
+
+        rows.Add(TestFlags.Row("Checkout:NewFlow", "true"));
+        Assert.True(await poller.RefreshAsync(CancellationToken.None));
+        Assert.Equal("true", root["Checkout:NewFlow"]);
+
+        rows[0] = TestFlags.Row("Checkout:NewFlow", "false", version: 2);
+        time.Advance(Settings.ReloadInterval);
+        await WaitUntilAsync(() => root["Checkout:NewFlow"] == "false");
+
+        rows[0] = TestFlags.Row("Checkout:NewFlow", "true", version: 3);
+        time.Advance(Settings.ReloadInterval);
+        await WaitUntilAsync(() => root["Checkout:NewFlow"] == "true");
+        await poller.StoppingAsync(CancellationToken.None);
+    }
+
     // FF14
     [Fact]
     public async Task RequireInitialLoad_fails_the_start_when_the_first_read_fails()
