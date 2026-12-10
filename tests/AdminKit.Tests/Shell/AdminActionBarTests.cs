@@ -180,7 +180,8 @@ public sealed class AdminActionBarTests : ShellTestContext
         await DisposeComponentsAsync(); // a closed circuit disposes the bar
         gate.SetResult();
 
-        await Task.Delay(50);
+        // The audit record gets its result when the current target ends; the run then checks its token.
+        Assert.True(SpinWait.SpinUntil(() => _audit.Entries.Count > 0 && _audit.Entries[0].Result is not null, TimeSpan.FromSeconds(10)));
         Assert.Equal(["1"], ran);
         Assert.Equal(["1"], _audit.Entries.Select(e => e.Entry.TargetId));
         Assert.Equal(AdminAuditOutcome.Succeeded, Assert.Single(_audit.Entries).Result!.Outcome);

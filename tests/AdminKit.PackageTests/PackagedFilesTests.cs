@@ -45,6 +45,8 @@ public sealed class PackagedFilesTests(PackagedHost packages) : IClassFixture<Pa
             using var playwright = await Playwright.CreateAsync();
             await using var browser = await playwright.Chromium.LaunchAsync(new BrowserTypeLaunchOptions { Headless = true });
             var context = await browser.NewContextAsync(new BrowserNewContextOptions { Permissions = ["clipboard-read", "clipboard-write"] });
+            // Record each copied text in the page. The system clipboard is shared and can be read back empty.
+            await context.AddInitScriptAsync("(() => { const write = navigator.clipboard.writeText.bind(navigator.clipboard); navigator.clipboard.writeText = async text => { await write(text); window.__adminkitCopied = text; }; })();");
             var page = await context.NewPageAsync();
             await PackagedBrowser.SignInAsync(page, origin);
 
@@ -60,10 +62,10 @@ public sealed class PackagedFilesTests(PackagedHost packages) : IClassFixture<Pa
 
             await page.Locator(".adminkit-files-row:has-text('logo.png') .adminkit-files-copy-button").First.ClickAsync();
             var expected = origin + "/uploads/logo.png";
-            // The copy runs after the click, and a read can be refused for a moment: retry until the URL is there.
-            await page.WaitForFunctionAsync("async expected => { try { return (await navigator.clipboard.readText()) === expected; } catch { return false; } }", expected);
-            var copied = await page.EvaluateAsync<string>("() => navigator.clipboard.readText()");
-            Assert.Equal(origin + "/uploads/logo.png", copied);
+            // The copy runs after the click: wait for the recorded text.
+            await page.WaitForFunctionAsync("expected => window.__adminkitCopied === expected", expected);
+            var copied = await page.EvaluateAsync<string>("() => window.__adminkitCopied");
+            Assert.Equal(expected, copied);
 
             using var http = new HttpClient();
             using var served = await http.GetAsync(new Uri(copied));

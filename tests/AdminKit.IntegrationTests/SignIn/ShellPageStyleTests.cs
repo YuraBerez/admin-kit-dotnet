@@ -143,9 +143,10 @@ public sealed class ShellPageStyleTests(PostgresFixture postgres) : IClassFixtur
         // The export is a download: the page and its circuit stay.
         var download = await page.RunAndWaitForDownloadAsync(() => page.ClickAsync(".adminkit-entity-export"));
         Assert.Matches(@"^product-\d{8}T\d{6}Z\.csv$", download.SuggestedFilename);
-        // The switch changes the URL in the page (history.pushState), so there is no load event to wait for.
+        // The switch changes the URL in the page (history.pushState), so there is no load event to wait for:
+        // poll the URL, because a navigation waiter can miss a change that is already done.
         await page.ClickAsync(".adminkit-entities-deleted input");
-        await page.WaitForURLAsync("**deleted=true**", new() { WaitUntil = WaitUntilState.Commit });
+        await Assertions.Expect(page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("deleted=true"));
         await page.Locator("[data-adminkit-action='entities.product.restore']").First.WaitForAsync();
         await CheckAsync(page, "entity-list-deleted");
         await OpenAsync(page, origin, "entities/product", ".adminkit-entities");
