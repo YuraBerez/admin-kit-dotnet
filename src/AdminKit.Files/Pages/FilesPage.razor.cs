@@ -247,7 +247,8 @@ public sealed partial class FilesPage
             if (percent != row.Percent)
             {
                 row.Percent = percent;
-                StateHasChanged();
+                // The service reads off the render thread, so the render goes through the dispatcher.
+                _ = InvokeAsync(StateHasChanged);
             }
         });
         try

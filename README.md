@@ -31,6 +31,7 @@ PostgreSQL database, behind its own authentication.
 | `AdminKit.Abstractions` | Host libraries and modules: contracts only, no package dependencies |
 | `AdminKit.Identity` | Hosts with app users in ASP.NET Core Identity: a ready user store |
 | `AdminKit.StoreBilling` | Subscriptions module (v0.2): admin UI over StoreBilling.Entitlements. Guide: [docs/store-billing.md](docs/store-billing.md) |
+| `AdminKit.Files` | Files module: upload static files, copy a permanent public URL. Local store; no database. Guide: [docs/files.md](docs/files.md) |
 
 ## Requirements
 

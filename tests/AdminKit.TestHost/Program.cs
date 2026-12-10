@@ -166,6 +166,18 @@ public sealed class Program
             TestShop.Add(services, adminKit, configuration);
         }
 
+        var filesRoot = configuration["AdminKit:Files"];
+        if (!string.IsNullOrEmpty(filesRoot))
+        {
+            adminKit
+                .AddAdminFiles(o =>
+                {
+                    o.PublicBaseUrl = configuration["AdminKit:FilesPublicBaseUrl"] ?? "http://localhost/uploads";
+                    o.MaxFileSize = configuration.GetValue("AdminKit:FilesMaxMegabytes", 25) * 1024L * 1024;
+                })
+                .UseLocalFileSystem(o => o.RootDirectory = filesRoot);
+        }
+
         if (configuration["AdminKit:Billing"] is { Length: > 0 } billing && billing != "false")
         {
             // The tab of a mapped user type needs a registered user type (V17), so the mapping comes with the user stores.
@@ -328,6 +340,11 @@ public sealed class Program
         if (scenario == "auth-before")
         {
             app.UseAuthorization();
+        }
+
+        if (!string.IsNullOrEmpty(filesRoot))
+        {
+            app.UseAdminLocalFiles("/uploads", filesRoot);
         }
 
         app.MapAdminKit(configuration["AdminKit:Prefix"] ?? "/admin");

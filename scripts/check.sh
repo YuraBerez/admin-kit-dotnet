@@ -46,6 +46,7 @@ step "build" dotnet build "$solution" --no-restore -c Release
 step "format" dotnet format "$solution" --no-restore --verify-no-changes --severity warn
 step "unit tests" dotnet test tests/AdminKit.Tests --no-build -c Release
 step "billing tests" dotnet test tests/AdminKit.StoreBilling.Tests --no-build -c Release
+step "files tests" dotnet test tests/AdminKit.Files.Tests --no-build -c Release
 step "integration tests" dotnet test tests/AdminKit.IntegrationTests --no-build -c Release
 step "identity tests" dotnet test tests/AdminKit.Identity.Tests --no-build -c Release
 step "package tests" dotnet test tests/AdminKit.PackageTests --no-build -c Release

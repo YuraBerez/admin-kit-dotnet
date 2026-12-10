@@ -33,9 +33,11 @@ internal static class ContentTypeRules
         "asp", "aspx", "jsp", "sh", "bat", "cmd", "ps1", "exe", "dll", "msi", "jar", "hta", "swf",
     };
 
+    private static ReadOnlySpan<byte> PngSignature => [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
+
     public static readonly IReadOnlyList<FileTypeRule> All =
     [
-        new("image/png", "image/png", ["png"], false, (h, _) => h.StartsWith("\x89PNG\r\n\x1a\n"u8)),
+        new("image/png", "image/png", ["png"], false, (h, _) => h.StartsWith(PngSignature)),
         new("image/jpeg", "image/jpeg", ["jpg", "jpeg"], false, (h, _) => h.StartsWith(new byte[] { 0xFF, 0xD8, 0xFF })),
         new("image/gif", "image/gif", ["gif"], false, (h, _) => h.StartsWith("GIF87a"u8) || h.StartsWith("GIF89a"u8)),
         new("image/webp", "image/webp", ["webp"], false, (h, _) => h.Length >= 12 && h[..4].SequenceEqual("RIFF"u8) && h.Slice(8, 4).SequenceEqual("WEBP"u8)),

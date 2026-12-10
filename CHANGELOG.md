@@ -6,6 +6,19 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Files module (#88), part 1: the package `AdminKit.Files` with the page `/files`, the permissions
+  `files.view`, `files.upload` and `files.delete`, the storage port `IAdminFileStore`, the local
+  file system store (`UseLocalFileSystem`, `UseAdminLocalFiles`), folders, multi-file upload with
+  drag and drop, image preview, copy URL, delete with a confirmation, name normalization, a size
+  limit and an allow list of file types (extension and first bytes must match; HTML, SVG and script
+  are never allowed), and audit of upload and delete. It uses no database. Guide:
+  [docs/files.md](docs/files.md). The Azure Blob and S3 stores follow in their own packages.
+- `IAdminModuleBuilder.AddImageSource(origin)` (default interface member, so a type that implements
+  the interface still compiles): lets a module allow images from one origin in the `img-src` of the
+  admin Content Security Policy. It accepts an origin only.
+
 ## [0.4.0] - 2026-12-06
 
 ### Added

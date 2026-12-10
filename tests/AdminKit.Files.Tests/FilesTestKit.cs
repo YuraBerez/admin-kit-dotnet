@@ -131,7 +131,7 @@ internal sealed class MemoryStore : IAdminFileStore
 /// <summary>Small valid files of each supported type.</summary>
 internal static class Samples
 {
-    public static readonly byte[] Png = [.. "\x89PNG\r\n\x1a\n"u8, .. new byte[] { 0, 0, 0, 13, (byte)'I', (byte)'H', (byte)'D', (byte)'R' }];
+    public static readonly byte[] Png = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13, (byte)'I', (byte)'H', (byte)'D', (byte)'R'];
 
     public static readonly byte[] Jpeg = [0xFF, 0xD8, 0xFF, 0xE0, 0, 0x10, (byte)'J', (byte)'F', (byte)'I', (byte)'F'];
 

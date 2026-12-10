@@ -1,8 +1,9 @@
 # Implementation plan: Files module (#88)
 
 - Issue: #88 (Files: upload static files and copy a permanent public URL).
-- Status: round 2. Plan review of round 1 (c2574c1) gave four changes, all folded in (revision log).
-  The owner accepted the recommended answers of Q1 to Q14 (section 17). PR 1 is the next step.
+- Status: round 3. Plan review of round 1 (c2574c1) gave four changes, all folded in (revision log).
+  The owner accepted the recommended answers of Q1 to Q14 (section 17). PR 1 (core) is implemented;
+  section 18 lists where the code differs from this plan.
 - Fixed decisions: ADR-0006 (module API), ADR-0008 (a new dependency needs an ADR, see
   [ADR-0013](../adr/0013-files-module.md)), ADR-0009 and ADR-0010 (public API, public `.razor`).
 - Builds on merged code only: `AdminKitBuilder.AddModule`, `IAdminModuleBuilder`,
@@ -123,11 +124,11 @@ public interface IAdminFileStore
     Task<AdminFilePage> ListAsync(AdminFilePath? folder, string? continuation, int pageSize, CancellationToken ct);
 
     // Writes the object only when the path is free. Never overwrites.
-    Task<AdminFilePutResult> PutAsync(AdminFilePutRequest request, CancellationToken ct);
+    Task<AdminFilePutOutcome> PutAsync(AdminFilePutRequest request, CancellationToken ct);
 
     Task<bool> DeleteAsync(AdminFilePath path, CancellationToken ct);            // false: not found
     Task CreateFolderAsync(AdminFilePath folder, CancellationToken ct);          // idempotent
-    Task<AdminFileFolderDelete> DeleteFolderAsync(AdminFilePath folder, CancellationToken ct); // only an empty folder
+    Task<AdminFileFolderDeleteOutcome> DeleteFolderAsync(AdminFilePath folder, CancellationToken ct); // only an empty folder
 }
 
 public sealed record AdminFilePutRequest(AdminFilePath Path, Stream Content, long Length,
@@ -264,7 +265,7 @@ store call is a start error.
 5. Cut the stem to 80 characters. The extension is lower-case, 1 to 10 characters, and must be in
    the table of 4.4. A name with no extension, or with an extension that is not allowed, is
    refused (it is not renamed).
-6. A Windows device name gets a `-` suffix on the stem.
+6. A Windows device name gets a `-file` suffix on the stem.
 
 The user sees the stored name in the result row ("Saved as `my-photo.png`").
 
@@ -502,7 +503,7 @@ before the admin branch and needs no admin cookie. The `.tmp` and every dot path
 | Stored XSS: HTML, SVG, XML or script uploaded and opened from the public URL | Deny list (4.3) fails the start; the extension and the signature must both match the table; the browser type is ignored; text types are `attachment`; the local server uses `sandbox` and `nosniff` |
 | Polyglot (valid image header with HTML after it) | The stored type is the image type; a browser that honours it renders an image. With `nosniff` at the origin, no sniffing. Not fully removed on Azure and S3 without `nosniff`: the docs require a CDN or custom domain header, or a storage domain that holds nothing else of value |
 | MIME sniffing by an old browser | `nosniff` (local helper); exact stored type; docs for the CDN |
-| Cookie or credential reach from a hostile object | The docs say: serve files from a **separate origin** (storage domain, or a CDN host that is not a parent of the app's cookie domain). An optional `AdminFilesOptions.AppHost` makes the start fail when `PublicBaseUrl` has the same host (Q12) |
+| Cookie or credential reach from a hostile object | The docs say: serve files from a **separate origin** (storage domain, or a CDN host that is not a parent of the app's cookie domain). The docs warn about it; there is no code check (Q12) |
 | Public container exposure and listing | The module only needs object read anonymously. The docs give the checklist: Azure access level **Blob** (never **Container**, which lists), S3 bucket policy `s3:GetObject` only (no `s3:ListBucket` for everyone), block public ACLs. The admin lists with its own credential. The start does not call the network |
 | Wrong data made public | Banner on the page; no private mode in v1; the docs say so |
 | Disk and bandwidth abuse by a (compromised) admin | Per-file size cap, per-batch file cap, process-wide concurrency cap; the permission `files.upload` is separate from view |
@@ -592,8 +593,8 @@ covered by the contract tests that need Docker (a CI step that already has Docke
 
 Public: `AddAdminFiles`, `AdminFilesBuilder`, `AdminFilesOptions`, `AdminLocalFilesOptions`,
 `UseLocalFileSystem`, `UseAdminLocalFiles`, `IAdminFileStore` and its data types (`AdminFilePath`,
-`AdminFilePutRequest`, `AdminFilePutOutcome`, `AdminFilePutResult`, `AdminFileEntry`,
-`AdminFilePage`, `AdminFileFolderDelete`, `AdminFileStoreException`, `AdminFileStoreErrorKind`),
+`AdminFilePutRequest`, `AdminFilePutOutcome`, `AdminFileEntry`,
+`AdminFilePage`, `AdminFileFolderDeleteOutcome`, `AdminFileStoreException`, `AdminFileStoreErrorKind`),
 `FilesPage` (a public routable component, ADR-0010), the options and `UseAzureBlob` and `UseS3`
 with their option types, and `IAdminModuleBuilder.AddImageSource` (core, `AdminKit.Abstractions`).
 Everything else is `internal`. Every public member has XML docs and a line in
@@ -689,6 +690,36 @@ PR 2 and PR 3 need only PR 1 and can run in parallel.
 | R5 | Azure and S3 SDKs change their API | Pinned major versions; the adapters are small; the contract tests catch a change |
 | R6 | A timed-out put wrote the object, audit says `failed` | Section 11 |
 
+## 18. Implementation notes (PR 1)
+
+Where the code differs from sections 1 to 17, and what the build showed.
+
+- **Inline panels, not dialogs.** The shell has no MudBlazor dialog provider, so the preview and the
+  delete confirmation are inline panels above the list (the delete panel has `role="alertdialog"`
+  and shows the path, the URL and the warning). The behaviour of section 7 is the same.
+- **No stylesheet of the module.** The shell loads only `adminkit.css`, and a module cannot add a
+  stylesheet. The page uses the MudBlazor grid for the stacked layout at 360 px and a few inline
+  `style` attributes (the admin CSP allows them). The script `files.js` (copy, select a field) is
+  loaded with `import()` as `adminkit-session.js` is.
+- **Result types.** `PutAsync` returns `AdminFilePutOutcome`; `DeleteFolderAsync` returns
+  `AdminFileFolderDeleteOutcome`. `AdminFilesBuilder.UseStore` is the public way to register a
+  store (the local store, the cloud packages and a host store use it).
+- **Permission check.** A write checks `files.view` and its own permission in a short
+  `IAdminUnitOfWork` (a fresh read, as `AdminKit.StoreBilling` does), then calls the audited store
+  operation outside the unit.
+- **Progress.** The service reads off the render thread, so the page renders progress with
+  `InvokeAsync(StateHasChanged)`. A direct `StateHasChanged` call stalled the upload in the browser
+  test; the integration test now covers it.
+- **Spike result (section 5.5).** With the default hub options, a file of 25 MB and a file of
+  100 MB both upload through the circuit in a Chromium test on a local connection (about 1 to 3
+  seconds). The limits stay as planned. A slow network is slower; the docs say so. The integration
+  test keeps both sizes.
+- **Test host.** `AdminKit:Files` (a directory) adds the module with the local store and serves it at
+  `/uploads`; `AdminKit:FilesPublicBaseUrl` and `AdminKit:FilesMaxMegabytes` set the URL and the
+  limit. `SignInHost.CreateAsync` has a new optional `kestrelPort`, so a test knows the origin
+  before the host starts.
+- **Packed-host test, Azure and S3** stay in PR 4, PR 2 and PR 3.
+
 ## Revision log
 
 - Round 1: first plan, for review.
@@ -698,3 +729,4 @@ PR 2 and PR 3 need only PR 1 and can run in parallel.
   `File.Move(overwrite: false)`: reserve with `CreateNew`, then rename (3.4, F37). (4) Keys that
   the path type rejects are skipped and counted (3.2, F35). The CSRF reasoning names the circuit
   and the hub policy, not an antiforgery token. Q1 to Q14 are decided.
+- Round 3: PR 1 implemented. Section 18 lists the differences and the spike result.

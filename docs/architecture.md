@@ -57,7 +57,8 @@ through contracts that the host implements (`IAdminUserStore`, modules, register
 ```
 
 All packages ship with the same version number. Later packages (feature flags, remote config,
-A/B tests, see #15; admin SSO) use the same module API.
+A/B tests, see #15; admin SSO) use the same module API. `AdminKit.Files` (files module, #88) is the
+first package that does not touch the database; see [Files](#files-v05).
 
 | Version | Scope | Issues |
 |---|---|---|
@@ -662,6 +663,30 @@ with the migration `Admins`, so the migrations must run before the first request
   its dead-letter queue. The optional read contract `IAdminBillingDeadLetterStore` (`ListAsync`
   with a store filter and paging; items without a payload member) is registered with
   `UseDeadLetters<TStore>()` and shown read-only on `/billing/dead-letters`.
+
+### Files (v0.5)
+
+`AdminKit.Files` is a module for static files (host guide: [files.md](files.md), plan:
+[plans/files.md](plans/files.md), decision: [ADR-0013](adr/0013-files-module.md)). It references
+`AdminKit` for the page shell and the audit service, and uses **no database**: no table, no
+migration, no EF Core type.
+
+- **Port.** `IAdminFileStore` (five members: list, create-only put, delete, create folder, delete
+  empty folder). A store never overwrites a file and has no rename. `AdminFilePath` is the one
+  validated path type; the service and every store check it. A store skips and counts a stored key
+  that is not a valid path.
+- **Stores.** The local file system store is in `AdminKit.Files`. Azure Blob and S3 stores come in
+  their own packages. The public URL is `PublicBaseUrl` plus the path, built when it is read.
+- **Upload pipeline.** Normalize the name, check the extension, copy the stream to a temp file
+  (counting the real bytes), check the first bytes against the extension, then write create-only
+  with a free name. The browser content type is never used. Types with active content (HTML, SVG,
+  script) are never allowed.
+- **Audit.** `IAdminAuditLog.WriteAroundAsync` (the store call is outside the AdminKit
+  transaction): `files.upload`, `files.delete`, `files.folder.create`, `files.folder.delete`.
+- **Permissions.** `files.view`, `files.upload`, `files.delete`; every service method checks its
+  permission first.
+- **CSP.** `IAdminModuleBuilder.AddImageSource(origin)` adds an origin (scheme, host, port only) to
+  `img-src` of the admin pages, so the preview can load the public URL.
 
 ## Permissions
 
