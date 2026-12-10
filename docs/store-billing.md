@@ -33,8 +33,9 @@ The call that selects the EF Core entitlements store depends on the StoreBilling
 - **StoreBilling 1.x:** `UseEntityFrameworkCoreStore<TContext>()` is removed. Reference the package of your
   database (`StoreBilling.Entitlements.EntityFrameworkCore.PostgreSql`, `.SqlServer` or `.Sqlite`). Call
   `ApplyStoreBillingEntitlementsForPostgreSql(...)` in `OnModelCreating` and register the store with
-  `UsePostgreSqlStore<TContext>()`. The SQL Server and SQLite packages have the equivalent calls (see
-  their README).
+  `UsePostgreSqlStore<TContext>()`. The store call of each package is `UsePostgreSqlStore<TContext>()`
+  (`.PostgreSql`), `UseSqlServerStore<TContext>()` (`.SqlServer`) or `UseSqliteStore<TContext>()`
+  (`.Sqlite`).
 
 ## Register
 
@@ -134,7 +135,7 @@ Rules of an edit:
   first, nothing is saved and the page loads the catalog again.
 - **Cache time.** StoreBilling clears the catalog cache of this instance only. Other instances use
   the change after `EntitlementOptions.CatalogCacheDuration` (default 30 seconds).
-- **EF Core seed warning.** With an EF Core store (`UseEntityFrameworkCoreStore<TContext>()` on 0.3.x, `UsePostgreSqlStore<TContext>()` or the equivalent on 1.x) and an in-code catalog,
+- **EF Core seed warning.** With an EF Core store (`UseEntityFrameworkCoreStore<TContext>()` on 0.3.x, `UsePostgreSqlStore<TContext>()`, `UseSqlServerStore<TContext>()` or `UseSqliteStore<TContext>()` on 1.x) and an in-code catalog,
   the in-code catalog is only the seed of an empty database. After an admin edit, StoreBilling logs
   a Warning (event 6011, "catalog differs from the seed") once per process. This is expected. To
   stop it, keep the in-code catalog equal to the stored one, or remove the in-code definitions after
