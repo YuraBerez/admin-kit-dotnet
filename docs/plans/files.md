@@ -1,8 +1,8 @@
 # Implementation plan: Files module (#88)
 
 - Issue: #88 (Files: upload static files and copy a permanent public URL).
-- Status: round 1, for plan review. No code yet. Section 17 lists the open questions, each with a
-  recommended answer.
+- Status: round 2. Plan review of round 1 (c2574c1) gave four changes, all folded in (revision log).
+  The owner accepted the recommended answers of Q1 to Q14 (section 17). PR 1 is the next step.
 - Fixed decisions: ADR-0006 (module API), ADR-0008 (a new dependency needs an ADR, see
   [ADR-0013](../adr/0013-files-module.md)), ADR-0009 and ADR-0010 (public API, public `.razor`).
 - Builds on merged code only: `AdminKitBuilder.AddModule`, `IAdminModuleBuilder`,
@@ -75,6 +75,16 @@ tests/AdminKit.Files.Tests/        unit, store contract (local, Azurite, MinIO) 
   `AWSSDK.S3` (Apache-2.0). Both are pinned to a major version at the first code PR, after a check
   of the licence, the transitive tree and the last release date (ADR-0008 criteria).
   `Testcontainers.Azurite` and `Testcontainers.Minio` are test-only.
+- **Package validation.** `Directory.Build.props` validates every package against the 0.3.0
+  baseline. The three Files packages have no 0.3.0 on NuGet, so each of their project files sets
+  `<PackageValidationBaselineVersion></PackageValidationBaselineVersion>` (empty: package
+  validation stays on, the baseline check is off). The first release of each package removes the
+  line. `AddImageSource` is a new member of the public `IAdminModuleBuilder`, which ApiCompat
+  reports as a break (CP0006). It is added as a **default interface member** (the body throws
+  `NotSupportedException`; only AdminKit implements the interface, and the body is never reached).
+  A default member is not a break, so `AdminKit.Abstractions` needs no
+  `CompatibilitySuppressions.xml`. If `dotnet pack` still reports CP0006, the fallback is a
+  suppression entry for that one member, with a `CHANGELOG.md` line. PR 1 shows the pack result.
 - `InternalsVisibleTo`: `AdminKit.Files.Tests`, `AdminKit.IntegrationTests`.
 - Target `net10.0` only, as every package here.
 
@@ -125,12 +135,12 @@ public sealed record AdminFilePutRequest(AdminFilePath Path, Stream Content, lon
 public enum AdminFilePutOutcome { Created, AlreadyExists }
 public sealed record AdminFileEntry(AdminFilePath Path, bool IsFolder, long? Size,
     string? ContentType, DateTimeOffset? LastModified);
-public sealed record AdminFilePage(IReadOnlyList<AdminFileEntry> Entries, string? Continuation);
+public sealed record AdminFilePage(IReadOnlyList<AdminFileEntry> Entries, string? Continuation, int SkippedCount);
 ```
 
 - **Create only.** `PutAsync` is atomic: two admins that upload the same name at the same time
-  get one `Created` and one `AlreadyExists`. Local: write to a temp file in the same volume, then
-  `File.Move(..., overwrite: false)`. Azure: `IfNoneMatch = ETag.All`. S3: `If-None-Match: *`.
+  get one `Created` and one `AlreadyExists`. Local: see 3.4 (`File.Move(overwrite: false)` is not
+  trusted to be atomic). Azure: `IfNoneMatch = ETag.All`. S3: `If-None-Match: *`.
   Some S3-compatible services do not support it: the S3 option `ConditionalWrites` (default true)
   can be set to false. The store then checks with a HEAD request first, and the docs state the
   race.
@@ -142,6 +152,15 @@ public sealed record AdminFilePage(IReadOnlyList<AdminFileEntry> Entries, string
   each entry.
 - **Delete folder.** Succeeds only when the folder holds nothing except its marker. Otherwise
   `NotEmpty`. A missing folder is `NotFound`. The result type has these three values.
+- **Keys the path type rejects.** A shared bucket or a shared directory (`KeyPrefix`) can hold
+  names that `AdminFilePath` does not accept (upper case, spaces, a dot-file, a very long name).
+  The store **skips** such an entry and counts it: `AdminFilePage.SkippedCount`. It logs one
+  warning for each page with the count and no names (a name can hold personal data). It never
+  throws for it, so one foreign key cannot make the store "not reachable". The page shows
+  "N items are hidden because their names are not supported." when the count is above zero. Such an
+  item cannot be opened, copied or deleted from AdminKit (no rename, no delete of unknown names).
+  A contract test puts a foreign key directly with the SDK (or the file system) and checks the skip
+  and the count on all three stores.
 - **Errors.** A store throws `AdminFileStoreException` (public) with a `Kind`: `Unavailable`,
   `AccessDenied`, `NotFound`, `Invalid`. The message holds no secret, no connection string and no
   key. The service logs the inner exception and shows a general text. `OperationCanceledException`
@@ -170,7 +189,21 @@ A blob store has no folders. An empty folder is a zero-byte object named `<folde
   path where any existing segment is a symbolic link or a junction (`FileAttributes.ReparsePoint`
   or `LinkTarget`), and (3) opens with `FileMode.CreateNew`/move without overwrite, so it never
   follows a link planted at the target.
-- Writes: `<root>/.tmp/<guid>` first, then move. Leftover temp files older than 24 hours are
+- **Create-only without a race.** `File.Move(overwrite: false)` is not used: on Unix .NET can
+  fall back to an exists check and `rename`, and `rename` replaces a file, so two writers could
+  both pass the check and one public file would be overwritten. The store instead (1) copies the
+  content to `<root>/.tmp/<guid>` in the same volume, (2) **reserves the target** with
+  `new FileStream(target, FileMode.CreateNew, FileAccess.Write, FileShare.None)`, which the
+  operating system makes atomic (`O_CREAT|O_EXCL`, `CREATE_NEW`), and closes it, (3) replaces its
+  own reservation with `File.Move(temp, target, overwrite: true)` (an atomic rename). When step 2
+  throws "exists", the result is `AlreadyExists` and the temp file is deleted. When step 3 fails,
+  the reservation and the temp file are deleted. A crash between steps 2 and 3 leaves an empty
+  file; the next listing shows it, and the admin can delete it. The file system must support
+  `O_EXCL` create (all local file systems do; a network file system without it is not supported,
+  and the docs say so). A contract test starts 16 concurrent uploads of one path and expects one
+  `Created` and 15 `AlreadyExists`, repeated 50 times, and checks that the stored bytes belong to
+  the one winner.
+- Writes (details above): Leftover temp files older than 24 hours are
   removed at the first list after start.
 - File modes: the process default. The docs tell the host to give the process write access to the
   root only.
@@ -415,7 +448,14 @@ The admin CSP is `img-src 'self' data:`, so an image from the public base URL (a
 is blocked. The plan adds one member to `IAdminModuleBuilder`:
 `AddImageSource(string origin)`. The security header code reads the registered origins and adds
 them to `img-src` (only on pages of the admin branch; the origins come from code, never from
-data). The module registers the origin of `PublicBaseUrl`. This is a small core change in
+data). The module registers the origin of `PublicBaseUrl`. `AddImageSource` is public and writes into a response header, so it accepts only an **origin**:
+`scheme://host[:port]` with scheme `https` (or `http` for a loopback host), a host of letters,
+digits, `.` and `-` (or a bracketed IPv6 literal), an optional port, no path, no query, no user
+info, and none of `*`, `'`, `;`, `,` or whitespace. Anything else throws `ArgumentException` at
+once, so a bad value cannot add a directive. Duplicates are merged. A unit test lists the
+rejected forms (`*`, `https://*.example.com`, `https://a.example.com;script-src *`,
+`https://a.example.com/path`, `'self'`, a value with a space or a newline, `javascript:`). The
+member is a default interface member (section 2). This is a small core change in
 `Security/AdminSecurityHeaders.cs` and the builder. It is in PR 1 with its own tests. The other
 choice (a `data:` URL read through the store) needs a `ReadAsync` on the port and sends the bytes
 through the circuit again, so it is not used. Q1.
@@ -467,7 +507,7 @@ before the admin branch and needs no admin cookie. The `.tmp` and every dot path
 | Wrong data made public | Banner on the page; no private mode in v1; the docs say so |
 | Disk and bandwidth abuse by a (compromised) admin | Per-file size cap, per-batch file cap, process-wide concurrency cap; the permission `files.upload` is separate from view |
 | Zip bomb, image bomb | The module never opens a file (no decode, no unzip, no resize), so there is no bomb in the process. The browser opens an image it loads |
-| CSRF on the upload and the delete | The page is a Blazor circuit; every action is an event on the circuit, which is bound to the admin cookie and the antiforgery token of the shell (ADR-0004). The module adds no HTTP endpoint, so it adds no new CSRF surface. An integration test shows that an unauthenticated and a cross-site request reach nothing |
+| CSRF on the upload and the delete | The page is a Blazor Server circuit. Every action is an event on the circuit's SignalR connection. The hub requires the `AdminKit` policy, so the connection is made with the admin cookie, and an event goes only to the circuit that the browser tab owns (the circuit ID and its connection are not known to a third-party site). The module adds no HTTP endpoint and no form post, so there is nothing to forge across sites. An integration test shows that a request without the admin cookie reaches neither the page nor the hub |
 | Permission bypass by a direct service call | `EnsurePermissionAsync` in every service method (6) |
 | Secrets in logs and the audit | The store exceptions hold no connection string or key; the audit has no URL query (the URL has none); options with secrets implement no `ToString` |
 | Cache poisoning by delete and re-upload of the same name | Default `Cache-Control` is one day (Q2). The delete dialog warns about cached copies |
@@ -543,6 +583,10 @@ covered by the contract tests that need Docker (a CI step that already has Docke
 | F32 | Given `UseAdminLocalFiles("/uploads")`, then a request for `/uploads/a.png` returns 200 with `nosniff` and the sandbox CSP, `/uploads/.tmp/x`, a directory path and a `..` path return 404, and no admin cookie is needed |
 | F33 | Given a path with a space, `+`, `%` or non-ASCII (if it were allowed by a store listing), then the URL shows percent-encoded segments and the encoded URL returns the object |
 | F34 | Given 21 files with `MaxFilesPerUpload` 20, then 20 upload and the 21st row says "Too many files selected." |
+| F35 | Given a shared directory or bucket that holds a key the path type rejects (for example `Bad Name.PNG`), when the admin lists the folder, then the entry is skipped, the page shows "1 item is hidden because its name is not supported.", the list loads, and the log has a warning with the count and no name (local, Azurite, MinIO) |
+| F36 | Given `AddImageSource` gets `*`, `https://a.example.com;script-src *`, a path, a space or `javascript:`, then it throws `ArgumentException`; given `https://cdn.example.com`, then `img-src` of the admin pages lists it once |
+| F37 | Given 16 concurrent uploads of the same path to the local store, then exactly one returns `Created`, 15 return `AlreadyExists`, and the file holds the bytes of the winner only (repeated 50 times) |
+| F38 | Given `dotnet pack`, then the three Files packages pack with package validation on and no baseline, and the existing packages pass the 0.3.0 baseline with the new `IAdminModuleBuilder` member |
 
 ## 14. Public API (ADR-0009, ADR-0010)
 
@@ -559,11 +603,28 @@ plan therefore keeps it to five members (3.2).
 
 ## 15. Build, CI, release, docs
 
-- `AdminKit.slnx`: three source projects, one test project. The other lists change in the same PRs:
-  `scripts/check.sh` (a "files tests" step), `.github/workflows/release.yml` (the package count
-  grows by 3; after #87 the count is the sum of both), `docs/README.md`, root `README.md` package
-  table, `PackagedHost` project list. These are the lines that #87 also edits; the PR that merges
-  second rebases them by hand. Nothing else is shared.
+- **Merge order: #87 merges first.** Every Files PR is built on `main` and merges `main` again
+  after #87 lands, before it is marked ready. The two efforts share files; the second to merge
+  resolves them by hand:
+
+  | Shared file | #87 | Files |
+  |---|---|---|
+  | `AdminKit.slnx` | adds provider and provider test projects | adds three source projects and one test project |
+  | `Directory.Build.props`, new `Directory.Build.targets` | exact-version project reference rule, package tags | package tags and the empty baseline in the Files project files (no change of the props file is planned) |
+  | `scripts/check.sh` | one step for each provider test project | a "files tests" step |
+  | `.github/workflows/release.yml` | package count | package count (+3) |
+  | `.github/workflows/ci.yml` | SQL Server container, provider tests | none planned |
+  | `tests/AdminKit.TestHost` (Program, scenarios, project file) | removes `UseNpgsql`, picks a provider | adds the scenario `Files` and a project reference |
+  | `tests/AdminKit.IntegrationTests` | moves the suites into shared files and runs them for each provider | adds `Files/` tests and a style test |
+  | `tests/AdminKit.PackageTests` (`PackagedHost`, project) | one packaged host for each provider | packs the Files packages and runs the Files page |
+  | `samples/AdminKit.Sample` | removes `UseNpgsql`, adds a provider package | adds `AddAdminFiles` with the local store |
+  | `README.md`, `docs/README.md`, `docs/architecture.md` | package table, provider docs | package table, Files section |
+  | `CHANGELOG.md`, `docs/adr/README.md` | entry, ADR 0012 | entry, ADR 0013 |
+
+  To keep the overlap small, the Files test code lives in new files and folders (`Files/`,
+  `Scenarios/FilesScenario.cs`), and the edits to the shared files are single added lines or
+  blocks. The Files module has no database code, so after #87 the Files tests run on the default
+  provider of the test host only.
 - CI `test` job: no change of the job name (it is a required check). The Docker images of Azurite and
   MinIO are pulled by Testcontainers on the GitHub-hosted runner (Docker is there). A contract
   fixture that cannot reach Docker fails, it is not skipped, as the Postgres tests.
@@ -602,20 +663,20 @@ PR 2 and PR 3 need only PR 1 and can run in parallel.
 | D3 | Create only, no overwrite, no rename | Decided (owner) | Section 3.2 |
 | D4 | Which database does Files use | Decided | None; audit through `IAdminAuditLog` |
 | D5 | Original browser name | Decided | Not stored, not audited |
-| Q1 | Image preview from another origin needs the CSP `img-src` to allow it. Add `IAdminModuleBuilder.AddImageSource(origin)` to the core? | **Open** | Recommended: yes (7.1). The core change is small and independent of #87 |
-| Q2 | Default `Cache-Control` | **Open** | Recommended: `public, max-age=86400`. A delete and re-upload of one name can then show the old file for a day. `immutable` for one year is faster but unsafe for that case |
-| Q3 | SVG | **Open** | Recommended: denied in v1, no opt-in. A safe SVG needs a sanitizer (a new dependency) or a sandboxed origin |
-| Q4 | Delete a folder that is not empty | **Open** | Recommended: refuse in v1 (delete files first). A recursive delete needs its own permission and a count in the dialog |
-| Q5 | Is `files.delete` sensitive (MFA session)? | **Open** | Recommended: no. The dialog is the guard. Sensitivity is fixed in the module code and a rename or change breaks hosts, so decide before release |
-| Q6 | Names with no ASCII letters (for example Cyrillic) | **Open** | Recommended: ASCII-only paths; Latin diacritics are folded; other scripts give `file`, `file-2`. Unicode paths mean percent-encoded URLs and Unicode normalization risks |
-| Q7 | Default and hard size limit | **Open** | Recommended: 25 MB default, 100 MB hard cap, pending the spike (5.5) |
-| Q8 | Is `zip` in the default allow list? | **Open** | Recommended: not default (it is in the table, a host adds it) |
-| Q9 | If the spike shows that the circuit cannot carry 25 MB with the default hub options | **Open** | Recommended: lower the default to what works and document the hub option; no custom endpoint in v1 |
-| Q10 | `KeyPrefix` option for the cloud stores | **Open** | Recommended: yes. It is a bucket sharing need. `PublicBaseUrl` must then map to the prefix. If the owner wants no prefix, drop it from 3.5 and 3.6 |
-| Q11 | `UseAdminLocalFiles` helper in scope | **Open** | Recommended: yes. Without it, the local store has no safe way to serve files |
-| Q12 | The `AppHost` same-site check (section 10) | **Open** | Recommended: drop it. A guess is unreliable; the docs warning is enough |
-| Q13 | ADR number | **Open** | `0013` is used here because #87 uses `0012`. The second PR to merge renumbers if needed |
-| Q14 | `files.view` also to Manager | **Open** | Recommended: yes (read only). Upload and delete: Admin only |
+| Q1 | Image preview from another origin needs the CSP `img-src` to allow it. Add `IAdminModuleBuilder.AddImageSource(origin)` to the core? | Decided (owner accepted) |  yes (7.1). The core change is small and independent of #87 |
+| Q2 | Default `Cache-Control` | Decided (owner accepted) |  `public, max-age=86400`. A delete and re-upload of one name can then show the old file for a day. `immutable` for one year is faster but unsafe for that case |
+| Q3 | SVG | Decided (owner accepted) |  denied in v1, no opt-in. A safe SVG needs a sanitizer (a new dependency) or a sandboxed origin |
+| Q4 | Delete a folder that is not empty | Decided (owner accepted) |  refuse in v1 (delete files first). A recursive delete needs its own permission and a count in the dialog |
+| Q5 | Is `files.delete` sensitive (MFA session)? | Decided (owner accepted) |  no. The dialog is the guard. Sensitivity is fixed in the module code and a rename or change breaks hosts, so decide before release |
+| Q6 | Names with no ASCII letters (for example Cyrillic) | Decided (owner accepted) |  ASCII-only paths; Latin diacritics are folded; other scripts give `file`, `file-2`. Unicode paths mean percent-encoded URLs and Unicode normalization risks |
+| Q7 | Default and hard size limit | Decided (owner accepted) |  25 MB default, 100 MB hard cap, pending the spike (5.5) |
+| Q8 | Is `zip` in the default allow list? | Decided (owner accepted) |  not default (it is in the table, a host adds it) |
+| Q9 | If the spike shows that the circuit cannot carry 25 MB with the default hub options | Decided (owner accepted) |  lower the default to what works and document the hub option; no custom endpoint in v1 |
+| Q10 | `KeyPrefix` option for the cloud stores | Decided (owner accepted) |  yes. It is a bucket sharing need. `PublicBaseUrl` must then map to the prefix. If the owner wants no prefix, drop it from 3.5 and 3.6 |
+| Q11 | `UseAdminLocalFiles` helper in scope | Decided (owner accepted) |  yes. Without it, the local store has no safe way to serve files |
+| Q12 | The `AppHost` same-site check (section 10) | Decided (owner accepted) |  drop it. A guess is unreliable; the docs warning is enough |
+| Q13 | ADR number | Decided (owner accepted) | `0013` is used here because #87 uses `0012`. The second PR to merge renumbers if needed |
+| Q14 | `files.view` also to Manager | Decided (owner accepted) |  yes (read only). Upload and delete: Admin only |
 
 ## Risks
 
@@ -631,3 +692,9 @@ PR 2 and PR 3 need only PR 1 and can run in parallel.
 ## Revision log
 
 - Round 1: first plan, for review.
+- Round 2: plan review (c2574c1). (1) Package validation: empty baseline for the new packages,
+  `AddImageSource` as a default interface member and origin-only (2, 7.1, F36, F38). (2) Shared
+  files with #87 listed, merge order set: #87 first (15). (3) Local create-only without
+  `File.Move(overwrite: false)`: reserve with `CreateNew`, then rename (3.4, F37). (4) Keys that
+  the path type rejects are skipped and counted (3.2, F35). The CSRF reasoning names the circuit
+  and the hub policy, not an antiforgery token. Q1 to Q14 are decided.

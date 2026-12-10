@@ -1,6 +1,6 @@
 # 0013. Files module: a storage port with local, Azure Blob and S3 stores
 
-- Status: PROPOSED
+- Status: ACCEPTED
 - Date: 2026-12-10
 
 ## Context
