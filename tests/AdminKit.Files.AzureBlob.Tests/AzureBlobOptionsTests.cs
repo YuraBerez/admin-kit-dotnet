@@ -47,6 +47,17 @@ public sealed class AzureBlobOptionsTests
     }
 
     [Fact]
+    public void A_service_uri_with_a_query_is_refused_with_a_clear_message()
+    {
+        var options = new AdminAzureBlobFilesOptions { Container = "files", ServiceUri = new Uri("https://example.blob.core.windows.net?sv=2024&sig=SECRET"), Credential = new FakeCredential() };
+
+        var errors = AzureBlobFileStore.Validate(options).ToList();
+
+        Assert.Contains(errors, e => e.Contains("query", StringComparison.Ordinal) && e.Contains("SAS", StringComparison.Ordinal));
+        Assert.DoesNotContain(errors, e => e.Contains("SECRET", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void The_key_prefix_and_the_limits_are_checked_and_no_message_holds_a_secret()
     {
         var options = Valid();

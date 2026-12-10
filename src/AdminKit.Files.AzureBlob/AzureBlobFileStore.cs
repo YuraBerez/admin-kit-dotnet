@@ -16,6 +16,7 @@ namespace AdminKit.Files.AzureBlob;
 internal sealed partial class AzureBlobFileStore : IAdminFileStore, IDisposable
 {
     private const string MarkerName = ".folder";
+    private const string UploadIdKey = "adminkitupload";
 
     private readonly BlobContainerClient _container;
     private readonly string _prefix;
@@ -65,6 +66,11 @@ internal sealed partial class AzureBlobFileStore : IAdminFileStore, IDisposable
         if (options.ContainerClientFactory is null && (options.Container is null || !ContainerName().IsMatch(options.Container)))
         {
             errors.Add("Container must be 3 to 63 lower-case letters, digits and hyphens, with no leading, trailing or double hyphen.");
+        }
+
+        if (options.ServiceUri is { Query.Length: > 0 })
+        {
+            errors.Add("ServiceUri must not have a query string (a SAS token is not supported). Use a Credential, or a ConnectionString.");
         }
 
         if (options.ServiceUri is { } uri && (!uri.IsAbsoluteUri || (uri.Scheme != Uri.UriSchemeHttps && !uri.IsLoopback) || options.Credential is null))
@@ -169,16 +175,37 @@ internal sealed partial class AzureBlobFileStore : IAdminFileStore, IDisposable
                 HttpHeaders = new BlobHttpHeaders { ContentType = request.ContentType, CacheControl = request.CacheControl, ContentDisposition = request.ContentDisposition },
                 Conditions = new BlobRequestConditions { IfNoneMatch = ETag.All },
             };
+            // The SDK retries a call whose reply was lost. The retry then finds the blob that this very call
+            // wrote and gets "already exists". The upload ID in the metadata tells that case from a real clash.
+            var uploadId = Guid.NewGuid().ToString("N");
+            options.Metadata = new Dictionary<string, string> { [UploadIdKey] = uploadId };
+            var blob = _container.GetBlobClient(Key(request.Path));
             try
             {
-                await _container.GetBlobClient(Key(request.Path)).UploadAsync(request.Content, options, cancellationToken).ConfigureAwait(false);
+                await blob.UploadAsync(request.Content, options, cancellationToken).ConfigureAwait(false);
                 return AdminFilePutOutcome.Created;
             }
             catch (RequestFailedException e) when (e.Status == (int)HttpStatusCode.PreconditionFailed || e.ErrorCode == BlobErrorCode.BlobAlreadyExists || e.ErrorCode == BlobErrorCode.ConditionNotMet)
             {
-                return AdminFilePutOutcome.AlreadyExists;
+                return await WroteItselfAsync(blob, uploadId, cancellationToken).ConfigureAwait(false)
+                    ? AdminFilePutOutcome.Created
+                    : AdminFilePutOutcome.AlreadyExists;
             }
         }, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static async Task<bool> WroteItselfAsync(BlobClient blob, string uploadId, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var properties = (await blob.GetPropertiesAsync(cancellationToken: cancellationToken).ConfigureAwait(false)).Value;
+            return properties.Metadata.TryGetValue(UploadIdKey, out var existing) && string.Equals(existing, uploadId, StringComparison.Ordinal);
+        }
+        catch (RequestFailedException e) when (e.Status == (int)HttpStatusCode.NotFound)
+        {
+            // Deleted between the two calls: it was not ours.
+            return false;
+        }
     }
 
     public async Task<bool> DeleteAsync(AdminFilePath path, CancellationToken cancellationToken)

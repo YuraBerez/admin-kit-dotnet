@@ -59,7 +59,7 @@ Reach the container in one of three ways (the start fails with none or with two)
 | `NetworkTimeout` | 2 minutes | One network call to the storage |
 | `MaxRetries` | 3 | Exponential retry of transient failures |
 
-How it works: a write uses `If-None-Match: *`, so two uploads of one path never overwrite each other. An
+How it works: a write uses `If-None-Match: *`, so two uploads of one path never overwrite each other. Each write also stores a random upload ID in the blob metadata, so a retry of the SDK after a lost reply (which meets its own blob) is told from a real clash and does not leave a duplicate. `ServiceUri` must not carry a query string (a SAS token is not supported). An
 empty folder is the blob `<folder>/.folder` (no content; the list hides it). The module sets
 `Content-Type`, `Cache-Control` and, for text, JSON and zip, `Content-Disposition: attachment`. A blob
 whose name is not a valid path (for example upper case, in a shared container) is hidden and counted.

@@ -1,6 +1,8 @@
 using System.Net;
 using AdminKit.Files.AzureBlob;
 using AdminKit.Files.Tests;
+using Azure.Core;
+using Azure.Core.Pipeline;
 using Azure.Storage.Blobs;
 
 namespace AdminKit.Files.AzureBlob.Tests;
@@ -146,5 +148,59 @@ public sealed class AzureBlobStoreTests(AzuriteFixture azurite) : IClassFixture<
         await cancel.CancelAsync();
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => store.PutAsync(Request("a.png"), cancel.Token));
+    }
+
+    [Fact]
+    public async Task A_retry_after_a_lost_reply_is_a_created_file_and_not_a_clash()
+    {
+        var container = await azurite.NewContainerAsync();
+        var policy = new LoseFirstReplyPolicy();
+        var clientOptions = new BlobClientOptions();
+        clientOptions.Retry.Delay = TimeSpan.FromMilliseconds(10);
+        clientOptions.Retry.MaxDelay = TimeSpan.FromMilliseconds(20);
+        clientOptions.AddPolicy(policy, HttpPipelinePosition.PerRetry);
+        var store = new AzureBlobFileStore(new BlobContainerClient(azurite.ConnectionString, container.Name, clientOptions), null, false);
+
+        var outcome = await store.PutAsync(Request("a.png"), default);
+
+        Assert.Equal(AdminFilePutOutcome.Created, outcome);
+        Assert.True(policy.Lost, "The test must lose one reply.");
+        Assert.Equal(2, policy.Puts);
+        Assert.Single((await store.ListAsync(null, null, 10, default)).Entries);
+    }
+
+    [Fact]
+    public async Task A_blob_that_another_upload_wrote_is_still_a_clash()
+    {
+        var container = await azurite.NewContainerAsync();
+        var store = new AzureBlobFileStore(container, null, false);
+        await store.PutAsync(Request("a.png"), default);
+
+        Assert.Equal(AdminFilePutOutcome.AlreadyExists, await store.PutAsync(Request("a.png"), default));
+    }
+
+    // Lets the first successful PUT of a blob reach the storage and then fails the call, as a lost reply does.
+    private sealed class LoseFirstReplyPolicy : HttpPipelinePolicy
+    {
+        public bool Lost { get; private set; }
+
+        public int Puts { get; private set; }
+
+        public override void Process(HttpMessage message, ReadOnlyMemory<HttpPipelinePolicy> pipeline) =>
+            ProcessAsync(message, pipeline).AsTask().GetAwaiter().GetResult();
+
+        public override async ValueTask ProcessAsync(HttpMessage message, ReadOnlyMemory<HttpPipelinePolicy> pipeline)
+        {
+            await ProcessNextAsync(message, pipeline);
+            if (message.Request.Method == RequestMethod.Put && message.Request.Uri.Path.EndsWith("/a.png", StringComparison.Ordinal))
+            {
+                Puts++;
+                if (!Lost && message.Response.Status is >= 200 and < 300)
+                {
+                    Lost = true;
+                    throw new IOException("The reply was lost.");
+                }
+            }
+        }
     }
 }
