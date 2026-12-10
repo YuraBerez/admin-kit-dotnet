@@ -83,9 +83,8 @@ public sealed partial class FlagsPage : IDisposable
 
         _panel = new FlagPanel(row.Declaration.Key, isReset, (row.Override ?? row.IgnoredRow)?.Version, IsOn(row.Value))
         {
-            StateValue = isReset ? AfterResetValue(row) : ValueText(row.Value),
-            StateSource = isReset ? AfterResetSource(row) : SourceName(row.Source),
         };
+        ShowState(_panel, row);
     }
 
     private void OpenRemovedPanel(FlagRow stored)
@@ -101,9 +100,16 @@ public sealed partial class FlagsPage : IDisposable
 
         _panel = new FlagPanel(stored.Key, isReset: true, stored.Version, false)
         {
-            StateValue = L["FlagsNotSet"].Value,
-            StateSource = L["FlagsSourceNotSet"].Value,
         };
+        ShowState(_panel, null);
+    }
+
+    // The state line of the panel: what applies now, or what applies after the reset. A null row is a key
+    // that is not declared. Set again after a conflict, so the line shows the other admin's value.
+    private void ShowState(FlagPanel panel, FlagListRow? row)
+    {
+        panel.StateValue = row is null ? L["FlagsNotSet"].Value : panel.IsReset ? AfterResetValue(row) : ValueText(row.Value);
+        panel.StateSource = row is null ? L["FlagsSourceNotSet"].Value : panel.IsReset ? AfterResetSource(row) : SourceName(row.Source);
     }
 
     private void ClosePanel() => _panel = null;
@@ -176,6 +182,7 @@ public sealed partial class FlagsPage : IDisposable
                 var row = _list?.Rows.FirstOrDefault(r => string.Equals(r.Declaration.Key, panel.Key, StringComparison.OrdinalIgnoreCase));
                 panel.Version = (row?.Override ?? row?.IgnoredRow)?.Version
                     ?? _list?.NotDeclared.FirstOrDefault(n => n.Row.Key == panel.Key).Row?.Version;
+                ShowState(panel, row);
                 panel.Warnings.Clear();
                 panel.Notices.Add(L["FlagsConflict"].Value);
                 break;
@@ -297,9 +304,9 @@ public sealed partial class FlagsPage : IDisposable
 
         public string Reason { get; set; } = string.Empty;
 
-        public string StateValue { get; init; } = string.Empty;
+        public string StateValue { get; set; } = string.Empty;
 
-        public string StateSource { get; init; } = string.Empty;
+        public string StateSource { get; set; } = string.Empty;
 
         public List<string> Errors { get; } = [];
 

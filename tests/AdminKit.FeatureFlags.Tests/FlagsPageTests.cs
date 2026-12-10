@@ -382,6 +382,23 @@ public sealed class FlagsPageTests : BunitContext, IAsyncLifetime
     }
 
     [Fact]
+    public void After_a_conflict_the_state_line_shows_the_other_admins_value()
+    {
+        Declare(f => f.AddFlag(Flow));
+        _lower = new Dictionary<string, string?> { [Flow] = "false" };
+        var page = RenderPage();
+        Row(page, Flow, "edit");
+        Assert.Contains("Applies now: Off (Configuration)", page.Find(".adminkit-flags-panel-state").TextContent, StringComparison.Ordinal);
+        Type(page, "Launch");
+        _store.Add(TestFlags.Row(Flow, "true", version: 4));
+
+        Save(page);
+
+        Assert.Contains("Applies now: On (Override)", page.Find(".adminkit-flags-panel-state").TextContent, StringComparison.Ordinal);
+        Assert.Single(page.FindAll(".adminkit-flags-panel-notice"));
+    }
+
+    [Fact]
     public void A_write_that_loses_the_race_shows_the_conflict_and_the_panel_stays()
     {
         Declare(f => f.AddFlag(Flow));
