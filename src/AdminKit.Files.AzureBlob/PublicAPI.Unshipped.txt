@@ -1,0 +1,23 @@
+#nullable enable
+AdminKit.AdminAzureBlobFilesOptions
+AdminKit.AdminAzureBlobFilesOptions.AdminAzureBlobFilesOptions() -> void
+AdminKit.AdminAzureBlobFilesOptions.ConnectionString.get -> string?
+AdminKit.AdminAzureBlobFilesOptions.ConnectionString.set -> void
+AdminKit.AdminAzureBlobFilesOptions.Container.get -> string?
+AdminKit.AdminAzureBlobFilesOptions.Container.set -> void
+AdminKit.AdminAzureBlobFilesOptions.ContainerClientFactory.get -> System.Func<System.IServiceProvider!, Azure.Storage.Blobs.BlobContainerClient!>?
+AdminKit.AdminAzureBlobFilesOptions.ContainerClientFactory.set -> void
+AdminKit.AdminAzureBlobFilesOptions.CreateContainerIfMissing.get -> bool
+AdminKit.AdminAzureBlobFilesOptions.CreateContainerIfMissing.set -> void
+AdminKit.AdminAzureBlobFilesOptions.Credential.get -> Azure.Core.TokenCredential?
+AdminKit.AdminAzureBlobFilesOptions.Credential.set -> void
+AdminKit.AdminAzureBlobFilesOptions.KeyPrefix.get -> string?
+AdminKit.AdminAzureBlobFilesOptions.KeyPrefix.set -> void
+AdminKit.AdminAzureBlobFilesOptions.MaxRetries.get -> int
+AdminKit.AdminAzureBlobFilesOptions.MaxRetries.set -> void
+AdminKit.AdminAzureBlobFilesOptions.NetworkTimeout.get -> System.TimeSpan
+AdminKit.AdminAzureBlobFilesOptions.NetworkTimeout.set -> void
+AdminKit.AdminAzureBlobFilesOptions.ServiceUri.get -> System.Uri?
+AdminKit.AdminAzureBlobFilesOptions.ServiceUri.set -> void
+AdminKit.AdminKitFilesAzureBlobExtensions
+static AdminKit.AdminKitFilesAzureBlobExtensions.UseAzureBlob(this AdminKit.AdminFilesBuilder! builder, System.Action<AdminKit.AdminAzureBlobFilesOptions!>! configure) -> AdminKit.AdminFilesBuilder!

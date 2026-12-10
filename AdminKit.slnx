@@ -8,11 +8,13 @@
     <Project Path="src/AdminKit.SqlServer/AdminKit.SqlServer.csproj" />
     <Project Path="src/AdminKit.StoreBilling/AdminKit.StoreBilling.csproj" />
     <Project Path="src/AdminKit.Files/AdminKit.Files.csproj" />
+    <Project Path="src/AdminKit.Files.AzureBlob/AdminKit.Files.AzureBlob.csproj" />
   </Folder>
   <Folder Name="/tools/">
     <Project Path="tools/AdminKit.DesignHost/AdminKit.DesignHost.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/AdminKit.Files.AzureBlob.Tests/AdminKit.Files.AzureBlob.Tests.csproj" />
     <Project Path="tests/AdminKit.Files.Tests/AdminKit.Files.Tests.csproj" />
     <Project Path="tests/AdminKit.Identity.Tests/AdminKit.Identity.Tests.csproj" />
     <Project Path="tests/AdminKit.IntegrationTests/AdminKit.IntegrationTests.csproj" />

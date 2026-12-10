@@ -13,8 +13,9 @@ namespace AdminKit;
 public interface IAdminFileStore
 {
     /// <summary>
-    /// Lists the direct children of a folder: the sub-folders first, then the files, each group by
-    /// name. A name that <see cref="AdminFilePath"/> does not accept is skipped and counted in
+    /// Lists the direct children of a folder. Inside a page the sub-folders come first, then the files,
+    /// each group by name. A store that lists in the order of its storage (a blob store) does not keep
+    /// folders first across pages; no entry is missing or repeated. A name that <see cref="AdminFilePath"/> does not accept is skipped and counted in
     /// <see cref="AdminFilePage.SkippedCount"/>; the store never throws for it.
     /// </summary>
     /// <param name="folder">The folder, or null for the root.</param>
