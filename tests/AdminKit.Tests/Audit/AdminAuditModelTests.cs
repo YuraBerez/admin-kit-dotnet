@@ -9,8 +9,7 @@ namespace AdminKit.Tests.Audit;
 public sealed class AdminAuditModelTests : IDisposable
 {
     private readonly AdminKitDbContext _context = new(AdminKitDbContextOptions.Create(
-        b => b.UseNpgsql("Host=localhost;Database=model_test", AdminKitDbContextOptions.ConfigureNpgsql),
-        loggerFactory: null));
+        PostgreSqlDialect.Instance, "Host=localhost;Database=model_test", loggerFactory: null));
 
     // Risk R10: the ID and the time come from the database only; no code path sets them.
     [Fact]

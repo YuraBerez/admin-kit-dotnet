@@ -48,14 +48,18 @@ public sealed class PackagedHostTests : IClassFixture<PackagedHost>, IAsyncLifet
         Assert.DoesNotContain("ADMINKIT001", output, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public async Task The_packaged_pages_have_their_styles_and_the_host_brand_colour()
+    [Theory]
+    [InlineData(PackagedHost.PostgreSql)]
+    [InlineData(PackagedHost.SqlServer)]
+    [InlineData(PackagedHost.Sqlite)]
+    public async Task The_packaged_pages_have_their_styles_and_the_host_brand_colour(string provider)
     {
         Assert.Equal(0, Microsoft.Playwright.Program.Main(["install", "chromium"]));
-        var (dir, _) = await _host.BuildAsync("styles", "<RequiresAspNetWebAssets>true</RequiresAspNetWebAssets>");
+        var (dir, _) = await _host.BuildAsync("styles-" + provider, "<RequiresAspNetWebAssets>true</RequiresAspNetWebAssets>", provider);
+        await using var database = await PackagedDatabase.StartAsync(provider, _postgres);
         var settings = new Dictionary<string, string> { ["Brand__ProductName"] = "Acme Admin", ["Brand__PrimaryColor"] = "#0F766E" };
 
-        var problems = await PackagedHost.RunHostAsync(dir, _postgres.GetConnectionString(), settings, async origin =>
+        var problems = await PackagedHost.RunHostAsync(dir, database.ConnectionString, settings, async origin =>
         {
             using var playwright = await Playwright.CreateAsync();
             await using var browser = await playwright.Chromium.LaunchAsync(new BrowserTypeLaunchOptions { Headless = true });

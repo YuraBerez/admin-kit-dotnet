@@ -96,13 +96,13 @@ internal sealed class AdminSignInService(
         await unitOfWork.ExecuteAsync(
             async ct =>
             {
-                await ExecuteAsync(c => c.Database.ExecuteSqlAsync(
-                    $"""
-                    UPDATE admin.admins SET access_failed_count = 0, lockout_end = NULL, last_sign_in_at = {now},
-                        pending_sign_in_hash = NULL, pending_sign_in_step = NULL
-                    WHERE id = {adminId}
-                    """,
-                    ct), ct).ConfigureAwait(false);
+                await ExecuteAsync(
+                    c => c.Admins.Where(a => a.Id == adminId).ExecuteUpdateAsync(
+                        s => s.SetProperty(a => a.AccessFailedCount, 0).SetProperty(a => a.LockoutEnd, (DateTimeOffset?)null)
+                            .SetProperty(a => a.LastSignInAt, now)
+                            .SetProperty(a => a.PendingSignInHash, (byte[]?)null).SetProperty(a => a.PendingSignInStep, (string?)null),
+                        ct),
+                    ct).ConfigureAwait(false);
                 var actor = await ExecuteAsync(c => AdminAuditActors.AdminAsync(c, adminId, ct), ct).ConfigureAwait(false);
                 await audit.WriteAsync(new AdminAuthAuditEntry("auth.sign_in", AdminAuthAuditEntry.Succeeded, actor, "admin", adminId.ToString(), "pwd"), ct).ConfigureAwait(false);
                 return true;
@@ -430,8 +430,12 @@ internal sealed class AdminSignInService(
                 c => step == PendingStep.Enroll
                     // A new enrollment always shows a new secret: a secret that an earlier viewer
                     // (for example somebody with only the password) saw never becomes live.
-                    ? c.Database.ExecuteSqlAsync($"UPDATE admin.admins SET pending_sign_in_hash = {hash}, pending_sign_in_step = {step}, totp_pending_secret = NULL, version = version + 1 WHERE id = {adminId}", ct)
-                    : c.Database.ExecuteSqlAsync($"UPDATE admin.admins SET pending_sign_in_hash = {hash}, pending_sign_in_step = {step} WHERE id = {adminId}", ct),
+                    ? c.Admins.Where(a => a.Id == adminId).ExecuteUpdateAsync(
+                        s => s.SetProperty(a => a.PendingSignInHash, hash).SetProperty(a => a.PendingSignInStep, step)
+                            .SetProperty(a => a.TotpPendingSecret, (byte[]?)null).SetProperty(a => a.Version, a => a.Version + 1),
+                        ct)
+                    : c.Admins.Where(a => a.Id == adminId).ExecuteUpdateAsync(
+                        s => s.SetProperty(a => a.PendingSignInHash, hash).SetProperty(a => a.PendingSignInStep, step), ct),
                 ct),
             cancellationToken).ConfigureAwait(false);
 

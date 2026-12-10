@@ -66,10 +66,6 @@ internal sealed class AdminEntityReference<TTarget, TKey>(Expression<Func<TTarge
 {
     private static readonly MethodInfo EfProperty = typeof(EF).GetMethod(nameof(EF.Property))!.MakeGenericMethod(typeof(TKey));
 
-    private static readonly MethodInfo ILike = typeof(NpgsqlDbFunctionsExtensions).GetMethod(
-        nameof(NpgsqlDbFunctionsExtensions.ILike),
-        [typeof(DbFunctions), typeof(string), typeof(string), typeof(string)])!;
-
     private static readonly ConstructorInfo Pair = typeof(KeyValuePair<TKey, string?>).GetConstructor([typeof(TKey), typeof(string)])!;
 
     public override Type TargetType => typeof(TTarget);
@@ -146,7 +142,7 @@ internal sealed class AdminEntityReference<TTarget, TKey>(Expression<Func<TTarge
         if (text is not null)
         {
             var pattern = Expression.Field(Expression.Constant(new StrongBox<string>(AdminEntityExpressions.LikePattern(text))), nameof(StrongBox<string>.Value));
-            var like = Expression.Call(ILike, Expression.Property(null, typeof(EF), nameof(EF.Functions)), AdminEntityExpressions.Bind(search, parameter), pattern, Expression.Constant("\\"));
+            var like = Expression.Call(AdminEntityExpressions.LikeMethod(context), Expression.Property(null, typeof(EF), nameof(EF.Functions)), AdminEntityExpressions.Bind(search, parameter), pattern, Expression.Constant("\\"));
             rows = rows.Where(Expression.Lambda<Func<TTarget, bool>>(like, parameter));
         }
 

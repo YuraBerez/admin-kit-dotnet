@@ -46,7 +46,8 @@ through contracts that the host implements (`IAdminUserStore`, modules, register
 │  admin auth (cookie, TOTP, lockout, setup) · roles · audit           │
 │  users module · entities (host DbContext) · wrapper components       │
 │  AdminKitDbContext (schema admin)                                    │
-│  deps: MudBlazor, Npgsql EF Core provider, QR encoder (ADR-0008)     │
+│  deps: MudBlazor, EF Core relational, QR encoder (ADR-0008)          │
+│  no database driver: one provider package (ADR-0012)                 │
 └───────────────┬──────────────────────────────────────┬───────────────┘
 ┌───────────────┴───────────────────┐ ┌────────────────┴──────────────────┐
 │ AdminKit.Identity                 │ │ AdminKit.StoreBilling (v0.2)      │
@@ -55,6 +56,11 @@ through contracts that the host implements (`IAdminUserStore`, modules, register
 │ deps: Abstractions only           │ │ deps: AdminKit, StoreBilling.*    │
 └───────────────────────────────────┘ └───────────────────────────────────┘
 ```
+
+Database provider packages (ADR-0012), one for each host: `AdminKit.PostgreSql`
+(`o.UseNpgsql`), `AdminKit.SqlServer` (`o.UseSqlServer`), `AdminKit.Sqlite` (`o.UseSqlite`). Each
+has the internal dialect of its database and its own migrations, and references its EF Core
+provider and the core with an exact version. See [Database providers](#database-providers).
 
 All packages ship with the same version number. Later packages (feature flags, remote config,
 A/B tests, see #15; admin SSO) use the same module API.
@@ -365,8 +371,9 @@ changes only its own state.
 
 ## Data model (schema `admin`)
 
-Table and column names use `snake_case`. All times are `timestamptz` in UTC. IDs are `uuid`
-(version 7) unless noted.
+Table and column names use `snake_case`. All times are UTC. IDs are UUID version 7 unless noted.
+The store types below are the PostgreSQL types; [Database providers](#database-providers) gives
+the SQL Server and SQLite types.
 
 | Table | Purpose | Key columns |
 |---|---|---|
@@ -480,7 +487,8 @@ dotnet MyApi.dll admin-kit reset-password --email owner@example.com
 
 ### Database roles
 
-Recommended setup: two PostgreSQL roles.
+Recommended setup: two PostgreSQL roles (this section). SQL Server uses two database users with the
+same split; SQLite has no roles. See [Database providers](#database-providers).
 
 - **Migration role**: owns schema `admin`; used only by `admin-kit migrate`
   (`o.MigrationsConnectionString`).
@@ -557,8 +565,8 @@ runs with the database role (modules have full trust, T14).
   so a stop between batches leaves no deletion without its entry. A batch that deletes nothing
   writes no entry. A guard error (`42501`) stops the run and writes `audit.retention` `failed`
   with reason `guard`. The command line does not run the job.
-- Every AdminKit `DbContext` in a scope (core and module contexts) shares one `NpgsqlConnection`
-  and one transaction through `IAdminUnitOfWork`. `IAdminAuditLog.WriteAsync` adds the entry to
+- Every AdminKit `DbContext` in a scope (core and module contexts) shares one connection of the
+  provider and one transaction through `IAdminUnitOfWork`. `IAdminAuditLog.WriteAsync` adds the entry to
   that unit of work. So a change in schema `admin` and its audit entry commit together, or not
   at all.
 - A host store call (`IAdminUserStore`, StoreBilling) is outside this transaction.
@@ -638,6 +646,64 @@ set a repository (`PersistKeysTo...`), the start fails instead of one of them be
 silently. The keys are read and written on a plain connection of the AdminKit data source,
 outside any unit of work (Data Protection calls the repository synchronously). The table comes
 with the migration `Admins`, so the migrations must run before the first request.
+
+### Database providers
+
+Decision: [ADR-0012](adr/0012-database-provider-packages.md). Plan: [database-providers](plans/database-providers.md).
+
+The core has no database driver. `AdminKitDbContext` has the provider-neutral model; the options
+carry an internal `AdminDbDialect`, which adds the settings of its database to the model and does
+the work that LINQ cannot express. A provider package is a friend assembly of the core with the
+same version (an exact NuGet dependency and a version check when the dialect is made).
+
+| Dialect work | PostgreSQL | SQL Server 2019+, Azure SQL Database | SQLite |
+|---|---|---|---|
+| Row lock (`ForUpdate`: invitation and tokens by hash and purpose, roles, admin) | `FOR UPDATE` | `WITH (UPDLOCK, ROWLOCK)`, also with `READ_COMMITTED_SNAPSHOT` | a plain read: each unit of work starts with `BEGIN IMMEDIATE` and holds the write lock of the file |
+| Migration lock (session) | `pg_advisory_lock` | `sp_getapplock`, owner `Session` | the EF Core migration lock |
+| Grant and code role sync lock (transaction) | `pg_advisory_xact_lock` | `sp_getapplock`, owner `Transaction` | not needed |
+| Audit retention: one instance | `pg_try_advisory_lock` | `sp_getapplock` with timeout 0 | none: batches wait for the write lock; each entry counts its own rows |
+| Database time (audit time, retention cutoff) | `now()` (transaction start) | `SYSUTCDATETIME()` | `julianday('now')` as UTC microseconds |
+| Audit cursor | row value `(occurred_at, id) < (@t, @id)` | `occurred_at < @t OR (occurred_at = @t AND id < @id)` | as SQL Server |
+| Audit IP column and network filter | `inet`, `<<=` | `varbinary(16)`: IPv4 as `::ffff:a.b.c.d`, read back as IPv4; a network is a byte range (`BETWEEN`) | `BLOB`, as SQL Server |
+| JSON columns | `jsonb` | `nvarchar(max)` with `ISJSON` | `TEXT` with `json_valid` |
+| Times | `timestamptz` | `datetimeoffset(6)` | `INTEGER`, UTC microseconds since 1970 (value converter for columns and parameters) |
+| Indexed strings and hashes | `text`, `bytea` | `nvarchar(256)` (e-mail), `nvarchar(200)` (names, keys), `varbinary(32)` (hashes) | `TEXT`, `BLOB` |
+| Key strings (settings, permissions, kinds, audit values) | default collation (case-sensitive) | `Latin1_General_100_BIN2` | `BINARY` |
+| `ck_audit_entries_action` | regular expression | `LIKE` with a binary collation (the writer checks the full rule) | `GLOB` |
+| Tables | schema `admin` | schema `admin` | prefix `admin_`, no schema |
+| History table | `admin.__migrations_history` | `admin.__migrations_history` | `admin_migrations_history` |
+
+Errors (`AdminDbErrors`) are read without a driver reference, so they also work for a host entity
+context on another provider: PostgreSQL `SqlState` (23505, 23503, 23001, 42501), SQL Server
+`SqlException.Number` (2627 and 2601 unique; 547 foreign key or in use; 50001, 229 and 230 guard),
+SQLite `SqliteExtendedErrorCode` (2067 and 1555 unique; 787 foreign key; 1811 guard, or in use for
+an `ON DELETE RESTRICT` message).
+
+Audit guard for each provider:
+
+| Guarantee | PostgreSQL | SQL Server | SQLite |
+|---|---|---|---|
+| No `UPDATE` | trigger | `INSTEAD OF UPDATE` trigger (`THROW 50001`) and `DENY UPDATE` | trigger (`RAISE(ABORT)`) |
+| No `DELETE` of an entry newer than 90 days | trigger | `AFTER DELETE` trigger | trigger |
+| No `TRUNCATE` | trigger | needs `ALTER`; the empty table `audit_truncate_guard` has a foreign key to `audit_entries`, so nobody can truncate it | no `TRUNCATE` in SQLite |
+| No forged ID or time | trigger | `IDENTITY` (an explicit ID needs `ALTER`); an `AFTER INSERT` trigger refuses a time more than 5 seconds from the database time | not enforced |
+| Who can switch the guard off | the owner, a superuser | a user with `ALTER`, `CONTROL` or `TAKE OWNERSHIP` on the table or the schema, `IMPERSONATE` on an owner, `db_owner`, `db_ddladmin`, `sysadmin` | every process that can write the file |
+
+SQL Server grant (`--grant-to <user>`, `o.MigrationsGrantTo`): `GRANT SELECT, INSERT, UPDATE,
+DELETE ON SCHEMA::admin`, then `DENY UPDATE` on `audit_entries`, `DENY` all on
+`__migrations_history`, and `DENY INSERT, UPDATE, DELETE` on `audit_truncate_guard` (a row there
+would make each retention `DELETE` fail; a 547 there counts as a guard error). Before the grant,
+the check refuses the migration user, `dbo`, the schema owner, and a user that has (after
+`EXECUTE AS USER`, so also through roles) `ALTER`, `CONTROL` or `TAKE OWNERSHIP` on
+`admin.audit_entries` or schema `admin`, `IMPERSONATE` on the schema owner, the migration user or
+`dbo`, `CONTROL`, `ALTER ANY SCHEMA`, `ALTER ANY ROLE` or `ALTER ANY USER` on the database, or
+membership of `db_owner`, `db_ddladmin` or `db_securityadmin`. The start check reads the same
+rights of the runtime user. On SQLite, `--grant-to` and `MigrationsGrantTo` are refused, and the
+start check needs the table and its two guard triggers; it logs that the guard is not enforced.
+
+Migrations: each provider package has its own set (`src/AdminKit.<Provider>/Migrations`).
+`scripts/add-migration.sh <Name>` adds one migration for each provider. A model change without a
+migration for each provider fails the unit tests.
 
 ### Subscriptions data (v0.2)
 

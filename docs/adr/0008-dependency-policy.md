@@ -78,3 +78,18 @@ so a minor version can break its API: a new SDK minor version is a reviewed Admi
 an automatic update. Both SDK packages target `net8.0;net10.0`; their `Microsoft.Extensions.*` 8.x
 references unify with the shared framework of `net10.0`. The EF Core store
 (`StoreBilling.Entitlements.EntityFrameworkCore`) is a test-only reference when a test needs it.
+
+## Amendment (2026-12-10, #86)
+
+[ADR-0012](0012-database-provider-packages.md): `AdminKit` no longer references
+`Npgsql.EntityFrameworkCore.PostgreSQL`. It references `Microsoft.EntityFrameworkCore.Relational`
+(major 10), which the Npgsql provider brought before. Three new packages each reference the core
+with an exact version and one EF Core provider of major 10:
+
+- `AdminKit.PostgreSql`: `Npgsql.EntityFrameworkCore.PostgreSQL` (as before, now here).
+- `AdminKit.SqlServer`: `Microsoft.EntityFrameworkCore.SqlServer` (brings `Microsoft.Data.SqlClient`).
+- `AdminKit.Sqlite`: `Microsoft.EntityFrameworkCore.Sqlite` (brings `Microsoft.Data.Sqlite` and the
+  bundled native SQLite library).
+
+A host gets the driver of its own database only. AdminKit pins the major version of EF Core and of
+the provider that the host selects.

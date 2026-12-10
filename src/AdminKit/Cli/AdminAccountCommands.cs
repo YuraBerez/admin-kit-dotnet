@@ -2,7 +2,6 @@ using AdminKit.Auth;
 using AdminKit.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
-using Npgsql;
 
 namespace AdminKit.Cli;
 
@@ -82,7 +81,7 @@ internal sealed class AdminAccountCommands(
                 },
                 cancellationToken).ConfigureAwait(false);
         }
-        catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+        catch (DbUpdateException ex) when (AdminDbErrors.Classify(ex) == AdminDbError.Unique)
         {
             created = false;
         }

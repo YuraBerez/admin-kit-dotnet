@@ -1,0 +1,20 @@
+<Project>
+
+  <!-- Package validation against the last release. A package that has no release yet sets
+       AdminKitFirstRelease in its project file; it gets a baseline from the release after its first one. -->
+  <PropertyGroup Condition="'$(IsAdminKitPackage)' == 'true' and '$(AdminKitFirstRelease)' != 'true'">
+    <PackageValidationBaselineVersion>0.4.0</PackageValidationBaselineVersion>
+  </PropertyGroup>
+
+  <!-- ADR-0012: a provider package uses the internal dialect seam of the AdminKit core, so it needs the
+       core of the same version. With ExactProjectReferenceVersions, pack writes each project reference
+       as an exact NuGet dependency ([x.y.z]) instead of the default minimum (x.y.z). -->
+  <Target Name="UseExactProjectReferenceVersions" AfterTargets="_GetProjectReferenceVersions" Condition="'$(ExactProjectReferenceVersions)' == 'true'">
+    <ItemGroup>
+      <_ExactProjectReferenceVersions Include="@(_ProjectReferencesWithVersions)" ProjectVersion="[%(_ProjectReferencesWithVersions.ProjectVersion)]" />
+      <_ProjectReferencesWithVersions Remove="@(_ProjectReferencesWithVersions)" />
+      <_ProjectReferencesWithVersions Include="@(_ExactProjectReferenceVersions)" />
+    </ItemGroup>
+  </Target>
+
+</Project>

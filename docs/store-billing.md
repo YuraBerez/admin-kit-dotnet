@@ -42,7 +42,7 @@ builder.Services.AddStoreBilling()
         .UseEntityFrameworkCoreStore<ShopDbContext>(seedCatalogIfEmpty: true));
 
 // 2. AdminKit with a user type and the billing module.
-builder.Services.AddAdminKit(o => o.UseNpgsql(connectionString))
+builder.Services.AddAdminKit(o => o.UseNpgsql(connectionString)) // or UseSqlServer, UseSqlite
     .AddUserStore<CustomerStore>("customer", t => t.DisplayName = "Customers")
     .AddStoreBilling(b => b
         .MapUserType("customer")

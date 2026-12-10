@@ -315,7 +315,7 @@ internal sealed class AdminProfileService(
             var context = await contexts.CreateAsync(ct).ConfigureAwait(false);
             await using (context.ConfigureAwait(false))
             {
-                var row = (await context.Admins.FromSql($"SELECT * FROM admin.admins WHERE id = {adminId} FOR UPDATE").AsNoTracking().ToListAsync(ct).ConfigureAwait(false)).SingleOrDefault();
+                var row = (await context.Dialect.ForUpdate<AdminAccount>(context, (nameof(AdminAccount.Id), adminId)).AsNoTracking().ToListAsync(ct).ConfigureAwait(false)).SingleOrDefault();
                 if (row is null || !row.IsActive || !AdminSignInService.SameStamp(row.SecurityStamp, sessionStamp))
                 {
                     return (null, row is null ? "deleted" : !row.IsActive ? "inactive" : "stamp");

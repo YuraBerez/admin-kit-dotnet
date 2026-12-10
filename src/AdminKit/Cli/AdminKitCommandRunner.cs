@@ -40,16 +40,18 @@ internal static class AdminKitCommandRunner
             return UsageError;
         }
 
-        if (command is MigrateCommand { GrantTo: { } role } && RoleName.Validate(role) is { } roleError)
-        {
-            await error.WriteLineAsync($"admin-kit migrate: --grant-to '{role}': {roleError}").ConfigureAwait(false);
-            return UsageError;
-        }
-
         if (services.GetService<AdminKitMarker>() is null)
         {
             await error.WriteLineAsync("admin-kit: AdminKit is not registered. Call services.AddAdminKit(...) in the host.").ConfigureAwait(false);
             return Failure;
+        }
+
+        // A usage error comes before the options check, as for the other arguments. The dialect comes
+        // from the configure delegates, without the validation.
+        if (command is MigrateCommand { GrantTo: { } role } && ConfiguredDialect(services) is { } dialect && RoleError(dialect, role) is { } roleError)
+        {
+            await error.WriteLineAsync($"admin-kit migrate: --grant-to '{role}': {roleError}").ConfigureAwait(false);
+            return UsageError;
         }
 
         try
@@ -112,4 +114,18 @@ internal static class AdminKitCommandRunner
             return Failure;
         }
     }
+
+    private static AdminDbDialect? ConfiguredDialect(IServiceProvider services)
+    {
+        var options = new AdminKitOptions();
+        foreach (var configure in services.GetServices<IConfigureOptions<AdminKitOptions>>())
+        {
+            configure.Configure(options);
+        }
+
+        return options.Dialect;
+    }
+
+    private static string? RoleError(AdminDbDialect dialect, string role) =>
+        dialect.HasRoles ? dialect.ValidateRuntimeRole(role) : $"{dialect.Name} has no database roles; run migrate without --grant-to.";
 }

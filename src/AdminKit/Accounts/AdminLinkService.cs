@@ -4,7 +4,6 @@ using AdminKit.Data;
 using AdminKit.Roles;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
-using Npgsql;
 
 namespace AdminKit.Accounts;
 
@@ -100,8 +99,8 @@ internal sealed class AdminLinkService(
                 var context = await contexts.CreateAsync(ct).ConfigureAwait(false);
                 await using (context.ConfigureAwait(false))
                 {
-                    var invitation = (await context.Invitations
-                        .FromSql($"SELECT * FROM admin.admin_invitations WHERE token_hash = {hash} FOR UPDATE")
+                    var invitation = (await context.Dialect
+                        .ForUpdate<AdminInvitation>(context, (nameof(AdminInvitation.TokenHash), hash))
                         .ToListAsync(ct).ConfigureAwait(false)).SingleOrDefault();
                     if (invitation is null)
                     {
@@ -162,7 +161,7 @@ internal sealed class AdminLinkService(
             // The inviter lost the right to give a role, or was deactivated or deleted.
             return new AdminLinkResult(AdminLinkOutcome.Invalid);
         }
-        catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation or PostgresErrorCodes.ForeignKeyViolation })
+        catch (DbUpdateException ex) when (AdminDbErrors.Classify(ex) is AdminDbError.Unique or AdminDbError.ForeignKey)
         {
             // An admin with the email was created, or a role was deleted, at the same time.
             failure = "conflict";
@@ -211,8 +210,8 @@ internal sealed class AdminLinkService(
             var context = await contexts.CreateAsync(ct).ConfigureAwait(false);
             await using (context.ConfigureAwait(false))
             {
-                var row = (await context.Tokens
-                    .FromSql($"SELECT * FROM admin.admin_tokens WHERE token_hash = {hash} AND purpose = {AdminToken.PasswordResetPurpose} FOR UPDATE")
+                var row = (await context.Dialect
+                    .ForUpdate<AdminToken>(context, (nameof(AdminToken.TokenHash), hash), (nameof(AdminToken.Purpose), AdminToken.PasswordResetPurpose))
                     .ToListAsync(ct).ConfigureAwait(false)).SingleOrDefault();
                 var admin = row is { UsedAt: null, AdminId: { } adminId } && row.ExpiresAt > now
                     ? await context.Admins.SingleOrDefaultAsync(a => a.Id == adminId, ct).ConfigureAwait(false)
@@ -289,8 +288,8 @@ internal sealed class AdminLinkService(
                 var context = await contexts.CreateAsync(ct).ConfigureAwait(false);
                 await using (context.ConfigureAwait(false))
                 {
-                    var row = (await context.Tokens
-                        .FromSql($"SELECT * FROM admin.admin_tokens WHERE token_hash = {hash} AND purpose = {AdminToken.SetupPurpose} FOR UPDATE")
+                    var row = (await context.Dialect
+                        .ForUpdate<AdminToken>(context, (nameof(AdminToken.TokenHash), hash), (nameof(AdminToken.Purpose), AdminToken.SetupPurpose))
                         .ToListAsync(ct).ConfigureAwait(false)).SingleOrDefault();
                     if (row is null || row.UsedAt is not null || row.ExpiresAt <= now)
                     {
@@ -314,7 +313,7 @@ internal sealed class AdminLinkService(
                 }
             }, cancellationToken).ConfigureAwait(false);
         }
-        catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+        catch (DbUpdateException ex) when (AdminDbErrors.Classify(ex) == AdminDbError.Unique)
         {
             return new AdminLinkResult(AdminLinkOutcome.EmailTaken);
         }

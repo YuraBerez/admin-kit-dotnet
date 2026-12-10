@@ -5,9 +5,18 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace AdminKit.Data;
 
-/// <summary>The AdminKit tables in schema <c>admin</c>. Create it with <see cref="AdminDbContextFactory"/>.</summary>
+/// <summary>
+/// The AdminKit tables in schema <c>admin</c> (SQLite: prefix <c>admin_</c>). Create it with
+/// <see cref="AdminDbContextFactory"/>. The options carry the <see cref="AdminDbDialect"/>, which adds
+/// the settings of its database to the shared model (<see cref="AdminKitDbContextOptions"/>).
+/// </summary>
 internal sealed class AdminKitDbContext(DbContextOptions<AdminKitDbContext> options) : DbContext(options)
 {
+    private readonly AdminDbDialect _dialect = AdminKitDbContextOptions.DialectOf(options);
+
+    /// <summary>The dialect of the provider of this context.</summary>
+    internal AdminDbDialect Dialect => _dialect;
+
     internal const string Schema = "admin";
     internal const string MigrationsHistoryTable = "__migrations_history";
 
@@ -36,6 +45,7 @@ internal sealed class AdminKitDbContext(DbContextOptions<AdminKitDbContext> opti
     {
         ArgumentNullException.ThrowIfNull(configurationBuilder);
         configurationBuilder.Conventions.Add(_ => new SnakeCaseNamingConvention());
+        _dialect.ConfigureConventions(configurationBuilder);
     }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -46,7 +56,6 @@ internal sealed class AdminKitDbContext(DbContextOptions<AdminKitDbContext> opti
         modelBuilder.Entity<AdminSetting>(setting =>
         {
             setting.HasKey(s => s.Key);
-            setting.Property(s => s.Value).HasColumnType("jsonb");
         });
 
         modelBuilder.Entity<AdminRole>(role =>
@@ -126,13 +135,15 @@ internal sealed class AdminKitDbContext(DbContextOptions<AdminKitDbContext> opti
         {
             key.ToTable("data_protection_keys");
             key.HasKey(k => k.Id);
-            key.Property(k => k.Id).UseIdentityAlwaysColumn();
+            key.Property(k => k.Id).ValueGeneratedOnAdd();
         });
 
         modelBuilder.Entity<AdminAuditEntryRow>(ConfigureAudit);
+        _dialect.ConfigureModel(modelBuilder);
     }
 
-    // The guard function and the triggers are in the migration (SQL); the model has the table only.
+    // The guard and the triggers are in the migrations of each provider (SQL); the model has the
+    // table only. The dialect adds the store types, the action check and the database time.
     private static void ConfigureAudit(EntityTypeBuilder<AdminAuditEntryRow> audit)
     {
         audit.ToTable(AdminAuditEntryRow.TableName, t =>
@@ -141,25 +152,20 @@ internal sealed class AdminKitDbContext(DbContextOptions<AdminKitDbContext> opti
                 $"actor_kind IN ('{AdminAuditValues.ActorAdmin}', '{AdminAuditValues.ActorSystem}', '{AdminAuditValues.ActorAnonymous}')");
             t.HasCheckConstraint("ck_audit_entries_outcome",
                 $"outcome IN ('{AdminAuditValues.Succeeded}', '{AdminAuditValues.Failed}', '{AdminAuditValues.Attempted}')");
-            t.HasCheckConstraint("ck_audit_entries_action", $"action ~ '{AdminAuditValues.ActionPattern}'");
         });
         audit.HasKey(e => e.Id);
 
-        // Database-generated only: no code path sets the ID (no OVERRIDING SYSTEM VALUE), and the
-        // insert trigger sets the time. EF Core reads both back with RETURNING.
-        audit.Property(e => e.Id).UseIdentityAlwaysColumn();
-        audit.Property(e => e.OccurredAt).HasDefaultValueSql("now()").ValueGeneratedOnAdd();
+        // Database-generated only: no code path sets the ID or the time. EF Core reads both back.
+        audit.Property(e => e.Id).ValueGeneratedOnAdd();
+        audit.Property(e => e.OccurredAt).ValueGeneratedOnAdd();
         audit.Property(e => e.ActorKind).HasMaxLength(10);
         audit.Property(e => e.ActorId).HasMaxLength(AdminAuditEntryRow.ActorMaxLength);
         audit.Property(e => e.ActorName).HasMaxLength(AdminAuditEntryRow.ActorMaxLength);
-        audit.Property(e => e.Ip).HasColumnType("inet");
         audit.Property(e => e.Action).HasMaxLength(AdminAuditEntryRow.ActionMaxLength);
         audit.Property(e => e.Module).HasMaxLength(AdminAuditEntryRow.ModuleMaxLength);
         audit.Property(e => e.TargetType).HasMaxLength(AdminAuditEntryRow.TargetTypeMaxLength);
         audit.Property(e => e.TargetId).HasMaxLength(AdminAuditEntryRow.TargetIdMaxLength);
         audit.Property(e => e.Outcome).HasMaxLength(10);
-        audit.Property(e => e.Before).HasColumnType("jsonb");
-        audit.Property(e => e.After).HasColumnType("jsonb");
         audit.Property(e => e.Reason).HasMaxLength(AdminAuditEntryRow.ReasonMaxLength);
         audit.Property(e => e.CorrelationId).HasMaxLength(AdminAuditEntryRow.CorrelationIdMaxLength);
 

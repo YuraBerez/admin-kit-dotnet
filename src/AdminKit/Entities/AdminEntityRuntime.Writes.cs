@@ -1,9 +1,9 @@
 using System.ComponentModel.DataAnnotations;
 using System.Linq.Expressions;
+using AdminKit.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.Extensions.DependencyInjection;
-using Npgsql;
 
 namespace AdminKit.Entities;
 
@@ -302,15 +302,15 @@ internal sealed partial class AdminEntity<TContext, TEntity>
         {
             return AdminEntityWriteResult.Conflict();
         }
-        catch (DbUpdateException ex) when (delete && ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.ForeignKeyViolation or PostgresErrorCodes.RestrictViolation })
+        catch (DbUpdateException ex) when (delete && AdminDbErrors.Classify(ex, delete: true) == AdminDbError.InUse)
         {
             return AdminEntityWriteResult.InUse();
         }
-        catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+        catch (DbUpdateException ex) when (AdminDbErrors.Classify(ex) == AdminDbError.Unique)
         {
             return AdminEntityWriteResult.Duplicate();
         }
-        catch (DbUpdateException ex) when (!delete && ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.ForeignKeyViolation })
+        catch (DbUpdateException ex) when (!delete && AdminDbErrors.Classify(ex) == AdminDbError.ForeignKey)
         {
             // A create or an update that refers to a row that does not exist: an error of the row, audited as invalid.
             return AdminEntityWriteResult.Invalid(new Dictionary<string, string>(StringComparer.Ordinal) { [string.Empty] = services.GetRequiredService<AdminEntityValues>().Message(this, "EntityReferenceMissing") });

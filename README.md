@@ -2,7 +2,7 @@
 
 An embeddable admin panel for ASP.NET Core backends. AdminKit is a Blazor Razor Class Library
 that you add to your own host with a NuGet package: the admin runs inside your backend, on your
-PostgreSQL database, behind its own authentication.
+PostgreSQL, SQL Server or SQLite database, behind its own authentication.
 
 > **Status: pre-release.** The packages 0.1.0 and 0.2.0 are on [nuget.org](https://www.nuget.org/packages/AdminKit).
 > The API is not stable yet (0.x versions can have breaking changes). Check the
@@ -12,8 +12,8 @@ PostgreSQL database, behind its own authentication.
 
 - Two calls in the host: `services.AddAdminKit(...)` and `app.MapAdminKit("/admin")`.
 - Admin shell: layout, navigation from the registered modules, dashboard.
-- Own admin database tables in a separate schema of the host's PostgreSQL database, with
-  migrations.
+- Own admin database tables in a separate schema of the host's database (PostgreSQL, SQL Server
+  or SQLite), with migrations for each database.
 - Admin authentication: login, MFA, lockout, first super admin. Admins are separate from the
   users of your application.
 - Permission-based roles: built-in and custom roles.
@@ -27,7 +27,10 @@ PostgreSQL database, behind its own authentication.
 
 | Package | For |
 |---|---|
-| `AdminKit` | The host: `AddAdminKit`, `MapAdminKit`, the admin UI and database |
+| `AdminKit` | The host: `AddAdminKit`, `MapAdminKit`, the admin UI. No database driver: add one provider package |
+| `AdminKit.PostgreSql` | The database: PostgreSQL 16 or later (`o.UseNpgsql(...)`) |
+| `AdminKit.SqlServer` | The database: SQL Server 2019 or later, Azure SQL Database (`o.UseSqlServer(...)`) |
+| `AdminKit.Sqlite` | The database: SQLite, for small or local hosts (`o.UseSqlite(...)`) |
 | `AdminKit.Abstractions` | Host libraries and modules: contracts only, no package dependencies |
 | `AdminKit.Identity` | Hosts with app users in ASP.NET Core Identity: a ready user store |
 | `AdminKit.StoreBilling` | Subscriptions module (v0.2): admin UI over StoreBilling.Entitlements. Guide: [docs/store-billing.md](docs/store-billing.md) |
@@ -35,7 +38,45 @@ PostgreSQL database, behind its own authentication.
 ## Requirements
 
 - .NET 10
-- PostgreSQL 16 or later (the tests run on PostgreSQL 18)
+- One database: PostgreSQL 16 or later (the tests run on PostgreSQL 18), SQL Server 2019 or later
+  or Azure SQL Database (compatibility level 130 or higher), or SQLite 3.38 or later (the bundled
+  library is newer)
+
+## Databases
+
+Add `AdminKit` and one provider package, and select the database in the options. The provider
+packages have the same version as `AdminKit`.
+
+```csharp
+builder.Services.AddAdminKit(o => o.UseNpgsql(connectionString));      // AdminKit.PostgreSql
+builder.Services.AddAdminKit(o => o.UseSqlServer(connectionString));   // AdminKit.SqlServer
+builder.Services.AddAdminKit(o => o.UseSqlite("Data Source=app.db"));  // AdminKit.Sqlite
+```
+
+Each provider package has its own migrations; `admin-kit migrate` and `ApplyMigrationsOnStart`
+apply them. The behaviour is the same on the three databases, with these exceptions:
+
+| Topic | PostgreSQL | SQL Server | SQLite |
+|---|---|---|---|
+| Audit log immutability | triggers; a separate runtime role cannot switch them off | triggers and `DENY`; a separate runtime user without `ALTER` cannot switch them off | triggers stop bugs only; SQLite has no roles, so a process that can write the file can change the log |
+| Parallel admins | row locks | row locks (`UPDLOCK`) | one writer at a time; others wait up to 30 seconds |
+| Several servers | yes | yes | no: one machine, a local file system (WAL mode recommended) |
+| Database roles, `--grant-to` | yes | yes (database users) | no |
+| Entity search on a host context | case-insensitive (`ILIKE`) | the collation of the column (usually case-insensitive) | case-insensitive for ASCII only |
+| Key strings (settings, permissions, audit values) | case-sensitive | case-sensitive (binary collation); trailing spaces are not significant | case-sensitive |
+| Table names | `admin.<table>` | `admin.<table>` | `admin_<table>` (SQLite has no schemas) |
+| Times | `timestamptz` | `datetimeoffset(6)` | `INTEGER`, UTC microseconds since 1970 |
+
+### Upgrade from 0.4 (PostgreSQL)
+
+0.5.0 moves the PostgreSQL support into its own package. This is a breaking change:
+
+1. Add the package `AdminKit.PostgreSql` with the same version as `AdminKit`.
+2. Build. `o.UseNpgsql(connectionString)` compiles without a change: it is now an extension method
+   of the new package, in the namespace of `AddAdminKit`.
+3. Deploy. No migration runs: the migration IDs, the history table and the schema do not change.
+
+A library that was compiled against 0.4 and calls `UseNpgsql` must be compiled again.
 
 ## Documentation
 
@@ -48,8 +89,8 @@ docker compose up -d        # local PostgreSQL for the sample host
 scripts/check.sh            # the full local gate (the same steps as CI)
 ```
 
-The integration tests start their own PostgreSQL container, so Docker must run. See
-[CONTRIBUTING.md](CONTRIBUTING.md).
+The integration tests start their own PostgreSQL and SQL Server containers, so Docker must run.
+See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 

@@ -6,6 +6,47 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Database provider packages (#86, ADR-0012): `AdminKit.PostgreSql` (`o.UseNpgsql`),
+  `AdminKit.SqlServer` (`o.UseSqlServer`; SQL Server 2019 or later and Azure SQL Database) and
+  `AdminKit.Sqlite` (`o.UseSqlite`; small or local hosts). Each package has the dialect of its
+  database and its own migrations, and depends on the same version of `AdminKit`.
+- SQL Server: row locks with `UPDLOCK, ROWLOCK`, application locks (`sp_getapplock`), the audit
+  guard as T-SQL triggers with a `TRUNCATE` guard table, `admin-kit migrate --grant-to <user>`
+  with `DENY` on the audit and history tables, and rights checks (before the grant and at start)
+  from the effective permissions: `ALTER`, `CONTROL` and `TAKE OWNERSHIP` on the audit table and
+  the schema, `IMPERSONATE` on the schema owner, the migration user and `dbo`, database-wide rights
+  and the fixed roles. The audit IP is `varbinary(16)` with a byte-range network filter. Key
+  strings use a binary collation (case-sensitive, as on PostgreSQL); times are
+  `datetimeoffset(6)`.
+- SQLite: tables with the prefix `admin_`, times as `INTEGER` UTC microseconds, the database write
+  lock in place of row and advisory locks, and guard triggers. SQLite has no roles, so it cannot
+  stop a process that can write the database file from changing the audit log: the start logs it,
+  and `--grant-to` and `MigrationsGrantTo` are refused.
+- `scripts/add-migration.sh` adds a migration for the three providers.
+- The runtime role name of `--grant-to` and `MigrationsGrantTo` is refused before any SQL when it
+  is longer than the database limit (PostgreSQL 63 bytes, SQL Server 128 characters): the driver
+  or the server cuts a longer name, which could then match another role.
+
+### Changed
+
+- **Breaking:** `AdminKit` has no database driver; it references
+  `Microsoft.EntityFrameworkCore.Relational`. `AdminKitOptions.UseNpgsql` moves to the new package
+  `AdminKit.PostgreSql` as an extension method with the same signature, in the namespace of
+  `AddAdminKit` (`Microsoft.Extensions.DependencyInjection`). Steps for a PostgreSQL host:
+  1. Add the package `AdminKit.PostgreSql` with the same version as `AdminKit`.
+  2. Build: `o.UseNpgsql(connectionString)` compiles without a change. A library compiled
+     against 0.4 that calls `UseNpgsql` must be compiled again.
+  3. Deploy: no migration runs. The migration IDs, the history table and the schema do not change.
+- Entity search on a host context escapes `[` (a character class on SQL Server) and uses `LIKE`
+  on a provider other than PostgreSQL. Write errors (duplicate, in use, missing reference) are
+  read for PostgreSQL, SQL Server and SQLite contexts.
+- The single-statement `UPDATE`s of sign-in, enrollment and recovery codes are LINQ
+  `ExecuteUpdate` calls; the attempt reservation is one conditional `UPDATE` and a read of the
+  locked row in the same transaction. The behaviour does not change.
+- Microsoft.* packages of .NET 10 are on 10.0.16 (security release of 2026-12-10).
+
 ## [0.4.0] - 2026-12-06
 
 ### Added
