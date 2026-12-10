@@ -29,16 +29,16 @@
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageProjectUrl>https://github.com/YuraBerez/admin-kit-dotnet</PackageProjectUrl>
     <RepositoryUrl>https://github.com/YuraBerez/admin-kit-dotnet</RepositoryUrl>
-    <PackageTags>admin;admin-panel;blazor;aspnetcore;backoffice;postgresql</PackageTags>
+    <PackageTags>admin;admin-panel;blazor;aspnetcore;backoffice</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <!-- Source Link (included in the .NET SDK): the package points to the exact commit on GitHub. -->
     <PublishRepositoryUrl>true</PublishRepositoryUrl>
     <EmbedUntrackedSources>true</EmbedUntrackedSources>
     <IncludeSymbols>true</IncludeSymbols>
     <SymbolPackageFormat>snupkg</SymbolPackageFormat>
-    <!-- Checks the package on pack, and against the last release for the packages that shipped in it. -->
+    <!-- Checks the package on pack, and against the last release for the packages that shipped in it
+         (the baseline version is in Directory.Build.targets, after the project sets AdminKitFirstRelease). -->
     <EnablePackageValidation>true</EnablePackageValidation>
-    <PackageValidationBaselineVersion>0.3.0</PackageValidationBaselineVersion>
   </PropertyGroup>
 
   <ItemGroup Condition="'$(IsAdminKitPackage)' == 'true'">

@@ -157,10 +157,11 @@ public sealed class AdminCodeRoleTests
         var source = new AdminKitDataSource(() => dataSource);
         var unitOfWork = new AdminUnitOfWork(source, NullLogger<AdminUnitOfWork>.Instance);
         var logger = new ListLogger<AdminCodeRoleSync>();
+        var options = Options.Create(new AdminKitOptions().AddRole("Support", EvaluatorKit.Read).UseNpgsql("Host=localhost"));
         using var sync = new AdminCodeRoleSync(
-            Options.Create(new AdminKitOptions().AddRole("Support", EvaluatorKit.Read)),
+            options,
             unitOfWork,
-            new AdminDbContextFactory(source, unitOfWork, NullLoggerFactory.Instance),
+            new AdminDbContextFactory(source, unitOfWork, options, NullLoggerFactory.Instance),
             new AdminPermissionCache(time),
             new NoOpAdminRoleAuditHook(),
             new AdminPermissionsChanged(new AdminPermissionCache(time), NullLogger<AdminPermissionsChanged>.Instance),

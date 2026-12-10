@@ -3,6 +3,9 @@
     <Project Path="src/AdminKit.Identity/AdminKit.Identity.csproj" />
     <Project Path="src/AdminKit/AdminKit.csproj" />
     <Project Path="src/AdminKit.Abstractions/AdminKit.Abstractions.csproj" />
+    <Project Path="src/AdminKit.PostgreSql/AdminKit.PostgreSql.csproj" />
+    <Project Path="src/AdminKit.Sqlite/AdminKit.Sqlite.csproj" />
+    <Project Path="src/AdminKit.SqlServer/AdminKit.SqlServer.csproj" />
     <Project Path="src/AdminKit.StoreBilling/AdminKit.StoreBilling.csproj" />
     <Project Path="src/AdminKit.Files/AdminKit.Files.csproj" />
   </Folder>
@@ -14,6 +17,8 @@
     <Project Path="tests/AdminKit.Identity.Tests/AdminKit.Identity.Tests.csproj" />
     <Project Path="tests/AdminKit.IntegrationTests/AdminKit.IntegrationTests.csproj" />
     <Project Path="tests/AdminKit.PackageTests/AdminKit.PackageTests.csproj" />
+    <Project Path="tests/AdminKit.Sqlite.IntegrationTests/AdminKit.Sqlite.IntegrationTests.csproj" />
+    <Project Path="tests/AdminKit.SqlServer.IntegrationTests/AdminKit.SqlServer.IntegrationTests.csproj" />
     <Project Path="tests/AdminKit.StoreBilling.Tests/AdminKit.StoreBilling.Tests.csproj" />
     <Project Path="tests/AdminKit.TestHost/AdminKit.TestHost.csproj" />
     <Project Path="tests/AdminKit.TestModule/AdminKit.TestModule.csproj" />

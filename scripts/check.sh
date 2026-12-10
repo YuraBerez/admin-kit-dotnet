@@ -4,7 +4,9 @@
 # FORBIDDEN_PATTERNS is set. Output is quiet; a failed step prints the tail of its log.
 #
 # Usage: scripts/check.sh [--verbose]
-# The integration tests start PostgreSQL in Docker (Testcontainers), so Docker must run.
+# The integration tests start PostgreSQL and SQL Server in Docker (Testcontainers), so Docker must
+# run. The SQL Server 2019 image is linux/amd64 only: on an arm64 computer set
+# ADMINKIT_TEST_MSSQL_IMAGE (for example to a 2022 image) if it does not start under emulation.
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -48,6 +50,8 @@ step "unit tests" dotnet test tests/AdminKit.Tests --no-build -c Release
 step "billing tests" dotnet test tests/AdminKit.StoreBilling.Tests --no-build -c Release
 step "files tests" dotnet test tests/AdminKit.Files.Tests --no-build -c Release
 step "integration tests" dotnet test tests/AdminKit.IntegrationTests --no-build -c Release
+step "sql server tests" dotnet test tests/AdminKit.SqlServer.IntegrationTests --no-build -c Release
+step "sqlite tests" dotnet test tests/AdminKit.Sqlite.IntegrationTests --no-build -c Release
 step "identity tests" dotnet test tests/AdminKit.Identity.Tests --no-build -c Release
 step "package tests" dotnet test tests/AdminKit.PackageTests --no-build -c Release
 step "pack" dotnet pack "$solution" --no-build -c Release -o "$log_dir/artifacts"

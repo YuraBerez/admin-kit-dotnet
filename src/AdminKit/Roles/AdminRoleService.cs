@@ -2,7 +2,6 @@ using AdminKit.Authorization;
 using AdminKit.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
-using Npgsql;
 
 namespace AdminKit.Roles;
 
@@ -216,7 +215,7 @@ internal sealed class AdminRoleService(
             await using (context.ConfigureAwait(false))
             {
                 // The row lock makes a parallel assignment of this role wait, so the count below holds.
-                await context.Roles.FromSql($"SELECT * FROM admin.roles WHERE id = {roleId} FOR UPDATE").AsNoTracking().ToListAsync(ct).ConfigureAwait(false);
+                await context.Dialect.ForUpdate<AdminRole>(context, (nameof(AdminRole.Id), roleId)).AsNoTracking().ToListAsync(ct).ConfigureAwait(false);
                 var role = await FindAsync(context, roleId, ct).ConfigureAwait(false);
                 if (!AdminRoleRules.CanDelete(role.Kind, role.CodeRemovedAt))                      // E2
                 {
@@ -335,7 +334,7 @@ internal sealed class AdminRoleService(
         {
             throw Stale(name, ex);
         }
-        catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+        catch (DbUpdateException ex) when (AdminDbErrors.Classify(ex) == AdminDbError.Unique)
         {
             throw Taken(name, ex);
         }

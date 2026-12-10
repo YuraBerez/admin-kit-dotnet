@@ -45,7 +45,8 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
-      # Unit and integration tests; the integration tests start PostgreSQL in Docker.
+      # Unit and integration tests; the integration tests start PostgreSQL and SQL Server in Docker
+      # (Testcontainers), the SQLite tests use temporary files.
       - run: dotnet test AdminKit.slnx -c Release --collect:"XPlat Code Coverage" --results-directory ./coverage --logger "trx"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()

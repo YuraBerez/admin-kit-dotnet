@@ -12,7 +12,10 @@ Thanks for your interest in AdminKit.
    ```
 
    It runs restore, build (Release, warnings are errors), `dotnet format --verify-no-changes`,
-   the unit tests, the integration tests (PostgreSQL in Docker through Testcontainers) and pack.
+   the unit tests, the integration tests (PostgreSQL and SQL Server in Docker through
+   Testcontainers, SQLite in temporary files) and pack. The SQL Server 2019 image is linux/amd64
+   only; on an arm64 computer set `ADMINKIT_TEST_MSSQL_IMAGE` (for example to a 2022 image) when
+   it does not start under emulation.
    Use `scripts/check.sh --verbose` to see the full output.
 
 5. Open a pull request into `main`. Pull requests are merged with squash or rebase.
@@ -30,25 +33,32 @@ dotnet run --project samples/AdminKit.Sample
 
 ## Migrations
 
-AdminKit owns its migrations in `src/AdminKit/Data/Migrations`. `tools/AdminKit.DesignHost` is the
-startup project of the EF Core tools; it holds the design-time context factory.
+Each database provider package owns its migrations (ADR-0012): `src/AdminKit.PostgreSql/Migrations`,
+`src/AdminKit.SqlServer/Migrations` and `src/AdminKit.Sqlite/Migrations`. `tools/AdminKit.DesignHost`
+is the startup project of the EF Core tools; its design-time factory reads the provider from the
+arguments after `--`. A model change needs one migration for each provider, with the same name:
 
 ```bash
-dotnet tool restore
-dotnet ef migrations add <Name> --project src/AdminKit \
-  --startup-project tools/AdminKit.DesignHost --output-dir Data/Migrations
+scripts/add-migration.sh <Name>
 ```
 
-Then:
+The script runs `dotnet ef migrations add` for the three providers, for example:
 
-1. In `<timestamp>_<Name>.cs`, change `public partial class <Name>` to `internal partial class`.
-   Migrations are not public API.
-2. Run `dotnet format AdminKit.slnx` (file-scoped namespace, no byte order mark).
-3. A shipped migration never changes. Before the first release (0.1.0), the unreleased migrations
-   are combined into one `InitialCreate`.
+```bash
+dotnet ef migrations add <Name> --project src/AdminKit.SqlServer \
+  --startup-project tools/AdminKit.DesignHost --context AdminKitDbContext \
+  --output-dir Migrations --namespace AdminKit.Data.Migrations -- --provider sqlserver
+```
 
-The unit tests fail when the model has changes without a migration, or when a migration is
-public.
+Then it makes the migration classes `internal` (migrations are not public API), moves constant
+arrays and seed rows into the forms that the analyzers accept (`scripts/fix-migration.py`) and runs
+`dotnet format AdminKit.slnx`. Read each new file: SQL such as the audit triggers is never
+generated, and each provider has its own.
+
+A shipped migration never changes. The unit tests fail when the model of a provider has changes
+without a migration, when a migration is public, or when the PostgreSQL migrations no longer give
+the script of 0.4.0 (`tests/AdminKit.Tests/Data/PostgreSqlMigrations-0.4.0.sql`; a new PostgreSQL
+migration adds to the end of it).
 
 ## Rules
 

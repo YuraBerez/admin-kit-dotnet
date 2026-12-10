@@ -36,7 +36,7 @@ public static class AdminKitServiceCollectionExtensions
     /// host modules on the returned builder (<see cref="AdminKitBuilder.AddModule{TModule}"/>).
     /// </summary>
     /// <param name="services">The host's services.</param>
-    /// <param name="configure">Sets the options. It must call <see cref="AdminKitOptions.UseNpgsql"/>.</param>
+    /// <param name="configure">Sets the options. It must select the database with <c>o.UseNpgsql</c>, <c>o.UseSqlServer</c> or <c>o.UseSqlite</c> (packages <c>AdminKit.PostgreSql</c>, <c>AdminKit.SqlServer</c>, <c>AdminKit.Sqlite</c>).</param>
     /// <returns>The builder that registers modules.</returns>
     /// <exception cref="InvalidOperationException">AddAdminKit was already called.</exception>
     public static AdminKitBuilder AddAdminKit(this IServiceCollection services, Action<AdminKitOptions> configure)

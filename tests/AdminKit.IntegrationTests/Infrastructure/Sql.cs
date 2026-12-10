@@ -20,7 +20,7 @@ internal static class Sql
     }
 
     /// <summary>The number of AdminKit migrations: the rows of the history table after a migration.</summary>
-    public static long MigrationCount { get; } = typeof(AdminKit.Data.AdminKitDbContext).Assembly.GetTypes()
+    public static long MigrationCount { get; } = typeof(AdminKit.Data.PostgreSqlDialect).Assembly.GetTypes()
         .Count(t => t.IsSubclassOf(typeof(Microsoft.EntityFrameworkCore.Migrations.Migration)));
 
     public static async Task<object?> ScalarAsync(string connectionString, string sql)

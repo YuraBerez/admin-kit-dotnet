@@ -1,7 +1,6 @@
 using AdminKit.Data;
 using AdminKit.Security;
 using Microsoft.Extensions.Options;
-using Npgsql;
 
 namespace AdminKit.Hosting;
 
@@ -11,28 +10,37 @@ internal sealed class AdminKitOptionsValidator : IValidateOptions<AdminKitOption
     private const int MaximumRetentionDays = 3650;
     private const int MaximumProductNameLength = 100;
 
+    /// <summary>The message when no provider package set the database.</summary>
+    internal const string NoDatabase =
+        "AdminKit has no database connection. Call o.UseNpgsql, o.UseSqlServer or o.UseSqlite (packages AdminKit.PostgreSql, AdminKit.SqlServer, AdminKit.Sqlite) in services.AddAdminKit(o => ...).";
+
     public ValidateOptionsResult Validate(string? name, AdminKitOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
         var failures = new List<string>();
 
-        if (options.ConnectionString is null)
+        if (options.Dialect is not { } dialect || options.ConnectionString is null)
         {
-            failures.Add("AdminKit has no database connection. Call o.UseNpgsql(connectionString) in services.AddAdminKit(o => ...).");
+            failures.Add(NoDatabase);
+            dialect = null;
         }
-        else if (!IsConnectionString(options.ConnectionString))
+        else if (!dialect.IsConnectionString(options.ConnectionString))
         {
-            failures.Add("The connection string given to o.UseNpgsql(...) is not a valid Npgsql connection string.");
-        }
-
-        if (options.MigrationsConnectionString is not null && !IsConnectionString(options.MigrationsConnectionString))
-        {
-            failures.Add("AdminKitOptions.MigrationsConnectionString is not a valid Npgsql connection string.");
+            failures.Add($"The connection string given to o.{dialect.OptionsMethod}(...) is not a valid {dialect.ConnectionStringName} connection string.");
         }
 
-        if (options.MigrationsGrantTo is not null)
+        if (dialect is not null && options.MigrationsConnectionString is not null && !dialect.IsConnectionString(options.MigrationsConnectionString))
         {
-            if (RoleName.Validate(options.MigrationsGrantTo) is { } error)
+            failures.Add($"AdminKitOptions.MigrationsConnectionString is not a valid {dialect.ConnectionStringName} connection string.");
+        }
+
+        if (options.MigrationsGrantTo is not null && dialect is { HasRoles: false })
+        {
+            failures.Add($"AdminKitOptions.MigrationsGrantTo: {dialect.Name} has no database roles. Remove the setting.");
+        }
+        else if (options.MigrationsGrantTo is not null && dialect is not null)
+        {
+            if (dialect.ValidateRuntimeRole(options.MigrationsGrantTo) is { } error)
             {
                 failures.Add($"AdminKitOptions.MigrationsGrantTo: {error}");
             }
@@ -41,8 +49,8 @@ internal sealed class AdminKitOptionsValidator : IValidateOptions<AdminKitOption
             {
                 failures.Add("AdminKitOptions.MigrationsGrantTo needs MigrationsConnectionString. With one database role, the runtime role owns the tables and needs no grant.");
             }
-            else if (IsConnectionString(options.MigrationsConnectionString)
-                && string.Equals(new NpgsqlConnectionStringBuilder(options.MigrationsConnectionString).Username, options.MigrationsGrantTo, StringComparison.Ordinal))
+            else if (dialect.IsConnectionString(options.MigrationsConnectionString)
+                && string.Equals(dialect.UserName(options.MigrationsConnectionString), options.MigrationsGrantTo, StringComparison.Ordinal))
             {
                 failures.Add("AdminKitOptions.MigrationsGrantTo is the user of MigrationsConnectionString. The migration role owns the tables and needs no grant; set MigrationsGrantTo to the runtime role.");
             }
@@ -135,16 +143,4 @@ internal sealed class AdminKitOptionsValidator : IValidateOptions<AdminKitOption
         }
     }
 
-    private static bool IsConnectionString(string value)
-    {
-        try
-        {
-            _ = new NpgsqlConnectionStringBuilder(value);
-            return true;
-        }
-        catch (ArgumentException)
-        {
-            return false;
-        }
-    }
 }

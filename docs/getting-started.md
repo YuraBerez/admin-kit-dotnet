@@ -9,7 +9,9 @@ first SuperAdmin. The runnable result is the sample host in
 
 ## Requirements
 
-- .NET 10 and PostgreSQL 16 or later.
+- .NET 10 and one database: PostgreSQL 16 or later, SQL Server 2019 or later (or Azure SQL
+  Database), or SQLite for a small or local host. See [Databases](../README.md#databases) for the
+  differences.
 - An ASP.NET Core host. Your host does not need Blazor: AdminKit runs its own pages in its own
   pipeline branch.
 
@@ -17,7 +19,11 @@ first SuperAdmin. The runnable result is the sample host in
 
 ```bash
 dotnet add package AdminKit
+dotnet add package AdminKit.PostgreSql   # or AdminKit.SqlServer, or AdminKit.Sqlite
 ```
+
+Use the same version for all AdminKit packages. In step 2, select the database with
+`o.UseNpgsql(...)`, `o.UseSqlServer(...)` or `o.UseSqlite(...)`.
 
 If the host project has no Razor components of its own, also set `RequiresAspNetWebAssets` in the
 project file. The admin shell loads `_framework/blazor.web.js`, and the SDK adds that file to the
@@ -132,10 +138,11 @@ dotnet MyApi.dll admin-kit migrate
 For a local run you can let the host migrate at start instead:
 `o.ApplyMigrationsOnStart = builder.Environment.IsDevelopment();`.
 
-In production, use two PostgreSQL roles: a migration role that owns the schema `admin`
-(`o.MigrationsConnectionString`) and a runtime role with limited rights
-(`admin-kit migrate --grant-to <runtime-role>`). The runtime role then cannot change or drop the
-audit trigger. See [Database roles](architecture.md#database-roles).
+In production on PostgreSQL or SQL Server, use two database users: a migration user that owns
+the schema `admin` (`o.MigrationsConnectionString`) and a runtime user with limited rights
+(`admin-kit migrate --grant-to <runtime-user>`). The runtime user then cannot change or switch
+off the audit triggers. See [Database roles](architecture.md#database-roles). SQLite has no
+users: `--grant-to` is refused, and the audit triggers stop bugs only.
 
 ## 5. Create the first SuperAdmin
 

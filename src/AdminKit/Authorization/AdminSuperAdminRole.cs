@@ -45,7 +45,7 @@ internal sealed class AdminSuperAdminRole(
         var context = await contexts.CreateAsync(cancellationToken).ConfigureAwait(false);
         await using (context.ConfigureAwait(false))
         {
-            await context.Roles.FromSql($"SELECT * FROM admin.roles WHERE id = {AdminBuiltInRoleIds.SuperAdmin} FOR UPDATE").AsNoTracking().ToListAsync(cancellationToken).ConfigureAwait(false);
+            await context.Dialect.ForUpdate<AdminRole>(context, (nameof(AdminRole.Id), AdminBuiltInRoleIds.SuperAdmin)).AsNoTracking().ToListAsync(cancellationToken).ConfigureAwait(false);
         }
     }
 

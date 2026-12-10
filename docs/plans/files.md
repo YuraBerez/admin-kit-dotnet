@@ -725,6 +725,9 @@ Where the code differs from sections 1 to 17, and what the build showed.
   (`localhost` or a loopback IP address). A permission that is removed while the page is open gives
   the text "You do not have permission for this action." in the list, the folder form, the delete
   panel and the upload rows, and the page reads its permissions again.
+- **After #87.** The Files project sets `AdminKitFirstRelease` (the baseline mechanism of #87) in place
+  of an empty baseline version. The Files test project references the shared framework, as the other
+  test projects do, so restore needs no `NuGetAudit=false`. The release package count is 8.
 - **Packed-host test, Azure and S3** stay in PR 4, PR 2 and PR 3.
 
 ## Revision log

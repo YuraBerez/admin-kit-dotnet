@@ -1,11 +1,16 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
+  <!-- The shared framework prunes its own packages (for example Microsoft.Extensions.Validation) from restore. -->
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
   <ItemGroup>
     <PackageReference Include="coverlet.collector" Version="10.1.1" />
     <!-- Test only: the EF Core Identity store. The package itself adds no NuGet package (ADR-0008). -->
-    <PackageReference Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" Version="10.0.15" />
+    <PackageReference Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" Version="10.0.16" />
     <!-- Test only: the small cookie host of the session test. -->
-    <PackageReference Include="Microsoft.AspNetCore.TestHost" Version="10.0.15" />
+    <PackageReference Include="Microsoft.AspNetCore.TestHost" Version="10.0.16" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
     <PackageReference Include="Testcontainers.PostgreSql" Version="4.17.0" />
     <PackageReference Include="xunit" Version="2.9.3" />
@@ -14,10 +19,13 @@
 
   <ItemGroup>
     <Using Include="Xunit" />
+    <!-- UseNpgsql is in the namespace of AddAdminKit (ADR-0012). -->
+    <Using Include="Microsoft.Extensions.DependencyInjection" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\AdminKit.Identity\AdminKit.Identity.csproj" />
+    <ProjectReference Include="..\..\src\AdminKit.PostgreSql\AdminKit.PostgreSql.csproj" />
   </ItemGroup>
 
 </Project>

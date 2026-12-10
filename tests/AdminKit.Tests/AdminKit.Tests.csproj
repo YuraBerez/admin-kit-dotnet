@@ -1,5 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk.Razor">
 
+  <!-- The shared framework prunes its own packages (for example Microsoft.Extensions.Validation) from restore. -->
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
   <ItemGroup>
     <PackageReference Include="bunit" Version="2.15.2" />
     <PackageReference Include="coverlet.collector" Version="10.1.1" />
@@ -12,11 +17,21 @@
   <ItemGroup>
     <Using Include="Bunit" />
     <Using Include="Xunit" />
+    <!-- UseNpgsql is in the namespace of AddAdminKit (ADR-0012). -->
+    <Using Include="Microsoft.Extensions.DependencyInjection" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\AdminKit\AdminKit.csproj" />
+    <ProjectReference Include="..\..\src\AdminKit.PostgreSql\AdminKit.PostgreSql.csproj" />
+    <ProjectReference Include="..\..\src\AdminKit.SqlServer\AdminKit.SqlServer.csproj" />
+    <ProjectReference Include="..\..\src\AdminKit.Sqlite\AdminKit.Sqlite.csproj" />
     <ProjectReference Include="..\AdminKit.TestModule\AdminKit.TestModule.csproj" />
+  </ItemGroup>
+
+  <!-- ADR-0012: the PostgreSQL migration script of 0.4.0, the golden file of the zero-migration upgrade. -->
+  <ItemGroup>
+    <EmbeddedResource Include="Data\PostgreSqlMigrations-0.4.0.sql" LogicalName="PostgreSqlMigrations-0.4.0.sql" />
   </ItemGroup>
 
 </Project>

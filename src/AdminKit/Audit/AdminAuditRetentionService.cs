@@ -4,7 +4,6 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-using Npgsql;
 
 namespace AdminKit.Audit;
 
@@ -13,7 +12,7 @@ namespace AdminKit.Audit;
 /// after start, then every 24 hours. It runs as the runtime role; the delete trigger refuses an
 /// entry newer than 90 days. Each batch deletes at most <see cref="BatchSize"/> rows and writes its
 /// <c>audit.retention</c> entry in the same unit of work, so a stop or a crash between batches
-/// leaves no deletion without its entry. One instance runs at a time (an advisory lock).
+/// leaves no deletion without its entry. One instance runs at a time (a session lock; none on SQLite, where batches wait for the write lock).
 /// </summary>
 internal sealed partial class AdminAuditRetentionService(
     IOptions<AdminKitOptions> options,
@@ -42,14 +41,12 @@ internal sealed partial class AdminAuditRetentionService(
 
     private const string GuardReason = "guard";
 
-    private const string TryLockSql = "SELECT pg_try_advisory_lock(@key)";
-
-    private const string UnlockSql = "SELECT pg_advisory_unlock(@key)";
-
     private static readonly AdminActor Actor = AdminActor.System("audit-retention");
 
     /// <summary>For tests: called after each batch commits, with the number of deleted rows.</summary>
     internal Action<int>? BatchCommitted { get; set; }
+
+    private AdminDbDialect Dialect => AdminKitDataSource.DialectOf(options.Value);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -93,7 +90,7 @@ internal sealed partial class AdminAuditRetentionService(
         var connection = await dataSource.DataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using (connection.ConfigureAwait(false))
         {
-            if (!await ScalarAsync(connection, TryLockSql, cancellationToken).ConfigureAwait(false))
+            if (!await Dialect.LockSessionAsync(connection, AdminLock.AuditRetention, wait: false, cancellationToken).ConfigureAwait(false))
             {
                 LogSkipped(logger);
                 return false;
@@ -106,7 +103,7 @@ internal sealed partial class AdminAuditRetentionService(
             finally
             {
                 // A session lock stays on the pooled connection until it is released.
-                await ScalarAsync(connection, UnlockSql, CancellationToken.None).ConfigureAwait(false);
+                await Dialect.UnlockSessionAsync(connection, AdminLock.AuditRetention, CancellationToken.None).ConfigureAwait(false);
             }
         }
 
@@ -125,7 +122,7 @@ internal sealed partial class AdminAuditRetentionService(
             {
                 deleted = await unitOfWork.ExecuteAsync(ct => DeleteBatchAsync(days, correlationId, ct), cancellationToken).ConfigureAwait(false);
             }
-            catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.InsufficientPrivilege)
+            catch (DbException ex) when (AdminDbErrors.Classify(ex, delete: true) is AdminDbError.Guard or AdminDbError.InUse)
             {
                 // The delete trigger (or a missing DELETE right) refused the batch: a clock or a
                 // configuration problem. The batch rolled back; the run stops.
@@ -151,16 +148,14 @@ internal sealed partial class AdminAuditRetentionService(
         var context = await contexts.CreateAsync(cancellationToken).ConfigureAwait(false);
         await using (context.ConfigureAwait(false))
         {
-            // now() is the transaction start: the cutoff in the entry is the one of the delete.
-            var cutoff = await context.Database
-                .SqlQuery<DateTimeOffset>($"SELECT now() - make_interval(days => {days}) AS \"Value\"")
-                .SingleAsync(cancellationToken).ConfigureAwait(false);
-            var deleted = await context.Database.ExecuteSqlAsync(
-                $"""
-                DELETE FROM admin.audit_entries
-                WHERE id IN (SELECT id FROM admin.audit_entries WHERE occurred_at < {cutoff} ORDER BY id LIMIT {BatchSize})
-                """,
-                cancellationToken).ConfigureAwait(false);
+            // The database time (PostgreSQL: the transaction start): the cutoff in the entry is the
+            // one of the delete.
+            var cutoff = await Dialect.AuditCutoffAsync(context, days, cancellationToken).ConfigureAwait(false);
+            var deleted = await context.AuditEntries
+                .Where(e => e.OccurredAt < cutoff)
+                .OrderBy(e => e.Id)
+                .Take(BatchSize)
+                .ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false);
 
             if (deleted > 0)
             {
@@ -185,17 +180,6 @@ internal sealed partial class AdminAuditRetentionService(
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             LogRunFailed(logger, ex);
-        }
-    }
-
-    private static async Task<bool> ScalarAsync(DbConnection connection, string sql, CancellationToken cancellationToken)
-    {
-        var command = connection.CreateCommand();
-        await using (command.ConfigureAwait(false))
-        {
-            command.CommandText = sql;
-            command.Parameters.Add(new NpgsqlParameter("key", LockKey));
-            return (bool)(await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false))!;
         }
     }
 

@@ -21,10 +21,6 @@ internal sealed partial class AdminEntity<TContext, TEntity> : AdminEntity
 {
     private static readonly MethodInfo EfProperty = typeof(EF).GetMethod(nameof(EF.Property))!;
 
-    private static readonly MethodInfo ILike = typeof(NpgsqlDbFunctionsExtensions).GetMethod(
-        nameof(NpgsqlDbFunctionsExtensions.ILike),
-        [typeof(DbFunctions), typeof(string), typeof(string), typeof(string)])!;
-
     private static readonly Expression Functions = Expression.Property(null, typeof(EF), nameof(EF.Functions));
 
     private readonly Func<IQueryable<TEntity>, IQueryable<TEntity>>? _scope;
@@ -158,8 +154,8 @@ internal sealed partial class AdminEntity<TContext, TEntity> : AdminEntity
         {
             var key = KeyOf(context);
             var rows = Base(context, query.Deleted);
-            rows = Search(rows, query.Search);
-            rows = Filter(rows, query.Filters);
+            rows = Search(context, rows, query.Search);
+            rows = Filter(context, rows, query.Filters);
             long? total = Count == AdminEntityCount.Exact ? await rows.LongCountAsync(cancellationToken).ConfigureAwait(false) : null;
             rows = Sort(rows, query, key);
             var page = await Project(rows.Skip(query.PageIndex * query.PageSize).Take(query.PageSize + 1), key, [], Columns, sensitive: false)
@@ -399,7 +395,7 @@ internal sealed partial class AdminEntity<TContext, TEntity> : AdminEntity
         using (owned)
         {
             var key = KeyOf(context);
-            var rows = Filter(Search(Base(context, query.Deleted), query.Search), query.Filters);
+            var rows = Filter(context, Search(context, Base(context, query.Deleted), query.Search), query.Filters);
             rows = Sort(rows, query, key).Take(take);
             var stream = Project(rows, key, [], columns, sensitive: false).AsAsyncEnumerable().WithCancellation(cancellationToken).ConfigureAwait(false);
             if (!columns.Any(c => c.Reference is not null))
@@ -467,10 +463,10 @@ internal sealed partial class AdminEntity<TContext, TEntity> : AdminEntity
 
     internal static string LikePattern(string text) => AdminEntityExpressions.LikePattern(text);
 
-    private static MethodCallExpression Like(Expression body, string text) =>
-        Expression.Call(ILike, Functions, body, Box(LikePattern(text), typeof(string)), Expression.Constant("\\"));
+    private static MethodCallExpression Like(DbContext context, Expression body, string text) =>
+        Expression.Call(AdminEntityExpressions.LikeMethod(context), Functions, body, Box(LikePattern(text), typeof(string)), Expression.Constant("\\"));
 
-    private IQueryable<TEntity> Search(IQueryable<TEntity> rows, string? text)
+    private IQueryable<TEntity> Search(DbContext context, IQueryable<TEntity> rows, string? text)
     {
         var columns = Columns.Where(c => c.Searchable).ToList();
         if (text is null || columns.Count == 0)
@@ -479,11 +475,11 @@ internal sealed partial class AdminEntity<TContext, TEntity> : AdminEntity
         }
 
         var parameter = Expression.Parameter(typeof(TEntity), "e");
-        var any = columns.Select(c => (Expression)Like(AdminEntityExpressions.Bind(c.Getter, parameter), text)).Aggregate(Expression.OrElse);
+        var any = columns.Select(c => (Expression)Like(context, AdminEntityExpressions.Bind(c.Getter, parameter), text)).Aggregate(Expression.OrElse);
         return rows.Where(Expression.Lambda<Func<TEntity, bool>>(any, parameter));
     }
 
-    private IQueryable<TEntity> Filter(IQueryable<TEntity> rows, IReadOnlyDictionary<string, AdminEntityFilterValue> filters)
+    private IQueryable<TEntity> Filter(DbContext context, IQueryable<TEntity> rows, IReadOnlyDictionary<string, AdminEntityFilterValue> filters)
     {
         foreach (var (key, filter) in filters)
         {
@@ -492,7 +488,7 @@ internal sealed partial class AdminEntity<TContext, TEntity> : AdminEntity
             var body = AdminEntityExpressions.Bind(column.Getter, parameter);
             Expression? condition = column.FilterKind switch
             {
-                AdminFilterKind.Contains => Like(body, (string)filter.Value!),
+                AdminFilterKind.Contains => Like(context, body, (string)filter.Value!),
                 AdminFilterKind.Exact => Expression.Equal(body, Box(filter.Value, body.Type)),
                 _ => Range(body, filter),
             };
@@ -543,7 +539,7 @@ internal sealed partial class AdminEntity<TContext, TEntity> : AdminEntity
 
         if (member.Searchable && member.Underlying == typeof(string))
         {
-            Translates(() => Base(context).Where(Expression.Lambda<Func<TEntity, bool>>(Like(body, "x"), parameter)).ToQueryString(), where, errors);
+            Translates(() => Base(context).Where(Expression.Lambda<Func<TEntity, bool>>(Like(context, body, "x"), parameter)).ToQueryString(), where, errors);
         }
 
         if (member.Filter is not null)

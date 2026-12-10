@@ -1,0 +1,37 @@
+using AdminKit.Database.Tests;
+using AdminKit.IntegrationTests.Infrastructure;
+using Microsoft.EntityFrameworkCore;
+
+namespace AdminKit.IntegrationTests.Database;
+
+/// <summary>The shared database suites on PostgreSQL (one container for each test class).</summary>
+public sealed class PostgresDatabase : IAdminDatabase, IAsyncLifetime
+{
+    private readonly PostgresFixture _postgres = new();
+
+    public string Name => "PostgreSQL";
+
+    public bool HasRoles => true;
+
+    public bool ParallelWriters => true;
+
+    public Task InitializeAsync() => _postgres.InitializeAsync();
+
+    public Task DisposeAsync() => _postgres.DisposeAsync();
+
+    public Task<string> CreateDatabaseAsync() => _postgres.CreateDatabaseAsync();
+
+    public void Use(AdminKitOptions options, string connectionString) => options.UseNpgsql(connectionString);
+
+    public void UseHost(DbContextOptionsBuilder builder, string connectionString) => builder.UseNpgsql(connectionString);
+}
+
+public sealed class PostgresMigrationTests(PostgresDatabase database) : MigrationSuite(database), IClassFixture<PostgresDatabase>;
+
+public sealed class PostgresUnitOfWorkTests(PostgresDatabase database) : UnitOfWorkSuite(database), IClassFixture<PostgresDatabase>;
+
+public sealed class PostgresAuditTests(PostgresDatabase database) : AuditSuite(database), IClassFixture<PostgresDatabase>;
+
+public sealed class PostgresErrorTests(PostgresDatabase database) : ErrorSuite(database), IClassFixture<PostgresDatabase>;
+
+public sealed class PostgresSearchTests(PostgresDatabase database) : SearchSuite(database), IClassFixture<PostgresDatabase>;
