@@ -12,7 +12,7 @@ namespace AdminKit.Files.S3.Tests;
 /// <summary>One MinIO container for all S3 tests. ADMINKIT_TEST_MINIO_IMAGE changes the image.</summary>
 public sealed class MinioFixture : IAsyncLifetime
 {
-    private const string DefaultImage = "cgr.dev/chainguard/minio:latest";
+    private const string DefaultImage = "cgr.dev/chainguard/minio@sha256:f0c756e741c11dc1f85618403c28c39915cd5618ce41437aac80dfdfc4579d6d";
     private MinioContainer? _container;
 
     public string Endpoint => (_container?.GetConnectionString() is { } c ? (c.Contains("://", StringComparison.Ordinal) ? c : "http://" + c) : throw new InvalidOperationException("MinIO is not started.")).TrimEnd('/');
