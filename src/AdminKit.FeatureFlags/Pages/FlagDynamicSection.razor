@@ -1,0 +1,108 @@
+@using System.ComponentModel
+@using AdminKit.FeatureFlags
+@using Microsoft.AspNetCore.Components
+@using Microsoft.Extensions.Localization
+@using MudBlazor
+@namespace AdminKit.FeatureFlags.Pages
+@attribute [EditorBrowsable(EditorBrowsableState.Never)]
+@inject IStringLocalizer<FlagsStrings> L
+@* The section "Dynamic keys" of the feature flags page (docs/plans/feature-flags.md, sections 3.4 and
+   8): the count against the quota, "New key", and a row for each dynamic key with its controls. It
+   does not show when dynamic keys are off. The page holds the state and gives the actions as a
+   cascading value. The type is public only because Razor components are public; it is not a
+   contract. *@
+@if (Context is { } context)
+{
+  var list = context.List;
+  var rows = list.Rows.Where(r => Matches(context, r)).ToList();
+  <div class="adminkit-flags-dynamic">
+    <MudText Typo="Typo.subtitle1" Class="adminkit-flags-dynamic-title mt-5" Style="word-break: break-word">@L["FlagsDynamicTitle", list.Settings.Prefix]</MudText>
+    <MudText Typo="Typo.caption" Class="adminkit-flags-dynamic-help" Style="word-break: break-word">@L["FlagsDynamicHelp", list.Settings.Prefix]</MudText>
+    <div class="d-flex flex-wrap align-center mb-2" style="gap: 8px">
+      <MudText Typo="Typo.body2" Class="adminkit-flags-dynamic-count">@L["FlagsDynamicCount", list.Rows.Count, list.Settings.MaxKeys, FlagFormat.Size(list.Bytes), FlagFormat.Size(list.Settings.MaxTotalBytes)]</MudText>
+      @if (context.CanManage)
+      {
+        <MudButton Size="Size.Small" Variant="Variant.Outlined" OnClick="context.New" Disabled="@(list.QuotaReached || !context.Writable)" Class="adminkit-flags-new-key">@L["FlagsNewKey"]</MudButton>
+      }
+    </div>
+    @if (list.QuotaReached)
+    {
+      <MudText Typo="Typo.body2" Color="Color.Warning" Class="adminkit-flags-quota mb-2">@L["FlagsQuotaReached", list.Settings.MaxKeys]</MudText>
+    }
+    @if (list.Rows.Count == 0)
+    {
+      <MudText Typo="Typo.body2" Class="adminkit-flags-dynamic-empty">@L["FlagsDynamicNone"]</MudText>
+    }
+    @foreach (var row in rows)
+    {
+      var declaration = row.Declaration;
+      <MudGrid Spacing="1" Class="adminkit-flags-dynamic-row align-center" Style="border-bottom: 1px solid var(--mud-palette-lines-default)" data-flag-key="@row.Row.Key">
+        <MudItem xs="12" sm="4">
+          <MudText Typo="Typo.body2" Class="adminkit-flags-key" Style="word-break: break-all">@list.Settings.NameOf(row.Row.Key)</MudText>
+          @if (!string.IsNullOrEmpty(row.Schema?.Description))
+          {
+            <MudText Typo="Typo.caption" Class="adminkit-flags-description" Style="word-break: break-word">@row.Schema.Description</MudText>
+          }
+        </MudItem>
+        <MudItem xs="4" sm="1"><MudText Typo="Typo.body2" Class="adminkit-flags-dynamic-type">@TypeName(row.Row.ValueType)</MudText></MudItem>
+        <MudItem xs="8" sm="3">
+          <div class="d-flex flex-wrap align-center" style="gap: 6px">
+            <MudText Typo="Typo.body2" Class="adminkit-flags-value" Style="word-break: break-all; white-space: pre-wrap">@FlagFormat.Short(row.Row.Value, row.Row.ValueType, L["FlagsOn"], L["FlagsOff"], L["FlagsValueEmpty"])</MudText>
+            @if (row.Schema is { Public: true })
+            {
+              <MudChip T="string" Size="Size.Small" Class="adminkit-flags-public-badge">@L["FlagsPublic"]</MudChip>
+            }
+            @if (row.Ignored is { } cause)
+            {
+              <MudChip T="string" Size="Size.Small" Class="adminkit-flags-source adminkit-flags-source-ignored">@IgnoredText(cause)</MudChip>
+            }
+          </div>
+        </MudItem>
+        <MudItem xs="6" sm="2"><MudText Typo="Typo.caption" Class="adminkit-flags-changed" Style="word-break: break-all">@L["FlagsChangedBy", row.Row.UpdatedBy, FlagFormat.Time(row.Row.UpdatedAt)]</MudText></MudItem>
+        <MudItem xs="6" sm="2">
+          @if (context.CanManage && context.Writable)
+          {
+            <div class="d-flex flex-wrap" style="gap: 4px">
+              @if (row.Ignored is null)
+              {
+                <MudButton Size="Size.Small" Variant="Variant.Outlined" OnClick="() => context.Edit.InvokeAsync(row)" Class="adminkit-flags-edit">@L["FlagsEdit"]</MudButton>
+                <MudButton Size="Size.Small" Variant="Variant.Outlined" OnClick="() => context.Schema.InvokeAsync(row)" Class="adminkit-flags-edit-schema">@L["FlagsEditSchema"]</MudButton>
+              }
+              <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Error" OnClick="() => context.Delete.InvokeAsync(row)" Class="adminkit-flags-delete">@L["FlagsDelete"]</MudButton>
+            </div>
+          }
+        </MudItem>
+      </MudGrid>
+    }
+  </div>
+}
+
+@code {
+    [CascadingParameter]
+    private FlagDynamicContext? Context { get; set; }
+
+    private static bool Matches(FlagDynamicContext context, FlagDynamicRow row)
+    {
+        var filter = context.Filter?.Trim() ?? string.Empty;
+        return filter.Length == 0
+            || row.Row.Key.Contains(filter, StringComparison.OrdinalIgnoreCase)
+            || (row.Schema?.Description?.Contains(filter, StringComparison.OrdinalIgnoreCase) ?? false);
+    }
+
+    private string TypeName(string valueType) => valueType switch
+    {
+        "bool" => L["FlagsTypeBool"].Value,
+        "string" => L["FlagsTypeString"].Value,
+        "integer" => L["FlagsTypeInteger"].Value,
+        "number" => L["FlagsTypeNumber"].Value,
+        _ => L["FlagsTypeJson"].Value,
+    };
+
+    private string IgnoredText(FlagIgnoreCause cause) => cause switch
+    {
+        FlagIgnoreCause.Shadows => L["FlagsIgnoredShadows"].Value,
+        FlagIgnoreCause.Conflicts => L["FlagsIgnoredConflicts"].Value,
+        FlagIgnoreCause.ValueNotValid => L["FlagsIgnoredValueNotValid"].Value,
+        _ => L["FlagsIgnoredOutside"].Value,
+    };
+}

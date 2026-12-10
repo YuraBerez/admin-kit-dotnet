@@ -8,6 +8,17 @@ All notable changes are listed here. The format follows
 
 ### Added
 
+- Feature flags (#95, ADR-0014), part 3: value types, dynamic keys and the client endpoint. A host can
+  declare string, integer, number and JSON keys (`AddString`, `AddInteger`, `AddNumber`, `AddJson`) with
+  limits (`MaxLength`, `Pattern`, `Min`, `Max`, `MaxBytes`, `Validate`); every path checks the type and
+  the limits, and the page has an editor for each type with its error under the field. `Public` marks a
+  key for the client endpoint. `AllowDynamicKeys` (off by default; prefix `RemoteConfig`, 200 keys,
+  1 MB) lets an admin with `flags.manage` make typed keys on the page with no deploy, change their
+  description, public switch and limits, and delete them (audit `flags.create`, `flags.schema`,
+  `flags.delete`). A dynamic key never replaces a declared key or a configuration value: the start,
+  the create and the poller check it. There is no rename. `MapAdminKitRemoteConfig(pattern)` gives the
+  public keys as JSON with an `ETag` and 304; it needs authorization by default. A JSON key with child
+  keys in the configuration stops the start. The package is still not packed (part 4).
 - Feature flags (#95, ADR-0014), part 2: the page `/flags` for bool flags. It lists the declared keys
   by group with the value, the source (Override, Configuration, Code default, Not set), the last change
   and the rule errors and warnings. An admin with `flags.manage` changes or resets a key in a panel

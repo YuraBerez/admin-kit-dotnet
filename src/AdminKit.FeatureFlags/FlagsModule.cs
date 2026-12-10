@@ -36,7 +36,9 @@ internal sealed class FlagsModule : IAdminModule
             .AddMenuItem<FlagsPage>("FlagsTitle", "admin", Icons.Material.Outlined.Flag, 150);
         builder.Services.TryAddSingleton<FlagRuleRunner>();
         builder.Services.TryAddScoped<IFlagWriter, FlagsWriter>();
+        builder.Services.TryAddScoped<FlagChecks>();
         builder.Services.TryAddScoped<FlagsService>();
+        builder.Services.TryAddScoped<DynamicKeysService>();
     }
 }
 
@@ -60,6 +62,7 @@ internal static class FlagsRegistration
         services.AddSingleton<IFlagRowReader>(sp => sp.GetRequiredService<FlagsStore>());
         services.AddSingleton<FlagsStartCheck>();
         services.AddSingleton<FlagsPoller>();
+        services.AddSingleton<RemoteConfigBody>();
         services.AddHostedService(sp => sp.GetRequiredService<FlagsPoller>());
         services.TryAddSingleton(TimeProvider.System);
         flags.RegisterServices(services);

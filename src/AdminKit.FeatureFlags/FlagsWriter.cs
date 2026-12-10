@@ -10,13 +10,17 @@ namespace AdminKit.FeatureFlags;
 /// <param name="Versions">The (key, version) set of the fresh read that the checks used.</param>
 /// <param name="Reason">The reason of the admin.</param>
 /// <param name="Audit">The audit entry of the change.</param>
+/// <param name="Kind"><c>declared</c> or <c>dynamic</c>.</param>
+/// <param name="Schema">The stored schema JSON of a dynamic key, or null for a declared key.</param>
 internal sealed record FlagWrite(
     FlagDeclaration? Declaration,
     string? Value,
     string? StoredKey,
     IReadOnlyDictionary<string, int> Versions,
     string Reason,
-    AdminAuditEntry Audit);
+    AdminAuditEntry Audit,
+    string Kind = AdminFeatureFlagOverride.DeclaredKind,
+    string? Schema = null);
 
 /// <summary>The write of the service; a seam so that the page tests need no database.</summary>
 internal interface IFlagWriter
@@ -90,7 +94,8 @@ internal sealed class FlagsWriter(
                 context.FeatureFlagOverrides.Add(new AdminFeatureFlagOverride
                 {
                     Key = declaration.Key,
-                    Kind = AdminFeatureFlagOverride.DeclaredKind,
+                    Kind = write.Kind,
+                    ValueSchema = write.Schema,
                     ValueType = FlagValues.StoredName(declaration.Type),
                     Value = write.Value,
                     Reason = write.Reason,
@@ -102,8 +107,8 @@ internal sealed class FlagsWriter(
             else
             {
                 var declaration = write.Declaration ?? throw new InvalidOperationException(NeedsDeclaration);
-                row.Kind = AdminFeatureFlagOverride.DeclaredKind;
-                row.ValueSchema = null;
+                row.Kind = write.Kind;
+                row.ValueSchema = write.Schema;
                 row.ValueType = FlagValues.StoredName(declaration.Type);
                 row.Value = write.Value;
                 row.Reason = write.Reason;

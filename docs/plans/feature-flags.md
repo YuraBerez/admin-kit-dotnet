@@ -724,6 +724,28 @@ Where the code of PR 2 differs from this plan:
 | The service writes through `FlagsWriter` | The service uses the internal `IFlagWriter` | A seam for the page tests, which need no database |
 | Poller dispose | `FlagsPoller.DisposeAsync` can run twice | A host disposes the singleton and the hosted service; the second call threw (found by the host tests) |
 
+## 19. Implementation notes (PR 3)
+
+Where the code of PR 3 differs from this plan:
+
+| Plan | Code | Why |
+|---|---|---|
+| The service creates, edits and deletes dynamic keys (3.4, 7) | `DynamicKeysService` makes create, edit schema, delete and the name check; `FlagsService` keeps list, set and reset (a set of a dynamic key too) | `FlagsService` was 280 lines; one class for each job |
+| The rule and options checks are in `FlagsService` (6, 4.5) | `FlagChecks` runs them for a set, a reset, a create and a delete | The four paths share the same checks |
+| The refresh after the commit is in the service | `FlagsPoller.ApplyCommittedAsync` | The poller has the logger and the lock for it; the three services call it |
+| Dialogs for New key, Edit schema and Delete (8) | Inline panels (`FlagPanelView`), as in part 2; `FlagValueEditor`, `FlagSchemaFields` and `FlagDynamicSection` are public components (ADR-0010) | The shell has no dialog provider |
+| JSON shown in `<pre>` (S6) | A text with `white-space: pre-wrap`, encoded by Razor | The same safety; MudBlazor text wraps long values |
+| The poller ignores a dynamic row with the causes of 3.4 | Two more causes: `Shadows` (a declared key or the configuration shadows it) and `Conflicts` (it is the parent of another dynamic key: the parent is ignored, the children apply) | One key cannot be a value and a section, also for rows that were written to the table directly |
+| The quota (3.4) | Checked at create only; the poller does not drop rows over the quota | A row over the quota can come only from a direct write, and it is still checked by schema and prefix |
+| A key that exists gives a name error (8) | The service gives `Invalid` ("A key with this name already exists."); `Conflict` is for a race (another row changed between the read and the write) | The page checks the name as the admin types and the service checks again |
+| Integer and number fields are numeric (8) | Text fields with `inputmode` numeric or decimal and the invariant parse | A number input uses the culture of the browser; the stored form is invariant |
+| `AdminFlagDefinition` has the common properties | New public base class `AdminFlagDefinitionBase` (`Description`, `Group`, `Public`) for the five definition types | One place for the properties that every type has |
+| `Reset` for any key | `Reset` of a dynamic key gives `Invalid`; Delete is the way | A dynamic key has no lower value to go back to |
+| JSON text in storage | Minified with the relaxed JSON encoder (non-ASCII characters stay as they are); the endpoint body uses the default encoder | A readable stored text; a safe body |
+
+Tests first: as in PR 1 and PR 2, the unit tests and the suites were written with the code in this
+PR, not as a separate failing commit.
+
 ## Revision log
 
 | Round | Change |

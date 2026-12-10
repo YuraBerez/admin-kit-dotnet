@@ -759,8 +759,8 @@ migration, no EF Core type.
 
 `AdminKit.FeatureFlags` lets admins change values that the host declares in code (decision:
 [ADR-0014](adr/0014-feature-flags-module.md), plan: [plans/feature-flags.md](plans/feature-flags.md)).
-Part 1 has the data and the runtime for bool flags; the page, the other value types, dynamic keys
-and the client endpoint follow. The project is not packed until part 4.
+Parts 1 to 3 have the data, the runtime, the page, the value types (bool, string, integer, number,
+JSON), dynamic keys and the client endpoint. The project is not packed until part 4.
 
 - **Friend assembly.** The package uses the table, the unit of work and the locks of the core, so it
   has the same version as the core (an exact dependency, as the provider packages).
@@ -775,6 +775,26 @@ and the client endpoint follow. The project is not packed until part 4.
   (`AddLiveOptions<T>(section)`) and rules on that state, then one unit of work: the transaction
   lock `AdminLock.FeatureFlags`, a check that no row version changed since the fresh read (else a
   conflict), the row, and the audit entry (`flags.set`, `flags.reset`, target `feature_flag`).
+- **Value types.** `AddFlag`, `AddString`, `AddInteger` (`long`), `AddNumber` (`decimal`) and `AddJson`.
+  A value is stored as canonical text and has the same checks in every path: the dialog, the service
+  and the poller. A string has `MaxLength` and an optional `Pattern` (100 ms timeout); an integer or a
+  number has `Min` and `Max`; JSON is one text at the key (not split into child keys), at most 32 levels
+  deep, with `MaxBytes` and an optional `Validate`. No value is larger than 16 KB.
+- **Dynamic keys.** `AllowDynamicKeys` (off by default) lets an admin with `flags.manage` make, change
+  the schema of, and delete typed keys under one prefix (default `RemoteConfig`, 200 keys, 1 MB). A
+  dynamic key is stored as a row of kind `dynamic` with its schema as JSON (`value_schema`). It never
+  shadows a declared key or a configuration value: the start refuses a prefix that touches a declared
+  key, a create refuses a key that a configuration provider already uses (or a parent or a child of
+  it), and the poller ignores a dynamic row that is outside the prefix or that the configuration now
+  shadows. There is no rename. `DynamicKeysService` makes the three operations (`flags.create`,
+  `flags.schema`, `flags.delete`); setting the value is `flags.set` as for a declared key.
+- **Client endpoint.** `MapAdminKitRemoteConfig(pattern)` maps `GET` and gives the declared keys marked
+  `Public` and the dynamic keys with the public switch, by full key, as `{ "values": { ... } }`. It
+  needs authorization by default (`RequireAuthorization()`); the host opts out with `AllowAnonymous()`
+  or sets its own policy and rate limit. The response has an `ETag` (SHA-256 of the body), answers
+  `If-None-Match` with 304 and has `Cache-Control: no-cache`. It gives no description, source, admin
+  or time. This is the one exception to the rule that a client endpoint returns data of the current
+  app user only: remote config is the same for every caller, and the host marks each key public.
 - **Permissions.** `flags.view` (Admin) and `flags.manage` (sensitive, no built-in role).
 - **Worker.** `AddAdminKitFeatureFlagReader` registers the data access, the source and the poller
   only (no admin, no writes).
@@ -1181,6 +1201,9 @@ No 0.1 module uses client endpoints (endpoints for app clients, outside the admi
 segments. Their first user is #15. They are not in the 0.1 API. When they come, with the durable
 outbox:
 
+- Exception: the remote config endpoint of the feature flags (`MapAdminKitRemoteConfig`) gives the
+  same values to every caller, only for keys that the host marked public. It needs authorization by
+  default, as every client endpoint does.
 - `MapAdminKitClientEndpoints(prefix)` requires authorization by default (the host's default
   policy, or a policy name in the options). The host opts out explicitly with
   `AllowAnonymous()`. A client endpoint returns only data for the current app user, never admin
@@ -1582,6 +1605,8 @@ Blazor's own `frame-ancestors 'self'` policy of the interactive server endpoint 
 | T15 | Denial of service through many Blazor circuits | The hub requires sign-in; circuit limits and timeouts |
 | T16 | Brute force or replay of MFA codes and recovery codes | Codes count toward lockout; a TOTP time step is accepted once (`totp_last_time_step`); recovery codes are hashed and single-use |
 | T17 | Data Protection keys stored next to the data they protect | Opt-in only; the keys must be protected with a key outside the database; warning on start |
+| T18 | Write access to the feature flags table sets any configuration key (`ConnectionStrings`, `Logging`, auth settings) | The configuration source holds declared keys and dynamic keys under the prefix only. A dynamic row outside the prefix, or one that a configuration value shadows, is ignored. The reader filters by the same declarations |
+| T19 | The remote config endpoint leaks a value | Public keys only; authorization by default; no metadata; a secret-like key name stops the start (declared) or is refused (dynamic) |
 
 ## Extension and versioning policy
 

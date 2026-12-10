@@ -11,6 +11,7 @@
 @attribute [EditorBrowsable(EditorBrowsableState.Never)]
 @attribute [AdminPermission(FlagsPermissions.View)]
 @inject FlagsService Flags
+@inject DynamicKeysService Dynamic
 @inject FlagsSettings Settings
 @inject IAdminAuthorization Access
 @inject IStringLocalizer<FlagsStrings> L
@@ -64,51 +65,11 @@
       </MudAlert>
     }
 
-    @if (_panel is { } panel)
+    @if (_panelContext is { } panelContext)
     {
-      <MudPaper Outlined="true" Class="pa-3 mb-3 adminkit-flags-panel" role="alertdialog" aria-label="@PanelTitle(panel)">
-        <MudText Typo="Typo.subtitle1" Style="word-break: break-all">@PanelTitle(panel)</MudText>
-        <MudText Typo="Typo.body2" Class="adminkit-flags-panel-state mb-2">@PanelState(panel)</MudText>
-        @if (!panel.IsReset)
-        {
-          <MudSwitch T="bool" Value="panel.Value" ValueChanged="v => ValueChanged(panel, v)" Color="Color.Primary" Label="@L["FlagsValueLabel"]" Class="adminkit-flags-switch" />
-        }
-        <MudTextField T="string" Variant="Variant.Outlined" @bind-Value="panel.Reason" Label="@L["FlagsReason"]" HelperText="@L["FlagsReasonHelp"]" MaxLength="@FlagsService.ReasonMaxLength"
-                      Counter="@FlagsService.ReasonMaxLength" Immediate="true" Lines="2" Class="adminkit-flags-reason" />
-        @if (panel.Errors.Count > 0)
-        {
-          <MudAlert Severity="Severity.Error" Dense="true" Class="adminkit-flags-panel-errors mt-2">
-            @foreach (var message in panel.Errors)
-            {
-              <div class="adminkit-flags-panel-error" style="word-break: break-word">@message</div>
-            }
-          </MudAlert>
-        }
-        @if (panel.Notices.Count > 0)
-        {
-          <MudAlert Severity="Severity.Warning" Dense="true" Class="adminkit-flags-panel-notices mt-2">
-            @foreach (var message in panel.Notices)
-            {
-              <div class="adminkit-flags-panel-notice" style="word-break: break-word">@message</div>
-            }
-          </MudAlert>
-        }
-        @if (panel.Warnings.Count > 0)
-        {
-          <MudAlert Severity="Severity.Warning" Dense="true" Class="adminkit-flags-panel-warnings mt-2">
-            <div>@L["FlagsWarningsTitle"]</div>
-            @foreach (var message in panel.Warnings)
-            {
-              <div class="adminkit-flags-panel-warning" style="word-break: break-word">@message</div>
-            }
-          </MudAlert>
-          <MudCheckBox T="bool" @bind-Value="panel.Confirmed" Label="@L["FlagsUnderstand"]" Class="adminkit-flags-understand" />
-        }
-        <div class="d-flex flex-wrap mt-2" style="gap: 8px">
-          <MudButton Variant="Variant.Outlined" OnClick="ClosePanel" Class="adminkit-flags-cancel">@L["FlagsCancel"]</MudButton>
-          <MudButton Variant="Variant.Filled" Color="@(panel.IsReset ? Color.Error : Color.Primary)" OnClick="SaveAsync" Disabled="@CannotSave(panel)" Class="adminkit-flags-save">@(panel.IsReset ? L["FlagsConfirmReset"] : L["FlagsSave"])</MudButton>
-        </div>
-      </MudPaper>
+      <CascadingValue Value="panelContext">
+        <FlagPanelView />
+      </CascadingValue>
     }
 
     @if (list.Rows.Count == 0)
@@ -139,10 +100,14 @@
                 <MudText Typo="Typo.caption" Class="adminkit-flags-description" Style="word-break: break-word">@Resolve(row.Declaration.Description)</MudText>
               }
             </MudItem>
-            <MudItem xs="4" sm="1"><MudText Typo="Typo.body2">@L["FlagsTypeBool"]</MudText></MudItem>
+            <MudItem xs="4" sm="1"><MudText Typo="Typo.body2" Class="adminkit-flags-type-name">@TypeName(row.Declaration.Type)</MudText></MudItem>
             <MudItem xs="8" sm="3">
               <div class="d-flex flex-wrap align-center" style="gap: 6px">
-                <MudText Typo="Typo.body2" Class="adminkit-flags-value" Style="word-break: break-all">@ValueText(row.Value)</MudText>
+                <MudText Typo="Typo.body2" Class="adminkit-flags-value" Style="word-break: break-all; white-space: pre-wrap">@ValueText(row.Value, row.Declaration.Type)</MudText>
+                @if (row.Declaration.Public)
+                {
+                  <MudChip T="string" Size="Size.Small" Class="adminkit-flags-public-badge">@L["FlagsPublic"]</MudChip>
+                }
                 <MudChip T="string" Size="Size.Small" Class="@("adminkit-flags-source " + SourceClass(row))">@SourceText(row)</MudChip>
               </div>
               @if (row.Source == FlagSource.Override)
@@ -179,6 +144,13 @@
           </MudGrid>
         }
       }
+    }
+
+    @if (list.Dynamic is not null)
+    {
+      <CascadingValue Value="DynamicContext(list)">
+        <FlagDynamicSection />
+      </CascadingValue>
     }
 
     @if (list.NotDeclared.Count > 0)

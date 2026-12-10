@@ -29,6 +29,11 @@ internal sealed partial class FlagsStartCheck(
 
         foreach (var declaration in settings.Declarations)
         {
+            if (declaration.Type == FlagValueType.Json && configuration.LowerHasChildren(declaration.Key))
+            {
+                problems.Add($"\"{declaration.Key}\" is a JSON key and the configuration has child keys under it. Write the default as one string value, for example a JSON text in appsettings.");
+            }
+
             foreach (var source in configuration.LaterSetters(declaration.Key))
             {
                 var text = $"the configuration source {source} comes after the feature flags source and sets \"{declaration.Key}\", so an override of that key cannot apply. Add the feature flags source last, or set LaterSources = Warn in a test host.";

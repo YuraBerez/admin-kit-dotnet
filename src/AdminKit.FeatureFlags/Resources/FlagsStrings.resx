@@ -14,7 +14,7 @@
     <value>Change and reset the feature flags</value>
   </data>
   <data name="FlagsSubtitle" xml:space="preserve">
-    <value>Turn a declared flag on or off without a restart. Each change is saved with a reason and is written to the audit log.</value>
+    <value>Change a declared flag or value without a restart. Each change is saved with a reason and is written to the audit log.</value>
   </data>
   <data name="FlagsLoading" xml:space="preserve">
     <value>Loading the feature flags</value>
@@ -180,5 +180,119 @@
   </data>
   <data name="FlagsClose" xml:space="preserve">
     <value>Close</value>
+  </data>
+  <data name="FlagsTypeString" xml:space="preserve">
+    <value>String</value>
+  </data>
+  <data name="FlagsTypeInteger" xml:space="preserve">
+    <value>Integer</value>
+  </data>
+  <data name="FlagsTypeNumber" xml:space="preserve">
+    <value>Number</value>
+  </data>
+  <data name="FlagsTypeJson" xml:space="preserve">
+    <value>JSON</value>
+  </data>
+  <data name="FlagsPublic" xml:space="preserve">
+    <value>Public</value>
+  </data>
+  <data name="FlagsDynamicTitle" xml:space="preserve">
+    <value>Dynamic keys ({0})</value>
+  </data>
+  <data name="FlagsDynamicHelp" xml:space="preserve">
+    <value>Keys that admins create here, with no deploy. Read one as configuration["{0}:&lt;name>"]. A configuration value of the deploy always wins over a dynamic key.</value>
+  </data>
+  <data name="FlagsDynamicCount" xml:space="preserve">
+    <value>{0} of {1} keys, {2} of {3}</value>
+  </data>
+  <data name="FlagsDynamicNone" xml:space="preserve">
+    <value>No dynamic keys yet.</value>
+  </data>
+  <data name="FlagsQuotaReached" xml:space="preserve">
+    <value>The limit of {0} keys is reached.</value>
+  </data>
+  <data name="FlagsNewKey" xml:space="preserve">
+    <value>New key</value>
+  </data>
+  <data name="FlagsEditSchema" xml:space="preserve">
+    <value>Edit schema</value>
+  </data>
+  <data name="FlagsDelete" xml:space="preserve">
+    <value>Delete</value>
+  </data>
+  <data name="FlagsNewKeyTitle" xml:space="preserve">
+    <value>New dynamic key</value>
+  </data>
+  <data name="FlagsSchemaTitle" xml:space="preserve">
+    <value>Edit the schema of {0}</value>
+  </data>
+  <data name="FlagsDeleteTitle" xml:space="preserve">
+    <value>Delete {0}</value>
+  </data>
+  <data name="FlagsName" xml:space="preserve">
+    <value>Name</value>
+  </data>
+  <data name="FlagsFullKey" xml:space="preserve">
+    <value>Full key: {0}</value>
+  </data>
+  <data name="FlagsType" xml:space="preserve">
+    <value>Type</value>
+  </data>
+  <data name="FlagsDescription" xml:space="preserve">
+    <value>Description</value>
+  </data>
+  <data name="FlagsPublicSwitch" xml:space="preserve">
+    <value>Public</value>
+  </data>
+  <data name="FlagsPublicHelp" xml:space="preserve">
+    <value>Clients can read this value without an admin sign-in when the host allows it.</value>
+  </data>
+  <data name="FlagsMin" xml:space="preserve">
+    <value>Minimum</value>
+  </data>
+  <data name="FlagsMax" xml:space="preserve">
+    <value>Maximum</value>
+  </data>
+  <data name="FlagsMaxLength" xml:space="preserve">
+    <value>Maximum length</value>
+  </data>
+  <data name="FlagsMaxBytes" xml:space="preserve">
+    <value>Maximum size in bytes</value>
+  </data>
+  <data name="FlagsCreate" xml:space="preserve">
+    <value>Create the key</value>
+  </data>
+  <data name="FlagsConfirmDelete" xml:space="preserve">
+    <value>Delete the key</value>
+  </data>
+  <data name="FlagsDeleteValue" xml:space="preserve">
+    <value>Current value: {0}</value>
+  </data>
+  <data name="FlagsDeletePublic" xml:space="preserve">
+    <value>Clients that read this key get no value after the delete.</value>
+  </data>
+  <data name="FlagsSaveSchema" xml:space="preserve">
+    <value>Save the schema</value>
+  </data>
+  <data name="FlagsIgnoredShadows" xml:space="preserve">
+    <value>Ignored (shadows configuration)</value>
+  </data>
+  <data name="FlagsIgnoredConflicts" xml:space="preserve">
+    <value>Ignored (parent of another key)</value>
+  </data>
+  <data name="FlagsIgnoredOutside" xml:space="preserve">
+    <value>Ignored</value>
+  </data>
+  <data name="FlagsFieldWholeNumber" xml:space="preserve">
+    <value>Enter a whole number.</value>
+  </data>
+  <data name="FlagsFieldNumber" xml:space="preserve">
+    <value>Enter a number.</value>
+  </data>
+  <data name="FlagsValueEmpty" xml:space="preserve">
+    <value>(empty)</value>
+  </data>
+  <data name="FlagsTypeHelp" xml:space="preserve">
+    <value>The type cannot change after the key is created.</value>
   </data>
 </root>

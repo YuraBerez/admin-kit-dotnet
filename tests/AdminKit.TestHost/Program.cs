@@ -37,8 +37,10 @@ namespace AdminKit.TestHost;
 /// (the entities <c>product</c> and <c>ledger_entry</c> of <see cref="TestShop"/>; the host creates and
 /// seeds their tables in the schema <c>app</c>; <c>AdminKit:EntityDelaySeconds</c> delays every ledger
 /// query and <c>AdminKit:EntityTimeoutSeconds</c> sets the ledger timeout), <c>Jwt:Key</c> (base64),
-/// <c>AdminKit:FeatureFlags</c> (the feature flags module with three bool flags, one with a very long key;
-/// the sources of the test host come last, so <c>LaterSources</c> is <c>Warn</c>),
+/// <c>AdminKit:FeatureFlags</c> (the feature flags module with three bool flags, one with a very long key, a
+/// public string, an integer and a public JSON key, and dynamic keys with the prefix <c>RemoteConfig</c>; the
+/// client endpoint at <c>/remote-config</c> and, without authorization, at <c>/remote-config-open</c>; the
+/// sources of the test host come last, so <c>LaterSources</c> is <c>Warn</c>),
 /// <c>AdminKit:CodeRoles:&lt;name&gt;</c> (a code role with comma-separated permissions),
 /// <c>AdminKit:AllowUnpersistedDataProtectionKeys</c>, <c>AdminKit:SkipAuditStartCheck</c> (a host
 /// without a database), <c>PersistKeys</c> (default true),
@@ -176,7 +178,11 @@ public sealed class Program
                 f.AddFlag("Checkout:NewFlow", d => { d.Description = "New checkout pages for every customer of the test shop"; d.Group = "Checkout"; });
                 f.AddFlag("Search:Suggestions", d => { d.Default = true; d.Group = "Checkout"; });
                 f.AddFlag("Experiments:AVeryLongSegmentNameThatKeepsGoingForTheOverflowCheck:AnotherVeryLongSegmentNameWithoutAnyBreak:Enabled", d => d.Description = "A key and a description with no break opportunity: Thisisaverylongwordwithoutanyspacesatalltoseethatthelayoutwraps");
+                f.AddString("Banner:Text", d => { d.Description = "The banner of the home page"; d.Group = "Content"; d.MaxLength = 200; d.Public = true; d.Default = "Welcome"; });
+                f.AddInteger("Search:PageSize", d => { d.Group = "Content"; d.Min = 10; d.Max = 100; d.Default = 20; });
+                f.AddJson("Home:Sections", d => { d.Group = "Content"; d.MaxBytes = 4096; d.Public = true; });
                 f.Requires("Checkout:NewFlow", "Search:Suggestions");
+                f.AllowDynamicKeys(d => d.MaxKeys = 5);
             });
         }
 
@@ -372,6 +378,13 @@ public sealed class Program
         {
             app.UseAuthentication();
             app.UseAuthorization();
+        }
+
+        if (configuration.GetValue<bool>("AdminKit:FeatureFlags"))
+        {
+            // The client endpoint of the feature flags: the host policy by default, and an opt-out for the test.
+            app.MapAdminKitRemoteConfig("/remote-config");
+            app.MapAdminKitRemoteConfig("/remote-config-open").AllowAnonymous();
         }
 
         // Reads admin.settings with the runtime connection: shows that the tables exist and that
