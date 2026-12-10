@@ -16,7 +16,7 @@ dotnet add package AdminKit.StoreBilling
 ```
 
 The package references `AdminKit` and `StoreBilling.Entitlements` (version range
-`[0.2.0, 0.4.0)`, tested with 0.2.0 and 0.3.0), which brings the `StoreBilling` core package. It references no store SDK. You
+`[0.3.0, 2.0.0)`, tested with 0.3.0 and 1.0.0), which brings the `StoreBilling` core package. It references no store SDK. You
 add the store packages that you use (`StoreBilling.AppStore`, `StoreBilling.GooglePlay`,
 `StoreBilling.Stripe`) and an entitlements store yourself.
 

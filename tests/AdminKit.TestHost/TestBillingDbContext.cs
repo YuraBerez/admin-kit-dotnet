@@ -8,5 +8,5 @@ namespace AdminKit.TestHost;
 public sealed class TestBillingDbContext(DbContextOptions<TestBillingDbContext> options) : DbContext(options)
 {
     /// <inheritdoc />
-    protected override void OnModelCreating(ModelBuilder modelBuilder) => modelBuilder.ApplyStoreBillingEntitlements(tablePrefix: "billing_");
+    protected override void OnModelCreating(ModelBuilder modelBuilder) => modelBuilder.ApplyStoreBillingEntitlementsForPostgreSql(tablePrefix: "billing_");
 }
