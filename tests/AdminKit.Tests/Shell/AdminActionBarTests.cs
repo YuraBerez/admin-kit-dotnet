@@ -166,9 +166,11 @@ public sealed class AdminActionBarTests : ShellTestContext
         var gate = new TaskCompletionSource();
         var started = new TaskCompletionSource();
         var ran = new List<string>();
-        Use(Action("test.block", scope: AdminActionScope.Bulk, run: async (c, _) =>
+        var token = CancellationToken.None;
+        Use(Action("test.block", scope: AdminActionScope.Bulk, run: async (c, ct) =>
         {
             ran.Add(c.Target.UserId);
+            token = ct;
             started.TrySetResult();
             await gate.Task; // the current target ignores the token and completes
             return AdminActionResult.Success();
@@ -180,8 +182,10 @@ public sealed class AdminActionBarTests : ShellTestContext
         await DisposeComponentsAsync(); // a closed circuit disposes the bar
         gate.SetResult();
 
-        // The audit record gets its result when the current target ends; the run then checks its token.
-        Assert.True(SpinWait.SpinUntil(() => _audit.Entries.Count > 0 && _audit.Entries[0].Result is not null, TimeSpan.FromSeconds(10)));
+        // The bar disposes the source of the run token when the whole run is over, after the loop of targets
+        // has ended: from then on a read of the wait handle throws. Wait for that, so that targets 2 and 3
+        // had their chance to start.
+        Assert.True(SpinWait.SpinUntil(() => RunIsOver(token), TimeSpan.FromSeconds(10)));
         Assert.Equal(["1"], ran);
         Assert.Equal(["1"], _audit.Entries.Select(e => e.Entry.TargetId));
         Assert.Equal(AdminAuditOutcome.Succeeded, Assert.Single(_audit.Entries).Result!.Outcome);
@@ -210,6 +214,19 @@ public sealed class AdminActionBarTests : ShellTestContext
         PublishRoleChange();
 
         bar.WaitForAssertion(() => Assert.Equal(string.Empty, bar.Markup.Trim()));
+    }
+
+    private static bool RunIsOver(CancellationToken token)
+    {
+        try
+        {
+            _ = token.WaitHandle;
+            return false;
+        }
+        catch (ObjectDisposedException)
+        {
+            return true;
+        }
     }
 
     private AdminActionDefinition<AdminUserRef> Action(

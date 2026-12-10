@@ -143,10 +143,7 @@ public sealed class ShellPageStyleTests(PostgresFixture postgres) : IClassFixtur
         // The export is a download: the page and its circuit stay.
         var download = await page.RunAndWaitForDownloadAsync(() => page.ClickAsync(".adminkit-entity-export"));
         Assert.Matches(@"^product-\d{8}T\d{6}Z\.csv$", download.SuggestedFilename);
-        // The switch changes the URL in the page (history.pushState), so there is no load event to wait for:
-        // poll the URL, because a navigation waiter can miss a change that is already done.
-        await page.ClickAsync(".adminkit-entities-deleted input");
-        await Assertions.Expect(page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("deleted=true"));
+        await SwitchDeletedOnAsync(page);
         await page.Locator("[data-adminkit-action='entities.product.restore']").First.WaitForAsync();
         await CheckAsync(page, "entity-list-deleted");
         await OpenAsync(page, origin, "entities/product", ".adminkit-entities");
@@ -169,6 +166,32 @@ public sealed class ShellPageStyleTests(PostgresFixture postgres) : IClassFixtur
         // The static 404 page has the same theme, without a circuit.
         await page.GotoAsync(origin + "/admin/no-such-page");
         await CheckAsync(page, "not-found");
+    }
+
+    // The switch changes the URL in the page (history.pushState), so there is no load event to wait for.
+    // A click while the page is only prerendered does nothing once the circuit takes over, so click again
+    // while the switch is off, until the URL has the flag.
+    private static async Task SwitchDeletedOnAsync(IPage page)
+    {
+        var toggle = page.Locator(".adminkit-entities-deleted input");
+        var deadline = DateTime.UtcNow.AddSeconds(30);
+        while (!page.Url.Contains("deleted=true", StringComparison.Ordinal))
+        {
+            Assert.True(DateTime.UtcNow < deadline, "The deleted switch did not change the URL.");
+            if (!await toggle.IsCheckedAsync())
+            {
+                await toggle.ClickAsync();
+            }
+
+            try
+            {
+                await Assertions.Expect(page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("deleted=true"), new() { Timeout = 1000 });
+            }
+            catch (PlaywrightException)
+            {
+                // Not yet: the circuit is not live. Try again.
+            }
+        }
     }
 
     private static async Task OpenAsync(IPage page, string origin, string path, string ready)
