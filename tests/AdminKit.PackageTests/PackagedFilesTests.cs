@@ -62,7 +62,9 @@ public sealed class PackagedFilesTests(PackagedHost packages) : IClassFixture<Pa
             found.AddRange(await StyleProblemsAsync(page, "list"));
 
             await page.Locator(".adminkit-files-row:has-text('logo.png') .adminkit-files-copy-button").First.ClickAsync();
-            await page.WaitForFunctionAsync("async () => (await navigator.clipboard.readText()).length > 0");
+            var expected = origin + "/uploads/logo.png";
+            // The copy runs after the click, and a read can be refused for a moment: retry until the URL is there.
+            await page.WaitForFunctionAsync("async expected => { try { return (await navigator.clipboard.readText()) === expected; } catch { return false; } }", expected);
             var copied = await page.EvaluateAsync<string>("() => navigator.clipboard.readText()");
             Assert.Equal(origin + "/uploads/logo.png", copied);
 
