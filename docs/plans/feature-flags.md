@@ -1,0 +1,549 @@
+# Implementation plan: feature flags and remote config (#95)
+
+- Issue: #95 (`AdminKit.FeatureFlags`: feature flags and remote config module).
+- Status: round 1, plan only. No code. The open questions are in section 16; the recommended
+  answer is in bold.
+- Decision: [ADR-0014](../adr/0014-feature-flags-module.md) (PROPOSED).
+- Fixed decisions that apply: ADR-0003 and ADR-0012 (own context, one migration for each
+  provider), ADR-0005 (permissions), ADR-0006 (module API), ADR-0008 (no new dependency here),
+  ADR-0009 and ADR-0010 (public API, public `.razor`).
+- Builds on merged code only: `AdminKitBuilder.AddModule`, `IAdminModuleBuilder`,
+  `IAdminAuthorization`, `IAdminUnitOfWork`, `IAdminAuditLog`, `AdminPage`, the dialects of the
+  three provider packages, `scripts/add-migration.sh`.
+
+## 1. Scope
+
+| In #95 | Section |
+|---|---|
+| Package `AdminKit.FeatureFlags`: module, page, service, declarations in code (the whitelist) | 2, 3, 8 |
+| Table `feature_flag_overrides` in the AdminKit database, one migration for each provider | 5 |
+| A configuration source that applies the overrides, with a polling reload on every process | 4 |
+| `IOptions<T>` that shows the current value (`AddLiveOptions<T>`) | 4.5 |
+| Value types: bool flags (first), then string, integer, number and JSON for remote config | 3.2 |
+| Dependency rules from the host: errors that refuse a change, warnings that need a confirmation | 6 |
+| Audit of each set and reset (who, old value, new value, reason) | 7 |
+| Permissions `flags.view` and `flags.manage` (sensitive) | 7 |
+| A reader for a second process (a worker) with no admin UI | 4.6 |
+| An optional client endpoint for the values that the host marks public | 9 |
+| Host guide `docs/feature-flags.md` with examples | 13 |
+
+| Not in #95 | Why |
+|---|---|
+| Per-user targeting, segments, percentage rollouts, A/B tests | Out of scope (issue). A separate experiments library does this |
+| Scheduled changes, expiry of an override | Out of scope (issue) |
+| Free-form keys, secrets | Never. Only declared keys can change (section 10) |
+| Push of a change to other processes (a message bus, `LISTEN/NOTIFY`) | Polling works on all three databases with no new dependency. The bound is in section 4.4 |
+| A history page of values | The audit page already shows each change with a filter on target type `feature_flag` |
+
+## 2. Packages and project layout
+
+```text
+src/AdminKit/Data/                       core (friend assembly rule, ADR-0012 and ADR-0014)
+  AdminFeatureFlagOverride.cs            internal entity, model in AdminKitDbContext
+  AdminDbErrors.cs                       + IsMissingTable (PostgreSQL 42P01, SQL Server 208, SQLite "no such table")
+src/AdminKit.PostgreSql|SqlServer|Sqlite/Migrations/
+  <ts>_FeatureFlagOverrides.cs           one migration for each provider (scripts/add-migration.sh)
+src/AdminKit.FeatureFlags/               Razor SDK; ProjectReference AdminKit (exact version)
+  AdminKitBuilderFeatureFlagsExtensions.cs  public: AddFeatureFlags(configuration, configure)
+  FeatureFlagReaderServiceCollectionExtensions.cs public: AddAdminKitFeatureFlagReader(...)
+  AdminFeatureFlagsBuilder.cs            public: declarations, rules, options, AddLiveOptions<T>
+  Definitions/                           public definition types for each value type
+  IAdminFeatureFlagRule.cs, AdminFeatureFlagRuleContext.cs   public: the rule port
+  RemoteConfigEndpointRouteBuilderExtensions.cs public: MapAdminKitRemoteConfig(pattern)
+  FlagsConfigurationSource.cs, FlagsConfigurationProvider.cs internal: the sink in IConfiguration
+  FlagsPoller.cs                         internal: IHostedLifecycleService, reads the table
+  FlagsCatalog.cs, FlagValueParser.cs, FlagRuleRunner.cs, FlagsStartCheck.cs   internal
+  FlagsService.cs                        internal: the only path from the UI to the table
+  LiveOptions.cs                         internal: IOptions<T> over IOptionsMonitor<T>
+  FlagsModule.cs                         internal IAdminModule (Id "flags")
+  Pages/ (FlagsPage.razor, dialogs), Resources/, wwwroot/flags.css
+  PublicAPI.Shipped.txt / PublicAPI.Unshipped.txt
+tests/AdminKit.FeatureFlags.Tests/       unit and bUnit tests
+tests/AdminKit.Database.Shared/FeatureFlagSuite.cs   provider matrix (linked into the three database test projects)
+```
+
+- **The table is in the core model** (ADR-0014, Q1). `AdminKitDbContext` has the internal entity
+  `AdminFeatureFlagOverride`. The provider packages carry the migration. A host that does not
+  use the package gets an empty table. This is the cost of one schema and one migration set for
+  each provider (ADR-0012); a module context with its own migrations needs three more provider
+  packages.
+- **`AdminKit.FeatureFlags` is a friend assembly of `AdminKit`** (`InternalsVisibleTo`), as the
+  provider packages are. It uses `AdminKitDbContext`, `AdminDbContextFactory`, `AdminUnitOfWork`,
+  `AdminDbErrors` and the audit redaction name list. So it sets `ExactProjectReferenceVersions`
+  and packs `AdminKit` as an exact dependency (`[x.y.z]`).
+- **No new dependency.** `Microsoft.Extensions.Configuration`, `Options` and `Hosting` are in the
+  shared framework. `System.Text.Json` parses JSON values.
+- **Package validation.** The project sets `<AdminKitFirstRelease>true</AdminKitFirstRelease>`
+  until its first release.
+- Target `net10.0` only.
+
+## 3. Declarations (the whitelist)
+
+### 3.1 Registration
+
+```csharp
+// Program.cs (web host)
+builder.Services.AddAdminKit(o => o.UseNpgsql(connectionString))
+    .AddFeatureFlags(builder.Configuration, Flags.Declare);
+
+// Shared by the web host and the worker, so both read the same keys.
+static class Flags
+{
+    public static void Declare(AdminFeatureFlagsBuilder f) => f
+        .AddFlag("Checkout:NewFlow", d => { d.Description = "New checkout pages"; d.Group = "Checkout"; })
+        .AddFlag("Search:Suggestions", d => d.Default = true)
+        .AddString("Banner:Text", d => { d.MaxLength = 200; d.Public = true; })
+        .AddInteger("Search:PageSize", d => { d.Min = 10; d.Max = 100; d.Default = 20; })
+        .AddNumber("Pricing:Discount", d => { d.Min = 0m; d.Max = 0.5m; })
+        .AddJson("Home:Sections", d => { d.MaxBytes = 4096; d.Public = true; })
+        .Requires("Checkout:NewFlow", "Search:Suggestions")
+        .RequiresConfiguration("Checkout:NewFlow", "Payments:Endpoint")
+        .AddRule<CheckoutRule>()
+        .AddLiveOptions<CheckoutOptions>();
+}
+```
+
+- `AddFeatureFlags(IConfigurationBuilder configuration, Action<AdminFeatureFlagsBuilder>)`
+  registers the module, the services and the poller, and adds the configuration source to
+  `configuration`. Call it once. A second call throws.
+- **Key.** A configuration key: 1 to 8 segments joined by `:`, each segment
+  `[A-Za-z][A-Za-z0-9_]*`, at most 200 characters. Keys are case-insensitive (as
+  `IConfiguration`); two keys that differ only in case stop the start. The declared text is the
+  canonical form. It is stored in the table and shown on the page.
+- **Common properties.** `Description` and `Group` (a text, or a resource key of
+  `f.UseStrings<T>()`), `Public` (default false, section 9), `Default` (the code default, typed).
+- **Limits.** At most 500 declared keys. A value is at most 16 KB as UTF-8 (a `MaxLength` or
+  `MaxBytes` can set it lower).
+
+### 3.2 Value types
+
+| Type | Method | Stored text | Checks |
+|---|---|---|---|
+| Bool | `AddFlag` | `true` or `false` | `bool.TryParse`; the page uses a switch |
+| String | `AddString` | the text | `MaxLength` (default 1,000), optional `Pattern` (a regular expression with a timeout of 100 ms), no control characters other than tab and line feed |
+| Integer | `AddInteger` | invariant `long` | `Min`, `Max` |
+| Number | `AddNumber` | invariant `decimal`, `R` form | `Min`, `Max`; no NaN, no infinity |
+| JSON | `AddJson` | minified JSON | valid JSON, depth at most 32, `MaxBytes`, an optional `Validate(JsonElement)` that returns an error text or null |
+
+- **JSON is one value** (Q6). The provider gives the JSON text at the key. It does not flatten it
+  into child keys. A flattened override cannot remove the child keys of a lower source (for
+  example the third item of a default array), so the result would mix the two. The host reads the
+  value with `JsonSerializer.Deserialize<T>(configuration["Home:Sections"]!)` or binds it to a
+  `string` property. The start fails when a JSON key has child keys in the configuration, and
+  the message says to write the default as one string.
+- **A type mismatch is not a crash.** A configuration default that does not parse as its type
+  gives a start warning and the row state "Default not valid". A stored override with another type
+  (the declaration changed) or a text that does not parse is ignored (section 4.3).
+
+### 3.3 Start checks (one `OptionsValidationException` with all problems)
+
+- Key syntax, duplicates (case-insensitive), more than 500 keys, limits out of range.
+- **No secret-like key.** A key is refused when a segment, in lower case and without `_`, `-`
+  and spaces, contains a name of the audit redaction list (`password`, `secret`, `token`,
+  `apikey`, `connectionstring` and the others, architecture "Audit and transactions"), or when
+  the first segment is `ConnectionStrings`.
+- A JSON key with child keys in the configuration (3.2).
+- A rule or `Requires` that names a key that is not declared; `Requires` on a key that is not a
+  bool.
+- The configuration source is missing, or a provider after it sets a declared key (an override of
+  that key could never win). The message names the key and the provider type. Add the source
+  last, after Key Vault or other remote sources.
+- `ReloadInterval` outside 5 seconds to 10 minutes.
+
+## 4. Runtime: configuration source, poller, reload
+
+### 4.1 Effective value and source
+
+For each declared key the page and the endpoint show one value and one source, in this order:
+
+1. **Override**: a valid row in `feature_flag_overrides`.
+2. **Configuration**: the value of the configuration providers below the flags source
+   (appsettings, environment variables, Key Vault). The service reads each lower provider with
+   `TryGet`, from the last to the first.
+3. **Code default**: `Default` of the declaration.
+4. **Not set**: no value. A bool flag that is not set reads as false in the host's binder; the page
+   says "Not set".
+
+The code default is not put into `IConfiguration` (Q14). It is only shown, and used by the
+endpoint. The host keeps its own defaults in its options classes.
+
+### 4.2 Source and provider
+
+- `FlagsConfigurationSource` holds one `FlagsConfigurationProvider`. `Load()` does nothing: the
+  provider is a sink. The poller sets its data.
+- `Set(IReadOnlyDictionary<string, string>)` swaps the data under a lock when it differs, and
+  only then calls `OnReload()` (outside the lock). The same data gives no reload, so the options
+  monitors do not rebuild their values every poll.
+- The provider holds only declared keys. A row for any other key (a removed declaration, or a
+  row written straight to the database) never enters `IConfiguration`. So write access to the
+  table cannot set `ConnectionStrings:*`, `Logging:*` or any other key that is not declared.
+
+### 4.3 Poller
+
+`FlagsPoller` is an `IHostedLifecycleService` that the module registers after `AddAdminKit`.
+
+- **First read in `StartingAsync`.** It runs after the AdminKit start service (registration
+  order), so `ApplyMigrationsOnStart` has made the table. A host with
+  `ServicesStartConcurrently = true` can read before the migration: a missing table counts as an
+  empty table, and the next poll reads again.
+- **Read.** One query `SELECT key, value_type, value, version` with `AsNoTracking`, outside a unit
+  of work, on the runtime data source, with a command timeout of 5 seconds. The table has at most
+  one row for each declared key, so the read is small.
+- **Filter.** A row is used when its key is declared (case-insensitive match to the canonical
+  key), its `value_type` is the declared type and its value parses. Other rows are ignored. The
+  ignored keys go to the log once for each change of the set, with the key and the cause, never
+  the value.
+- **Then** a `PeriodicTimer` on `TimeProvider` with `ReloadInterval` (default 30 seconds). The first
+  tick has a random offset in `[0, ReloadInterval)`, so replicas that start together do not poll
+  together.
+- **Errors.** A read error keeps the last data. The first error logs a warning with the exception
+  type; later errors log at debug level until a read succeeds, which logs an information line. The
+  poller never throws out of its loop. A cancel at stop ends the loop.
+- **Same process.** After the service commits a set or a reset, it calls
+  `poller.RefreshNowAsync()`, so the admin's own process applies the change at once.
+- **Start during a database outage.** By default the process starts with the configuration
+  values (no overrides) and applies them at the first good read. `RequireInitialLoad = true`
+  makes the start fail when the first read fails (Q5). A kill switch that is "off" by an
+  override can otherwise be "on" in a new replica until the database is back.
+- Read before the host starts: code that reads the configuration in `Program.cs` before
+  `app.Run()`, or a service that the container makes before `StartingAsync`, sees only the
+  configuration values. The guide says that a key that decides a service registration needs a
+  restart and is a bad candidate for a flag.
+
+### 4.4 The multi-process bound
+
+For each process (replica, worker, job) that reads the database without errors:
+
+> A committed set or reset applies in the process at most `ReloadInterval` + 5 seconds (the read
+> timeout) after the commit. With the defaults this is 35 seconds. The admin's own process
+> applies it before the save returns.
+
+- `IOptionsMonitor<T>.OnChange` and the reload token fire in that same poll. `IOptionsSnapshot<T>`
+  shows it in the next scope. `IOptions<T>` shows it only through `AddLiveOptions<T>` (4.5).
+- There is no order between processes: for up to the bound, two replicas can give different
+  values. The guide says so. A flag must be safe in both states for that time.
+- The bound does not hold while a process cannot read the database. That process keeps its last
+  values (or the configuration values, when it never read).
+- The tests prove the bound with a fake `TimeProvider` and two hosts on one database (section 12).
+
+### 4.5 `AddLiveOptions<T>()`
+
+- Registers `IOptions<T>` as `LiveOptions<T>` (closed generic, it replaces the default
+  registration for that `T` only): `Value => IOptionsMonitor<T>.CurrentValue`. So a consumer
+  that injects `IOptions<T>` sees a change with no code change.
+- The consumer must read `Value` at each use and must not keep the object in a field. The guide
+  says so.
+- The host binds the options with `BindConfiguration` or `Configure<T>(section)`, so the monitor
+  has a change token source.
+- **Validation.** A change that makes `T` not valid would make `CurrentValue` throw in every
+  consumer. So `AddLiveOptions<T>` also records `T`, and the service, before it saves, binds a
+  candidate configuration (the current one plus the new value) to a new `T` and runs every
+  `IValidateOptions<T>` of the container. A failure refuses the change with the validator
+  messages. This check runs in the admin process only; a worker with other validators is the
+  host's job (the guide says so).
+
+### 4.6 Reader for a second process
+
+```csharp
+// Worker Program.cs: no admin UI, no auth, no Data Protection check.
+builder.Services.AddAdminKitFeatureFlagReader(builder.Configuration,
+    o => o.UseNpgsql(connectionString), Flags.Declare);
+```
+
+- Registers the core data access only (data source, context factory, dialect) through a new
+  internal core method, plus the source, the poller and the live options. No module, no pages,
+  no audit, no rules (it does not write).
+- It throws when `AddAdminKit` is in the same container: the web host uses `AddFeatureFlags`.
+- The reader needs only `SELECT` on `feature_flag_overrides`. The guide gives the grant for a
+  read-only database user on PostgreSQL and SQL Server.
+- The same declarations give the same filter (4.3) in both processes.
+
+## 5. Data and migrations
+
+Table `feature_flag_overrides` (schema `admin`; SQLite: `admin_feature_flag_overrides`):
+
+| Column | PostgreSQL | SQL Server | SQLite | Notes |
+|---|---|---|---|---|
+| `key` | `text` (PK) | `nvarchar(200)` `Latin1_General_100_BIN2` (PK) | `TEXT` `BINARY` (PK) | the canonical declared key |
+| `value_type` | `text` + check (`bool`, `string`, `integer`, `number`, `json`) | `nvarchar(16)` + check | `TEXT` + check | |
+| `value` | `text` | `nvarchar(max)` | `TEXT` | the canonical text (3.2); the service limits it to 16 KB |
+| `reason` | `text` | `nvarchar(1000)` | `TEXT` | the reason of the last set |
+| `updated_at` | `timestamptz` | `datetimeoffset(6)` | `INTEGER` µs | the database time (dialect) |
+| `updated_by` | `text` | `nvarchar(200)` | `TEXT` | the admin ID |
+| `version` | `integer` | `int` | `INTEGER` | concurrency token, as `roles.version` |
+
+- One migration `FeatureFlagOverrides` for each provider, made with
+  `scripts/add-migration.sh FeatureFlagOverrides`. A new table only: no backfill, no change to
+  existing rows. Safe on an existing database.
+- Grants: PostgreSQL `admin-kit migrate --grant-to` grants on all tables of the schema, so a new
+  run covers the table. SQL Server grants on the schema, so it is covered. A host that grants by
+  hand must add the table. `CHANGELOG.md` says so.
+- The existing test "a model change needs a migration for each provider" covers the three sets.
+- A reset deletes the row (the history is in the audit log).
+
+## 6. Dependency rules
+
+```csharp
+public interface IAdminFeatureFlagRule
+{
+    ValueTask CheckAsync(AdminFeatureFlagRuleContext context, CancellationToken ct);
+}
+
+public sealed class AdminFeatureFlagRuleContext
+{
+    public AdminFeatureFlagChange? Change { get; }           // null: the page checks the current state
+    public string? GetValue(string key);                     // the effective value after the change; declared keys only
+    public bool IsOn(string key);                            // a bool flag; false when not set
+    public IConfiguration Configuration { get; }             // for a presence check only
+    public void Error(string key, string message);           // refuses the change
+    public void Warning(string key, string message);         // the admin must confirm
+}
+```
+
+- Built-in helpers: `Requires(key, requiredFlag)` (an error when `key` is on and `requiredFlag` is
+  off) and `RequiresConfiguration(key, params string[] configurationKeys)` (an error when `key` is
+  on and a configuration key is empty). A message never contains a configuration value.
+- **On a change** the runner checks the current state and the state after the change. An error
+  that is only in the new state refuses the change. An error that is already in the current state
+  does not block a change to another key, so an admin can repair a bad state step by step.
+  Warnings of the new state go to the confirm step of the dialog; the save needs
+  `confirmWarnings: true`, and the audit `after` lists the warning texts.
+- **On the page** the runner checks the current state and shows the errors and warnings on the
+  rows.
+- A rule is a scoped service (`AddRule<TRule>()`), made in a new scope for each run. Each rule has
+  5 seconds. A rule that throws or times out refuses the change with a general text (fail closed)
+  and logs the rule type and the exception type. On the page it shows "A rule check failed".
+- A reset also runs the rules (the value after a reset is the configuration value).
+
+## 7. Service, permissions, audit
+
+- Module ID `flags`, route `/flags`, menu item "Feature flags" in the core group `admin`.
+- `flags.view`: read the page. Granted to the built-in role Admin. Not sensitive (Q2).
+- `flags.manage`: set and reset. Sensitive (an MFA session). Granted to no built-in role
+  (`AdminBuiltInRoles.None`), so only SuperAdmin and custom roles that get it.
+- `FlagsService` (internal, scoped) is the only path from the UI. Each method calls
+  `IAdminAuthorization.EnsurePermissionAsync` first:
+  - `ListAsync()` → rows with the effective value, the source, the configuration value, the
+    override (value, who, when, version), the row state and the rule results. Reads with
+    `AsNoTracking`.
+  - `SetAsync(key, text, expectedVersion, reason, confirmWarnings)` and
+    `ResetAsync(key, expectedVersion, reason)` → a result: `Saved`, `Invalid(field messages)`,
+    `Refused(rule errors)`, `NeedsConfirmation(warnings)`, `Conflict`, `NotFound`.
+- **Order of a set:** permission → declared key → parse and type checks → options validation
+  (4.5) → rules (6) → one unit of work: upsert with the version check, audit entry, commit →
+  `RefreshNowAsync`.
+- **Concurrency.** `expectedVersion` is the version that the page showed (null: no row). An
+  insert when a row exists, or an update or delete with an old version, gives `Conflict`; the
+  page reloads the row. A unique key violation on insert (`AdminDbErrors`) is also `Conflict`.
+- **Reason.** Required for set and reset: 1 to 1,000 characters after trim (as the action
+  reason).
+- **Audit** (Q3). The change is in the AdminKit database, so the entry is written with
+  `IAdminAuditLog.WriteAsync` in the same unit of work as the row: both commit, or neither.
+  (`WriteAroundAsync` is for a call outside the AdminKit transaction; it would allow a saved
+  override without its entry.) Entry: action `flags.set` or `flags.reset`, target type
+  `feature_flag`, target ID the key, `before` = `{ value, source }`, `after` = `{ value, source,
+  warnings }`, reason. A refused or invalid change writes nothing (nothing changed); a database
+  error rolls back both.
+- No secret values: the declarations exclude secret-like keys (3.3), so the values in `before`
+  and `after` are not redacted. String values are not scanned by the redaction (architecture).
+
+## 8. The page
+
+`/flags` (`flags.view`). Text with Razor encoding only; no `MarkupString`.
+
+| State | What the admin sees |
+|---|---|
+| Loading | A skeleton of the list |
+| No declarations | "No feature flags are declared." and a link to the guide |
+| List | Groups (by `Group`, then "Other"), rows sorted by key. Columns: key and description, type, effective value, source chip (Override, Configuration, Code default, Not set), last change (admin and time, for an override), badges (Public, warning, error). A filter field filters by key and description on the client |
+| Overrides not readable | Alert "The overrides cannot be read. The list shows the configuration values." with Retry. Set and reset are off |
+| Row: override | Source chip "Override", the configuration value under the value ("Configuration: false") |
+| Row: override ignored | Chip "Ignored" with the cause ("type changed", "value not valid"). Reset only |
+| Row: default not valid | Warning "The configuration value is not a valid <type>" |
+| Row: rule warning or error | The rule message under the row |
+| Removed keys | A section "Overrides of keys that are not declared": key, value type, last change; Reset only (Q10) |
+| View only | No Edit or Reset control without `flags.manage` |
+| MFA step-up | `flags.manage` without an MFA session: the controls show, and the standard step-up link opens on use |
+
+- **Edit dialog** (`flags.manage`): bool → a switch; string → a text field with a counter;
+  integer and number → a numeric field (invariant format, the culture of the admin only for
+  display); JSON → a monospace text area with the parse error under it. Reason is required. The
+  dialog shows the value that applies now and its source.
+  - Field errors show on the field. Rule errors show above Save and block it.
+  - Warnings show as a list with the check box "I understand"; Save stays off until it is set.
+  - Conflict: "Another admin changed this value. The row was loaded again." The dialog keeps the
+    text that the admin typed.
+  - After Save: a snackbar "Saved. Other processes apply it within <N> seconds." (N = the bound).
+- **Reset dialog**: shows the value after the reset and its source; reason is required; the same
+  rule, conflict and snackbar behavior.
+- Styles: MudBlazor wrapper components and `flags.css` only for layout. 360 px: the table becomes
+  stacked cards (as the existing lists), no horizontal scroll; long keys and JSON wrap.
+
+## 9. Client endpoint (optional)
+
+```csharp
+app.MapAdminKitRemoteConfig("/remote-config");                     // the host's default policy
+app.MapAdminKitRemoteConfig("/remote-config").AllowAnonymous();    // explicit opt-out
+```
+
+- Returns an `IEndpointConventionBuilder`. It calls `RequireAuthorization()` by default, as the
+  architecture rule for client endpoints says (section "Later: client endpoints"). The host opts
+  out with `AllowAnonymous()` or sets its own policy and rate limit.
+- `GET` only. The body has only the keys with `Public = true`:
+  `{ "values": { "Banner:Text": "Hello", "Home:Sections": [ ... ] } }`. Bool and numbers are JSON
+  values; JSON values are embedded as JSON. A key with no value, or with a value that does not
+  parse, is left out (logged once).
+- No metadata: no description, source, admin or time.
+- `ETag` (SHA-256 of the body) and `If-None-Match` → 304. `Cache-Control: no-cache`.
+- It is outside the admin path and does not use the admin cookie or scheme (T2 stays).
+- The values come from the `IConfiguration` of the process, so the bound of 4.4 applies.
+- This changes the architecture text "a client endpoint returns only data for the current app
+  user": remote config is the same for every caller and the host marks each key public. The
+  architecture section gets this exception.
+
+## 10. Security
+
+| # | Threat | Control |
+|---|---|---|
+| S1 | A secret goes to the table, the page, the audit or the endpoint | Only declared keys change; a secret-like key name stops the start (3.3); the guide says to never declare a secret |
+| S2 | Write access to the table sets any configuration key (`ConnectionStrings`, `Logging`, auth settings) | The provider holds declared keys only (4.2); the reader filters by the declarations |
+| S3 | An admin without the right changes a flag | `flags.manage` is sensitive (MFA session) and granted to no built-in role; each service method checks it again at action time |
+| S4 | A change with no trace | One unit of work for the row and the audit entry (7) |
+| S5 | A value breaks the host (bad type, options validation, a missing dependency) | Type checks (3.2), options validation (4.5), rules (6) |
+| S6 | Stored XSS through a string or JSON value | Razor encoding; JSON shown as text in `<pre>` |
+| S7 | A large value or many polls load the database | 16 KB per value, 500 keys, one small read for each process each interval (default 30 s) |
+| S8 | The endpoint leaks values | `Public = true` keys only; authorization by default; no metadata |
+| S9 | Regular expression denial of service in `Pattern` | A timeout of 100 ms; the pattern comes from host code, not from an admin |
+| S10 | A host declares a security setting as a flag (for example "MFA required") | The guide warns. AdminKit cannot know the meaning of a key |
+
+The architecture threat table gets two rows: configuration injection through the table (S2) and
+the public endpoint (S8).
+
+## 11. Errors and logs
+
+- A parse or rule error is a result, not an exception. The page shows the message.
+- A database error during a set or reset rolls back, logs the exception, and the page shows a
+  general error text. No value goes to the log.
+- The poller logs the key and the cause for an ignored row, never the value.
+- The service never logs a value. A value is in the audit only.
+
+## 12. Tests
+
+STDD: the scenarios of section 14 are written first as failing tests.
+
+| Layer | Where | What |
+|---|---|---|
+| Unit | `tests/AdminKit.FeatureFlags.Tests` | declarations and start checks (every rule of 3.3, all problems in one exception); parsers for each type (bounds, culture, NaN, depth, size, pattern timeout); source and provider (no reload for the same data, one reload for a change, keys outside the declarations ignored, case-insensitive keys); effective value and source with stacked in-memory providers; the rule runner (new error refuses, old error does not block, warning needs confirmation, throw and timeout fail closed); `LiveOptions<T>`; options validation of a candidate; the service with NSubstitute (permission first on every method, result types, audit entry content) |
+| Component | same project (bUnit) | each state of section 8; the editors for each type; view only; conflict; the warning confirm; the "not readable" alert |
+| Provider matrix | `tests/AdminKit.Database.Shared/FeatureFlagSuite.cs`, run by the PostgreSQL, SQL Server and SQLite projects | the migration makes the table; set, reset and list round trip; audit entry in the same unit (an audit failure rolls back the row); the version conflict; a unique violation on a parallel insert gives `Conflict`; the poller on a missing table (before the migration) and after it; a key with a different case; a 16 KB value |
+| Multi-process | same suite | two hosts on one database, each with its own configuration root and a fake `TimeProvider`: a set in host A; host B shows the old value before the interval and the new value after it, through `IConfiguration`, `IOptionsMonitor<T>`, `IOptions<T>` with live options, and `IOptionsSnapshot<T>`; a database error in host B keeps the last value; the reader-only host gives the same result |
+| Integration | `tests/AdminKit.IntegrationTests`, scenario `FeatureFlags` in the test host | deny matrix: `/flags` without `flags.view`, `flags.manage` without MFA; a set through the real circuit (Playwright) shows on the audit page; the endpoint: 401 by default, 200 with `AllowAnonymous`, only public keys, `ETag` and 304; start fails for the bad setups of 3.3 |
+| Style | same project, as the shell page style tests | `/flags` at 360 and 1280 px: the stylesheets load, inputs and buttons have a visible border or background, no horizontal overflow, with long keys and a JSON value |
+| Packed host | `tests/AdminKit.PackageTests` | `PackagedHost` packs `AdminKit.FeatureFlags`; a host that uses the packed package on SQLite starts, applies an override, and runs the style test at 360 and 1280 px |
+
+Coverage stays at the repo level. The provider matrix needs Docker (PostgreSQL and SQL Server),
+as the existing suites.
+
+## 13. Public API (ADR-0009, ADR-0010) and docs
+
+Public: `AddFeatureFlags`, `AddAdminKitFeatureFlagReader`, `AdminFeatureFlagsBuilder` (with
+`ReloadInterval`, `RequireInitialLoad`, `UseStrings<T>`, the `Add*` methods, `Requires`,
+`RequiresConfiguration`, `AddRule<T>`, `AddLiveOptions<T>`), the definition types,
+`IAdminFeatureFlagRule`, `AdminFeatureFlagRuleContext`, `AdminFeatureFlagChange`,
+`MapAdminKitRemoteConfig`, and `FlagsPage` (public routable component, ADR-0010). Everything
+else is internal. Every public member has XML docs and a line in `PublicAPI.Unshipped.txt`.
+`IAdminFeatureFlagRule` is a public extension point; it keeps one member.
+
+Docs in the code PRs: `docs/feature-flags.md` (host guide: setup, declarations, types, rules,
+live options, worker, endpoint, the bound, what not to declare, read-only grant),
+`docs/architecture.md` (packages, data model row, "Feature flags" section, client endpoint
+exception, threats), `README.md` package table, `CHANGELOG.md` `[Unreleased]`, ADR-0014 to
+ACCEPTED, the sample host.
+
+## 14. Scenarios (Given / When / Then)
+
+| ID | Given / When / Then |
+|---|---|
+| FF1 | Given declared keys and no rows, when the admin opens `/flags`, then each row shows the configuration value and the source "Configuration" (or "Code default", "Not set") |
+| FF2 | Given `Checkout:NewFlow = false` in the configuration, when an admin with `flags.manage` sets it to true with a reason, then one row exists, the row shows `true` and "Override", and `IConfiguration["Checkout:NewFlow"]` is `true` in the same process before the dialog closes |
+| FF3 | Given an override in host A, when the interval passes in host B, then host B's `IOptionsMonitor<T>`, `IOptionsSnapshot<T>` and live `IOptions<T>` show the new value, with no restart |
+| FF4 | Given an override, when the admin resets it, then the row is gone and every process shows the configuration value within the bound |
+| FF5 | Given a set with an empty reason, a reason over 1,000 characters, an undeclared key, or a value of the wrong type, then the result is `Invalid` and nothing is written |
+| FF6 | Given `Requires("Checkout:NewFlow", "Search:Suggestions")` and suggestions off, when the admin turns the new flow on, then the change is refused with the rule message and nothing is written |
+| FF7 | Given a rule warning for the change, when the admin saves without the confirmation, then `NeedsConfirmation`; with it, the save succeeds and the audit `after` has the warning |
+| FF8 | Given a state that already has a rule error on key A, when the admin changes key B, then the change of B is not blocked |
+| FF9 | Given each set and reset, then one audit entry `flags.set` or `flags.reset` with target `feature_flag`, the key, the reason, the old and the new value, committed with the row |
+| FF10 | Given an admin without `flags.manage`, or with it but without an MFA session, then every write method throws the forbidden exception and the page shows no write control (or the step-up link) |
+| FF11 | Given an admin without `flags.view`, then the page is denied and the menu item is hidden |
+| FF12 | Given the database is down, when the poller runs, then the last values stay and one warning is logged; when it is back, the new values apply |
+| FF13 | Given the migration is not applied, when the host starts, then the start does not fail and the overrides apply after the migration |
+| FF14 | Given `RequireInitialLoad = true` and no database, when the host starts, then the start fails |
+| FF15 | Given a row for an undeclared key `ConnectionStrings:Default`, then `IConfiguration` does not contain the row value and the page lists the key under "not declared" |
+| FF16 | Given a stored override of type `bool` and the key is now declared as `integer`, then the override is ignored, the row shows "Ignored (type changed)", and Reset removes it |
+| FF17 | Given a JSON key whose configuration default has child keys, when the host starts, then the start fails and says to write the default as one string |
+| FF18 | Given a key named `Payments:ApiKey`, or `ConnectionStrings:Main`, then the start fails and names the key |
+| FF19 | Given a configuration provider added after the flags source that sets a declared key, then the start fails and names the key and the provider |
+| FF20 | Given two admins edit the same key, when the second saves, then `Conflict` and the row reloads |
+| FF21 | Given `AddLiveOptions<CheckoutOptions>` with a validator `MaxItems <= 50`, when the admin sets `Checkout:MaxItems = 80`, then the change is refused with the validator message |
+| FF22 | Given `MapAdminKitRemoteConfig("/remote-config")`, when a caller without credentials gets it, then 401; with `AllowAnonymous()`, then 200 with only the `Public` keys and an `ETag`; the same `If-None-Match` gives 304 |
+| FF23 | Given a worker with `AddAdminKitFeatureFlagReader`, then it applies the overrides within the bound and registers no admin page, scheme or audit service |
+| FF24 | Given the viewport is 360 px or 1280 px, then `/flags` has no horizontal scroll, the controls have a visible border or background, and the stylesheets load, also in a host that uses the packed package |
+| FF25 | Given the same data at two polls, then no reload token fires |
+
+## 15. PR split
+
+Each PR: `scripts/check.sh` passes, a `CHANGELOG.md` entry, `PublicAPI.Unshipped.txt` lines.
+
+1. **PR 1: data and runtime (bool).** The core entity and `AdminDbErrors.IsMissingTable`, the
+   three migrations, the internal data access method for the reader, the package with bool
+   declarations, start checks, source, provider, poller, live options, reader, rules, service with
+   permissions and audit (no page). Unit tests, the provider matrix, the multi-process suite.
+   This draft PR continues as PR 1 after the plan review.
+2. **PR 2: the page.** `FlagsPage` with all states for bool, dialogs, bUnit, deny matrix, the
+   in-repo style test, `docs/feature-flags.md` (bool part).
+3. **PR 3: remote config.** String, integer, number and JSON types, their editors, options
+   validation of 4.5 for all types, `MapAdminKitRemoteConfig` and its integration tests, guide
+   part.
+4. **PR 4: packaging.** `PackagedHost` and the packed style test, the sample host, release package
+   count, `README.md`, architecture, ADR-0014 ACCEPTED. Closes #95 (Q12).
+
+PR 2 and PR 3 need PR 1 and can run in parallel; they share the page file, so PR 3 merges `main`
+after PR 2.
+
+Shared files with other work: `AdminKit.slnx`, `scripts/check.sh` (a "feature flags tests" step),
+`.github/workflows/release.yml` (package count +1), `tests/AdminKit.TestHost`,
+`tests/AdminKit.PackageTests`, the provider snapshot files. No other open branch changes the model
+now.
+
+## 16. Decisions and open questions
+
+| # | Question | Recommended answer |
+|---|---|---|
+| D1 | Module ID, route, menu | `flags`, `/flags`, group `admin` |
+| D2 | Change propagation | Polling in each process (4.3), no bus |
+| D3 | New dependency | None |
+| Q1 | Where is the table? | **In the core `AdminKitDbContext`, migrations in the provider packages, the package is a friend assembly** (ADR-0014). Other options: the existing `settings` table (no migration, but no type, no version, no reason), or a module context (three more provider packages) |
+| Q2 | Permissions | **`flags.view` (Admin role, not sensitive) and `flags.manage` (sensitive, no built-in role).** The issue names only `flags.manage`; with one permission, the page also needs an MFA session to read |
+| Q3 | Audit call | **`WriteAsync` in the unit of work of the row (atomic).** The prior design used `WriteAroundAsync`, which allows a change without its entry |
+| Q4 | Default interval and range | **30 seconds; 5 seconds to 10 minutes; bound = interval + 5 s** |
+| Q5 | Start during a database outage | **Start with the configuration values; `RequireInitialLoad` option, default false** |
+| Q6 | JSON shape in `IConfiguration` | **One string value at the key, not flattened** (3.2) |
+| Q7 | Number types | **`AddInteger` (`long`) and `AddNumber` (`decimal`)** |
+| Q8 | Worker API | **`AddAdminKitFeatureFlagReader(configuration, database, declare)`, refused next to `AddAdminKit`** |
+| Q9 | Endpoint authorization default | **Required (architecture rule); opt-out with `AllowAnonymous()`** |
+| Q10 | Rows of keys that are no longer declared | **Ignored at runtime, kept in the table, listed on the page with Reset only** |
+| Q11 | A source after the flags source sets a declared key | **The start fails** (an override that cannot win is a silent bug) |
+| Q12 | `Closes #95` | **Move it from this draft PR to PR 4**; this PR says `Part of #95` after the review |
+| Q13 | Rules in the worker | **Not run** (the worker does not write) |
+| Q14 | Put the code default into `IConfiguration` | **No.** The host keeps defaults in its options classes; the code default is display and endpoint only |
+
+## Risks
+
+| # | Risk | Mitigation |
+|---|---|---|
+| R1 | A consumer keeps an `IOptions<T>.Value` object and never sees a change | The guide; live options read `CurrentValue` |
+| R2 | Replicas differ for up to the bound | The documented bound; a flag must be safe in both states |
+| R3 | An override makes options not valid in a process with other validators | Candidate validation in the admin process (4.5); the guide |
+| R4 | `ServicesStartConcurrently` reads before the migration | Missing table = empty; the next poll reads again |
+| R5 | The friend assembly couples the package to one core version | Exact version dependency, as the provider packages |
+| R6 | A host with many keys polls a larger table | 500 keys and 16 KB caps; one indexed read each interval |
