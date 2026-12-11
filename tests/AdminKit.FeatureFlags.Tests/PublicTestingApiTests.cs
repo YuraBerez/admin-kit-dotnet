@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 
 namespace AdminKit.FeatureFlags.Tests;
 
@@ -26,7 +27,7 @@ public sealed class PublicTestingApiTests
 
         Assert.Equal(["Checkout:NewFlow", "Banner:Text", "Search:Max", "Search:Ratio", "Search:Config"], catalog.Flags.Select(f => f.Key));
         Assert.Equal(
-            [AdminFeatureFlagValueType.Bool, AdminFeatureFlagValueType.Text, AdminFeatureFlagValueType.WholeNumber, AdminFeatureFlagValueType.Number, AdminFeatureFlagValueType.Json],
+            [AdminFeatureFlagValueType.Bool, AdminFeatureFlagValueType.Text, AdminFeatureFlagValueType.WholeNumber, AdminFeatureFlagValueType.DecimalNumber, AdminFeatureFlagValueType.Json],
             catalog.Flags.Select(f => f.ValueType));
         var flow = catalog.Flags[0];
         Assert.True(flow.IsPublic);
@@ -136,6 +137,34 @@ public sealed class PublicTestingApiTests
     }
 
     [Fact]
+    public async Task The_live_options_validators_run_as_on_the_admin_page()
+    {
+        var evaluator = Evaluator(f => f.AddFlag("Checkout:NewFlow").AddLiveOptions<TestOptions>("Checkout"));
+
+        var refused = await evaluator.EvaluateAsync("Checkout:NewFlow", "true", Config(), CancellationToken.None);
+        var allowed = await evaluator.EvaluateAsync("Checkout:NewFlow", "false", Config(), CancellationToken.None);
+
+        Assert.False(refused.IsAllowed);
+        Assert.Single(refused.Errors);
+        Assert.Contains("The new flow is not allowed here.", refused.Errors[0], StringComparison.Ordinal);
+        Assert.True(allowed.IsAllowed);
+    }
+
+    [Fact]
+    public async Task An_error_that_the_state_already_has_does_not_block_a_change_of_another_key()
+    {
+        var evaluator = Evaluator(f => f.AddFlag("Checkout:NewFlow").AddFlag("Search:Suggestions").AddFlag("Banner:Show").Requires("Checkout:NewFlow", "Search:Suggestions"));
+        var configuration = Config(("Checkout:NewFlow", "true"));
+
+        var other = await evaluator.EvaluateAsync("Banner:Show", "true", configuration, CancellationToken.None);
+        var same = await evaluator.EvaluateAsync("Checkout:NewFlow", "true", configuration, CancellationToken.None);
+
+        Assert.True(other.IsAllowed);
+        Assert.Empty(other.Errors);
+        Assert.True(same.IsAllowed);
+    }
+
+    [Fact]
     public async Task An_unknown_key_throws()
     {
         var evaluator = Evaluator(f => f.AddFlag("Checkout:NewFlow"));
@@ -157,9 +186,17 @@ public sealed class PublicTestingApiTests
             services.AddScoped(type);
         }
 
+        services.AddSingleton<IValidateOptions<TestOptions>, NoNewFlowValidator>();
         var provider = services.BuildServiceProvider();
-        var runner = new FlagRuleRunner(settings, provider.GetRequiredService<IServiceScopeFactory>(), TimeProvider.System, NullLogger<FlagRuleRunner>.Instance);
-        return new FlagRuleEvaluator(settings, runner);
+        var scopes = provider.GetRequiredService<IServiceScopeFactory>();
+        var runner = new FlagRuleRunner(settings, scopes, TimeProvider.System, NullLogger<FlagRuleRunner>.Instance);
+        return new FlagRuleEvaluator(settings, new FlagsConfigurationProvider(), runner, scopes);
+    }
+
+    private sealed class NoNewFlowValidator : IValidateOptions<TestOptions>
+    {
+        public ValidateOptionsResult Validate(string? name, TestOptions options) =>
+            options.NewFlow ? ValidateOptionsResult.Fail("The new flow is not allowed here.") : ValidateOptionsResult.Success;
     }
 
     private sealed class WarnRule : IAdminFeatureFlagRule

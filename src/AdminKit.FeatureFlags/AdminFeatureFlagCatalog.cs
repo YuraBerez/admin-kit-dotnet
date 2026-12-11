@@ -13,7 +13,7 @@ public enum AdminFeatureFlagValueType
     WholeNumber,
 
     /// <summary>A decimal number.</summary>
-    Number,
+    DecimalNumber,
 
     /// <summary>A JSON value.</summary>
     Json,
@@ -73,7 +73,8 @@ public sealed class AdminFeatureFlagDynamicKeysInfo
 
 /// <summary>
 /// A read-only view of the feature flags that the host declared. Get it from DI to test the
-/// declarations of a host without reflection. It changes nothing.
+/// declarations of a host without reflection. It changes nothing. A host must not implement this
+/// interface: members may be added in a minor version.
 /// </summary>
 public interface IAdminFeatureFlagCatalog
 {

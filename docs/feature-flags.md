@@ -283,12 +283,17 @@ come from DI:
   `IAdminFeatureFlagRule` classes on a proposed change, as the admin page does. It writes nothing. It
   is in the web host (`AddFeatureFlags`) only, because a worker never changes a flag.
 
-`EvaluateAsync(key, value, configuration)` gives the state after the change: `value` is the new
-override as text (null removes the override), and `configuration` gives the value of every other key.
-The result has `Errors` (the change is refused), `Warnings` (the admin must confirm) and `IsAllowed`.
-A value that is not valid for the type is an error. A key that is neither declared nor under the
-dynamic prefix throws `ArgumentException`. The result shows the issues of the state after the change.
-The admin page also hides an error that the state before the change already had; the evaluator does not.
+`EvaluateAsync(key, value, configuration)` gives the answer that the admin page gives for the same change.
+It runs the same checks: first the validators of the live options types that the key touches, then the
+rules. `value` is the new override as text (null removes the override). `configuration` is the
+`IConfigurationRoot` of the host or of a test; its values below the flags source give the value of every
+key, and no other override is set. The result has `Errors` (the change is refused), `Warnings` (the admin
+must confirm) and `IsAllowed`. Like the page, `Errors` has only the errors that the change introduces: an
+error that the state already has does not block the change. A value that is not valid for the type is an
+error. A key that is neither declared nor under the dynamic prefix throws `ArgumentException`.
+
+Do not implement these interfaces in the host: members may be added in a minor version. Use the
+services from DI, or a substitute from your test library.
 
 ```csharp
 public sealed class FlagTests(WebApplicationFactory<Program> factory) : IClassFixture<WebApplicationFactory<Program>>

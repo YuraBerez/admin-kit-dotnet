@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace AdminKit.FeatureFlags;
 
@@ -30,14 +31,21 @@ internal sealed class FlagCatalog : IAdminFeatureFlagCatalog
         FlagValueType.Bool => AdminFeatureFlagValueType.Bool,
         FlagValueType.String => AdminFeatureFlagValueType.Text,
         FlagValueType.Integer => AdminFeatureFlagValueType.WholeNumber,
-        FlagValueType.Number => AdminFeatureFlagValueType.Number,
+        FlagValueType.Number => AdminFeatureFlagValueType.DecimalNumber,
         FlagValueType.Json => AdminFeatureFlagValueType.Json,
         _ => throw new ArgumentOutOfRangeException(nameof(type)),
     };
 }
 
-/// <summary>The public evaluator of the rules on a proposed change.</summary>
-internal sealed class FlagRuleEvaluator(FlagsSettings settings, FlagRuleRunner rules) : IAdminFeatureFlagRuleEvaluator
+/// <summary>
+/// The public evaluator of the checks on a proposed change. It runs <see cref="FlagChecks"/>, the code of the
+/// admin page, on the state without overrides and the state after the change.
+/// </summary>
+internal sealed class FlagRuleEvaluator(
+    FlagsSettings settings,
+    FlagsConfigurationProvider provider,
+    FlagRuleRunner rules,
+    IServiceScopeFactory scopes) : IAdminFeatureFlagRuleEvaluator
 {
     public async Task<AdminFeatureFlagEvaluation> EvaluateAsync(string key, string? value, IConfiguration configuration, CancellationToken cancellationToken = default)
     {
@@ -55,11 +63,17 @@ internal sealed class FlagRuleEvaluator(FlagsSettings settings, FlagRuleRunner r
             return new AdminFeatureFlagEvaluation([error ?? "The value is not valid."], []);
         }
 
-        var state = new FlagsState(settings, new Dictionary<string, string>(), k => configuration[k]).With(canonicalKey, value);
-        var change = new AdminFeatureFlagChange(canonicalKey, state.Effective(canonicalKey), isReset: value is null);
-        var issues = await rules.RunAsync(state, change, configuration, cancellationToken).ConfigureAwait(false);
-        return new AdminFeatureFlagEvaluation(
-            [.. issues.Where(i => i.IsError).Select(i => i.Message).Distinct()],
-            [.. issues.Where(i => !i.IsError).Select(i => i.Message).Distinct()]);
+        var flagsConfiguration = new FlagsConfiguration(configuration, provider);
+        var before = new FlagsState(settings, new Dictionary<string, string>(), flagsConfiguration.Lower);
+        var after = before.With(canonicalKey, value);
+        var scope = scopes.CreateAsyncScope();
+        await using (scope.ConfigureAwait(false))
+        {
+            var checks = new FlagChecks(settings, flagsConfiguration, rules, scope.ServiceProvider);
+            var outcome = await checks.RunAsync(before, after, canonicalKey, isReset: value is null, confirmWarnings: true, cancellationToken).ConfigureAwait(false);
+            return outcome.Stop is { } stop
+                ? new AdminFeatureFlagEvaluation(stop.Messages, [])
+                : new AdminFeatureFlagEvaluation([], outcome.Warnings);
+        }
     }
 }
