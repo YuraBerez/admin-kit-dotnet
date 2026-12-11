@@ -6,6 +6,13 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `AdminKit.FeatureFlags`: `IAdminFeatureFlagCatalog`, a read-only view of the declared flags (key, type,
+  public, default, live options types, dynamic key settings), and `IAdminFeatureFlagRuleEvaluator`, which
+  runs the rules on a proposed change and returns errors and warnings (#105). A host uses both in its
+  tests, without reflection. No behavior change. See "Test your flags" in `docs/feature-flags.md`.
+
 ## [0.5.1] - 2026-12-11
 
 ### Fixed

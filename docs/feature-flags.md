@@ -271,6 +271,56 @@ ways out:
 
 The AdminKit test host uses ways 1 and 3.
 
+## Test your flags
+
+A host can test its declarations and its rules without reflection and without a database. Two services
+come from DI:
+
+- `IAdminFeatureFlagCatalog` is a read-only list of the declared flags: `Flags` (key, `ValueType`,
+  `IsPublic`, description, group, `DefaultValue`), `Find(key)`, `LiveOptionsTypes` and `DynamicKeys`
+  (prefix and quotas, or null). The worker reader (`AddAdminKitFeatureFlagReader`) has the catalog too.
+- `IAdminFeatureFlagRuleEvaluator` runs `Requires`, `RequiresConfiguration` and your
+  `IAdminFeatureFlagRule` classes on a proposed change, as the admin page does. It writes nothing. It
+  is in the web host (`AddFeatureFlags`) only, because a worker never changes a flag.
+
+`EvaluateAsync(key, value, configuration)` gives the state after the change: `value` is the new
+override as text (null removes the override), and `configuration` gives the value of every other key.
+The result has `Errors` (the change is refused), `Warnings` (the admin must confirm) and `IsAllowed`.
+A value that is not valid for the type is an error. A key that is neither declared nor under the
+dynamic prefix throws `ArgumentException`. The result shows the issues of the state after the change.
+The admin page also hides an error that the state before the change already had; the evaluator does not.
+
+```csharp
+public sealed class FlagTests(WebApplicationFactory<Program> factory) : IClassFixture<WebApplicationFactory<Program>>
+{
+    [Fact]
+    public void Checkout_flags_are_public_booleans()
+    {
+        var catalog = factory.Services.GetRequiredService<IAdminFeatureFlagCatalog>();
+
+        var flag = catalog.Find("Checkout:NewFlow");
+
+        Assert.NotNull(flag);
+        Assert.Equal(AdminFeatureFlagValueType.Bool, flag.ValueType);
+        Assert.True(flag.IsPublic);
+    }
+
+    [Fact]
+    public async Task The_new_flow_needs_suggestions()
+    {
+        var evaluator = factory.Services.GetRequiredService<IAdminFeatureFlagRuleEvaluator>();
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["Search:Suggestions"] = "false" })
+            .Build();
+
+        var result = await evaluator.EvaluateAsync("Checkout:NewFlow", "true", configuration);
+
+        Assert.False(result.IsAllowed);
+        Assert.Contains("Checkout:NewFlow needs Search:Suggestions to be on.", result.Errors);
+    }
+}
+```
+
 ## Troubleshooting
 
 | Symptom | Cause and fix |
