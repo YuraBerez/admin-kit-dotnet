@@ -105,3 +105,31 @@ AdminKit.FeatureFlags.Pages.FlagValueEditor.FlagValueEditor() -> void
 ~override AdminKit.FeatureFlags.Pages.FlagPanelView.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
 ~override AdminKit.FeatureFlags.Pages.FlagSchemaFields.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
 ~override AdminKit.FeatureFlags.Pages.FlagValueEditor.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+AdminKit.AdminFeatureFlagDynamicKeysInfo
+AdminKit.AdminFeatureFlagDynamicKeysInfo.MaxKeys.get -> int
+AdminKit.AdminFeatureFlagDynamicKeysInfo.MaxTotalBytes.get -> int
+AdminKit.AdminFeatureFlagDynamicKeysInfo.Prefix.get -> string!
+AdminKit.AdminFeatureFlagEvaluation
+AdminKit.AdminFeatureFlagEvaluation.Errors.get -> System.Collections.Generic.IReadOnlyList<string!>!
+AdminKit.AdminFeatureFlagEvaluation.IsAllowed.get -> bool
+AdminKit.AdminFeatureFlagEvaluation.Warnings.get -> System.Collections.Generic.IReadOnlyList<string!>!
+AdminKit.AdminFeatureFlagInfo
+AdminKit.AdminFeatureFlagInfo.DefaultValue.get -> string?
+AdminKit.AdminFeatureFlagInfo.Description.get -> string?
+AdminKit.AdminFeatureFlagInfo.Group.get -> string?
+AdminKit.AdminFeatureFlagInfo.IsPublic.get -> bool
+AdminKit.AdminFeatureFlagInfo.Key.get -> string!
+AdminKit.AdminFeatureFlagInfo.ValueType.get -> AdminKit.AdminFeatureFlagValueType
+AdminKit.AdminFeatureFlagValueType
+AdminKit.AdminFeatureFlagValueType.Bool = 0 -> AdminKit.AdminFeatureFlagValueType
+AdminKit.AdminFeatureFlagValueType.DecimalNumber = 3 -> AdminKit.AdminFeatureFlagValueType
+AdminKit.AdminFeatureFlagValueType.Json = 4 -> AdminKit.AdminFeatureFlagValueType
+AdminKit.AdminFeatureFlagValueType.Text = 1 -> AdminKit.AdminFeatureFlagValueType
+AdminKit.AdminFeatureFlagValueType.WholeNumber = 2 -> AdminKit.AdminFeatureFlagValueType
+AdminKit.IAdminFeatureFlagCatalog
+AdminKit.IAdminFeatureFlagCatalog.DynamicKeys.get -> AdminKit.AdminFeatureFlagDynamicKeysInfo?
+AdminKit.IAdminFeatureFlagCatalog.Find(string! key) -> AdminKit.AdminFeatureFlagInfo?
+AdminKit.IAdminFeatureFlagCatalog.Flags.get -> System.Collections.Generic.IReadOnlyList<AdminKit.AdminFeatureFlagInfo!>!
+AdminKit.IAdminFeatureFlagCatalog.LiveOptionsTypes.get -> System.Collections.Generic.IReadOnlyList<System.Type!>!
+AdminKit.IAdminFeatureFlagRuleEvaluator
+AdminKit.IAdminFeatureFlagRuleEvaluator.EvaluateAsync(string! key, string? value, Microsoft.Extensions.Configuration.IConfiguration! configuration, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<AdminKit.AdminFeatureFlagEvaluation!>!
