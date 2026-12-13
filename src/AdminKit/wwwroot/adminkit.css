@@ -291,6 +291,74 @@
   margin-bottom: 0.75rem;
 }
 
+/* Health widget (system.health). */
+.adminkit-health-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+  align-items: baseline;
+  margin: 0 0 0.75rem;
+}
+
+.adminkit-health-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.adminkit-health-entry {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+  align-items: baseline;
+  padding: 0.5rem 0;
+  border-top: 1px solid var(--mud-palette-lines-default);
+  min-width: 0;
+}
+
+.adminkit-health-name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.adminkit-health-status {
+  padding: 0.0625rem 0.5rem;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.adminkit-health-healthy {
+  /* A mix with the text colour keeps 4.5:1 on the card in both schemes (the plain green is 3.3:1 on white). */
+  color: color-mix(in srgb, var(--mud-palette-success) 70%, var(--mud-palette-text-primary));
+}
+
+.adminkit-health-degraded {
+  color: color-mix(in srgb, var(--mud-palette-warning) 70%, var(--mud-palette-text-primary));
+}
+
+.adminkit-health-unhealthy {
+  color: color-mix(in srgb, var(--mud-palette-error) 70%, var(--mud-palette-text-primary));
+}
+
+.adminkit-health-duration,
+.adminkit-health-version {
+  min-width: 0;
+  color: var(--mud-palette-text-secondary);
+  font-size: 0.875rem;
+}
+
+.adminkit-health-description {
+  flex-basis: 100%;
+  overflow-wrap: anywhere;
+}
+
+.adminkit-health-version {
+  margin: 0.75rem 0 0;
+  overflow-wrap: anywhere;
+}
+
 /* Stat tile and trend chart (dashboard building blocks). */
 .adminkit-stat-tile {
   display: flex;
@@ -396,7 +464,8 @@
 
 .adminkit-badge-warning {
   background: color-mix(in srgb, var(--mud-palette-warning) 16%, transparent);
-  color: var(--mud-palette-warning);
+  /* The label mixes the warning colour with the text colour, so it keeps 4.5:1 on the tint in both schemes. */
+  color: color-mix(in srgb, var(--mud-palette-warning) 70%, var(--mud-palette-text-primary));
 }
 
 /* ---- Role editor: one card per module ---- */

@@ -99,6 +99,12 @@
         var visible = new List<AdminDashboardItem>();
         foreach (var item in AdminDashboardLayout.Arrange(Catalog.Widgets, Options.Value.Dashboard))
         {
+            // The health widget needs the health checks of the host.
+            if (item.Entry.Widget.Component == typeof(SystemHealthWidget) && !AdminHealthReader.IsAvailable(Services))
+            {
+                continue;
+            }
+
             if (!await Access.HasPermissionAsync(item.Entry.Widget.Permission))
             {
                 continue;

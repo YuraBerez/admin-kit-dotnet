@@ -63,6 +63,45 @@ the host left enabled.
 
 ## Built-in widgets
 
+| ID | Permission | Shows |
+|---|---|---|
+| `system.health` | `system.health` (granted to Admin, sensitive: an MFA session) | The health checks of the host and the AdminKit version. |
+
+Each built-in widget is a keyed widget, so a host configures it with `o.Dashboard.Widget(id, ...)`
+like its own widgets, for example `w.Enabled = false` or `w.Width = AdminWidgetWidth.Full`.
+
+### `system.health`
+
+The widget shows each check that `HealthCheckService` runs: its name, its status (`Healthy`,
+`Degraded` or `Unhealthy`, as text and not only as a colour), how long it ran, and its description.
+The first line shows the worst status and the total time. The AdminKit version is under the list.
+
+- **Hidden without health checks.** A host that did not call `AddHealthChecks` has no
+  `HealthCheckService`, so the widget does not show at all. A host with the service and no check
+  shows the empty text.
+- **Own permission.** Give `system.health` to a role to let its admins see the widget. SuperAdmin
+  and Admin have it by default; Manager does not. AdminKit checks the permission again before it
+  runs the checks, and before it reads the cache.
+- **A slow check does not block the page.** The widget loads after the first render and shows the
+  loading bar until the checks end. A check that does not end in 10 seconds gives the error text
+  with "Try again". The details of a failure go to the log, never to the page.
+- **Cached.** The result stays for `Dashboard.CacheDuration` (default 2 minutes), the same for all
+  admins. A refresh of the page does not run the checks again inside that time. An error or a
+  timeout is not cached.
+- **No exception text.** The widget never shows `HealthReportEntry.Exception`. The description is
+  shown as the check gives it (cut at 200 characters), so a check must not put secrets or exception
+  messages in its description.
+- The text is in `AdminKitStrings` (keys `WidgetSystemHealth`, `HealthStatus*`, `HealthDuration`,
+  `HealthError`, `HealthEmpty`), so it follows the request culture like the rest of AdminKit.
+
+```csharp
+services.AddHealthChecks().AddNpgSql(connectionString);   // the widget shows when this is registered
+services.AddAdminKit(o => o.UseNpgsql(connectionString));
+
+// Optional: change the widget.
+o.Dashboard.Widget("system.health", w => { w.Width = AdminWidgetWidth.Full; w.Order = 100; });
+```
+
 ### User widgets
 
 Each user type whose store implements [`IAdminUserStatsStore`](#count-users-iadminuserstatsstore)

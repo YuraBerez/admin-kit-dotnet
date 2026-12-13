@@ -22,6 +22,9 @@ internal sealed class ScriptedStatsStore : IAdminUserStatsStore
 
     public List<AdminUserSummary> Latest { get; } = [];
 
+    /// <summary>When true the store ignores the requested count, like a broken store.</summary>
+    public bool IgnoreCount { get; set; }
+
     public Exception? Throw { get; set; }
 
     public Task<long> CountCreatedAsync(DateTimeOffset since, DateTimeOffset before, CancellationToken cancellationToken) =>
@@ -38,7 +41,7 @@ internal sealed class ScriptedStatsStore : IAdminUserStatsStore
     public Task<long> CountUnconfirmedEmailAsync(CancellationToken cancellationToken) => Run(() => Unconfirmed);
 
     public Task<IReadOnlyList<AdminUserSummary>> LatestCreatedAsync(int count, CancellationToken cancellationToken) =>
-        Run<IReadOnlyList<AdminUserSummary>>(() => [.. Latest.Take(count)]);
+        Run<IReadOnlyList<AdminUserSummary>>(() => [.. Latest.Take(IgnoreCount ? int.MaxValue : count)]);
 
     public Task<AdminUserList> SearchAsync(AdminUserQuery query, CancellationToken cancellationToken) => throw new NotSupportedException();
 
@@ -102,7 +105,11 @@ public sealed class UserStatsWidgetTests : UserShellContext
         Assert.Contains("—", today.QuerySelector(".adminkit-stat-delta")!.TextContent, StringComparison.Ordinal);
         Assert.DoesNotContain("∞", cut.Markup, StringComparison.Ordinal);
         Assert.DoesNotContain("Infinity", cut.Markup, StringComparison.Ordinal);
-        Assert.All(cut.FindAll(".adminkit-user-compare li"), li => Assert.EndsWith("—", li.TextContent.Trim(), StringComparison.Ordinal));
+        Assert.All(cut.FindAll(".adminkit-user-compare li"), li =>
+        {
+            Assert.Equal("—", li.QuerySelector("[aria-hidden=true]")!.TextContent);
+            Assert.Equal("No value to compare with", li.QuerySelector(".adminkit-sr-only")!.TextContent);
+        });
     }
 
     [Fact]
@@ -113,9 +120,11 @@ public sealed class UserStatsWidgetTests : UserShellContext
 
         var cut = Widget(AdminUserStatsKinds.New);
 
-        var rows = Texts(cut, ".adminkit-user-compare li");
-        Assert.Contains("▼ 50%", rows[0], StringComparison.Ordinal);
-        Assert.Contains("▲ 100%", rows[1], StringComparison.Ordinal);
+        var rows = cut.FindAll(".adminkit-user-compare li");
+        Assert.Equal(["▼", "50%"], rows[0].QuerySelectorAll("[aria-hidden=true]").Select(e => e.TextContent));
+        Assert.Equal(["▲", "100%"], rows[1].QuerySelectorAll("[aria-hidden=true]").Select(e => e.TextContent));
+        Assert.Equal("Down 50%", rows[0].QuerySelector(".adminkit-sr-only")!.TextContent);
+        Assert.Equal("Up 100%", rows[1].QuerySelector(".adminkit-sr-only")!.TextContent);
     }
 
     [Fact]
@@ -163,6 +172,24 @@ public sealed class UserStatsWidgetTests : UserShellContext
         Assert.Equal(["users/customer/details?id=c%2F2%2Bx", "users/customer/details?id=c-1"], links.Select(a => a.GetAttribute("href")));
         Assert.Equal(["Bob Customer", "Ada Customer"], links.Select(a => a.TextContent));
         Assert.Contains("bob@example.com", cut.Markup, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Latest_registrations_skip_bad_rows_and_never_show_more_than_the_requested_count()
+    {
+        _store.IgnoreCount = true;
+        _store.Latest.Add(new AdminUserSummary { Id = string.Empty, DisplayName = "No id" });
+        _store.Latest.Add(new AdminUserSummary { Id = "n-1", DisplayName = null! });
+        _store.Latest.Add(new AdminUserSummary { Id = "u-1", DisplayName = "User 1" });
+        _store.Latest.Add(new AdminUserSummary { Id = "u-1", DisplayName = "Repeated" });
+        for (var i = 2; i <= 9; i++)
+        {
+            _store.Latest.Add(new AdminUserSummary { Id = $"u-{i}", DisplayName = $"User {i}" });
+        }
+
+        var cut = Widget(AdminUserStatsKinds.Latest);
+
+        Assert.Equal(["User 1", "User 2", "User 3", "User 4", "User 5"], cut.FindAll(".adminkit-user-latest a").Select(a => a.TextContent));
     }
 
     [Fact]

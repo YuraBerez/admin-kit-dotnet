@@ -78,7 +78,7 @@ internal sealed partial class AdminUserStatsReader(
     public async Task<IReadOnlyList<AdminUserSummary>> LatestAsync(string widgetId, AdminUserType type, CancellationToken cancellationToken = default)
     {
         await authorization.EnsurePermissionAsync(type.Permission(AdminUserVerbs.Read), cancellationToken).ConfigureAwait(false);
-        return await cache.GetOrAddAsync(widgetId, $"{type.Key}:latest", ct => users.ReadStatsAsync(type, "stats_latest", (s, c) => s.LatestCreatedAsync(LatestCount, c), ct), cancellationToken).ConfigureAwait(false);
+        return await cache.GetOrAddAsync(widgetId, $"{type.Key}:latest", ct => users.ReadStatsAsync(type, "stats_latest", LoadLatestAsync, ct), cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -120,6 +120,40 @@ internal sealed partial class AdminUserStatsReader(
         return new AdminNewUsersStats(current, yesterday, week, month, last7, previous7, last30, previous30, all, perDay);
     }
 
+    // The same checks as a user search: a row without a valid ID or display name, or with a repeated ID, is skipped; rows past the count are dropped.
+    private async Task<IReadOnlyList<AdminUserSummary>> LoadLatestAsync(IAdminUserStatsStore store, CancellationToken ct)
+    {
+        var rows = await store.LatestCreatedAsync(LatestCount, ct).ConfigureAwait(false);
+        const string operation = "stats_latest";
+        if (rows is null)
+        {
+            LogBadData(logger, operation);
+            return [];
+        }
+
+        var items = new List<AdminUserSummary>(Math.Min(rows.Count, LatestCount));
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var item in rows)
+        {
+            if (item is null || item.Id is not { Length: > 0 and <= AdminUserService.MaxUserIdLength } || string.IsNullOrWhiteSpace(item.DisplayName) || ids.Contains(item.Id))
+            {
+                LogBadData(logger, operation);
+                continue;
+            }
+
+            if (items.Count == LatestCount)
+            {
+                LogTooManyRows(logger, rows.Count, LatestCount);
+                break;
+            }
+
+            ids.Add(item.Id);
+            items.Add(item);
+        }
+
+        return items;
+    }
+
     private async Task<AdminActiveUsersStats> LoadActiveAsync(IAdminUserStatsStore store, CancellationToken ct)
     {
         var now = time.GetUtcNow();
@@ -128,6 +162,12 @@ internal sealed partial class AdminUserStatsReader(
         var month = await store.CountActiveAsync(now.AddDays(-30), now, ct).ConfigureAwait(false);
         return new AdminActiveUsersStats(day, week, month);
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The stats store returned a user without a valid ID or display name, a repeated ID, or no list, in {Operation}. It is skipped.")]
+    private static partial void LogBadData(ILogger logger, string operation);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The stats store returned {Count} latest users for a request of {Requested}. The extra users are dropped.")]
+    private static partial void LogTooManyRows(ILogger logger, int count, int requested);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "The stats store of user type '{UserType}' failed; its dashboard widgets are hidden.")]
     private static partial void LogUnavailable(ILogger logger, string userType, Exception exception);

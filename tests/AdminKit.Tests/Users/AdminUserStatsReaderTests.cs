@@ -212,11 +212,11 @@ public sealed class AdminUserStatsReaderTests
     {
         await using var kit = new UserTestKit();
 
-        var ids = kit.Services.GetRequiredService<AdminModuleCatalog>().Widgets.Select(w => w.Id).Order(StringComparer.Ordinal).ToList();
+        var ids = kit.Services.GetRequiredService<AdminModuleCatalog>().Widgets.Where(w => w.Widget.UserStats is not null).Select(w => w.Id).Order(StringComparer.Ordinal).ToList();
 
         string[] kinds = ["active", "blocked", "latest", "new", "unconfirmed"];
         Assert.Equal([.. kinds.Select(k => $"users.customer.{k}"), .. kinds.Select(k => $"users.partner.{k}")], ids);
-        Assert.All(kit.Services.GetRequiredService<AdminModuleCatalog>().Widgets, w => Assert.Equal($"users.{w.Widget.UserStats!.Type.Key}.read", w.Widget.Permission));
+        Assert.All(kit.Services.GetRequiredService<AdminModuleCatalog>().Widgets.Where(w => w.Widget.UserStats is not null), w => Assert.Equal($"users.{w.Widget.UserStats!.Type.Key}.read", w.Widget.Permission));
     }
 
     private static DateTimeOffset At(int year, int month, int day, int hour) => new(year, month, day, hour, 0, 0, TimeSpan.Zero);
