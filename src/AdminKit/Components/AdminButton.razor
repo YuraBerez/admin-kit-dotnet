@@ -4,7 +4,7 @@
 @namespace AdminKit.Components
 @* A button with one of four looks, so a page cannot choose a colour. Rules: docs/ui-kit.md.
    MudBlazor is an internal detail; no parameter has a MudBlazor type (ADR-0002, ADR-0010, ADR-0015). *@
-<MudButton Variant="@Variant" Color="@Color" StartIcon="@Icon" Href="@Href" Disabled="@Disabled" OnClick="OnClick" Class="@CssClass" @attributes="AdditionalAttributes">@ChildContent</MudButton>
+<MudButton Variant="@Variant" Color="@Color" StartIcon="@Icon" Href="@Href" Disabled="@Disabled" OnClick="OnClick" Class="@CssClass" @attributes="SafeAttributes">@ChildContent</MudButton>
 
 @code {
     /// <summary>The look of the button. The default is <see cref="AdminButtonKind.Secondary"/>.</summary>
@@ -31,9 +31,16 @@
     [Parameter]
     public RenderFragment? ChildContent { get; set; }
 
-    /// <summary>Extra HTML attributes for the button, for example <c>aria-describedby</c>.</summary>
+    /// <summary>
+    /// Extra HTML attributes for the button. Only <c>aria-*</c> and <c>data-*</c> keys are used, for example
+    /// <c>aria-describedby</c>. Any other key is dropped, so a page cannot change the look or the behavior.
+    /// </summary>
     [Parameter(CaptureUnmatchedValues = true)]
     public IReadOnlyDictionary<string, object>? AdditionalAttributes { get; set; }
+
+    private IReadOnlyDictionary<string, object>? SafeAttributes => AdditionalAttributes?
+        .Where(a => a.Key.StartsWith("aria-", StringComparison.OrdinalIgnoreCase) || a.Key.StartsWith("data-", StringComparison.OrdinalIgnoreCase))
+        .ToDictionary(a => a.Key, a => a.Value, StringComparer.OrdinalIgnoreCase);
 
     private Variant Variant => Kind switch
     {

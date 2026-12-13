@@ -103,7 +103,8 @@
 
     private async Task<string?> BuildPreviewAsync(AdminSelectedFile file)
     {
-        if (file.Size <= 0 || file.Size > Math.Min(PreviewMaxBytes, PreviewLimit))
+        var limit = Math.Min(PreviewMaxBytes, PreviewLimit);
+        if (file.Size <= 0 || file.Size > limit)
         {
             return null;
         }
@@ -111,9 +112,21 @@
         try
         {
             await using var stream = await file.OpenAsync();
-            using var buffer = new MemoryStream();
-            await stream.CopyToAsync(buffer);
-            var bytes = buffer.ToArray();
+            // The browser-reported size can be wrong: read at most limit + 1 bytes, and show no preview for more.
+            var bytes = new byte[limit + 1];
+            var read = 0;
+            int n;
+            while (read < bytes.Length && (n = await stream.ReadAsync(bytes.AsMemory(read))) > 0)
+            {
+                read += n;
+            }
+
+            if (read > limit)
+            {
+                return null;
+            }
+
+            bytes = bytes[..read];
             var type = ImageSignature.Detect(bytes);
             return type is null ? null : "data:" + type + ";base64," + Convert.ToBase64String(bytes);
         }

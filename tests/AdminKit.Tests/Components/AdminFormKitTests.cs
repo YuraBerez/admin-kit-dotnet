@@ -241,6 +241,20 @@ public sealed class AdminFormKitTests : ShellTestContext
         Assert.Empty(picker.FindAll(".adminkit-image-picker-preview"));
     }
 
+    [Fact]
+    public async Task A_file_that_under_declares_its_size_is_read_in_a_bounded_way_and_gets_no_preview()
+    {
+        var picker = Render<AdminImagePicker>(p => p.Add(x => x.MaxFileSize, 10 * 1024 * 1024));
+        var stream = new CountingStream((2 * 1024 * 1024) + 5, Png);
+        var selected = new AdminSelectedFile(new FakeBrowserFile("lie.png", size: 10, stream), 10 * 1024 * 1024);
+
+        await picker.InvokeAsync(() => picker.FindComponent<AdminFileInput>().Instance.OnFiles.InvokeAsync(new[] { selected }));
+
+        picker.WaitForAssertion(() => Assert.NotEmpty(picker.FindAll(".adminkit-image-picker-current")));
+        Assert.Empty(picker.FindAll(".adminkit-image-picker-preview"));
+        Assert.InRange(stream.BytesRead, 1, (1024 * 1024) + 1);
+    }
+
     [Theory]
     [InlineData(new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A }, "image/png")]
     [InlineData(new byte[] { 0xFF, 0xD8, 0xFF, 0xE0 }, "image/jpeg")]
@@ -346,7 +360,46 @@ public sealed class AdminFormKitTests : ShellTestContext
         return dir?.FullName ?? throw new InvalidOperationException("The solution root was not found.");
     }
 
-    private sealed class FakeBrowserFile(string name, long size) : IBrowserFile
+    private sealed class CountingStream(long length, byte[] head) : Stream
+    {
+        private long _position;
+
+        public long BytesRead => _position;
+
+        public override bool CanRead => true;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => false;
+
+        public override long Length => length;
+
+        public override long Position { get => _position; set => throw new NotSupportedException(); }
+
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            var n = (int)Math.Min(count, length - _position);
+            for (var i = 0; i < n; i++)
+            {
+                buffer[offset + i] = _position + i < head.Length ? head[_position + i] : (byte)0;
+            }
+
+            _position += n;
+            return n;
+        }
+
+        public override void Flush()
+        {
+        }
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
+
+    private sealed class FakeBrowserFile(string name, long size, Stream? content = null) : IBrowserFile
     {
         public bool Opened { get; private set; }
 
@@ -364,7 +417,7 @@ public sealed class AdminFormKitTests : ShellTestContext
         {
             Opened = true;
             RequestedLimit = maxAllowedSize;
-            return new MemoryStream(new byte[Size]);
+            return content ?? new MemoryStream(new byte[Size]);
         }
     }
 }
