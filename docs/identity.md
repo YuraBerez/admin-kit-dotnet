@@ -158,6 +158,35 @@ Identity bearer tokens (`AddIdentityApiEndpoints`, `BearerTokenOptions.BearerTok
 live 1 hour by default and are not checked against the stamp. JWTs that your app issues are not
 checked either. End them in `OnBlockChanged` or in your refresh flow.
 
+## Counts for dashboard widgets
+
+The store of each Identity user type also implements `IAdminUserStatsStore`. A widget reads it
+with `store as IAdminUserStatsStore`. All counts run in the database and start from the filter of
+the type.
+
+| Part (`Supported`) | Needs | Members |
+|---|---|---|
+| `Created` | `o.CreatedAt` | `CountCreatedAsync`, `CountCreatedPerDayAsync`, `LatestCreatedAsync` |
+| `LastSignIn` | `o.LastSignInAt` | `CountActiveAsync` |
+| `Blocked` | nothing | `CountBlockedAsync` |
+| `EmailConfirmation` | nothing | `CountUnconfirmedEmailAsync` |
+
+- A part without its mapping is not in `Supported`, and its members throw
+  `NotSupportedException`. The widget hides that tile. With no `LastSignInAt` mapping there are
+  no activity tiles.
+- A range is `[since, before)`: a user at `since` counts, a user at `before` does not. A user with
+  no date is never counted.
+- `CountCreatedPerDayAsync` takes 1 to 62 days. One query reads only the creation times in the
+  window and C# puts each one in its day of the time zone (memory grows with the days, not with
+  the users). No SQL time zone function is used.
+- "Blocked" is the same as the user list filter: a timed lockout after failed sign-ins is not
+  blocked. "Unconfirmed" is a user with an email that is not confirmed.
+- Add an index on the mapped date columns (and on `LockoutEnd`) for a large user table.
+- **SQLite:** SQLite stores a `DateTimeOffset` as text and cannot compare or sort it. For the date
+  columns that AdminKit reads (`CreatedAt`, `LastSignInAt` and `LockoutEnd`), map a value
+  converter, for example `DateTimeOffsetToBinaryConverter`, in `OnModelCreating`. The same holds
+  for the `created_at` sort of the user list. PostgreSQL and SQL Server need nothing.
+
 ## Callbacks and tokens
 
 - A token is only in `AdminIdentityEmailChangeContext.Token` and

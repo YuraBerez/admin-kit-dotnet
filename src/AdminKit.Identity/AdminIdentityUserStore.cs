@@ -12,7 +12,7 @@ namespace AdminKit;
 /// (docs/plans/identity.md, section 5). It holds no state: AdminKit resolves it in a new scope for
 /// every call.
 /// </summary>
-internal sealed class AdminIdentityUserStore<TUser, TKey> : IAdminUserProfileStore, IAdminUserEmailStore, IAdminUserPasswordStore, IAdminUserBlockStore
+internal sealed class AdminIdentityUserStore<TUser, TKey> : IAdminUserProfileStore, IAdminUserEmailStore, IAdminUserPasswordStore, IAdminUserBlockStore, IAdminUserStatsStore
     where TUser : IdentityUser<TKey>
     where TKey : IEquatable<TKey>
 {
@@ -28,6 +28,12 @@ internal sealed class AdminIdentityUserStore<TUser, TKey> : IAdminUserProfileSto
 
     private static readonly Expression<Func<TUser, bool>> NotBlockedPredicate =
         u => !(u.LockoutEnabled && u.LockoutEnd != null && u.LockoutEnd >= BlockedFrom);
+
+    private static readonly Expression<Func<TUser, bool>> UnconfirmedEmailPredicate =
+        u => u.Email != null && !u.EmailConfirmed;
+
+    private const int MaxStatsDays = 62;
+    private const int MaxLatest = 50;
 
     private readonly UserManager<TUser> _userManager;
     private readonly AdminIdentityTypeSettings<TUser> _settings;
@@ -98,8 +104,134 @@ internal sealed class AdminIdentityUserStore<TUser, TKey> : IAdminUserProfileSto
             }
         }
 
+        var items = Summaries(rows);
+
+        return new AdminUserList { Items = items, TotalCount = total, HasMore = hasMore };
+    }
+
+    // Stats (docs/plans/user-stats.md): every query starts from BaseQuery, so the type filter applies.
+    // A part without its mapped expression throws NotSupportedException.
+
+    public AdminUserStatsParts Supported =>
+        AdminUserStatsParts.Blocked | AdminUserStatsParts.EmailConfirmation
+        | (_settings.CreatedAtExpression is null ? AdminUserStatsParts.None : AdminUserStatsParts.Created)
+        | (_settings.LastSignInAtExpression is null ? AdminUserStatsParts.None : AdminUserStatsParts.LastSignIn);
+
+    public async Task<long> CountCreatedAsync(DateTimeOffset since, DateTimeOffset before, CancellationToken cancellationToken)
+    {
+        var created = Part(_settings.CreatedAtExpression, AdminUserStatsParts.Created);
+        cancellationToken.ThrowIfCancellationRequested();
+        return await CountAsync(BaseQuery().Where(InRange(created, since, before)), cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<long> CountActiveAsync(DateTimeOffset since, DateTimeOffset before, CancellationToken cancellationToken)
+    {
+        var lastSignIn = Part(_settings.LastSignInAtExpression, AdminUserStatsParts.LastSignIn);
+        cancellationToken.ThrowIfCancellationRequested();
+        return await CountAsync(BaseQuery().Where(InRange(lastSignIn, since, before)), cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<long> CountBlockedAsync(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return await CountAsync(BaseQuery().Where(BlockedPredicate), cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<long> CountUnconfirmedEmailAsync(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return await CountAsync(BaseQuery().Where(UnconfirmedEmailPredicate), cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<IReadOnlyList<AdminDayCount>> CountCreatedPerDayAsync(DateOnly firstDay, int days, TimeZoneInfo zone, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(zone);
+        ArgumentOutOfRangeException.ThrowIfLessThan(days, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(days, MaxStatsDays);
+        var created = Part(_settings.CreatedAtExpression, AdminUserStatsParts.Created);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        // One query projects only the creation time. C# puts each time in its day, so memory is O(days)
+        // and the SQL has no time zone function (they differ on PostgreSQL, SQL Server and SQLite).
+        var since = StartOfDay(firstDay, zone);
+        var before = StartOfDay(firstDay.AddDays(days), zone);
+        var dates = BaseQuery().Where(InRange(created, since, before)).Select(created);
+        var counts = new long[days];
+        void Add(DateTimeOffset? date)
+        {
+            if (date is { } value)
+            {
+                var index = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(value, zone).DateTime).DayNumber - firstDay.DayNumber;
+                if ((uint)index < (uint)days)
+                {
+                    counts[index]++;
+                }
+            }
+        }
+
+        if (dates.Provider is IAsyncQueryProvider)
+        {
+            await foreach (var date in dates.AsAsyncEnumerable().WithCancellation(cancellationToken).ConfigureAwait(false))
+            {
+                Add(date);
+            }
+        }
+        else
+        {
+            foreach (var date in dates)
+            {
+                Add(date);
+            }
+        }
+
+        return [.. counts.Select((count, i) => new AdminDayCount(firstDay.AddDays(i), count))];
+    }
+
+    public async Task<IReadOnlyList<AdminUserSummary>> LatestCreatedAsync(int count, CancellationToken cancellationToken)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(count, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(count, MaxLatest);
+        var created = Part(_settings.CreatedAtExpression, AdminUserStatsParts.Created);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var users = BaseQuery().Where(NotNull(created));
+        var page = Order(Order(users, created, descending: true, then: false), Member(nameof(IdentityUser.Id)), descending: true, then: true).Take(count);
+        return Summaries(await ToListAsync(page, cancellationToken).ConfigureAwait(false));
+    }
+
+    /// <summary>The mapped expression of a stats part, or <see cref="NotSupportedException"/> when the options map none.</summary>
+    private static Expression<Func<TUser, DateTimeOffset?>> Part(Expression<Func<TUser, DateTimeOffset?>>? expression, AdminUserStatsParts part) =>
+        expression ?? throw new NotSupportedException($"The stats part '{part}' is not supported: the user type has no mapped expression for it.");
+
+    /// <summary><c>since &lt;= member &amp;&amp; member &lt; before</c>; a null date is not in the range.</summary>
+    private static Expression<Func<TUser, bool>> InRange(Expression<Func<TUser, DateTimeOffset?>> member, DateTimeOffset since, DateTimeOffset before)
+    {
+        var body = Expression.AndAlso(
+            Expression.GreaterThanOrEqual(member.Body, AdminIdentityExpressions.Parameter(since, typeof(DateTimeOffset?))),
+            Expression.LessThan(member.Body, AdminIdentityExpressions.Parameter(before, typeof(DateTimeOffset?))));
+        return Expression.Lambda<Func<TUser, bool>>(body, member.Parameters);
+    }
+
+    private static Expression<Func<TUser, bool>> NotNull(Expression<Func<TUser, DateTimeOffset?>> member) =>
+        Expression.Lambda<Func<TUser, bool>>(Expression.NotEqual(member.Body, Expression.Constant(null, typeof(DateTimeOffset?))), member.Parameters);
+
+    /// <summary>The first instant of <paramref name="day"/> in <paramref name="zone"/> (the first valid time when midnight does not exist; the earlier one when it happens twice).</summary>
+    private static DateTimeOffset StartOfDay(DateOnly day, TimeZoneInfo zone)
+    {
+        var local = day.ToDateTime(TimeOnly.MinValue, DateTimeKind.Unspecified);
+        while (zone.IsInvalidTime(local))
+        {
+            local = local.AddMinutes(1);
+        }
+
+        var offset = zone.IsAmbiguousTime(local) ? zone.GetAmbiguousTimeOffsets(local).Max() : zone.GetUtcOffset(local);
+        return new DateTimeOffset(local, offset).ToUniversalTime();
+    }
+
+    private List<AdminUserSummary> Summaries(IEnumerable<TUser> users)
+    {
         var listFields = _settings.Fields.Where(f => f.Field.ShowInList).ToList();
-        var items = rows.Select(u => new AdminUserSummary
+        return [.. users.Select(u => new AdminUserSummary
         {
             Id = AdminIdentityKey<TKey>.Format(u.Id),
             DisplayName = DisplayName(u),
@@ -107,9 +239,7 @@ internal sealed class AdminIdentityUserStore<TUser, TKey> : IAdminUserProfileSto
             IsBlocked = IsBlocked(u),
             CreatedAt = _settings.CreatedAt?.Invoke(u),
             Values = listFields.ToDictionary(f => f.Field.Key, f => f.Get(u), StringComparer.Ordinal),
-        }).ToList();
-
-        return new AdminUserList { Items = items, TotalCount = total, HasMore = hasMore };
+        })];
     }
 
     public async Task<AdminUserDetails?> FindAsync(string userId, CancellationToken cancellationToken)

@@ -8,6 +8,12 @@ All notable changes are listed here. The format follows
 
 ### Added
 
+- User stats store: optional `IAdminUserStatsStore : IAdminUserStore` (`Supported` as
+  `AdminUserStatsParts`, `CountCreatedAsync`, `CountCreatedPerDayAsync` with `AdminDayCount`,
+  `CountActiveAsync`, `CountBlockedAsync`, `CountUnconfirmedEmailAsync`, `LatestCreatedAsync`) for
+  dashboard counts computed in the database. The Identity store implements it from `CreatedAt` and
+  `LastSignInAt` (a part with no mapping is not in `Supported`). On SQLite the date columns need a
+  value converter (`docs/identity.md`).
 - Dashboard widget platform (ADR-0016, `docs/dashboard.md`): `AddKeyedDashboardWidget` gives a widget a
   stable ID `<module>.<key>` and a default order and width (`AdminWidgetWidth.Third`, `TwoThirds`, `Full`).
   The host sets `Enabled`, `Order`, `Width` and `Parameters` for a widget ID with

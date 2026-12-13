@@ -19,23 +19,22 @@ interface IAdminUserStatsStore : IAdminUserStore {
 }
 ```
 An unsupported part throws `NotSupportedException`. "All time" is `from = MinValue`.
-**Identity** (`AdminKit.Identity`). `AdminIdentityUserStore<TUser>` implements it; queries start
+**Identity** (`AdminKit.Identity`). `AdminIdentityUserStore<TUser, TKey>` implements it; queries start
 from `BaseQuery()` (type filter applies).
 - `Created`: needs `CreatedAtExpression`. `LastSignIn`: new `AdminIdentityTypeSettings.LastSignInAtExpression`,
   set from the existing `options.LastSignInAt` in `AdminIdentitySetup`; the compiled func stays. No new public option.
 - `Blocked` (always): reuse `BlockedPredicate` (`LockoutEnabled && LockoutEnd >= BlockedFrom`); a timed lockout is not blocked. `EmailConfirmation` (always): `Email != null && !EmailConfirmed`.
 - Range: `from <= member && member < to` via `AdminIdentityExpressions.Parameter`; null dates not counted. Latest: `CreatedAtExpression` descending, `Take(count)`, mapping of `SearchAsync`.
 - Per day: one query projects only `CreatedAt` in `[StartOfDay(first), StartOfDay(first+days))`; C#
-  buckets with `TimeZoneInfo.ConvertTime`. No `AT TIME ZONE`, `date_trunc` or `strftime` (they
-  differ on PostgreSQL, SQL Server, SQLite). `days` 1..62; row cap 100 000, over it throws
-  `InvalidOperationException`. Days with 0 are in the result.
+  streams (`AsAsyncEnumerable`) and buckets with `TimeZoneInfo.ConvertTime`; memory is O(days), no row cap. No `AT TIME ZONE`, `date_trunc` or `strftime` (they
+  differ on PostgreSQL, SQL Server, SQLite). `days` 1..62. Days with 0 are in the result.
 **Files.** New in Abstractions: the three types above. Changed in Identity: `AdminIdentityUserStore`,
 `AdminIdentityTypeSettings`, `AdminIdentitySetup`. Also `FakeUserStore.cs` (stats fake), `docs/identity.md`,
 `docs/dashboard.md`, `CHANGELOG.md`. No migration; docs advise an index on the date columns.
 **Tests** (`tests/AdminKit.Identity.Tests/StatsTests.cs`). Edges (row at `from` counts, at `to`
 not); null dates; type filter; `Supported` per option mix; per-day buckets in `Europe/Kyiv` across
-DST and in UTC; cap error; latest order. Same suite on PostgreSQL (existing fixture), SQLite
-(in-memory) and SQL Server (container). If SQLite cannot compare `DateTimeOffset`, use UTC ticks there.
-**Open questions.** 1) Per-day by C# bucketing with a row cap, or 30 `COUNT` queries? 2) Stats
+DST and in UTC; latest order. Same suite on PostgreSQL (existing fixture), SQLite
+(in-memory) and SQL Server (container). SQLite cannot compare `DateTimeOffset` as text (and UTC ticks do not translate either), so the SQLite model maps a value converter; documented in `docs/identity.md`.
+**Open questions.** 1) Per-day by streamed C# bucketing, or 30 `COUNT` queries? 2) Stats
 without an `AdminUserCapabilities` flag: OK? 3) "Active" means last sign-in only; no
 `LastSignInAt` mapping means no activity tiles.
