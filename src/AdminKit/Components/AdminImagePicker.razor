@@ -1,0 +1,138 @@
+@using System.Globalization
+@using Microsoft.AspNetCore.Components
+@using Microsoft.Extensions.Localization
+@namespace AdminKit.Components
+@inject IStringLocalizer<AdminKitStrings> L
+@* One image with a preview. The preview is a data: URL that the circuit holds for a file of at most
+   1 MiB; it is never uploaded and is dropped on Remove. A larger file shows its name only. The preview
+   type comes from the first bytes of the file, not from the browser (ADR-0015). *@
+<div class="adminkit-image-picker">
+  <AdminFileInput @ref="_input" Multiple="false" Accept="@Accept" MaxFileSize="@MaxFileSize" Disabled="@Disabled"
+                  DropText="@DropText" HintText="@HintText" OnFiles="SelectedAsync" OnRejected="OnRejected" />
+  @if (Value is { } file)
+  {
+    <div class="adminkit-image-picker-current adminkit-row">
+      @if (_preview is not null)
+      {
+        <img class="adminkit-image-picker-preview" src="@_preview" alt="@L["ImagePreviewAlt", file.Name]" />
+      }
+      <span class="adminkit-image-picker-name">@file.Name (@AdminFileSize.Format(file.Size))</span>
+      <AdminButton Kind="AdminButtonKind.Quiet" OnClick="RemoveAsync" Disabled="@Disabled" aria-label="@L["ImageRemoveLabel", file.Name]">@L["ImageRemove"]</AdminButton>
+    </div>
+  }
+</div>
+
+@code {
+    private const long PreviewLimit = 1024 * 1024;
+
+    private AdminFileInput? _input;
+    private string? _preview;
+    private int _version;
+
+    /// <summary>The selected image. Set it to null to clear the picker.</summary>
+    [Parameter]
+    public AdminSelectedFile? Value { get; set; }
+
+    /// <summary>Called when the admin selects or removes an image.</summary>
+    [Parameter]
+    public EventCallback<AdminSelectedFile?> ValueChanged { get; set; }
+
+    /// <summary>The allowed types, as in <see cref="AdminFileInput.Accept"/>. The default is PNG, JPEG and WebP.</summary>
+    [Parameter]
+    public string Accept { get; set; } = "image/png,image/jpeg,image/webp";
+
+    /// <summary>The largest file in bytes. The default is 5 MiB.</summary>
+    [Parameter]
+    public long MaxFileSize { get; set; } = 5 * 1024 * 1024;
+
+    /// <summary>The largest file that gets a preview. The default and the maximum are 1 MiB.</summary>
+    [Parameter]
+    public long PreviewMaxBytes { get; set; } = PreviewLimit;
+
+    /// <summary>Called when the file is not accepted, as <see cref="AdminFileInput.OnRejected"/>.</summary>
+    [Parameter]
+    public EventCallback<IReadOnlyList<AdminFileRejection>> OnRejected { get; set; }
+
+    /// <summary>True to disable the picker.</summary>
+    [Parameter]
+    public bool Disabled { get; set; }
+
+    /// <summary>The text of the zone. Without a value a default text shows.</summary>
+    [Parameter]
+    public string? DropText { get; set; }
+
+    /// <summary>The text under the zone. Without a value the limits show.</summary>
+    [Parameter]
+    public string? HintText { get; set; }
+
+    protected override void OnParametersSet()
+    {
+        if (Value is null)
+        {
+            _preview = null;
+        }
+    }
+
+    private async Task SelectedAsync(IReadOnlyList<AdminSelectedFile> files)
+    {
+        if (files.Count == 0)
+        {
+            return;
+        }
+
+        var file = files[0];
+        var version = ++_version;
+        Value = file;
+        _preview = null;
+        await ValueChanged.InvokeAsync(file);
+        var preview = await BuildPreviewAsync(file);
+        if (version == _version)
+        {
+            _preview = preview;
+        }
+    }
+
+    private async Task RemoveAsync()
+    {
+        _version++;
+        Value = null;
+        _preview = null;
+        _input?.Reset();
+        await ValueChanged.InvokeAsync(null);
+    }
+
+    private async Task<string?> BuildPreviewAsync(AdminSelectedFile file)
+    {
+        var limit = Math.Min(PreviewMaxBytes, PreviewLimit);
+        if (file.Size <= 0 || file.Size > limit)
+        {
+            return null;
+        }
+
+        try
+        {
+            await using var stream = await file.OpenAsync();
+            // The browser-reported size can be wrong: read at most limit + 1 bytes, and show no preview for more.
+            var bytes = new byte[limit + 1];
+            var read = 0;
+            int n;
+            while (read < bytes.Length && (n = await stream.ReadAsync(bytes.AsMemory(read))) > 0)
+            {
+                read += n;
+            }
+
+            if (read > limit)
+            {
+                return null;
+            }
+
+            bytes = bytes[..read];
+            var type = ImageSignature.Detect(bytes);
+            return type is null ? null : "data:" + type + ";base64," + Convert.ToBase64String(bytes);
+        }
+        catch (IOException)
+        {
+            return null;
+        }
+    }
+}

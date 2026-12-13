@@ -146,7 +146,7 @@ public sealed class FlagsPageTypeTests : BunitContext, IAsyncLifetime
         page.Find(".adminkit-flags-json textarea").Input("{ \"a\": ");
 
         Assert.Contains("The JSON is not valid", page.Find(".adminkit-flags-json").TextContent, StringComparison.Ordinal);
-        Assert.Contains("monospace", page.Find(".adminkit-flags-json").OuterHtml, StringComparison.Ordinal);
+        Assert.Contains("adminkit-mono", page.Find(".adminkit-flags-json").OuterHtml, StringComparison.Ordinal);
         Assert.True(SaveDisabled(page));
         page.Find(".adminkit-flags-json textarea").Input("{ \"a\": [1, 2] }");
         Save(page);

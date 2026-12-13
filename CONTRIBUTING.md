@@ -57,8 +57,8 @@ generated, and each provider has its own.
 
 A shipped migration never changes. The unit tests fail when the model of a provider has changes
 without a migration, when a migration is public, or when the PostgreSQL migrations no longer give
-the script of 0.4.0 (`tests/AdminKit.Tests/Data/PostgreSqlMigrations-0.4.0.sql`; a new PostgreSQL
-migration adds to the end of it).
+the script of 0.4.0 (`tests/AdminKit.Tests/Data/PostgreSqlMigrations-0.4.0.sql`; the test generates
+the script only up to the last 0.4.0 migration, so a new migration does not change that file).
 
 ## Rules
 

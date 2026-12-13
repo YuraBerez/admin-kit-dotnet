@@ -118,6 +118,7 @@ public static class AdminKitServiceCollectionExtensions
         services.AddMemoryCache();
         services.AddSingleton<AdminWidgetCache>();
         services.AddScoped<AdminDashboardTimeZone>();
+        services.AddScoped<IAdminDashboardPreferences, AdminDashboardPreferences>();
         services.AddScoped<AdminHealthReader>();
         services.AddScoped<AdminActionRunner>();
         services.AddScoped(sp => new AdminToast(sp.GetRequiredService<MudBlazor.ISnackbar>(), sp.GetRequiredService<IStringLocalizer<AdminKitStrings>>()));

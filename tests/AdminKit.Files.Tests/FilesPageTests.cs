@@ -76,8 +76,8 @@ public sealed class FilesPageTests : BunitContext, IDisposable
 
         Assert.Contains("No files yet.", page.Find(".adminkit-files-empty").TextContent, StringComparison.Ordinal);
         Assert.Contains("Files are public", page.Find(".adminkit-files-banner").TextContent, StringComparison.Ordinal);
-        Assert.Contains("Up to 25 MB", page.Find(".adminkit-files-limits").TextContent, StringComparison.Ordinal);
-        Assert.NotNull(page.Find(".adminkit-files-input"));
+        Assert.Contains("Up to 25 MB", page.Find(".adminkit-dropzone-hint").TextContent, StringComparison.Ordinal);
+        Assert.NotNull(page.Find(".adminkit-dropzone-input"));
         Assert.Empty(page.FindAll(".adminkit-files-loading"));
     }
 
@@ -188,8 +188,8 @@ public sealed class FilesPageTests : BunitContext, IDisposable
 
         var page = RenderPage();
 
-        Assert.Empty(page.FindAll(".adminkit-files-input"));
-        Assert.Empty(page.FindAll(".adminkit-files-new-folder"));
+        Assert.Empty(page.FindAll(".adminkit-dropzone-input"));
+        Assert.DoesNotContain(page.FindAll("button"), b => b.TextContent.Contains("New folder", StringComparison.Ordinal));
         Assert.Empty(page.FindAll(".adminkit-files-delete-button"));
         Assert.NotEmpty(page.FindAll(".adminkit-files-copy-button"));
     }
@@ -366,7 +366,7 @@ public sealed class FilesPageTests : BunitContext, IDisposable
         var page = RenderPage();
 
         Assert.All(page.FindAll("button.mud-icon-button"), b => Assert.False(string.IsNullOrWhiteSpace(b.GetAttribute("aria-label"))));
-        Assert.False(string.IsNullOrWhiteSpace(page.Find(".adminkit-files-input").GetAttribute("aria-label")));
+        Assert.False(string.IsNullOrWhiteSpace(page.Find(".adminkit-dropzone-input").GetAttribute("aria-label")));
     }
 
     [Fact]
@@ -374,7 +374,7 @@ public sealed class FilesPageTests : BunitContext, IDisposable
     {
         var page = RenderPage();
 
-        var input = page.Find(".adminkit-files-input");
+        var input = page.Find(".adminkit-dropzone-input");
         Assert.True(input.HasAttribute("multiple"));
         var accept = input.GetAttribute("accept")!;
         Assert.Contains(".png", accept, StringComparison.Ordinal);
@@ -406,16 +406,16 @@ public sealed class FilesPageTests : BunitContext, IDisposable
     public void An_upload_permission_removed_while_the_page_is_open_shows_the_text_for_a_folder_and_for_a_file()
     {
         var page = RenderPage();
-        page.Find(".adminkit-files-new-folder").Click();
+        page.FindAll("button").Single(b => b.TextContent.Contains("New folder", StringComparison.Ordinal)).Click();
         page.Find(".adminkit-files-folder-name input").Input("docs");
         _access.Revoke(FilesPermissions.Upload);
 
-        page.Find(".adminkit-files-folder-create").Click();
+        page.Find(".adminkit-form-actions .adminkit-button-primary").Click();
 
         page.WaitForAssertion(() =>
         {
             Assert.Contains("You do not have permission for this action.", page.Find(".adminkit-files-error").TextContent, StringComparison.Ordinal);
-            Assert.Empty(page.FindAll(".adminkit-files-input"));
+            Assert.Empty(page.FindAll(".adminkit-dropzone-input"));
         });
         Assert.Empty(_store.Folders);
     }

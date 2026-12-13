@@ -1,4 +1,5 @@
 using System.Globalization;
+using AdminKit.Components;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.JSInterop;
@@ -23,7 +24,8 @@ public sealed partial class FilesPage
     private string? _copyField;
     private string _folderName = string.Empty;
     private int _skipped;
-    private int _inputKey;
+    private AdminFileInput? _picker;
+    private IReadOnlyList<AdminFileRejection> _rejected = [];
     private bool _loading = true;
     private bool _canRetry;
     private bool _canUpload;
@@ -220,26 +222,44 @@ public sealed partial class FilesPage
         }
     }
 
-    private async Task OnFilesAsync(InputFileChangeEventArgs e)
+    private void OnRejected(IReadOnlyList<AdminFileRejection> rejected) => _rejected = rejected;
+
+    private async Task OnFilesAsync(IReadOnlyList<AdminSelectedFile> accepted)
     {
+        var rejected = _rejected;
+        _rejected = [];
         if (_uploading)
         {
             return;
         }
 
         _error = null;
-        var selected = e.GetMultipleFiles(Math.Max(e.FileCount, 1));
         _rows.Clear();
-        foreach (var file in selected.Select((f, i) => (File: f, Index: i)))
+        foreach (var item in rejected)
         {
-            _rows.Add(new UploadRow(file.File.Name) { File = file.File, TooMany = file.Index >= Files.Settings.MaxFilesPerUpload });
+            _rows.Add(new UploadRow(item.Name)
+            {
+                Status = UploadStatus.Failed,
+                Failure = item.Reason switch
+                {
+                    AdminFileRejectionReason.TooLarge => FilesError.TooLarge,
+                    AdminFileRejectionReason.WrongType => FilesError.TypeNotAllowed,
+                    _ => null,
+                },
+                TooMany = item.Reason == AdminFileRejectionReason.TooMany,
+            });
+        }
+
+        foreach (var file in accepted)
+        {
+            _rows.Add(new UploadRow(file.Name) { File = file });
         }
 
         _uploading = true;
         _batch = CancellationTokenSource.CreateLinkedTokenSource(_disposed.Token);
         try
         {
-            foreach (var row in _rows.Where(r => !r.TooMany))
+            foreach (var row in _rows.Where(r => r.File is not null))
             {
                 await UploadRowAsync(row, _batch.Token);
             }
@@ -247,7 +267,7 @@ public sealed partial class FilesPage
         finally
         {
             _uploading = false;
-            _inputKey++;
+            _picker?.Reset();
             _batch.Dispose();
             _batch = null;
         }
@@ -277,7 +297,7 @@ public sealed partial class FilesPage
         });
         try
         {
-            var result = await Files.UploadAsync(_folder, row.Name, () => row.File.OpenReadStream(Files.Settings.MaxFileSize, cancellationToken), progress, cancellationToken);
+            var result = await Files.UploadAsync(_folder, row.Name, () => Open(row.File, cancellationToken), progress, cancellationToken);
             row.Status = UploadStatus.Saved;
             row.SavedName = result.Path.Name;
             row.Url = result.Url;
@@ -299,6 +319,10 @@ public sealed partial class FilesPage
 
         StateHasChanged();
     }
+
+    // The kit opens a file in a task that is already complete (Blazor opens the stream at once), and the
+    // service takes a synchronous opener, so this wait never blocks.
+    private static Stream Open(AdminSelectedFile file, CancellationToken cancellationToken) => file.OpenAsync(cancellationToken).GetAwaiter().GetResult();
 
     private void CancelUploads() => _batch?.Cancel();
 
@@ -354,7 +378,7 @@ public sealed partial class FilesPage
 
     private string StatusText(UploadRow row) => row.Status switch
     {
-        UploadStatus.Queued when row.TooMany => L["FilesErrTooMany"],
+        UploadStatus.Failed when row.TooMany => L["FilesErrTooMany"],
         UploadStatus.Queued => L["FilesQueued"],
         UploadStatus.Uploading => L["FilesUploadingPercent", row.Percent],
         UploadStatus.Saved => L["FilesSavedAs", row.SavedName ?? string.Empty],
@@ -391,7 +415,7 @@ public sealed partial class FilesPage
     {
         public string Name { get; } = name;
 
-        public IBrowserFile? File { get; init; }
+        public AdminSelectedFile? File { get; init; }
 
         public UploadStatus Status { get; set; } = UploadStatus.Queued;
 
