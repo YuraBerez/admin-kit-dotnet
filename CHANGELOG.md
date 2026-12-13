@@ -8,6 +8,11 @@ All notable changes are listed here. The format follows
 
 ### Added
 
+- Dashboard layout of one admin (ADR-0017, `docs/dashboard.md`): a "Customize" button opens an edit mode
+  where the admin shows or hides each widget and moves it up or down, then saves, cancels or resets to
+  the default layout. The layout is personal, is not in the audit log and never adds a widget that the
+  host disabled or that the admin may not see. New table `dashboard_layout` (one migration for each
+  provider). No public API.
 - Form kit (ADR-0015 addendum, `docs/ui-kit.md`): `AdminFormSection` (title, help, one or two columns,
   footer), `AdminFormActions` (primary and cancel buttons, `Busy`, `DisabledReason` linked with
   `aria-describedby`, optional sticky bar), `AdminFileInput` (drop zone over a native input, limits for

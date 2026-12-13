@@ -1,4 +1,5 @@
 using System.Reflection;
+using AdminKit.Data;
 using AdminKit.Modules;
 using Microsoft.AspNetCore.Components;
 
@@ -37,6 +38,27 @@ internal static class AdminDashboardLayout
         // A stable sort: the catalog order (order, title, module) stays for equal values.
         return [.. items.OrderBy(i => i.Order).Select(i => i.Item)];
     }
+
+    /// <summary>
+    /// Applies the admin layer to the widgets that the host left enabled and the admin may see (ADR-0017):
+    /// rows of other widgets are ignored; widgets with a position come first, sorted by it; the others
+    /// keep the host order after them. Every widget is in the result; <c>Hidden</c> is the admin choice.
+    /// </summary>
+    public static List<(AdminDashboardItem Item, bool Hidden)> Order(IReadOnlyList<AdminDashboardItem> visible, IReadOnlyList<AdminDashboardPreference> rows)
+    {
+        ArgumentNullException.ThrowIfNull(visible);
+        ArgumentNullException.ThrowIfNull(rows);
+        var byId = rows.ToDictionary(r => r.WidgetId, StringComparer.Ordinal);
+        return [.. visible
+            .Select(item => (Item: item, Row: byId.GetValueOrDefault(item.Entry.Id)))
+            .OrderBy(x => x.Row?.Position is null ? 1 : 0)
+            .ThenBy(x => x.Row?.Position ?? 0)
+            .Select(x => (x.Item, x.Row?.Hidden ?? false))];
+    }
+
+    /// <summary>The widgets that the admin did not hide, in the order of <see cref="Order"/>.</summary>
+    public static List<AdminDashboardItem> Merge(IReadOnlyList<AdminDashboardItem> visible, IReadOnlyList<AdminDashboardPreference> rows) =>
+        [.. Order(visible, rows).Where(x => !x.Hidden).Select(x => x.Item)];
 
     /// <summary>The problems of the dashboard options: they stop the start.</summary>
     public static IEnumerable<string> Validate(AdminDashboardOptions options, AdminModuleCatalog catalog)

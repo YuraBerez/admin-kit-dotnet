@@ -20,6 +20,24 @@ adds widgets and builds them from the shared tiles. The decision is in
   (1 column), `TwoThirds` (2 columns, the default) or `Full` (3 columns).
 - Widgets sort by order (lower first), then by title.
 
+## The layout of one admin
+
+Each admin can change the dashboard for themselves. The **Customize** button opens an edit mode
+with a list of the widgets that the admin may see. The buttons next to each widget show or hide it
+and move it up or down. **Save** stores the layout, **Cancel** drops the changes and **Reset to
+default** deletes the layout of the admin, after a confirm dialog. The decision is in
+[ADR-0017](adr/0017-dashboard-admin-layout.md).
+
+- The host options stay the base layer. A widget that the host disabled never shows, and the admin
+  layer never adds a widget.
+- A widget that the admin hid is dimmed in the edit list, so it can come back. When the admin hid
+  every widget, the page says so and has a button to open the edit mode.
+- A new widget that the host or a module adds shows last, until the admin moves it.
+- When an admin loses the permission of a widget, the widget disappears at once. The stored choice
+  stays and applies again when the permission returns.
+- The layout is a personal view setting. A change is not written to the audit log. A host has no API
+  to read or set it. Rows are in the table `dashboard_layout` and are deleted with the admin.
+
 ## Configure the built-in widgets
 
 Set the widgets by ID in `AddAdminKit`:

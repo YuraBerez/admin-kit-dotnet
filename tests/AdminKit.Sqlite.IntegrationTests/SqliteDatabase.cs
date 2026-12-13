@@ -44,3 +44,5 @@ public sealed class SqliteErrorTests(SqliteDatabase database) : ErrorSuite(datab
 public sealed class SqliteSearchTests(SqliteDatabase database) : SearchSuite(database), IClassFixture<SqliteDatabase>;
 
 public sealed class SqliteFeatureFlagTests(SqliteDatabase database) : FeatureFlagSuite(database), IClassFixture<SqliteDatabase>;
+
+public sealed class SqliteDashboardLayoutTests(SqliteDatabase database) : DashboardLayoutSuite(database), IClassFixture<SqliteDatabase>;
