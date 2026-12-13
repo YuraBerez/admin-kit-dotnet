@@ -38,6 +38,8 @@ public abstract class ShellTestContext : BunitContext, IAsyncLifetime
         Services.AddSingleton<AdminPermissionsChanged>();
         Services.AddScoped<AdminPageCheck>();
         Services.AddScoped<AdminDashboardTimeZone>();
+        Services.AddSingleton(Preferences);
+        Services.AddSingleton<IAdminDashboardPreferences>(Preferences);
         Services.AddScoped<AdminContext>();
         Services.AddScoped<IAdminContext>(sp => sp.GetRequiredService<AdminContext>());
         Services.AddScoped<AdminAuthorization>();
@@ -57,6 +59,9 @@ public abstract class ShellTestContext : BunitContext, IAsyncLifetime
     internal AdminAuthenticationState AdminState { get; } = new();
 
     internal FakeGrantStore Grants { get; } = new();
+
+    /// <summary>The own dashboard layout of the admin, in memory.</summary>
+    internal FakeDashboardPreferences Preferences { get; } = new();
 
     internal AdminCircuitSession Session { get; } = new();
 

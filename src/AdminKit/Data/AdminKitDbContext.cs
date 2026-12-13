@@ -43,6 +43,8 @@ internal sealed class AdminKitDbContext(DbContextOptions<AdminKitDbContext> opti
 
     public DbSet<AdminFeatureFlagOverride> FeatureFlagOverrides => Set<AdminFeatureFlagOverride>();
 
+    public DbSet<AdminDashboardPreference> DashboardPreferences => Set<AdminDashboardPreference>();
+
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
         ArgumentNullException.ThrowIfNull(configurationBuilder);
@@ -138,6 +140,14 @@ internal sealed class AdminKitDbContext(DbContextOptions<AdminKitDbContext> opti
             key.ToTable("data_protection_keys");
             key.HasKey(k => k.Id);
             key.Property(k => k.Id).ValueGeneratedOnAdd();
+        });
+
+        modelBuilder.Entity<AdminDashboardPreference>(preference =>
+        {
+            preference.ToTable("dashboard_layout");
+            preference.HasKey(p => new { p.AdminId, p.WidgetId });
+            preference.Property(p => p.WidgetId).HasMaxLength(AdminDashboardPreference.WidgetIdMaxLength);
+            preference.HasOne<AdminAccount>().WithMany().HasForeignKey(p => p.AdminId).OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<AdminAuditEntryRow>(ConfigureAudit);

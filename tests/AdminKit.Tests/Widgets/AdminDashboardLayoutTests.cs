@@ -1,4 +1,5 @@
 using AdminKit.Authorization;
+using AdminKit.Data;
 using AdminKit.Modules;
 using AdminKit.Tests.Authorization;
 using AdminKit.Tests.Modules;
@@ -129,5 +130,60 @@ public sealed class AdminDashboardLayoutTests
 
         Assert.Empty(catalog.Errors);
         Assert.Equal(["one.total", "two.total"], catalog.Widgets.Select(w => w.Id).Order(StringComparer.Ordinal));
+    }
+
+    private static List<AdminDashboardItem> Visible() => AdminDashboardLayout.Arrange(Catalog().Widgets, new AdminDashboardOptions());
+
+    private static AdminDashboardPreference Row(string id, bool hidden = false, int? position = null) =>
+        new() { AdminId = Guid.Empty, WidgetId = id, Hidden = hidden, Position = position };
+
+    [Fact]
+    public void Without_rows_the_host_layout_stays()
+    {
+        Assert.Equal(["test.stock", "test.sales", "test.2"], AdminDashboardLayout.Merge(Visible(), []).Select(i => i.Entry.Id));
+    }
+
+    [Fact]
+    public void A_hidden_widget_goes_and_a_position_moves_a_widget_before_the_others()
+    {
+        var merged = AdminDashboardLayout.Merge(Visible(), [Row("test.sales", hidden: true, position: 0), Row("test.2", position: 1)]);
+
+        // test.2 has a place; test.stock has none and keeps the host order after it.
+        Assert.Equal(["test.2", "test.stock"], merged.Select(i => i.Entry.Id));
+    }
+
+    [Fact]
+    public void A_new_host_widget_without_a_row_shows_last()
+    {
+        var merged = AdminDashboardLayout.Merge(Visible(), [Row("test.2", position: 0), Row("test.stock", position: 1)]);
+
+        Assert.Equal(["test.2", "test.stock", "test.sales"], merged.Select(i => i.Entry.Id));
+    }
+
+    [Fact]
+    public void Rows_of_unknown_and_forbidden_widgets_are_ignored()
+    {
+        var allowed = Visible().Where(i => i.Entry.Id != "test.sales").ToList();
+
+        var merged = AdminDashboardLayout.Merge(allowed, [Row("test.sales", position: 0), Row("gone.1", position: 0), Row("test.stock", hidden: true)]);
+
+        Assert.Equal(["test.2"], merged.Select(i => i.Entry.Id));
+    }
+
+    [Fact]
+    public void A_widget_that_the_host_disabled_stays_off_whatever_the_rows_say()
+    {
+        var options = new AdminDashboardOptions().Widget("test.stock", w => w.Enabled = false);
+        var visible = AdminDashboardLayout.Arrange(Catalog().Widgets, options);
+
+        Assert.DoesNotContain(AdminDashboardLayout.Merge(visible, [Row("test.stock", position: 0)]), i => i.Entry.Id == "test.stock");
+    }
+
+    [Fact]
+    public void Order_lists_the_hidden_widgets_too()
+    {
+        var ordered = AdminDashboardLayout.Order(Visible(), [Row("test.sales", hidden: true, position: 0)]);
+
+        Assert.Equal([("test.sales", true), ("test.stock", false), ("test.2", false)], ordered.Select(o => (o.Item.Entry.Id, o.Hidden)));
     }
 }

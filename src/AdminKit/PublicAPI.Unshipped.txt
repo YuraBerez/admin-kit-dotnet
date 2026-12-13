@@ -113,3 +113,4 @@ AdminKit.Components.AdminTrendPoint.Value.get -> decimal
 ~override AdminKit.Components.AdminStatTile.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
 ~override AdminKit.Components.AdminTrendChart.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
 override AdminKit.Components.AdminTrendChart.OnParametersSet() -> void
+override AdminKit.Shell.Dashboard.OnAfterRenderAsync(bool firstRender) -> System.Threading.Tasks.Task!

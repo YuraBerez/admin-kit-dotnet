@@ -21,3 +21,4 @@ One file per decision: `NNNN-short-title.md`, numbered in order. Copy
 | [0014](0014-feature-flags-module.md) | Feature flags module: declared keys, an override table and a polling configuration source | ACCEPTED |
 | [0015](0015-ui-kit-wrappers.md) | UI kit wrappers: confirm dialog, toast, state view and button | ACCEPTED |
 | [0016](0016-dashboard-widgets.md) | Dashboard widgets: stable keys, host settings, building blocks | ACCEPTED |
+| [0017](0017-dashboard-admin-layout.md) | Dashboard layout of one admin | ACCEPTED |
