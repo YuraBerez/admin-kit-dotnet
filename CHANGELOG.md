@@ -20,6 +20,9 @@ All notable changes are listed here. The format follows
   log), a "Try again" button and a link to the dashboard. The exception text is not shown.
 - Buttons: the label of each filled button keeps 4.5:1 contrast on hover in light and dark mode,
   and a disabled button has a muted fill, a dashed border and the not-allowed cursor.
+- MudBlazor 9.15.0 (was 9.14.0). Dependabot no longer changes the `StoreBilling.Entitlements` and
+  `AWSSDK.S3` ranges (ADR-0008: the lower bound is the oldest supported version) and keeps `Microsoft.Bcl.*`
+  on major 10.
 
 ## [0.5.2] - 2026-12-11
 
