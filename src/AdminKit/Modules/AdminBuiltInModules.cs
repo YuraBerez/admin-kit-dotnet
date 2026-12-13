@@ -111,7 +111,7 @@ internal static class AdminBuiltInModules
         public void Configure(IAdminModuleBuilder module)
         {
             module.UseStrings<AdminKitStrings>();
-            module.AddPermission(AdminKitPermissions.SystemHealth, "PermissionSystemHealth", AdminBuiltInRoles.Admin);
+            module.AddPermission(AdminKitPermissions.SystemHealth, "PermissionSystemHealth", AdminBuiltInRoles.Admin, sensitive: true);
             module.AddKeyedDashboardWidget<SystemHealthWidget>("health", "WidgetSystemHealth", AdminKitPermissions.SystemHealth, order: 1000, width: AdminWidgetWidth.TwoThirds);
         }
     }

@@ -17,7 +17,7 @@ public sealed class SystemHealthWidgetTests : ShellTestContext
 
     public SystemHealthWidgetTests()
     {
-        AdminState.Set(Principals.Admin(_admin));
+        AdminState.Set(Principals.Admin(_admin, mfa: true));
         Grants.Custom(_admin, AdminKitPermissions.SystemHealth);
         Services.AddSingleton<IMemoryCache>(_memory);
         Services.AddSingleton<AdminWidgetCache>();
@@ -141,6 +141,23 @@ public sealed class SystemHealthWidgetTests : ShellTestContext
             return HealthCheckResult.Healthy();
         }));
         AdminState.Set(Principals.Admin(Guid.NewGuid()));
+        var reader = Services.GetRequiredService<AdminHealthReader>();
+
+        await Assert.ThrowsAsync<AdminForbiddenException>(() => reader.ReadAsync("system.health"));
+
+        Assert.Equal(0, runs);
+    }
+
+    [Fact]
+    public async Task Without_an_MFA_session_nothing_runs()
+    {
+        var runs = 0;
+        UseChecks(b => b.AddCheck("counter", () =>
+        {
+            Interlocked.Increment(ref runs);
+            return HealthCheckResult.Healthy();
+        }));
+        AdminState.Set(Principals.Admin(_admin));
         var reader = Services.GetRequiredService<AdminHealthReader>();
 
         await Assert.ThrowsAsync<AdminForbiddenException>(() => reader.ReadAsync("system.health"));

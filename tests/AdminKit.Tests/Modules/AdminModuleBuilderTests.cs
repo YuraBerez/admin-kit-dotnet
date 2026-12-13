@@ -149,7 +149,7 @@ public sealed class AdminModuleBuilderTests
                 new AdminPermissionDefinition(AdminKitPermissions.AdminsManage, "admins", "PermissionAdminsManage", Sensitive: true, SuperAdminOnly: true),
                 new AdminPermissionDefinition(AdminKitPermissions.SettingsManage, "settings", "PermissionSettingsManage", Sensitive: true, SuperAdminOnly: true),
                 new AdminPermissionDefinition(AdminKitPermissions.AuditRead, "audit", "PermissionAuditRead", AdminBuiltInRoles.Admin, Sensitive: true),
-                new AdminPermissionDefinition(AdminKitPermissions.SystemHealth, "system", "PermissionSystemHealth", AdminBuiltInRoles.Admin),
+                new AdminPermissionDefinition(AdminKitPermissions.SystemHealth, "system", "PermissionSystemHealth", AdminBuiltInRoles.Admin, Sensitive: true),
             ],
             AdminBuiltInModules.Permissions);
 

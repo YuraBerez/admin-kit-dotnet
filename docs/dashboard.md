@@ -65,7 +65,7 @@ the host left enabled.
 
 | ID | Permission | Shows |
 |---|---|---|
-| `system.health` | `system.health` (granted to Admin, not sensitive) | The health checks of the host and the AdminKit version. |
+| `system.health` | `system.health` (granted to Admin, sensitive: an MFA session) | The health checks of the host and the AdminKit version. |
 
 Each built-in widget is a keyed widget, so a host configures it with `o.Dashboard.Widget(id, ...)`
 like its own widgets, for example `w.Enabled = false` or `w.Width = AdminWidgetWidth.Full`.

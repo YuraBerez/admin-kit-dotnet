@@ -30,6 +30,42 @@ public sealed class HealthWidgetTests(PostgresFixture postgres) : IClassFixture<
         }
         """;
 
+    // The contrast of each status label (healthy, degraded, unhealthy) against the first opaque background above it.
+    private const string ContrastProbe = """
+        () => {
+          // A canvas turns any computed colour (rgb() or color(srgb ...) of color-mix) into 0-255 channels and alpha.
+          const canvas = document.createElement('canvas');
+          canvas.width = canvas.height = 1;
+          const context = canvas.getContext('2d', { willReadFrequently: true });
+          const parse = c => {
+            context.clearRect(0, 0, 1, 1);
+            context.fillStyle = '#000';
+            context.fillStyle = c;
+            context.fillRect(0, 0, 1, 1);
+            const d = context.getImageData(0, 0, 1, 1).data;
+            return [d[0], d[1], d[2], d[3] / 255];
+          };
+          const lum = ([r, g, b]) => {
+            const f = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+            return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
+          };
+          const background = el => {
+            for (let e = el; e; e = e.parentElement) {
+              const c = parse(getComputedStyle(e).backgroundColor);
+              if (c[3] > 0.99) return c;
+            }
+            return [255, 255, 255];
+          };
+          const ratio = el => {
+            const back = background(el), fore = parse(getComputedStyle(el).color);
+            const mixed = [0, 1, 2].map(i => fore[i] * fore[3] + back[i] * (1 - fore[3]));
+            const a = lum(mixed), b = lum(back);
+            return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+          };
+          return [...document.querySelectorAll('.adminkit-health-status')].map(x => ratio(x));
+        }
+        """;
+
     [Fact]
     public async Task The_widget_loads_after_the_page_shows_every_check_and_fits_both_widths()
     {
@@ -69,6 +105,16 @@ public sealed class HealthWidgetTests(PostgresFixture postgres) : IClassFixture<
             Assert.True(probe.Overflow <= 0, $"{width}px: horizontal overflow of {probe.Overflow} px");
             Assert.True(probe.Inside, $"{width}px: the widget is outside the viewport");
             Assert.True(probe.StatusBorder > 0, $"{width}px: the status has no border");
+        }
+
+        foreach (var scheme in new[] { ColorScheme.Light, ColorScheme.Dark })
+        {
+            await page.EmulateMediaAsync(new PageEmulateMediaOptions { ColorScheme = scheme });
+            await page.GotoAsync(browser.Origin + "/admin/");
+            await page.Locator("[data-adminkit-health='slow']").WaitForAsync(new LocatorWaitForOptions { Timeout = 30000 });
+            var ratios = await page.EvaluateAsync<double[]>(ContrastProbe);
+            Assert.NotEmpty(ratios);
+            Assert.All(ratios, r => Assert.True(r >= 4.5, $"{scheme}: a status label has contrast {r:F2}:1, under 4.5:1"));
         }
     }
 

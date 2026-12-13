@@ -19,9 +19,9 @@ public sealed class AdminPermissionRegistryTests
         var audit = registry.Find("audit.read")!;
         Assert.Equal(("audit", AdminBuiltInRoles.Admin, true, false), (audit.ModuleId, audit.GrantTo, audit.Sensitive, audit.SuperAdminOnly));
 
-        // The health widget: Admin sees it; the check names and descriptions are not personal data, so no MFA.
+        // The health widget: Admin sees it, with an MFA session: the check names and descriptions can show the internal setup of the host.
         var health = registry.Find("system.health")!;
-        Assert.Equal(("system", AdminBuiltInRoles.Admin, false, false), (health.ModuleId, health.GrantTo, health.Sensitive, health.SuperAdminOnly));
+        Assert.Equal(("system", AdminBuiltInRoles.Admin, true, false), (health.ModuleId, health.GrantTo, health.Sensitive, health.SuperAdminOnly));
     }
 
     [Fact]
