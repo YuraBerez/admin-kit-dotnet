@@ -14,4 +14,7 @@ internal static class AdminKitPermissions
 
     /// <summary>Read the audit log: granted to Admin, not to Manager (decision Q4); sensitive, because entries hold IP addresses and personal data.</summary>
     public const string AuditRead = "audit.read";
+
+    /// <summary>See the health checks of the host and the AdminKit version on the dashboard: granted to Admin; check names and descriptions can show the infrastructure.</summary>
+    public const string SystemHealth = "system.health";
 }

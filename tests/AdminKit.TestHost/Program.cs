@@ -16,6 +16,7 @@ using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.IdentityModel.Tokens;
 using Npgsql;
 using StoreBilling;
@@ -37,6 +38,8 @@ namespace AdminKit.TestHost;
 /// (the entities <c>product</c> and <c>ledger_entry</c> of <see cref="TestShop"/>; the host creates and
 /// seeds their tables in the schema <c>app</c>; <c>AdminKit:EntityDelaySeconds</c> delays every ledger
 /// query and <c>AdminKit:EntityTimeoutSeconds</c> sets the ledger timeout), <c>Jwt:Key</c> (base64),
+/// <c>AdminKit:HealthChecks</c> (health checks of the host, which are registered without a check by default; healthy, degraded, unhealthy with an exception that must
+/// not show, and a slow one), <c>AdminKit:NoHealthChecks</c> (no health checks at all),
 /// <c>AdminKit:FeatureFlags</c> (the feature flags module with three bool flags, one with a very long key, a
 /// public string, an integer and a public JSON key, and dynamic keys with the prefix <c>RemoteConfig</c>; the
 /// client endpoint at <c>/remote-config</c> and, without authorization, at <c>/remote-config-open</c>; the
@@ -146,6 +149,24 @@ public sealed class Program
         if (configuration.GetValue<bool>("AdminKit:TestModule"))
         {
             adminKit.AddModule<TestAdminModule>();
+        }
+
+        // The host registers health checks (none, so the health widget shows an empty state) unless a test turns them off.
+        if (!configuration.GetValue<bool>("AdminKit:NoHealthChecks"))
+        {
+            var checks = services.AddHealthChecks();
+            if (configuration.GetValue<bool>("AdminKit:HealthChecks"))
+            {
+                checks
+                    .AddCheck("database", () => HealthCheckResult.Healthy("Connected"))
+                    .AddCheck("cache", () => HealthCheckResult.Degraded("Slow answers"))
+                    .AddCheck("mail", () => HealthCheckResult.Unhealthy("No answer", new InvalidOperationException("secret connection detail")))
+                    .AddAsyncCheck("slow", async () =>
+                    {
+                        await Task.Delay(TimeSpan.FromSeconds(2));
+                        return HealthCheckResult.Healthy("Finished late");
+                    });
+            }
         }
 
         if (configuration.GetValue<bool>("AdminKit:SampleModule"))

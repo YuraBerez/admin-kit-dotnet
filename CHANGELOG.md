@@ -8,6 +8,12 @@ All notable changes are listed here. The format follows
 
 ### Added
 
+- Health widget `system.health` on the dashboard: each check of `HealthCheckService` with its
+  status, duration and description, plus the AdminKit version. It has its own permission
+  `system.health` (granted to Admin, sensitive: an MFA session), loads after the first render with a 10-second limit, keeps the
+  result for `Dashboard.CacheDuration`, never shows exception text, and is hidden when the host did not
+  register health checks. New built-in module `system`; **Breaking:** the module ID `system` is
+  reserved; a host module with that ID now stops the start.
 - User stats store: optional `IAdminUserStatsStore : IAdminUserStore` (`Supported` as
   `AdminUserStatsParts`, `CountCreatedAsync`, `CountCreatedPerDayAsync` with `AdminDayCount`,
   `CountActiveAsync`, `CountBlockedAsync`, `CountUnconfirmedEmailAsync`, `LatestCreatedAsync`) for
