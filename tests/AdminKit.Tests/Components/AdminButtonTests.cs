@@ -50,4 +50,29 @@ public sealed class AdminButtonTests : ShellTestContext
         Assert.True(button.Find("button").HasAttribute("disabled"));
         Assert.Equal(0, clicks);
     }
+
+    [Fact]
+    public void Only_aria_and_data_attributes_pass_through()
+    {
+        var attributes = new Dictionary<string, object>
+        {
+            ["aria-label"] = "Save it",
+            ["data-test"] = "x",
+            ["class"] = "evil",
+            ["style"] = "color:red",
+            ["type"] = "submit",
+            ["color"] = "Error",
+            ["onclick"] = "alert(1)",
+        };
+
+        var element = Render<AdminButton>(p => p.Add(x => x.AdditionalAttributes, attributes).AddChildContent("Save")).Find("button");
+
+        Assert.Equal("Save it", element.GetAttribute("aria-label"));
+        Assert.Equal("x", element.GetAttribute("data-test"));
+        Assert.DoesNotContain("evil", element.ClassList);
+        Assert.Contains("mud-button-outlined", element.ClassList);
+        Assert.Null(element.GetAttribute("style"));
+        Assert.Null(element.GetAttribute("onclick"));
+        Assert.NotEqual("submit", element.GetAttribute("type"));
+    }
 }

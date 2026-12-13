@@ -28,6 +28,9 @@
   <data name="FilesNewFolder" xml:space="preserve">
     <value>New folder</value>
   </data>
+  <data name="FilesFolderNameRequired" xml:space="preserve">
+    <value>Enter a folder name to create the folder.</value>
+  </data>
   <data name="FilesFolderName" xml:space="preserve">
     <value>Folder name</value>
   </data>

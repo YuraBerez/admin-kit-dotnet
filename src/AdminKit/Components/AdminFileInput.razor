@@ -1,0 +1,182 @@
+@using System.Globalization
+@using Microsoft.AspNetCore.Components
+@using Microsoft.AspNetCore.Components.Forms
+@using Microsoft.Extensions.Localization
+@using MudBlazor
+@namespace AdminKit.Components
+@inject IStringLocalizer<AdminKitStrings> L
+@* A drop zone over a native file input. The input is covered by the zone but not hidden, so the keyboard
+   (Tab, Enter, Space) and a drop work with no script. The check of the type, the size and the count uses
+   values from the browser: it is a filter for the admin, not a security check (ADR-0015). No MudBlazor
+   type and no IBrowserFile is in the public API. *@
+<div class="adminkit-dropzone@(Disabled ? " adminkit-dropzone-disabled" : "")">
+  <MudIcon Icon="@Icons.Material.Outlined.UploadFile" Class="adminkit-dropzone-icon" aria-hidden="true" />
+  <span class="adminkit-dropzone-text">@DropLabel</span>
+  <span class="adminkit-dropzone-hint" id="@_hintId">@HintLabel</span>
+  <InputFile @key="_inputKey" OnChange="ChangedAsync" multiple="@Multiple" accept="@AcceptAttribute" disabled="@Disabled"
+             aria-label="@DropLabel" aria-describedby="@_hintId" class="adminkit-dropzone-input" />
+</div>
+<div class="adminkit-dropzone-result" aria-live="polite">@(ShowResult ? _result : null)</div>
+
+@code {
+    private readonly string _hintId = "adminkit-dropzone-" + Guid.NewGuid().ToString("N")[..8];
+    private int _inputKey;
+    private string? _result;
+
+    /// <summary>True to select more than one file. The default is false.</summary>
+    [Parameter]
+    public bool Multiple { get; set; }
+
+    /// <summary>
+    /// The allowed types: a comma-separated list of extensions (<c>.png</c>) and media types
+    /// (<c>image/png</c>, <c>image/*</c>), as in the HTML <c>accept</c> attribute. Empty allows all.
+    /// This is a filter for the admin. The browser reports the type from the file name, so the host
+    /// must check the file signature before it stores or serves a file.
+    /// </summary>
+    [Parameter]
+    public string? Accept { get; set; }
+
+    /// <summary>The largest file in bytes. The default is 5 MiB. It applies again in <see cref="AdminSelectedFile.OpenAsync"/>.</summary>
+    [Parameter]
+    public long MaxFileSize { get; set; } = 5 * 1024 * 1024;
+
+    /// <summary>The most files in one selection. The default is 10. It is 1 when <see cref="Multiple"/> is false.</summary>
+    [Parameter]
+    public int MaxFiles { get; set; } = 10;
+
+    /// <summary>
+    /// Called once for each selection with the accepted files (empty when every file was rejected).
+    /// No stream is open: call <see cref="AdminSelectedFile.OpenAsync"/> to read a file.
+    /// </summary>
+    [Parameter]
+    public EventCallback<IReadOnlyList<AdminSelectedFile>> OnFiles { get; set; }
+
+    /// <summary>Called before <see cref="OnFiles"/> when the selection has files that were not accepted.</summary>
+    [Parameter]
+    public EventCallback<IReadOnlyList<AdminFileRejection>> OnRejected { get; set; }
+
+    /// <summary>True to disable the input.</summary>
+    [Parameter]
+    public bool Disabled { get; set; }
+
+    /// <summary>The text of the zone. Without a value a default text shows.</summary>
+    [Parameter]
+    public string? DropText { get; set; }
+
+    /// <summary>The text under it, for example the limits. Without a value the limits show.</summary>
+    [Parameter]
+    public string? HintText { get; set; }
+
+    /// <summary>False to hide the line under the zone that tells how many files were accepted or why not. The default is true.</summary>
+    [Parameter]
+    public bool ShowResult { get; set; } = true;
+
+    /// <summary>Clears the selection of the native input, so the same file can be selected again.</summary>
+    public void Reset()
+    {
+        _inputKey++;
+        StateHasChanged();
+    }
+
+    private string DropLabel => DropText ?? L[Multiple ? "FileDropMany" : "FileDropOne"];
+
+    private string? AcceptAttribute => string.IsNullOrWhiteSpace(Accept) ? null : Accept;
+
+    private string HintLabel => HintText ?? DefaultHint();
+
+    private string DefaultHint()
+    {
+        var parts = new List<string>();
+        var tokens = Tokens();
+        if (tokens.Count > 0)
+        {
+            parts.Add(L["FileHintTypes", string.Join(", ", tokens.Select(Describe))]);
+        }
+
+        parts.Add(L["FileHintSize", AdminFileSize.Format(MaxFileSize)]);
+        if (Multiple)
+        {
+            parts.Add(L["FileHintCount", MaxFiles]);
+        }
+
+        return string.Join(' ', parts);
+    }
+
+    private static string Describe(string token)
+    {
+        var slash = token.IndexOf('/', StringComparison.Ordinal);
+        var name = slash >= 0 ? token[(slash + 1)..] : token.TrimStart('.');
+        return name == "*" ? token[..slash] : name.ToUpperInvariant();
+    }
+
+    private List<string> Tokens() => string.IsNullOrWhiteSpace(Accept)
+        ? []
+        : [.. Accept.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(t => t.ToLowerInvariant())];
+
+    private bool TypeAllowed(IBrowserFile file)
+    {
+        var tokens = Tokens();
+        if (tokens.Count == 0)
+        {
+            return true;
+        }
+
+        var extension = Path.GetExtension(file.Name).ToLowerInvariant();
+        var type = (file.ContentType ?? string.Empty).ToLowerInvariant();
+        return tokens.Any(t => t.StartsWith('.')
+            ? extension == t
+            : t.EndsWith("/*", StringComparison.Ordinal) ? type.StartsWith(t[..^1], StringComparison.Ordinal) : type == t);
+    }
+
+    private async Task ChangedAsync(InputFileChangeEventArgs e)
+    {
+        var accepted = new List<AdminSelectedFile>();
+        var rejected = new List<AdminFileRejection>();
+        var limit = Multiple ? Math.Max(MaxFiles, 1) : 1;
+        foreach (var file in e.GetMultipleFiles(Math.Max(e.FileCount, 1)))
+        {
+            if (!TypeAllowed(file))
+            {
+                rejected.Add(new AdminFileRejection(file.Name, AdminFileRejectionReason.WrongType));
+            }
+            else if (file.Size > MaxFileSize)
+            {
+                rejected.Add(new AdminFileRejection(file.Name, AdminFileRejectionReason.TooLarge));
+            }
+            else if (accepted.Count >= limit)
+            {
+                rejected.Add(new AdminFileRejection(file.Name, AdminFileRejectionReason.TooMany));
+            }
+            else
+            {
+                accepted.Add(new AdminSelectedFile(file, MaxFileSize));
+            }
+        }
+
+        _result = string.Join(' ', ResultParts(accepted.Count, rejected));
+        if (rejected.Count > 0)
+        {
+            await OnRejected.InvokeAsync(rejected);
+        }
+
+        await OnFiles.InvokeAsync(accepted);
+    }
+
+    private IEnumerable<string> ResultParts(int accepted, List<AdminFileRejection> rejected)
+    {
+        if (accepted > 0)
+        {
+            yield return L["FileSelected", accepted];
+        }
+
+        foreach (var item in rejected)
+        {
+            yield return item.Reason switch
+            {
+                AdminFileRejectionReason.TooLarge => L["FileRejectedLarge", item.Name, AdminFileSize.Format(MaxFileSize)],
+                AdminFileRejectionReason.WrongType => L["FileRejectedType", item.Name],
+                _ => L["FileRejectedMany", item.Name],
+            };
+        }
+    }
+}

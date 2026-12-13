@@ -18,6 +18,17 @@ All notable changes are listed here. The format follows
   **Requirement:** `AdminKit.StoreBilling` now needs `StoreBilling.Entitlements` 1.1.0 or later (the range
   is `[1.1.0, 2.0.0)`, a manual change under ADR-0008). A host on 0.3.x or 1.0.x must upgrade StoreBilling first.
 - `IAdminWidgetAvailability`: a module hides one of its dashboard widgets when the host cannot supply its data.
+
+- Form kit (ADR-0015 addendum, `docs/ui-kit.md`): `AdminFormSection` (title, help, one or two columns,
+  footer), `AdminFormActions` (primary and cancel buttons, `Busy`, `DisabledReason` linked with
+  `aria-describedby`, optional sticky bar), `AdminFileInput` (drop zone over a native input, limits for
+  type, size and count, `OnFiles` and `OnRejected`), `AdminImagePicker` (one image, preview of at most
+  1 MiB from a data URL checked by its first bytes) and `AdminDateField` (`DateOnly?`, ISO format).
+  `AdminSelectedFile` hands over a file only through `OpenAsync`, which checks the size limit again.
+  `AdminButton` takes extra `aria-*` and `data-*` attributes (other keys are dropped). New spacing tokens `--adminkit-space-1..6` and the classes
+  `adminkit-stack`, `adminkit-row`, `adminkit-grid-2`. The Files and Feature flags pages use the kit and
+  have no inline `style` any more. The type check of the kit is a filter for the admin, not a security
+  check: the host verifies the file signature.
 - Health widget `system.health` on the dashboard: each check of `HealthCheckService` with its
   status, duration and description, plus the AdminKit version. It has its own permission
   `system.health` (granted to Admin, sensitive: an MFA session), loads after the first render with a 10-second limit, keeps the
