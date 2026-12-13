@@ -1,0 +1,53 @@
+@using Microsoft.AspNetCore.Components
+@namespace AdminKit.Components
+@implements IDisposable
+@inject IServiceProvider Services
+@* An actor (an admin or an app user) as a name, with the ID in a tooltip. A GUID is never the main value
+   when a name is known. The names of a page resolve in one call (docs/ui-kit.md). *@
+<span class="adminkit-actor" title="@ActorId">@Display</span>
+
+@code {
+    private AdminActorDirectory? _directory;
+    private bool _disposed;
+
+    /// <summary>The ID of the admin account or of the app user.</summary>
+    [Parameter, EditorRequired]
+    public string ActorId { get; set; } = string.Empty;
+
+    /// <summary>The key of the user type for an app user. Without a value the actor is an admin account.</summary>
+    [Parameter]
+    public string? UserType { get; set; }
+
+    /// <summary>A name that the page already has. With a value nothing is resolved.</summary>
+    [Parameter]
+    public string? Name { get; set; }
+
+    internal AdminActorRef Actor => new(ActorId, UserType);
+
+    internal bool NeedsName => string.IsNullOrWhiteSpace(Name);
+
+    private string Display => !string.IsNullOrWhiteSpace(Name) ? Name : _directory?.NameOf(Actor) ?? AdminId.Short(ActorId);
+
+    internal Task RefreshAsync() => _disposed ? Task.CompletedTask : InvokeAsync(StateHasChanged);
+
+    protected override void OnInitialized()
+    {
+        _directory = Services.GetService(typeof(AdminActorDirectory)) as AdminActorDirectory;
+        _directory?.Register(this);
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && _directory is { InTable: false } && NeedsName)
+        {
+            await _directory.FlushAsync(CancellationToken.None);
+        }
+    }
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        _disposed = true;
+        _directory?.Unregister(this);
+    }
+}

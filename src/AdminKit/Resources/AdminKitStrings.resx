@@ -1921,4 +1921,56 @@
     <value>The host has no health checks.</value>
     <comment>Empty text of the health widget.</comment>
   </data>
+  <data name="DataTableSearch" xml:space="preserve">
+    <value>Search</value>
+    <comment>Label of the search box of a data table.</comment>
+  </data>
+  <data name="DataTableNoResults" xml:space="preserve">
+    <value>No results for this filter.</value>
+    <comment>Text of a data table that has a search text and no matching row.</comment>
+  </data>
+  <data name="DataTableActions" xml:space="preserve">
+    <value>Actions</value>
+    <comment>Header of the last column of a data table, which holds the row actions. It is read by assistive tools only.</comment>
+  </data>
+  <data name="PagerLabel" xml:space="preserve">
+    <value>Pagination</value>
+    <comment>Accessible name of the pager of a list.</comment>
+  </data>
+  <data name="PagerRowsPerPage" xml:space="preserve">
+    <value>Rows per page</value>
+    <comment>Label of the page size selector of a pager.</comment>
+  </data>
+  <data name="PagerPrevious" xml:space="preserve">
+    <value>Previous page</value>
+    <comment>Label of the previous page button of a pager.</comment>
+  </data>
+  <data name="PagerNext" xml:space="preserve">
+    <value>Next page</value>
+    <comment>Label of the next page button of a pager.</comment>
+  </data>
+  <data name="PagerNone" xml:space="preserve">
+    <value>No rows</value>
+    <comment>Text of a pager when the list has no row.</comment>
+  </data>
+  <data name="PagerRange" xml:space="preserve">
+    <value>{0:N0}-{1:N0} of {2:N0}</value>
+    <comment>Range of a pager. {0} is the first row number of the page, {1} the last, {2} the number of rows in all pages.</comment>
+  </data>
+  <data name="PagerRows" xml:space="preserve">
+    <value>{0:N0} rows</value>
+    <comment>Row count of a pager that has no total. {0} is the number of rows on the page.</comment>
+  </data>
+  <data name="IdCopy" xml:space="preserve">
+    <value>Copy ID {0}</value>
+    <comment>Label of the copy button of an ID. {0} is the short form of the ID.</comment>
+  </data>
+  <data name="IdCopied" xml:space="preserve">
+    <value>ID copied.</value>
+    <comment>Toast after an ID was copied.</comment>
+  </data>
+  <data name="IdCopyFailed" xml:space="preserve">
+    <value>The ID could not be copied.</value>
+    <comment>Toast when the browser refuses to copy an ID.</comment>
+  </data>
 </root>

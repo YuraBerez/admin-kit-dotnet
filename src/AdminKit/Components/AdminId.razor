@@ -1,0 +1,45 @@
+@using Microsoft.AspNetCore.Components
+@using Microsoft.Extensions.Localization
+@using Microsoft.JSInterop
+@using MudBlazor
+@namespace AdminKit.Components
+@inject IStringLocalizer<AdminKitStrings> L
+@inject IJSRuntime Js
+@inject IServiceProvider Services
+@* An ID as its first 8 characters with the full ID in a tooltip and a copy button. The button hides when
+   the browser refuses the copy (the Clipboard API needs HTTPS). *@
+<span class="adminkit-id">
+  <code class="adminkit-id-text" title="@Value">@Short(Value)</code>
+  @if (!_copyFailed && !string.IsNullOrEmpty(Value))
+  {
+    <MudIconButton Icon="@Icons.Material.Filled.ContentCopy" Size="Size.Small" OnClick="CopyAsync" Class="adminkit-id-copy" aria-label="@L["IdCopy", Short(Value)]" title="@L["IdCopy", Short(Value)]" />
+  }
+</span>
+
+@code {
+    /// <summary>The full ID.</summary>
+    [Parameter, EditorRequired]
+    public string Value { get; set; } = string.Empty;
+
+    private bool _copyFailed;
+
+    internal const int ShortLength = 8;
+
+    internal static string Short(string? value) =>
+        string.IsNullOrEmpty(value) ? string.Empty : value.Length <= ShortLength ? value : value[..ShortLength];
+
+    private async Task CopyAsync()
+    {
+        var toast = Services.GetService(typeof(AdminToast)) as AdminToast;
+        try
+        {
+            await Js.InvokeVoidAsync("navigator.clipboard.writeText", Value);
+            toast?.Success(L["IdCopied"]);
+        }
+        catch (Exception ex) when (ex is JSException or InvalidOperationException or TaskCanceledException)
+        {
+            _copyFailed = true;
+            toast?.Warning(L["IdCopyFailed"]);
+        }
+    }
+}
