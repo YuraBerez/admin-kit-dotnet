@@ -1,0 +1,104 @@
+@using Microsoft.AspNetCore.Components
+@using Microsoft.Extensions.Localization
+@using MudBlazor
+@namespace AdminKit.Components
+@inject IStringLocalizer<AdminKitStrings> L
+@* The pager of a list: rows per page, the range or the row count, and Previous and Next. A list with a total
+   shows "1-25 of 120"; a list with cursors and no total shows "25 rows" (ADR-0018). It wraps at 360 px. *@
+<nav class="adminkit-pager" aria-label="@L["PagerLabel"]">
+  <div class="adminkit-pager-size">
+    <MudSelect T="int" Value="PageSize" ValueChanged="SizeChangedAsync" Label="@L["PagerRowsPerPage"]" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" Class="adminkit-pager-select" aria-label="@L["PagerRowsPerPage"]">
+      @foreach (var size in PageSizes)
+      {
+        <MudSelectItem T="int" Value="size">@size</MudSelectItem>
+      }
+    </MudSelect>
+  </div>
+  <span class="adminkit-pager-range">@RangeText</span>
+  <div class="adminkit-pager-buttons">
+    <MudIconButton Icon="@Icons.Material.Filled.ChevronLeft" Disabled="!CanPrevious" OnClick="PreviousAsync" Class="adminkit-pager-previous" aria-label="@L["PagerPrevious"]" title="@L["PagerPrevious"]" />
+    <MudIconButton Icon="@Icons.Material.Filled.ChevronRight" Disabled="!CanNext" OnClick="NextAsync" Class="adminkit-pager-next" aria-label="@L["PagerNext"]" title="@L["PagerNext"]" />
+  </div>
+</nav>
+
+@code {
+    /// <summary>The current page, from 1. In cursor mode it is the number of the page in the stack, for the text only.</summary>
+    [Parameter]
+    public int Page { get; set; } = 1;
+
+    /// <summary>The number of rows of a page.</summary>
+    [Parameter]
+    public int PageSize { get; set; } = 25;
+
+    /// <summary>The sizes that the admin can choose. The default is 25, 50 and 100.</summary>
+    [Parameter]
+    public IReadOnlyList<int> PageSizes { get; set; } = [25, 50, 100];
+
+    /// <summary>The number of rows in all pages, or null when it is not known.</summary>
+    [Parameter]
+    public long? TotalCount { get; set; }
+
+    /// <summary>The number of rows on the current page. It is used in the text when the total is not known.</summary>
+    [Parameter]
+    public int RowCount { get; set; }
+
+    /// <summary>True when a next page exists. Only used in cursor mode; in offset mode the total decides.</summary>
+    [Parameter]
+    public bool HasNext { get; set; }
+
+    /// <summary>True when a previous page exists. Only used in cursor mode; in offset mode the page number decides.</summary>
+    [Parameter]
+    public bool HasPrevious { get; set; }
+
+    /// <summary>How the pager pages. The default is <see cref="AdminPagerMode.Offset"/>.</summary>
+    [Parameter]
+    public AdminPagerMode Mode { get; set; }
+
+    /// <summary>Called with the new page number (offset mode).</summary>
+    [Parameter]
+    public EventCallback<int> PageChanged { get; set; }
+
+    /// <summary>Called with the new page size.</summary>
+    [Parameter]
+    public EventCallback<int> PageSizeChanged { get; set; }
+
+    /// <summary>Called when the admin goes to the next page (cursor mode).</summary>
+    [Parameter]
+    public EventCallback OnNext { get; set; }
+
+    /// <summary>Called when the admin goes to the previous page (cursor mode).</summary>
+    [Parameter]
+    public EventCallback OnPrevious { get; set; }
+
+    private bool Offset => Mode == AdminPagerMode.Offset;
+
+    private bool CanPrevious => Offset ? Page > 1 : HasPrevious;
+
+    private bool CanNext => Offset ? TotalCount is { } total && (long)Page * PageSize < total : HasNext;
+
+    private string RangeText
+    {
+        get
+        {
+            if (Offset && TotalCount is { } total)
+            {
+                if (total == 0)
+                {
+                    return L["PagerNone"];
+                }
+
+                var from = (long)(Page - 1) * PageSize + 1;
+                var to = Math.Min(total, (long)Page * PageSize);
+                return L["PagerRange", from, to, total];
+            }
+
+            return L["PagerRows", RowCount];
+        }
+    }
+
+    private Task SizeChangedAsync(int size) => size == PageSize ? Task.CompletedTask : PageSizeChanged.InvokeAsync(size);
+
+    private Task PreviousAsync() => Offset ? PageChanged.InvokeAsync(Page - 1) : OnPrevious.InvokeAsync();
+
+    private Task NextAsync() => Offset ? PageChanged.InvokeAsync(Page + 1) : OnNext.InvokeAsync();
+}

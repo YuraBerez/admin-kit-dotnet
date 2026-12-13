@@ -1,0 +1,80 @@
+@using Microsoft.AspNetCore.Components
+@namespace AdminKit.Components
+@typeparam TItem
+@implements IDisposable
+@* The definition of one column of an AdminDataTable. It draws nothing itself. *@
+@code {
+    /// <summary>The column title. It is the header text and the label in card mode.</summary>
+    [Parameter, EditorRequired]
+    public string Title { get; set; } = string.Empty;
+
+    /// <summary>The sort key that goes to the host in <see cref="AdminDataRequest.SortKey"/>. Without a key the column is not sortable.</summary>
+    [Parameter]
+    public string? Key { get; set; }
+
+    /// <summary>The cell content. Use it for chips, links and other markup.</summary>
+    [Parameter]
+    public RenderFragment<TItem>? Cell { get; set; }
+
+    /// <summary>The cell text. Used when <see cref="Cell"/> is not set. A long text is cut at <see cref="Truncate"/>.</summary>
+    [Parameter]
+    public Func<TItem, string?>? Value { get; set; }
+
+    /// <summary>The longest text of a <see cref="Value"/> cell in characters. A longer text is cut, and the full text shows in a tooltip. 0 means no limit.</summary>
+    [Parameter]
+    public int Truncate { get; set; }
+
+    /// <summary>How important the column is on a narrow screen. The default is <see cref="AdminColumnPriority.Normal"/>.</summary>
+    [Parameter]
+    public AdminColumnPriority Priority { get; set; } = AdminColumnPriority.Normal;
+
+    /// <summary>True to make the cell the header of its row (<c>th scope="row"</c>). Set it on one column, the first.</summary>
+    [Parameter]
+    public bool RowHeader { get; set; }
+
+    [CascadingParameter]
+    private AdminDataTable<TItem>? Table { get; set; }
+
+    internal RenderFragment Render(TItem item) => builder =>
+    {
+        if (Cell is not null)
+        {
+            builder.AddContent(0, Cell(item));
+            return;
+        }
+
+        var text = Value?.Invoke(item);
+        if (string.IsNullOrEmpty(text))
+        {
+            return;
+        }
+
+        if (Truncate > 0 && text.Length > Truncate)
+        {
+            builder.OpenElement(1, "span");
+            builder.AddAttribute(2, "class", "adminkit-truncated");
+            builder.AddAttribute(3, "title", text);
+            builder.AddAttribute(4, "tabindex", "0");
+            builder.AddContent(5, text[..Truncate].TrimEnd() + "…");
+            builder.CloseElement();
+        }
+        else
+        {
+            builder.AddContent(6, text);
+        }
+    };
+
+    /// <inheritdoc />
+    protected override void OnInitialized()
+    {
+        if (Table is null)
+        {
+            throw new InvalidOperationException("AdminColumn must be inside the Columns of an AdminDataTable.");
+        }
+
+        Table.AddColumn(this);
+    }
+
+    /// <inheritdoc />
+    public void Dispose() => Table?.RemoveColumn(this);
+}

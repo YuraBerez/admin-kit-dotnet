@@ -1,6 +1,7 @@
 using System.Buffers.Text;
 using System.Security.Cryptography;
 using System.Text.Json;
+using AdminKit.Actors;
 using AdminKit.Auth;
 using AdminKit.Data;
 using AdminKit.Security;
@@ -67,6 +68,7 @@ internal sealed class AdminProfileService(
     IAdminSecurityStamp stamps,
     IAdminAuditLog audit,
     IAdminPasswordHasher passwordHasher,
+    AdminActorNameCache actorNames,
     IDataProtectionProvider dataProtection,
     IOptions<AdminKitOptions> options,
     TimeProvider time)
@@ -322,6 +324,7 @@ internal sealed class AdminProfileService(
                 }
 
                 await write(context, ct).ConfigureAwait(false);
+                actorNames.EvictAfterCommit(unitOfWork, adminId);
                 if (!renewStamp)
                 {
                     await audit.WriteAsync(new AdminAuditEntry(action, "admin", adminId.ToString()), ct).ConfigureAwait(false);

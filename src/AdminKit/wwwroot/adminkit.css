@@ -1117,3 +1117,222 @@
 .adminkit-date-field {
   inline-size: 100%;
 }
+
+/* Data kit: data table, pager, status chip, id, actor name (ADR-0018). Logical properties only. */
+.adminkit-datatable {
+  display: flex;
+  flex-direction: column;
+  gap: var(--adminkit-space-3);
+}
+
+.adminkit-datatable-search {
+  max-inline-size: 24rem;
+}
+
+.adminkit-datatable-box {
+  container: adminkit-table / inline-size;
+  position: relative;
+  border: 1px solid var(--mud-palette-lines-default);
+  border-radius: 6px;
+  background: var(--mud-palette-surface);
+}
+
+.adminkit-datatable-progress {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline: 0;
+  z-index: 1;
+}
+
+.adminkit-table {
+  inline-size: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+
+.adminkit-table th,
+.adminkit-table td {
+  padding: var(--adminkit-space-2) var(--adminkit-space-3);
+  text-align: start;
+  vertical-align: middle;
+  border-block-end: 1px solid var(--mud-palette-lines-default);
+}
+
+.adminkit-table tbody tr:last-child > * {
+  border-block-end: 0;
+}
+
+.adminkit-table thead th {
+  position: sticky;
+  inset-block-start: 0;
+  background: var(--mud-palette-surface);
+  color: var(--mud-palette-text-primary);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.adminkit-table tbody th {
+  font-weight: 600;
+}
+
+.adminkit-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--adminkit-space-1);
+  min-block-size: 2rem;
+  padding: 0 var(--adminkit-space-1);
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.adminkit-sort:hover {
+  background: var(--mud-palette-action-default-hover);
+}
+
+.adminkit-sort:focus-visible,
+.adminkit-truncated:focus-visible {
+  outline: 2px solid var(--mud-palette-primary);
+  outline-offset: 2px;
+}
+
+.adminkit-sort-icon {
+  color: var(--mud-palette-text-secondary);
+}
+
+.adminkit-col-actions {
+  text-align: end;
+  white-space: nowrap;
+}
+
+.adminkit-truncated {
+  cursor: help;
+  border-block-end: 1px dotted var(--mud-palette-text-secondary);
+}
+
+.adminkit-datatable-box[aria-busy="true"] .adminkit-table {
+  opacity: 0.6;
+}
+
+/* Under 600 px a low-priority column hides. */
+@container adminkit-table (max-width: 599px) {
+  .adminkit-col-low {
+    display: none;
+  }
+}
+
+/* Under 480 px the table becomes a list of cards. The markup stays a table with its roles, and the header row
+   stays in the tree, hidden with the clip pattern, so each column name is still read for each cell. */
+@container adminkit-table (max-width: 479px) {
+  .adminkit-table,
+  .adminkit-table tbody,
+  .adminkit-table tr,
+  .adminkit-table th,
+  .adminkit-table td {
+    display: block;
+  }
+
+  .adminkit-table thead {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+  }
+
+  .adminkit-table tbody tr {
+    padding: var(--adminkit-space-2) 0;
+    border-block-end: 1px solid var(--mud-palette-lines-default);
+  }
+
+  .adminkit-table tbody tr:last-child {
+    border-block-end: 0;
+  }
+
+  .adminkit-table td,
+  .adminkit-table tbody th {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--adminkit-space-3);
+    border-block-end: 0;
+    padding-block: var(--adminkit-space-1);
+    text-align: end;
+    overflow-wrap: anywhere;
+  }
+
+  .adminkit-col-low {
+    display: flex;
+  }
+
+  .adminkit-table td::before,
+  .adminkit-table tbody th::before {
+    content: attr(data-label);
+    /* The empty alternative text keeps the label out of the accessible name: the column header names the cell. */
+    content: attr(data-label) / "";
+    flex: none;
+    max-inline-size: 45%;
+    color: var(--mud-palette-text-secondary);
+    font-weight: 600;
+    text-align: start;
+  }
+
+  .adminkit-table td.adminkit-col-actions {
+    justify-content: flex-end;
+  }
+
+  .adminkit-table td.adminkit-col-actions::before {
+    content: none;
+  }
+}
+
+.adminkit-pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--adminkit-space-2) var(--adminkit-space-4);
+}
+
+.adminkit-pager-select {
+  min-inline-size: 6rem;
+}
+
+.adminkit-pager-range {
+  color: var(--mud-palette-text-secondary);
+  font-size: 0.875rem;
+}
+
+.adminkit-pager-buttons {
+  display: flex;
+  gap: var(--adminkit-space-1);
+}
+
+.adminkit-pager-buttons .mud-icon-button {
+  min-inline-size: 2.75rem;
+  min-block-size: 2.75rem;
+  border: 1px solid var(--mud-palette-lines-default);
+}
+
+.adminkit-status-chip {
+  font-weight: 600;
+}
+
+.adminkit-id {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--adminkit-space-1);
+}
+
+.adminkit-id-text {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.8125rem;
+}
+
+.adminkit-actor {
+  overflow-wrap: anywhere;
+}

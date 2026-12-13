@@ -1,5 +1,6 @@
 using AdminKit;
 using AdminKit.Accounts;
+using AdminKit.Actors;
 using AdminKit.Audit;
 using AdminKit.Auth;
 using AdminKit.Authorization;
@@ -118,6 +119,11 @@ public static class AdminKitServiceCollectionExtensions
         services.AddMemoryCache();
         services.AddSingleton<AdminWidgetCache>();
         services.AddScoped<AdminDashboardTimeZone>();
+        services.AddScoped(sp => new AdminFormat(sp.GetRequiredService<AdminDashboardTimeZone>()));
+        services.AddSingleton<AdminActorNameCache>();
+        services.TryAddScoped<IAdminActorResolver, AdminActorResolver>();
+        services.AddScoped<AdminActorLookup>();
+        services.AddScoped<AdminActorDirectory>();
         services.AddScoped<AdminHealthReader>();
         services.AddScoped<AdminActionRunner>();
         services.AddScoped(sp => new AdminToast(sp.GetRequiredService<MudBlazor.ISnackbar>(), sp.GetRequiredService<IStringLocalizer<AdminKitStrings>>()));

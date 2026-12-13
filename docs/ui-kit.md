@@ -114,6 +114,77 @@ classes `adminkit-stack` (column, 1 rem gap), `adminkit-row` (wrapping row, 0.5 
 these classes and sets no `style` attribute; a test fails when a `.razor` file in `src` has one
 (`AdminTrendChart` keeps its data-driven height).
 
+## Data kit
+
+[ADR-0018](adr/0018-data-kit.md). Lists use one table, one pager and a few display parts. The kit never
+loads all rows: the host gives one callback and the table asks for one page.
+
+```razor
+<AdminDataTable TItem="Order" Caption="Orders" Searchable="true" Load="LoadAsync" RowKey="o => o.Id">
+  <Columns>
+    <AdminColumn TItem="Order" Title="Number" Key="number" RowHeader="true" Value="o => o.Number" />
+    <AdminColumn TItem="Order" Title="Status"><Cell><AdminStatusChip Text="@context.Status" Tone="AdminStatusTone.Success" /></Cell></AdminColumn>
+    <AdminColumn TItem="Order" Title="Created" Priority="AdminColumnPriority.Low" Value="o => Format.DateTime(o.CreatedAt)" />
+  </Columns>
+  <RowActions Context="o"><AdminButton Kind="AdminButtonKind.Quiet" aria-label="@($"Delete {o.Number}")">Delete</AdminButton></RowActions>
+</AdminDataTable>
+```
+
+- **The callback.** `Load` gets an `AdminDataRequest` (`Page` from 1, `PageSize` up to 100, `SortKey`,
+  `Descending`, `Search` of at most 200 characters, `Cursor`) and a token, and returns an
+  `AdminDataPage<T>` (`Items`, `TotalCount`, `HasNext`, `NextCursor`, `PreviousCursor`). Both types are
+  init-only records, so a later member is not a breaking change. The table cancels a request that a
+  newer one replaces and drops the result of an older request (the last request wins). Nothing runs
+  after the table is disposed. An exception shows the error state with a reference ID and "Try again";
+  the exception goes to the log, never to the page. The old rows stay on the screen, with
+  `aria-busy="true"` and a progress bar, while a page loads.
+- **Offset or cursor.** A host that fills `TotalCount` pages by number and the pager says "1-25 of
+  120". A host that leaves `TotalCount` null (a keyset list such as the audit log) fills `NextCursor`:
+  the cursor is opaque and the table never reads it. The table keeps a stack of the cursors it used,
+  so Back works for a forward-only host. A host that can page backward cheaply sets `PreviousCursor`,
+  and it wins over the stack. Back is disabled on the first page. A change of sort, search or page size
+  returns to the first page and clears the stack. A cursor that the host rejects shows the error
+  state, and "Try again" starts from the first page. A page beyond the last one after a delete goes
+  back to the last page.
+- **Search and sort.** The search box waits 300 ms after the last key. A column with a `Key` sorts:
+  ascending, descending, then no sort. The header is a button inside `th` with `aria-sort`.
+- **Columns.** `AdminColumn` sets `Title`, `Key`, `Value` (text, with `Truncate`: a longer text is cut
+  and the full text is in a tooltip on a focusable wrapper) or `Cell` (markup), `Priority` and
+  `RowHeader` (first cell is `th scope="row"`). `Low` priority columns hide under 600 px and come back
+  in card mode.
+- **Card mode.** In a box narrower than 480 px (a container query, no script) each row is a card with
+  the column title before each value. The markup stays a table with explicit `role` values, and the
+  header row stays in the accessibility tree, hidden with the clip pattern, so a screen reader reads each
+  column name for each cell. The title before a value is CSS content with an empty alternative text.
+- **Row actions.** Give each action a name that says the row: "Delete ORD-0001", not "Delete".
+- `AdminPager` is public, so a list that is not a table can use it (`Page`, `PageSize`, `PageSizes`,
+  `TotalCount`, `RowCount`, `HasNext`, `HasPrevious`, `Mode`, callbacks).
+- `AdminStatusChip` is an icon and a text, never colour only, in four tones (`Success`, `Warning`,
+  `Error`, `Neutral`). Pass a translated text.
+- `AdminId` shows the first 8 characters of an ID, the full ID in a tooltip and a copy button. The
+  copy uses `navigator.clipboard` through `IJSRuntime` (no script file). A browser that refuses (the API
+  needs HTTPS) hides the button and shows a toast.
+- **Actor names.** `AdminActorName` shows a name with the ID in a tooltip; a GUID is not the main value
+  when a name is known. The names of a table page resolve in one call to `IAdminActorResolver` (a host can
+  replace the default). A name shows to the signed-in admin only when:
+  - it is an admin account name: every admin who can open the page sees it;
+  - it is a user name (`UserType` is the key of the user type): the admin holds `users.<key>.read` of
+    that user type. Otherwise the short ID shows, the same as for an unknown ID, so the result never says
+    whether an ID exists.
+
+  The default resolver caches only admin account names, 60 seconds, at most 1,000 entries, per instance.
+  A rename, a deactivation or a deletion evicts the name after the commit on the instance that did it. **In a
+  multi-instance host the other instances keep the old name for up to 60 seconds.** User names are never
+  cached: the user store has no batch call, so the resolver does one find for each distinct ID (at most
+  100 for a page, four at a time).
+- `AdminFormat` formats for the whole admin: `DateTime` (`yyyy-MM-dd HH:mm`), `Date`, and `Offset` for a
+  tooltip (`UTC+02:00`) in the time zone of `AdminKitOptions.Dashboard.TimeZone` (UTC by default). **This
+  zone applies to all admins and to every date that uses `AdminFormat`**; a per-admin zone does not exist
+  yet. `AdminFormat.Number` and `AdminFormat.Bytes` are static and use `CultureInfo.CurrentCulture`, which
+  the host sets with request localization. Inject `AdminFormat` in a page; do not format a date by hand.
+- Existing pages (users, audit log, files, billing) move to the kit one by one; this release adds the
+  parts and shows them on the sample UI kit page.
+
 ## Menu and layout
 
 Every menu entry has an icon; an entry that gives none gets a default one. A group title is a plain

@@ -1,6 +1,6 @@
 # 0018. Data kit: server-paged table, pager and display parts
 
-- Status: PROPOSED
+- Status: ACCEPTED
 - Date: 2026-12-13
 
 ## Context
@@ -29,7 +29,7 @@ A list can hold many rows and a query can be slow, so a table that loads every r
 
 1b: only one page is in memory, and the host keeps its own query. 2b: the audit log needs cursors
 and must not lose them. 3b: one query for each page; user names show only to a caller who may read that user type (else the short ID) and are never cached across callers; admin-account names are cached 60 s and evicted on rename or deactivation. 4b: no new script
-and no CSP change; the zone can be revisited later (open question in the plan).
+and no CSP change; the zone can be revisited later .
 The table cancels a stale request, drops its result (last request wins) and does nothing after dispose. Forward-only lists use opaque cursors with a stack in the table; request and page types are init-only records. Card mode keeps table semantics (explicit roles, visually hidden header) and does not duplicate the DOM. Components follow ADR-0015: no MudBlazor
 type in a public member, text from resx, `aria-*` built in, card mode by CSS only.
 

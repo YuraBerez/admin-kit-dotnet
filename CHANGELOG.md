@@ -8,6 +8,13 @@ All notable changes are listed here. The format follows
 
 ### Added
 
+- Data kit (ADR-0018, `docs/ui-kit.md`): `AdminDataTable<TItem>` with `AdminColumn<TItem>` (one server-paged
+  callback with `AdminDataRequest` and `AdminDataPage<TItem>`; search, sort, offset or cursor paging, loading,
+  empty and error states, a card layout under 480 px that keeps table semantics), `AdminPager`,
+  `AdminStatusChip`, `AdminId` (short ID with copy), `AdminActorName` with the port `IAdminActorResolver`
+  (admin names cached 60 s, user names only for a caller who holds `users.<key>.read`, never cached) and
+  `AdminFormat` (dates in the dashboard time zone, numbers and sizes in the circuit culture). **In a
+  multi-instance host a renamed admin shows the old name on the other instances for up to 60 seconds.**
 - Form kit (ADR-0015 addendum, `docs/ui-kit.md`): `AdminFormSection` (title, help, one or two columns,
   footer), `AdminFormActions` (primary and cancel buttons, `Busy`, `DisabledReason` linked with
   `aria-describedby`, optional sticky bar), `AdminFileInput` (drop zone over a native input, limits for
