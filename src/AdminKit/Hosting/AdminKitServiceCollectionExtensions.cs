@@ -4,6 +4,7 @@ using AdminKit.Audit;
 using AdminKit.Auth;
 using AdminKit.Authorization;
 using AdminKit.Cli;
+using AdminKit.Components;
 using AdminKit.Data;
 using AdminKit.Entities;
 using AdminKit.Hosting;
@@ -19,6 +20,7 @@ using Microsoft.AspNetCore.Components.Server.Circuits;
 using Microsoft.AspNetCore.DataProtection.KeyManagement;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Localization;
 using Microsoft.Extensions.Options;
 using MudBlazor.Services;
 
@@ -114,6 +116,8 @@ public static class AdminKitServiceCollectionExtensions
         services.AddSingleton(sp => AdminMenu.Create(sp.GetRequiredService<AdminModuleCatalog>()));
         services.AddSingleton<AdminModuleStrings>();
         services.AddScoped<AdminActionRunner>();
+        services.AddScoped(sp => new AdminToast(sp.GetRequiredService<MudBlazor.ISnackbar>(), sp.GetRequiredService<IStringLocalizer<AdminKitStrings>>()));
+        services.AddScoped(sp => new AdminConfirmDialog(sp.GetRequiredService<MudBlazor.IDialogService>(), sp.GetRequiredService<IStringLocalizer<AdminKitStrings>>()));
         services.AddScoped<AdminPageCheck>();
         services.AddHttpContextAccessor();
         services.AddScoped<AdminAuthenticationState>();

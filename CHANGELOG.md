@@ -6,6 +6,21 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- UI kit for module pages (ADR-0015, `docs/ui-kit.md`): `AdminConfirmDialog` (a scoped service,
+  `ConfirmAsync`), `AdminToast` (`Success`, `Info`, `Warning`, `Error`), `AdminStateView`
+  (`Ready`, `Loading`, `Empty`, `Error` with a reference and "Try again") and `AdminButton` with four
+  kinds (`Primary`, `Secondary`, `Danger`, `Quiet`). `AdminPage` has `BackHref` and `BackLabel`.
+  The layout now has the dialog and snackbar providers.
+
+### Changed
+
+- An unhandled page error shows the error view with a reference (the correlation ID, also in the
+  log), a "Try again" button and a link to the dashboard. The exception text is not shown.
+- Buttons: the label of each filled button keeps 4.5:1 contrast on hover in light and dark mode,
+  and a disabled button has a muted fill, a dashed border and the not-allowed cursor.
+
 ## [0.5.2] - 2026-12-11
 
 ### Added

@@ -21,6 +21,7 @@
     <ProjectReference Include="..\..\src\AdminKit.Files\AdminKit.Files.csproj" />
     <ProjectReference Include="..\..\src\AdminKit.FeatureFlags\AdminKit.FeatureFlags.csproj" />
     <ProjectReference Include="..\AdminKit.TestModule\AdminKit.TestModule.csproj" />
+    <ProjectReference Include="..\..\samples\AdminKit.Sample.Module\AdminKit.Sample.Module.csproj" />
   </ItemGroup>
 
 </Project>

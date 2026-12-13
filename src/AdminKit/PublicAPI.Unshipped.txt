@@ -1,1 +1,56 @@
 #nullable enable
+AdminKit.Components.AdminButton
+AdminKit.Components.AdminButton.AdminButton() -> void
+AdminKit.Components.AdminButton.ChildContent.get -> Microsoft.AspNetCore.Components.RenderFragment?
+AdminKit.Components.AdminButton.ChildContent.set -> void
+AdminKit.Components.AdminButton.Disabled.get -> bool
+AdminKit.Components.AdminButton.Disabled.set -> void
+AdminKit.Components.AdminButton.Href.get -> string?
+AdminKit.Components.AdminButton.Href.set -> void
+AdminKit.Components.AdminButton.Icon.get -> string?
+AdminKit.Components.AdminButton.Icon.set -> void
+AdminKit.Components.AdminButton.Kind.get -> AdminKit.Components.AdminButtonKind
+AdminKit.Components.AdminButton.Kind.set -> void
+AdminKit.Components.AdminButton.OnClick.get -> Microsoft.AspNetCore.Components.EventCallback<Microsoft.AspNetCore.Components.Web.MouseEventArgs!>
+AdminKit.Components.AdminButton.OnClick.set -> void
+AdminKit.Components.AdminButtonKind
+AdminKit.Components.AdminButtonKind.Danger = 2 -> AdminKit.Components.AdminButtonKind
+AdminKit.Components.AdminButtonKind.Primary = 0 -> AdminKit.Components.AdminButtonKind
+AdminKit.Components.AdminButtonKind.Quiet = 3 -> AdminKit.Components.AdminButtonKind
+AdminKit.Components.AdminButtonKind.Secondary = 1 -> AdminKit.Components.AdminButtonKind
+AdminKit.Components.AdminConfirmDialog
+AdminKit.Components.AdminConfirmDialog.ConfirmAsync(string! title, string! message, string! confirmText, bool destructive = false, string? cancelText = null, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
+AdminKit.Components.AdminPage.BackHref.get -> string?
+AdminKit.Components.AdminPage.BackHref.set -> void
+AdminKit.Components.AdminPage.BackLabel.get -> string?
+AdminKit.Components.AdminPage.BackLabel.set -> void
+AdminKit.Components.AdminStateView
+AdminKit.Components.AdminStateView.AdminStateView() -> void
+AdminKit.Components.AdminStateView.ChildContent.get -> Microsoft.AspNetCore.Components.RenderFragment?
+AdminKit.Components.AdminStateView.ChildContent.set -> void
+AdminKit.Components.AdminStateView.EmptyAction.get -> string?
+AdminKit.Components.AdminStateView.EmptyAction.set -> void
+AdminKit.Components.AdminStateView.EmptyHref.get -> string?
+AdminKit.Components.AdminStateView.EmptyHref.set -> void
+AdminKit.Components.AdminStateView.EmptyText.get -> string?
+AdminKit.Components.AdminStateView.EmptyText.set -> void
+AdminKit.Components.AdminStateView.ErrorText.get -> string?
+AdminKit.Components.AdminStateView.ErrorText.set -> void
+AdminKit.Components.AdminStateView.OnRetry.get -> Microsoft.AspNetCore.Components.EventCallback
+AdminKit.Components.AdminStateView.OnRetry.set -> void
+AdminKit.Components.AdminStateView.Reference.get -> string?
+AdminKit.Components.AdminStateView.Reference.set -> void
+AdminKit.Components.AdminStateView.State.get -> AdminKit.Components.AdminViewState
+AdminKit.Components.AdminStateView.State.set -> void
+AdminKit.Components.AdminToast
+AdminKit.Components.AdminToast.Error(string! message, string? reference = null) -> void
+AdminKit.Components.AdminToast.Info(string! message) -> void
+AdminKit.Components.AdminToast.Success(string! message) -> void
+AdminKit.Components.AdminToast.Warning(string! message) -> void
+AdminKit.Components.AdminViewState
+AdminKit.Components.AdminViewState.Empty = 2 -> AdminKit.Components.AdminViewState
+AdminKit.Components.AdminViewState.Error = 3 -> AdminKit.Components.AdminViewState
+AdminKit.Components.AdminViewState.Loading = 1 -> AdminKit.Components.AdminViewState
+AdminKit.Components.AdminViewState.Ready = 0 -> AdminKit.Components.AdminViewState
+~override AdminKit.Components.AdminButton.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+~override AdminKit.Components.AdminStateView.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void

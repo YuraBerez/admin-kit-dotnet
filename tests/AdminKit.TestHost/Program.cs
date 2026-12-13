@@ -28,7 +28,7 @@ namespace AdminKit.TestHost;
 /// The host of the integration tests. Settings: <c>ConnectionStrings:AdminKit</c> (runtime),
 /// <c>ConnectionStrings:AdminKitMigrations</c>, <c>AdminKit:ApplyMigrationsOnStart</c>,
 /// <c>AdminKit:MigrationsGrantTo</c>, <c>AdminKit:Prefix</c>, <c>AdminKit:TestModule</c> (adds the
-/// module <c>TestAdminModule</c>), <c>AdminKit:UserStores</c> (adds the user types <c>customer</c> and
+/// module <c>TestAdminModule</c>), <c>AdminKit:SampleModule</c> (adds the sample module with its UI kit page), <c>AdminKit:UserStores</c> (adds the user types <c>customer</c> and
 /// <c>partner</c> over the seeded <c>FakeUserData</c>; <c>AdminKit:UserStoreTimeoutSeconds</c> sets the
 /// customer store timeout), <c>AdminKit:Billing</c> (the billing module with the user type <c>customer</c>
 /// mapped: <c>true</c> with the in-memory StoreBilling store and its editable catalog, <c>ef</c> with the
@@ -146,6 +146,11 @@ public sealed class Program
         if (configuration.GetValue<bool>("AdminKit:TestModule"))
         {
             adminKit.AddModule<TestAdminModule>();
+        }
+
+        if (configuration.GetValue<bool>("AdminKit:SampleModule"))
+        {
+            adminKit.AddModule<AdminKit.Sample.Orders.SampleModule>();
         }
 
         if (configuration.GetValue<bool>("AdminKit:UserStores"))
