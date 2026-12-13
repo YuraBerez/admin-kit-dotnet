@@ -134,10 +134,10 @@ public sealed class AdminModuleBuilderTests
         using var provider = builder.Services.BuildServiceProvider();
         var modules = provider.GetRequiredService<AdminModuleCatalog>().Modules;
 
-        Assert.Equal(["roles", "admins", "settings", "audit", "users", "entities", "zeta", "alpha"], modules.Select(m => m.Id));
-        Assert.Equal([0, 1, 2, 3, 4, 5, 6, 7], modules.Select(m => m.Order));
-        Assert.All(modules.Take(6), m => Assert.True(m.IsBuiltIn));
-        Assert.All(modules.Skip(6), m => Assert.False(m.IsBuiltIn));
+        Assert.Equal(["roles", "admins", "settings", "audit", "users", "entities", "system", "zeta", "alpha"], modules.Select(m => m.Id));
+        Assert.Equal([0, 1, 2, 3, 4, 5, 6, 7, 8], modules.Select(m => m.Order));
+        Assert.All(modules.Take(7), m => Assert.True(m.IsBuiltIn));
+        Assert.All(modules.Skip(7), m => Assert.False(m.IsBuiltIn));
     }
 
     [Fact]
@@ -149,6 +149,7 @@ public sealed class AdminModuleBuilderTests
                 new AdminPermissionDefinition(AdminKitPermissions.AdminsManage, "admins", "PermissionAdminsManage", Sensitive: true, SuperAdminOnly: true),
                 new AdminPermissionDefinition(AdminKitPermissions.SettingsManage, "settings", "PermissionSettingsManage", Sensitive: true, SuperAdminOnly: true),
                 new AdminPermissionDefinition(AdminKitPermissions.AuditRead, "audit", "PermissionAuditRead", AdminBuiltInRoles.Admin, Sensitive: true),
+                new AdminPermissionDefinition(AdminKitPermissions.SystemHealth, "system", "PermissionSystemHealth", AdminBuiltInRoles.Admin),
             ],
             AdminBuiltInModules.Permissions);
 

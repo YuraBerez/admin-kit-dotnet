@@ -8,6 +8,11 @@ All notable changes are listed here. The format follows
 
 ### Added
 
+- Health widget `system.health` on the dashboard: each check of `HealthCheckService` with its
+  status, duration and description, plus the AdminKit version. It has its own permission
+  `system.health` (granted to Admin), loads after the first render with a 10-second limit, keeps the
+  result for `Dashboard.CacheDuration`, never shows exception text, and is hidden when the host did not
+  register health checks. New built-in module `system`; the module ID `system` is reserved.
 - Dashboard widget platform (ADR-0016, `docs/dashboard.md`): `AddKeyedDashboardWidget` gives a widget a
   stable ID `<module>.<key>` and a default order and width (`AdminWidgetWidth.Third`, `TwoThirds`, `Full`).
   The host sets `Enabled`, `Order`, `Width` and `Parameters` for a widget ID with

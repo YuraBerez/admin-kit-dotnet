@@ -113,3 +113,10 @@ AdminKit.Components.AdminTrendPoint.Value.get -> decimal
 ~override AdminKit.Components.AdminStatTile.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
 ~override AdminKit.Components.AdminTrendChart.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
 override AdminKit.Components.AdminTrendChart.OnParametersSet() -> void
+AdminKit.Shell.SystemHealthWidget
+AdminKit.Shell.SystemHealthWidget.Context.get -> AdminKit.AdminWidgetContext?
+AdminKit.Shell.SystemHealthWidget.Context.set -> void
+AdminKit.Shell.SystemHealthWidget.Dispose() -> void
+AdminKit.Shell.SystemHealthWidget.SystemHealthWidget() -> void
+override AdminKit.Shell.SystemHealthWidget.OnAfterRenderAsync(bool firstRender) -> System.Threading.Tasks.Task!
+~override AdminKit.Shell.SystemHealthWidget.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void

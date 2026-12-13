@@ -12,12 +12,16 @@ public sealed class AdminPermissionRegistryTests
         var registry = AdminPermissionRegistry.Build(AdminBuiltInModules.Permissions, []);
 
         Assert.Empty(registry.Errors);
-        Assert.Equal(["admins.manage", "audit.read", "roles.manage", "settings.manage"], registry.Permissions.Keys.Order(StringComparer.Ordinal));
-        Assert.All(registry.Permissions.Values.Where(p => p.Name != "audit.read"), p => Assert.True(p.Sensitive && p.SuperAdminOnly && p.GrantTo == AdminBuiltInRoles.None));
+        Assert.Equal(["admins.manage", "audit.read", "roles.manage", "settings.manage", "system.health"], registry.Permissions.Keys.Order(StringComparer.Ordinal));
+        Assert.All(registry.Permissions.Values.Where(p => p.Name is not ("audit.read" or "system.health")), p => Assert.True(p.Sensitive && p.SuperAdminOnly && p.GrantTo == AdminBuiltInRoles.None));
 
         // Decision Q4: Admin reads the audit log, Manager does not; the entries hold personal data, so MFA.
         var audit = registry.Find("audit.read")!;
         Assert.Equal(("audit", AdminBuiltInRoles.Admin, true, false), (audit.ModuleId, audit.GrantTo, audit.Sensitive, audit.SuperAdminOnly));
+
+        // The health widget: Admin sees it; the check names and descriptions are not personal data, so no MFA.
+        var health = registry.Find("system.health")!;
+        Assert.Equal(("system", AdminBuiltInRoles.Admin, false, false), (health.ModuleId, health.GrantTo, health.Sensitive, health.SuperAdminOnly));
     }
 
     [Fact]

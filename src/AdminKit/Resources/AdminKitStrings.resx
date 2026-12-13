@@ -1669,4 +1669,40 @@
     <value>Go to the dashboard</value>
     <comment>Link of the error view and of the 404 and access-denied pages to the dashboard.</comment>
   </data>
+  <data name="ModuleSystem" xml:space="preserve">
+    <value>System</value>
+    <comment>Name of the built-in module system (the health widget).</comment>
+  </data>
+  <data name="PermissionSystemHealth" xml:space="preserve">
+    <value>See the system health on the dashboard</value>
+    <comment>Description of the permission system.health.</comment>
+  </data>
+  <data name="WidgetSystemHealth" xml:space="preserve">
+    <value>System health</value>
+    <comment>Title of the health widget of the dashboard.</comment>
+  </data>
+  <data name="HealthStatusHealthy" xml:space="preserve">
+    <value>Healthy</value>
+    <comment>Status of a health check that passed.</comment>
+  </data>
+  <data name="HealthStatusDegraded" xml:space="preserve">
+    <value>Degraded</value>
+    <comment>Status of a health check that works, but not as it should.</comment>
+  </data>
+  <data name="HealthStatusUnhealthy" xml:space="preserve">
+    <value>Unhealthy</value>
+    <comment>Status of a health check that failed.</comment>
+  </data>
+  <data name="HealthDuration" xml:space="preserve">
+    <value>{0} ms</value>
+    <comment>How long a health check ran. {0} is the number of milliseconds.</comment>
+  </data>
+  <data name="HealthError" xml:space="preserve">
+    <value>The health checks could not be read or did not finish in time.</value>
+    <comment>Error text of the health widget. It never has exception text.</comment>
+  </data>
+  <data name="HealthEmpty" xml:space="preserve">
+    <value>The host has no health checks.</value>
+    <comment>Empty text of the health widget.</comment>
+  </data>
 </root>
