@@ -18,12 +18,11 @@ interface IAdminUserStatsStore : IAdminUserStore {
   Task<IReadOnlyList<AdminUserSummary>> LatestCreatedAsync(int count, CancellationToken ct); // newest first, 1..50
 }
 ```
-A method for an unsupported part throws `NotSupportedException`. "All time" is `from = MinValue`.
+An unsupported part throws `NotSupportedException`. "All time" is `from = MinValue`.
 **Identity** (`AdminKit.Identity`). `AdminIdentityUserStore<TUser>` implements it; queries start
 from `BaseQuery()` (type filter applies).
-- `Created`: supported when `CreatedAtExpression` is set. `LastSignIn`: new
-  `AdminIdentityTypeSettings.LastSignInAtExpression`, set from the existing `options.LastSignInAt`
-  expression in `AdminIdentitySetup`; the compiled func stays. No new public option.
+- `Created`: needs `CreatedAtExpression`. `LastSignIn`: new `AdminIdentityTypeSettings.LastSignInAtExpression`,
+  set from the existing `options.LastSignInAt` in `AdminIdentitySetup`; the compiled func stays. No new public option.
 - `Blocked` (always): reuse `BlockedPredicate` (`LockoutEnabled && LockoutEnd >= BlockedFrom`); a timed lockout is not blocked. `EmailConfirmation` (always): `Email != null && !EmailConfirmed`.
 - Range: `from <= member && member < to` via `AdminIdentityExpressions.Parameter`; null dates not counted. Latest: `CreatedAtExpression` descending, `Take(count)`, mapping of `SearchAsync`.
 - Per day: one query projects only `CreatedAt` in `[StartOfDay(first), StartOfDay(first+days))`; C#
