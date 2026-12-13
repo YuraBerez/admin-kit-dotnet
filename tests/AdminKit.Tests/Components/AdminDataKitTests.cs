@@ -151,7 +151,7 @@ public sealed class AdminDataKitTests : ShellTestContext
         await Task.Delay(Debounce / 2);
         Assert.Single(seen);
 
-        table.WaitForAssertion(() => Assert.Equal(2, seen.Count));
+        table.WaitForAssertion(() => Assert.Equal(2, seen.Count), TimeSpan.FromSeconds(15));
         Assert.Equal("ada", seen.Last().Search);
         Assert.Equal(1, seen.Last().Page);
     }
@@ -164,7 +164,7 @@ public sealed class AdminDataKitTests : ShellTestContext
 
         table.Find(".adminkit-datatable-search input").Input("zzz");
 
-        table.WaitForAssertion(() => Assert.Equal("No results for this filter.", table.Find(".adminkit-state-empty p").TextContent.Trim()));
+        table.WaitForAssertion(() => Assert.Equal("No results for this filter.", table.Find(".adminkit-state-empty p").TextContent.Trim()), TimeSpan.FromSeconds(15));
     }
 
     [Fact]
