@@ -89,7 +89,7 @@ A library that was compiled against 0.4 and calls `UseNpgsql` must be compiled a
 
 ## Documentation
 
-Start with the [getting-started guide](docs/getting-started.md). All documents: [docs/](docs/README.md).
+Start with the [getting-started guide](docs/getting-started.md). The dashboard and its widgets: [docs/dashboard.md](docs/dashboard.md). All documents: [docs/](docs/README.md).
 
 ## Development
 

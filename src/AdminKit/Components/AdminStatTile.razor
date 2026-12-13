@@ -1,0 +1,89 @@
+@using System.Globalization
+@using Microsoft.AspNetCore.Components
+@using Microsoft.Extensions.Localization
+@namespace AdminKit.Components
+@inject IStringLocalizer<AdminKitStrings> L
+@* A number with its change since the earlier period and an optional sparkline. Rules: docs/dashboard.md.
+   Plain HTML and CSS: no MudBlazor type in the public API (ADR-0002, ADR-0010). *@
+<div class="adminkit-stat-tile" role="group" aria-label="@Label">
+  <div class="adminkit-stat-label">@Label</div>
+  <div class="adminkit-stat-value">@ValueText</div>
+  @if (Delta is { } delta)
+  {
+    <div class="adminkit-stat-delta adminkit-stat-delta-@DeltaKind(delta)">
+      @if (delta != 0m)
+      {
+        <span class="adminkit-stat-arrow" aria-hidden="true">@Arrow(delta)</span>
+      }
+      <span class="adminkit-sr-only">@DeltaText(delta)</span>
+      <span aria-hidden="true">@Percent(delta)</span>
+      @if (!string.IsNullOrEmpty(PeriodLabel))
+      {
+        <span class="adminkit-stat-period">@PeriodLabel</span>
+      }
+    </div>
+  }
+  else
+  {
+    <div class="adminkit-stat-delta adminkit-stat-delta-none">
+      <span aria-hidden="true">@Dash</span>
+      <span class="adminkit-sr-only">@L["StatDeltaNone"]</span>
+      @if (!string.IsNullOrEmpty(PeriodLabel))
+      {
+        <span class="adminkit-stat-period">@PeriodLabel</span>
+      }
+    </div>
+  }
+  @if (Trend is { Count: > 1 })
+  {
+    <svg class="adminkit-stat-spark" viewBox="0 0 100 32" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+      <polyline points="@AdminSparkline.Points(Trend, 100, 32, 2)" fill="none" vector-effect="non-scaling-stroke" />
+    </svg>
+  }
+</div>
+
+@code {
+    private const string Dash = "—";
+
+    private const string DefaultFormat = "#,##0.##";
+
+    /// <summary>What the number is, for example "New users".</summary>
+    [Parameter]
+    [EditorRequired]
+    public string Label { get; set; } = string.Empty;
+
+    /// <summary>The number. Null shows a dash.</summary>
+    [Parameter]
+    public decimal? Value { get; set; }
+
+    /// <summary>The number of the earlier period. Null or 0 shows a dash instead of a change.</summary>
+    [Parameter]
+    public decimal? Previous { get; set; }
+
+    /// <summary>A .NET number format for <see cref="Value"/>, for example <c>"C0"</c>. The default is <c>"#,##0.##"</c>. The current culture formats it.</summary>
+    [Parameter]
+    public string? Format { get; set; }
+
+    /// <summary>Values for the small line under the number, oldest first. It shows with 2 or more values.</summary>
+    [Parameter]
+    public IReadOnlyList<decimal>? Trend { get; set; }
+
+    /// <summary>The text after the change, for example "vs last week". The caller translates it.</summary>
+    [Parameter]
+    public string? PeriodLabel { get; set; }
+
+    // (Value - Previous) / |Previous|; null without a value to compare with.
+    private decimal? Delta => Value is { } value && Previous is { } previous && previous != 0m
+        ? (value - previous) / Math.Abs(previous)
+        : null;
+
+    private string ValueText => Value is { } value ? value.ToString(Format ?? DefaultFormat, CultureInfo.CurrentCulture) : Dash;
+
+    private static string Arrow(decimal delta) => delta > 0m ? "▲" : "▼";
+
+    private static string DeltaKind(decimal delta) => delta > 0m ? "up" : delta < 0m ? "down" : "flat";
+
+    private static string Percent(decimal delta) => Math.Abs(delta).ToString("0.#%", CultureInfo.CurrentCulture);
+
+    private string DeltaText(decimal delta) => delta > 0m ? L["StatDeltaUp", Percent(delta)] : delta < 0m ? L["StatDeltaDown", Percent(delta)] : L["StatDeltaFlat"];
+}

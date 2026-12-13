@@ -40,7 +40,7 @@ public sealed class SampleModule : IAdminModule
             .AddMenuItem<OrdersPage>("Orders", ModuleId)
             .AddMenuItem<UiKitPage>("UI kit", ModuleId, order: 1)
             .AddUserTab<CustomerOrdersTab>("Orders", ReadPermission, userType: "customer")
-            .AddDashboardWidget<OpenOrdersWidget>("Open orders", ReadPermission)
+            .AddKeyedDashboardWidget<OpenOrdersWidget>("orders", "Orders", ReadPermission)
             .AddAction(new AdminActionDefinition<AdminUserRef>
             {
                 Id = FlagAction,

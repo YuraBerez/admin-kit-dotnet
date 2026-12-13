@@ -1637,6 +1637,30 @@
     <value>Reference: {0}</value>
     <comment>Reference ID that the user can quote to support. {0} is the ID.</comment>
   </data>
+  <data name="StatDeltaUp" xml:space="preserve">
+    <value>Up {0}</value>
+    <comment>Accessible text of a stat tile change that is positive. {0} is the percent, for example 12%.</comment>
+  </data>
+  <data name="StatDeltaDown" xml:space="preserve">
+    <value>Down {0}</value>
+    <comment>Accessible text of a stat tile change that is negative. {0} is the percent, for example 8%.</comment>
+  </data>
+  <data name="StatDeltaFlat" xml:space="preserve">
+    <value>No change</value>
+    <comment>Accessible text of a stat tile whose value did not change.</comment>
+  </data>
+  <data name="StatDeltaNone" xml:space="preserve">
+    <value>No value to compare with</value>
+    <comment>Accessible text of the dash that a stat tile shows when the earlier value is missing or zero.</comment>
+  </data>
+  <data name="TrendChartSummary" xml:space="preserve">
+    <value>{0}: from {1} to {2}, lowest {3}, highest {4}</value>
+    <comment>Accessible text of a trend chart. {0} is the label, {1} and {2} are the first and last date, {3} and {4} the lowest and highest value.</comment>
+  </data>
+  <data name="TrendChartRange" xml:space="preserve">
+    <value>Lowest {0}, highest {1}</value>
+    <comment>Visible line under a trend chart. {0} and {1} are numbers.</comment>
+  </data>
   <data name="PageBack" xml:space="preserve">
     <value>Back</value>
     <comment>Default text of the back link of a page.</comment>
