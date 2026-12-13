@@ -65,7 +65,7 @@ public sealed class ShellFormKitStyleTests(PostgresFixture postgres) : IClassFix
     private static async Task OpenAsync(IPage page, string origin)
     {
         await page.GotoAsync(origin + "/admin/sample/ui-kit");
-        await page.Locator(".adminkit-form-section").WaitForAsync();
+        await page.Locator(".adminkit-form-section").First.WaitForAsync();
 
         // A click while the page is only prerendered does nothing once the circuit takes over: wait for the circuit.
         await page.WaitForFunctionAsync("() => window.Blazor !== undefined", null, new PageWaitForFunctionOptions { Timeout = 30000 });
