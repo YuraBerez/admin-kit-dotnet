@@ -186,6 +186,12 @@ the type.
   columns that AdminKit reads (`CreatedAt`, `LastSignInAt` and `LockoutEnd`), map a value
   converter, for example `DateTimeOffsetToBinaryConverter`, in `OnModelCreating`. The same holds
   for the `created_at` sort of the user list. PostgreSQL and SQL Server need nothing.
+  - The converter changes the column type from TEXT to INTEGER. A database that already has rows
+    must convert them before you add the converter: add a migration that rewrites the existing
+    values, or rebuild the table. This includes Identity's own `LockoutEnd` column. Without the
+    conversion, reading an old text value fails.
+  - Store every `DateTimeOffset` value in UTC. The binary form keeps the offset, so a value with
+    a non-UTC offset can fall on the wrong side of a `since` or `before` range boundary.
 
 ## Callbacks and tokens
 
