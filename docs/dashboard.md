@@ -61,6 +61,55 @@ names the problem:
 `Enabled = false` is final. A later per-admin setting (hide or reorder) works on the widgets that
 the host left enabled.
 
+## Built-in widgets
+
+### User widgets
+
+Each user type whose store implements [`IAdminUserStatsStore`](#count-users-iadminuserstatsstore)
+(the Identity store does) gets five widgets in the built-in module `users`. A widget shows for an
+admin who has `users.<type>.read`. The ID is `users.<type>.<kind>`, for example
+`users.customer.new`. The title has the display name of the type. A host changes order, width and
+visibility with `o.Dashboard.Widget(id, ...)`. A user type whose store has no stats capability has
+no widget.
+
+| Kind | Width | Shows | Needs part |
+|---|---|---|---|
+| `new` | TwoThirds | Today so far, last 7 days, last 30 days, all time, and a 30-day chart | `Created` |
+| `active` | Third | Last sign-in in the last 24 hours, 7 days and 30 days, and stickiness | `LastSignIn` |
+| `blocked` | Third | The number of blocked users | `Blocked` |
+| `unconfirmed` | Third | The number of users with an unconfirmed e-mail | `EmailConfirmation` |
+| `latest` | TwoThirds | The newest 5 users, each a link to the user card | `Created` |
+
+A widget whose part is not in `Supported` does not show (its tiles need that part). A store that
+throws when the dashboard asks for `Supported` also hides its widgets, and the failure goes to the log.
+
+Rules of the numbers:
+
+- A day starts and ends in `Dashboard.TimeZone` (default UTC).
+- "Today" counts from the start of today to now. It is compared with yesterday, with the same
+  weekday last week and with the same day last month, each up to the same elapsed time of its day.
+  Elapsed time is real time, so on a day with a clock change the range is 23 or 25 hours long at
+  most. The same day last month is the same date, and a short month uses its last day (31 March
+  compares with 28 February).
+- "Last 7 days" and "last 30 days" are the last complete days (today is not in them). Each is
+  compared with the days of the same length just before it. "All time" has no comparison.
+- A change shows a dash when the earlier value is 0. It never shows infinity.
+- "Recently active" is a snapshot of the last sign-in time of each user. It has no history: it
+  cannot show who was active on an earlier day. The windows are 24 hours, 7 days and 30 days back
+  from now. Stickiness is the users active in 24 hours divided by the users active in 30 days. It is
+  a dash when nobody was active in 30 days.
+- "Blocked" does not count a timed lockout after failed sign-ins. This is the same rule as the user
+  list filter.
+- Every number is cached for `Dashboard.CacheDuration`, in `AdminWidgetCache`, by widget ID and user
+  type. The read permission is checked before the cache, so a cached number never goes to an admin
+  without it.
+
+To remove one widget, set `Enabled = false` for its ID:
+
+```csharp
+o.Dashboard.Widget("users.customer.latest", w => w.Enabled = false);
+```
+
 ## Add your own widget
 
 1. Write a component. It is not routable (no `@page`).

@@ -4,7 +4,9 @@
 @using AdminKit.Components
 @using AdminKit.Modules
 @using AdminKit.Roles
+@using AdminKit.Users
 @using Microsoft.AspNetCore.Components
+@using Microsoft.Extensions.DependencyInjection
 @using Microsoft.Extensions.Localization
 @using Microsoft.Extensions.Options
 @using MudBlazor
@@ -19,6 +21,7 @@
 @inject AdminPermissionsChanged Changes
 @inject IOptions<AdminKitOptions> Options
 @inject AdminDashboardTimeZone Zone
+@inject IServiceProvider Services
 @* The start page with the widgets of the modules that the admin may see (a widget without its
    permission is not rendered at all), each in its own error boundary. Not a contract. *@
 <AdminPage Title="@L["Dashboard"]" Subtitle="@L["DashboardSubtitle"]">
@@ -33,7 +36,7 @@
       {
         <MudItem xs="12" md="@Columns(item.Width)" @key="item.Entry.Id">
           <MudPaper Class="adminkit-widget pa-4" data-adminkit-widget="@item.Entry.Id">
-            <MudText Typo="Typo.h6" Class="adminkit-widget-title">@ModuleText.Text(item.Entry.Widget.Title, item.Entry.Module.Strings)</MudText>
+            <MudText Typo="Typo.h6" Class="adminkit-widget-title">@ModuleText.WidgetTitle(item.Entry)</MudText>
             @* AdminSlot is internal, so it is placed through DynamicComponent. The widget reads its place from the context. *@
             <CascadingValue Value="_contexts[item.Entry.Id]">
               <DynamicComponent Type="typeof(AdminSlot)" Parameters="@Slot(item)" />
@@ -75,9 +78,17 @@
             [nameof(AdminSlot.Component)] = item.Entry.Widget.Component,
         };
 
-        if (item.Parameters.Count > 0)
+        var parameters = item.Parameters.Where(p => p.Value is not null).ToDictionary(p => p.Key, p => p.Value!, StringComparer.OrdinalIgnoreCase);
+        if (item.Entry.Widget.UserStats is { } stats)
         {
-            slot[nameof(AdminSlot.Parameters)] = item.Parameters.Where(p => p.Value is not null).ToDictionary(p => p.Key, p => p.Value!);
+            // The module sets the user type and the kind; a host parameter of that name does not win.
+            parameters["UserType"] = stats.Type.Key;
+            parameters["Kind"] = stats.Kind;
+        }
+
+        if (parameters.Count > 0)
+        {
+            slot[nameof(AdminSlot.Parameters)] = parameters;
         }
 
         return slot;
@@ -88,10 +99,19 @@
         var visible = new List<AdminDashboardItem>();
         foreach (var item in AdminDashboardLayout.Arrange(Catalog.Widgets, Options.Value.Dashboard))
         {
-            if (await Access.HasPermissionAsync(item.Entry.Widget.Permission))
+            if (!await Access.HasPermissionAsync(item.Entry.Widget.Permission))
             {
-                visible.Add(item);
+                continue;
             }
+
+            // A user widget needs the stats parts of its store: no part, no widget.
+            if (item.Entry.Widget.UserStats is { } stats
+                && !await Services.GetRequiredService<AdminUserStatsReader>().IsAvailableAsync(stats))
+            {
+                continue;
+            }
+
+            visible.Add(item);
         }
 
         _widgets = visible;

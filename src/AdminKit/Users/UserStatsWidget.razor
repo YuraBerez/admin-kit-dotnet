@@ -1,0 +1,173 @@
+@using System.ComponentModel
+@using System.Globalization
+@using AdminKit.Components
+@using Microsoft.AspNetCore.Components
+@using Microsoft.Extensions.Localization
+@namespace AdminKit.Users
+@attribute [EditorBrowsable(EditorBrowsableState.Never)]
+@inject IStringLocalizer<AdminKitStrings> L
+@inject AdminUserStatsReader Stats
+@inject AdminUserTypeCatalog Types
+@inject AdminDashboardTimeZone Zone
+@* The built-in user widgets (new, active, blocked, unconfirmed, latest) of one user type. The module
+   registers one widget for each kind; the dashboard passes UserType and Kind. Not a contract. *@
+<AdminStateView State="_state" ErrorText="@L["WidgetUsersError"]" EmptyText="@L["WidgetUsersEmpty"]" OnRetry="LoadAsync">
+  @if (Kind == AdminUserStatsKinds.New && _new is { } created)
+  {
+    <div class="adminkit-user-stats">
+      <AdminStatTile Label="@L["UsersStatToday"]" Value="created.Today" Previous="created.Yesterday" PeriodLabel="@L["UsersStatVsYesterday"]" />
+      <AdminStatTile Label="@L["UsersStatLast7"]" Value="created.Last7Days" Previous="created.Previous7Days" PeriodLabel="@L["UsersStatVsPrevious"]" />
+      <AdminStatTile Label="@L["UsersStatLast30"]" Value="created.Last30Days" Previous="created.Previous30Days" PeriodLabel="@L["UsersStatVsPrevious"]" />
+      <AdminStatTile Label="@L["UsersStatAllTime"]" Value="created.AllTime" />
+    </div>
+    <ul class="adminkit-user-compare" aria-label="@L["UsersCompareTitle"]">
+      <li><span>@L["UsersCompareWeek"]</span> <strong>@Number(created.SameWeekdayLastWeek)</strong> <span>@Change(created.Today, created.SameWeekdayLastWeek)</span></li>
+      <li><span>@L["UsersCompareMonth"]</span> <strong>@Number(created.SameDayLastMonth)</strong> <span>@Change(created.Today, created.SameDayLastMonth)</span></li>
+    </ul>
+    <div class="mt-4">
+      <AdminTrendChart Label="@L["UsersTrendLabel"]" Points="_points" Height="140" />
+    </div>
+  }
+  else if (Kind == AdminUserStatsKinds.Active && _active is { } active)
+  {
+    <div class="adminkit-user-stats">
+      <AdminStatTile Label="@L["UsersActive1"]" Value="active.Day" />
+      <AdminStatTile Label="@L["UsersActive7"]" Value="active.Week" />
+      <AdminStatTile Label="@L["UsersActive30"]" Value="active.Month" />
+      <AdminStatTile Label="@L["UsersStickiness"]" Value="Stickiness(active)" Format="0.#%" />
+    </div>
+    <p class="adminkit-user-note">@L["UsersActiveNote"]</p>
+  }
+  else if (Kind == AdminUserStatsKinds.Blocked)
+  {
+    <AdminStatTile Label="@L["UsersBlockedLabel"]" Value="_count" />
+  }
+  else if (Kind == AdminUserStatsKinds.Unconfirmed)
+  {
+    <AdminStatTile Label="@L["UsersUnconfirmedLabel"]" Value="_count" />
+  }
+  else if (Kind == AdminUserStatsKinds.Latest)
+  {
+    <ul class="adminkit-user-latest">
+      @foreach (var user in _latest)
+      {
+        <li>
+          <a href="@AdminKit.Shell.UserList.DetailHref(_type!, user.Id)">@user.DisplayName</a>
+          @if (!string.IsNullOrEmpty(user.Email))
+          {
+            <span class="adminkit-user-latest-email">@user.Email</span>
+          }
+          @if (user.CreatedAt is { } at)
+          {
+            <span class="adminkit-user-latest-date">@When(at)</span>
+          }
+        </li>
+      }
+    </ul>
+  }
+</AdminStateView>
+
+@code {
+    private AdminViewState _state = AdminViewState.Loading;
+    private AdminUserType? _type;
+    private AdminNewUsersStats? _new;
+    private AdminActiveUsersStats? _active;
+    private long _count;
+    private IReadOnlyList<AdminUserSummary> _latest = [];
+    private IReadOnlyList<AdminTrendPoint> _points = [];
+
+    [CascadingParameter]
+    public AdminWidgetContext? Context { get; set; }
+
+    /// <summary>The key of the user type. The dashboard sets it.</summary>
+    [Parameter]
+    public string UserType { get; set; } = string.Empty;
+
+    /// <summary>The kind of the widget: new, active, blocked, unconfirmed or latest. The dashboard sets it.</summary>
+    [Parameter]
+    public string Kind { get; set; } = string.Empty;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await LoadAsync();
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        _state = AdminViewState.Loading;
+        StateHasChanged();
+        try
+        {
+            _type = Types.Find(UserType);
+            if (_type is null)
+            {
+                _state = AdminViewState.Empty;
+            }
+            else
+            {
+                await ReadAsync(_type, Context?.Id ?? $"users.{UserType}.{Kind}");
+            }
+        }
+        catch (AdminForbiddenException)
+        {
+            throw;
+        }
+        catch (Exception)
+        {
+            // The service logged the cause; the widget shows a fixed text only.
+            _state = AdminViewState.Error;
+        }
+
+        StateHasChanged();
+    }
+
+    private async Task ReadAsync(AdminUserType type, string id)
+    {
+        _state = AdminViewState.Ready;
+        switch (Kind)
+        {
+            case AdminUserStatsKinds.New:
+                _new = await Stats.NewAsync(id, type);
+                _points = [.. _new.PerDay.Select(d => new AdminTrendPoint(d.Day, d.Count))];
+                break;
+            case AdminUserStatsKinds.Active:
+                _active = await Stats.ActiveAsync(id, type);
+                break;
+            case AdminUserStatsKinds.Blocked:
+                _count = await Stats.BlockedAsync(id, type);
+                break;
+            case AdminUserStatsKinds.Unconfirmed:
+                _count = await Stats.UnconfirmedAsync(id, type);
+                break;
+            case AdminUserStatsKinds.Latest:
+                _latest = await Stats.LatestAsync(id, type);
+                _state = _latest.Count == 0 ? AdminViewState.Empty : AdminViewState.Ready;
+                break;
+            default:
+                _state = AdminViewState.Empty;
+                break;
+        }
+    }
+
+    private static decimal? Stickiness(AdminActiveUsersStats stats) => stats.Month == 0 ? null : (decimal)stats.Day / stats.Month;
+
+    private string When(DateTimeOffset at) => TimeZoneInfo.ConvertTime(at, Zone.Zone).ToString("g", CultureInfo.CurrentCulture);
+
+    private static string Number(long value) => value.ToString("#,##0", CultureInfo.CurrentCulture);
+
+    // The change as the stat tile shows it: an arrow and a percent, or a dash when the earlier value is 0.
+    private string Change(long value, long previous)
+    {
+        if (previous == 0)
+        {
+            return "—";
+        }
+
+        var delta = (decimal)(value - previous) / Math.Abs(previous);
+        var percent = Math.Abs(delta).ToString("0.#%", CultureInfo.CurrentCulture);
+        return delta > 0m ? $"▲ {percent}" : delta < 0m ? $"▼ {percent}" : "0%";
+    }
+}

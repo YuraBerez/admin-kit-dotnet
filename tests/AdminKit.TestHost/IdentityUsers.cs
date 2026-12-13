@@ -10,6 +10,12 @@ public sealed class HostUser : IdentityUser
 {
     /// <summary><c>customer</c> or <c>partner</c>.</summary>
     public string Kind { get; set; } = "customer";
+
+    /// <summary>When the user was created (UTC). Mapped for <c>customer</c> only: <c>partner</c> has no stats for dates.</summary>
+    public DateTimeOffset? CreatedAt { get; set; }
+
+    /// <summary>The last sign-in (UTC).</summary>
+    public DateTimeOffset? LastSignInAt { get; set; }
 }
 
 /// <summary>The Identity tables of the scenario <c>identity-users</c>, in the schema <c>app</c>.</summary>
@@ -43,6 +49,8 @@ public sealed class HostIdentityTokens
             .AddIdentityUsers<HostUser>("customer", u => u.Kind == "customer", o =>
             {
                 o.Type.DisplayName = "Customers";
+                o.CreatedAt = u => u.CreatedAt;
+                o.LastSignInAt = u => u.LastSignInAt;
                 o.SendEmailChangeConfirmation = (c, _) => tokens.Fail(c.Token);
                 o.NotifyOldEmail = (_, _) => Task.CompletedTask;
                 o.SendPasswordReset = (c, _) => tokens.Fail(c.Token);
