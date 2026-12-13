@@ -16,6 +16,26 @@
     <value>{0} - {1}</value>
     <comment>The browser tab title. {0} is the page title, {1} the product name (AdminKitOptions.ProductName).</comment>
   </data>
+  <data name="MenuLabel" xml:space="preserve">
+    <value>Main menu</value>
+    <comment>The accessible name of the navigation menu.</comment>
+  </data>
+  <data name="MenuFilterLabel" xml:space="preserve">
+    <value>Filter the menu</value>
+    <comment>The accessible name of the menu filter field.</comment>
+  </data>
+  <data name="MenuFilterPlaceholder" xml:space="preserve">
+    <value>Filter menu (Ctrl+K)</value>
+    <comment>The placeholder of the menu filter field.</comment>
+  </data>
+  <data name="MenuFilterEmpty" xml:space="preserve">
+    <value>No menu entry matches.</value>
+    <comment>Shown in the menu when the filter matches nothing.</comment>
+  </data>
+  <data name="SkipToContent" xml:space="preserve">
+    <value>Skip to content</value>
+    <comment>The first link of the page; it moves focus to the main content.</comment>
+  </data>
   <data name="MenuToggle" xml:space="preserve">
     <value>Show or hide the menu</value>
     <comment>The label of the menu button in the app bar.</comment>
@@ -1647,6 +1667,6 @@
   </data>
   <data name="BackToDashboard" xml:space="preserve">
     <value>Go to the dashboard</value>
-    <comment>Link of the error view to the dashboard.</comment>
+    <comment>Link of the error view and of the 404 and access-denied pages to the dashboard.</comment>
   </data>
 </root>

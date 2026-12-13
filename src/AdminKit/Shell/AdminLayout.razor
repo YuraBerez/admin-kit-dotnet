@@ -3,6 +3,7 @@
 @using AdminKit.Components
 @using Microsoft.AspNetCore.Components
 @using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.AspNetCore.Components.Routing
 @using Microsoft.AspNetCore.Components.Web
 @using Microsoft.Extensions.Localization
 @using Microsoft.Extensions.Logging
@@ -15,12 +16,16 @@
 @inject IStringLocalizer<AdminKitStrings> L
 @inject IAdminContext Context
 @inject ILogger<AdminLayout> Logger
+@inject NavigationManager Navigation
+@inject IBrowserViewportService Viewport
+@implements IDisposable
 @* The admin layout: app bar, menu drawer and the page in an error boundary. An anonymous user
    (the 404 page) gets no menu. A denied action (AdminForbiddenException) shows a message, keeps
    the circuit and checks the page again; a missing two-factor step sends the browser to the
    step-up page, which comes back to this page. Not a contract. *@
 @* One theme from AdminKitOptions.PrimaryColor: the light palette, then the dark palette under
    prefers-color-scheme (AdminDarkThemeStyle), so the system setting picks it without a script. *@
+<a href="#adminkit-main" class="adminkit-skip-link">@L["SkipToContent"]</a>
 <MudThemeProvider Theme="Theme.Theme" ObserveSystemDarkModeChange="false" />
 <DynamicComponent Type="typeof(AdminDarkThemeStyle)" Parameters="DarkTheme" />
 @* The keeper is internal: rendered by type, so it is not a public component. *@
@@ -44,18 +49,19 @@
     <MudSpacer />
     @if (_signedIn)
     {
-      <MudButton Href="profile" Color="Color.Inherit" Variant="Variant.Text" StartIcon="@Icons.Material.Outlined.AccountCircle" Class="adminkit-user" title="@L["ProfileTitle"]"><span class="adminkit-user-name">@_userName</span></MudButton>
+      <MudButton Href="profile" Color="Color.Inherit" Variant="Variant.Text" StartIcon="@Icons.Material.Outlined.AccountCircle" Class="adminkit-user" title="@L["ProfileTitle"]" aria-label="@(_userName + " - " + L["ProfileTitle"])"><span class="adminkit-user-name">@_userName</span></MudButton>
       <MudButton Href="logout" Color="Color.Inherit" Variant="Variant.Outlined" Size="Size.Small" Class="adminkit-signout">@L["SignOutButton"]</MudButton>
     }
   </MudAppBar>
   @if (_signedIn)
   {
-    <MudDrawer @bind-Open="_drawerOpen" ClipMode="DrawerClipMode.Always" Elevation="0" Class="adminkit-drawer">
+    <MudDrawer @bind-Open="_drawerOpen" Variant="DrawerVariant.Responsive" Breakpoint="Breakpoint.Md" ClipMode="DrawerClipMode.Always" Elevation="0" Class="adminkit-drawer">
       <AdminNavMenu />
+      <a href="logout" class="adminkit-drawer-signout">@L["SignOutButton"]</a>
     </MudDrawer>
   }
   <MudMainContent>
-    <main>
+    <main id="adminkit-main" tabindex="-1">
       <MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="adminkit-content">
         <ErrorBoundary @ref="_errorBoundary">
           <ChildContent>@Body</ChildContent>
@@ -90,6 +96,7 @@
 
 @code {
     private bool _drawerOpen = true;
+    private bool _subscribed;
     private string? _userName;
     private bool _signedIn;
     private ErrorBoundary? _errorBoundary;
@@ -110,6 +117,12 @@
     /// <inheritdoc />
     protected override async Task OnParametersSetAsync()
     {
+        if (!_subscribed)
+        {
+            _subscribed = true;
+            Navigation.LocationChanged += OnLocationChanged;
+        }
+
         // A new page after an error shows again.
         _errorBoundary?.Recover();
         if (AuthenticationState is not null)
@@ -135,6 +148,18 @@
     }
 
     private void Retry() => _errorBoundary?.Recover();
+
+    void IDisposable.Dispose() => Navigation.LocationChanged -= OnLocationChanged;
+
+    // Under the md breakpoint the drawer is an overlay: a click on a link closes it.
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e) => _ = InvokeAsync(async () =>
+    {
+        if (_drawerOpen && (await Viewport.GetCurrentBrowserWindowSizeAsync()).Width < 960)
+        {
+            _drawerOpen = false;
+            StateHasChanged();
+        }
+    });
 
     private void ToggleDrawer() => _drawerOpen = !_drawerOpen;
 }

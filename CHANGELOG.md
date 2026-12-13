@@ -29,6 +29,13 @@ All notable changes are listed here. The format follows
 - **Breaking for test doubles:** `IAdminModuleBuilder` has a new member, `AddKeyedDashboardWidget`. A
   class that implements the interface in a test must add it. AdminKit is the only implementation
   in the packages.
+- Menu and layout: every menu entry has an icon (a default one when the module gives none), so the
+  texts align; group titles are plain labels of one style (all groups are open); a filter field at the
+  top of the menu (Ctrl+K) narrows entries and groups; the menu has an accessible name and a "Skip to
+  content" link is the first stop of the Tab key; the drawer is closed on a phone and closes after a
+  click on an entry; the sign-out link moves into the drawer below 600 px; the 404 and access-denied
+  pages have a "Go to the dashboard" button; the user button has an accessible name; the reconnect
+  banner has `role="alert"`.
 - An unhandled page error shows the error view with a reference (the correlation ID, also in the
   log), a "Try again" button and a link to the dashboard. The exception text is not shown.
 - Buttons: the label of each filled button keeps 4.5:1 contrast on hover in light and dark mode,

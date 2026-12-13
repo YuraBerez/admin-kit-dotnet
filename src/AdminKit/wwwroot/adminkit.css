@@ -102,32 +102,6 @@
   color: var(--mud-palette-primary);
 }
 
-/* A group title is a section header: small, muted, no icon. */
-.adminkit-nav .mud-nav-group {
-  margin-top: 1rem;
-}
-
-.adminkit-nav .mud-nav-group > .mud-nav-link {
-  min-height: 1.75rem;
-  color: var(--mud-palette-text-secondary);
-  font-size: 0.6875rem;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-
-.adminkit-nav .mud-nav-group > .mud-nav-link .mud-nav-link-icon {
-  display: none;
-}
-
-.adminkit-nav .mud-nav-group > .mud-nav-link .mud-nav-link-text {
-  font-weight: 600;
-}
-
-.adminkit-nav .mud-nav-group .mud-navmenu .mud-nav-link {
-  padding-left: 0.75rem;
-  padding-inline-start: 0.75rem;
-}
-
 .adminkit-content {
   padding-top: 2rem;
   padding-bottom: 3rem;
@@ -816,4 +790,73 @@
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
   column-gap: 1rem;
+}
+
+/* ---- Navigation: filter, group titles, skip link, mobile sign-out ---- */
+
+.adminkit-skip-link {
+  position: fixed;
+  top: 0.5rem;
+  left: 0.5rem;
+  z-index: 3000;
+  padding: 0.5rem 1rem;
+  border-radius: 6px;
+  background: var(--mud-palette-surface);
+  color: var(--mud-palette-text-primary);
+  border: 2px solid var(--mud-palette-primary);
+  transform: translateY(-200%);
+}
+
+.adminkit-skip-link:focus {
+  transform: none;
+}
+
+#adminkit-main:focus {
+  outline: none;
+}
+
+.adminkit-nav-filter {
+  padding: 0.75rem 0.5rem 0;
+}
+
+.adminkit-nav-group {
+  margin-top: 1rem;
+}
+
+.adminkit-nav-group-title {
+  padding: 0.25rem 0.75rem;
+  color: var(--mud-palette-text-secondary);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.adminkit-nav-empty {
+  padding: 0.5rem 0.75rem;
+  color: var(--mud-palette-text-secondary);
+  font-size: 0.875rem;
+}
+
+/* An entry without an icon (a host may reserve the column itself) keeps the text aligned. */
+.adminkit-nav .mud-nav-link:not(:has(.mud-nav-link-icon)) {
+  padding-inline-start: calc(0.75rem + 1.25rem + var(--mud-nav-icon-gap, 0.75rem));
+}
+
+.adminkit-drawer-signout {
+  display: none;
+}
+
+@media (max-width: 600px) {
+  .adminkit-signout {
+    display: none;
+  }
+
+  .adminkit-drawer-signout {
+    display: block;
+    margin: 0.5rem;
+    padding: 0.5rem 0.75rem;
+    border-top: 1px solid var(--mud-palette-lines-default);
+    color: var(--mud-palette-text-primary);
+  }
 }
