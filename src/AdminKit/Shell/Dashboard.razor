@@ -5,6 +5,7 @@
 @using AdminKit.Modules
 @using AdminKit.Roles
 @using Microsoft.AspNetCore.Components
+@using Microsoft.Extensions.DependencyInjection
 @using Microsoft.Extensions.Localization
 @using Microsoft.Extensions.Options
 @using MudBlazor
@@ -87,10 +88,16 @@
     private async Task FilterAsync()
     {
         var visible = new List<AdminDashboardItem>();
+        var availability = Services.GetServices<IAdminWidgetAvailability>().ToList();
         foreach (var item in AdminDashboardLayout.Arrange(Catalog.Widgets, Options.Value.Dashboard))
         {
             // The health widget needs the health checks of the host.
             if (item.Entry.Widget.Component == typeof(SystemHealthWidget) && !AdminHealthReader.IsAvailable(Services))
+            {
+                continue;
+            }
+
+            if (availability.Any(a => string.Equals(a.WidgetId, item.Entry.Id, StringComparison.Ordinal) && !a.IsAvailable(Services)))
             {
                 continue;
             }

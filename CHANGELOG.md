@@ -8,6 +8,16 @@ All notable changes are listed here. The format follows
 
 ### Added
 
+- Subscription widgets in `AdminKit.StoreBilling` (`docs/store-billing.md`): `billing.active` (subscribers
+  now, by store, with a trend of 14 days), `billing.activity` (new subscriptions, auto-renew turned off,
+  expirations and churn rate for today so far, 7 days and 30 days, each against the period before),
+  `billing.trials` (trial to paid, mature trials only) and `billing.dead-letters` (count and a link to the
+  dead-letter page, with `UseDeadLetters`). They need `billing.read`, count production purchases with a
+  checkbox for sandbox, use `Dashboard.TimeZone` for days, say that the metrics start at the StoreBilling
+  1.1.0 upgrade, and are hidden when the store does not implement `ISubscriptionStatisticsQueries`.
+  **Requirement:** `AdminKit.StoreBilling` now needs `StoreBilling.Entitlements` 1.1.0 or later (the range
+  is `[1.1.0, 2.0.0)`, a manual change under ADR-0008). A host on 0.3.x or 1.0.x must upgrade StoreBilling first.
+- `IAdminWidgetAvailability`: a module hides one of its dashboard widgets when the host cannot supply its data.
 - Health widget `system.health` on the dashboard: each check of `HealthCheckService` with its
   status, duration and description, plus the AdminKit version. It has its own permission
   `system.health` (granted to Admin, sensitive: an MFA session), loads after the first render with a 10-second limit, keeps the

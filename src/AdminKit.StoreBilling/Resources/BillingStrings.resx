@@ -556,4 +556,112 @@
     <value>Rows per page</value>
     <comment>Paging: page size select.</comment>
   </data>
+  <data name="BillingWidgetActive" xml:space="preserve">
+    <value>Active subscriptions</value>
+    <comment>Dashboard widget title: the subscribers with access now.</comment>
+  </data>
+  <data name="BillingWidgetActivity" xml:space="preserve">
+    <value>Subscription activity</value>
+    <comment>Dashboard widget title: new, auto-renew off, expirations and churn.</comment>
+  </data>
+  <data name="BillingWidgetTrials" xml:space="preserve">
+    <value>Trial to paid</value>
+    <comment>Dashboard widget title: the share of free trials that became paid.</comment>
+  </data>
+  <data name="BillingWidgetDeadLetters" xml:space="preserve">
+    <value>Dead letters</value>
+    <comment>Dashboard widget title and tile label: notifications in the dead-letter queue.</comment>
+  </data>
+  <data name="BillingWidgetError" xml:space="preserve">
+    <value>The subscription statistics could not be loaded.</value>
+    <comment>Widget error text. Never has exception text.</comment>
+  </data>
+  <data name="BillingWidgetSandbox" xml:space="preserve">
+    <value>Include sandbox purchases</value>
+    <comment>Checkbox of the statistics widgets. Off: real purchases only.</comment>
+  </data>
+  <data name="BillingWidgetNote" xml:space="preserve">
+    <value>Metrics start when the host upgraded to StoreBilling 1.1.0. Earlier history is not counted.</value>
+    <comment>Note under each statistics widget.</comment>
+  </data>
+  <data name="BillingActivityNote" xml:space="preserve">
+    <value>A return after the end counts as a new subscription on Google Play and as a return on the App Store. Churn is the share of subscriptions at the start of the period that lost access in it.</value>
+    <comment>Note of the activity widget.</comment>
+  </data>
+  <data name="BillingTrialNote" xml:space="preserve">
+    <value>Only trials that ended more than 3 days ago count, so a late payment does not lower the rate.</value>
+    <comment>Note of the trial widget.</comment>
+  </data>
+  <data name="BillingActiveTotal" xml:space="preserve">
+    <value>Subscribers with access</value>
+    <comment>Tile label: distinct users with an active subscription now.</comment>
+  </data>
+  <data name="BillingActiveByStore" xml:space="preserve">
+    <value>By store</value>
+    <comment>Accessible name of the list of stores.</comment>
+  </data>
+  <data name="BillingActiveTrend" xml:space="preserve">
+    <value>Active subscriptions at the start of each day</value>
+    <comment>Text alternative of the trend chart.</comment>
+  </data>
+  <data name="BillingMetricNew" xml:space="preserve">
+    <value>New subscriptions</value>
+    <comment>Group title.</comment>
+  </data>
+  <data name="BillingMetricAutoRenewOff" xml:space="preserve">
+    <value>Auto-renew turned off</value>
+    <comment>Group title.</comment>
+  </data>
+  <data name="BillingMetricExpired" xml:space="preserve">
+    <value>Expirations</value>
+    <comment>Group title.</comment>
+  </data>
+  <data name="BillingMetricChurn" xml:space="preserve">
+    <value>Churn rate</value>
+    <comment>Group title.</comment>
+  </data>
+  <data name="BillingPeriodToday" xml:space="preserve">
+    <value>Today so far</value>
+    <comment>Tile label.</comment>
+  </data>
+  <data name="BillingPeriod7" xml:space="preserve">
+    <value>Last 7 days</value>
+    <comment>Tile label.</comment>
+  </data>
+  <data name="BillingPeriod30" xml:space="preserve">
+    <value>Last 30 days</value>
+    <comment>Tile label.</comment>
+  </data>
+  <data name="BillingVsYesterday" xml:space="preserve">
+    <value>vs yesterday at this time</value>
+    <comment>Text after the change of the today tile.</comment>
+  </data>
+  <data name="BillingVsPrevious" xml:space="preserve">
+    <value>vs previous period</value>
+    <comment>Text after the change of the 7 and 30 day tiles.</comment>
+  </data>
+  <data name="BillingCompareWeek" xml:space="preserve">
+    <value>Same weekday last week</value>
+    <comment>Comparison row.</comment>
+  </data>
+  <data name="BillingCompareMonth" xml:space="preserve">
+    <value>Same day last month</value>
+    <comment>Comparison row.</comment>
+  </data>
+  <data name="BillingTrialRate" xml:space="preserve">
+    <value>Trial to paid</value>
+    <comment>Tile label: converted trials divided by mature trials.</comment>
+  </data>
+  <data name="BillingTrialCohort" xml:space="preserve">
+    <value>Mature trials (30 days)</value>
+    <comment>Comparison row: the trials that started in the last 30 days and are old enough to judge.</comment>
+  </data>
+  <data name="BillingTrialConverted" xml:space="preserve">
+    <value>Converted to paid</value>
+    <comment>Comparison row.</comment>
+  </data>
+  <data name="BillingDeadLettersOpen" xml:space="preserve">
+    <value>Open the dead letters</value>
+    <comment>Link of the dead-letter widget.</comment>
+  </data>
 </root>

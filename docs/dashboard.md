@@ -66,6 +66,7 @@ the host left enabled.
 | ID | Permission | Shows |
 |---|---|---|
 | `system.health` | `system.health` (granted to Admin, sensitive: an MFA session) | The health checks of the host and the AdminKit version. |
+| `billing.active`, `billing.activity`, `billing.trials`, `billing.dead-letters` | `billing.read` (Admin, Manager) | The subscriptions of `AdminKit.StoreBilling`: [store-billing.md](store-billing.md#dashboard-widgets). |
 
 Each built-in widget is a keyed widget, so a host configures it with `o.Dashboard.Widget(id, ...)`
 like its own widgets, for example `w.Enabled = false` or `w.Width = AdminWidgetWidth.Full`.
@@ -101,6 +102,25 @@ services.AddAdminKit(o => o.UseNpgsql(connectionString));
 // Optional: change the widget.
 o.Dashboard.Widget("system.health", w => { w.Width = AdminWidgetWidth.Full; w.Order = 100; });
 ```
+
+## Hide a widget when its data is missing: `IAdminWidgetAvailability`
+
+A module registers an `IAdminWidgetAvailability` (a singleton) to hide one of its widgets when the host
+cannot supply the data, for example when a service that the widget needs is not registered. The dashboard
+asks it after the permission check, each time it builds the list of widgets, so it must be fast and must
+not read a database:
+
+```csharp
+builder.Services.AddSingleton<IAdminWidgetAvailability>(new MyAvailability("orders.open-orders"));
+
+internal sealed class MyAvailability(string widgetId) : IAdminWidgetAvailability
+{
+    public string WidgetId => widgetId;                                     // <module id>.<key>
+    public bool IsAvailable(IServiceProvider services) => services.GetService<OrderService>() is not null;
+}
+```
+
+A widget with no availability is always shown. A hidden widget is not created.
 
 ## Add your own widget
 

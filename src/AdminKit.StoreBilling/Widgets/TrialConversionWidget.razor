@@ -1,0 +1,89 @@
+@using System.ComponentModel
+@using System.Globalization
+@using AdminKit.Components
+@using AdminKit.StoreBilling
+@using Microsoft.AspNetCore.Components
+@using Microsoft.AspNetCore.Components.Web
+@using Microsoft.Extensions.Localization
+@using global::StoreBilling
+@namespace AdminKit.StoreBilling.Widgets
+@attribute [EditorBrowsable(EditorBrowsableState.Never)]
+@implements IDisposable
+@inject BillingService Billing
+@inject AdminWidgetCache Cache
+@inject AdminDashboardTimeZone Zone
+@inject IStringLocalizer<BillingStrings> L
+@using global::StoreBilling.Entitlements
+@* The widget "billing.trials": the share of free trials that became paid. Only mature trials count (the store
+   leaves out a trial whose end plus the conversion window is not over). Not a contract. *@
+<AdminStateView State="_state" ErrorText="@L["BillingWidgetError"]" OnRetry="LoadAsync">
+  @if (_stats is { } stats)
+  {
+    <AdminStatTile Label="@L["BillingTrialRate"]" Value="Rate(stats.Last30)" Previous="Rate(stats.Previous30)" Format="0.#%" PeriodLabel="@L["BillingVsPrevious"]" />
+    <ul class="adminkit-billing-compare">
+      <li><span>@L["BillingTrialCohort"]</span> <strong>@stats.Last30.TrialCohort.ToString("#,##0", CultureInfo.CurrentCulture)</strong></li>
+      <li><span>@L["BillingTrialConverted"]</span> <strong>@stats.Last30.TrialConverted.ToString("#,##0", CultureInfo.CurrentCulture)</strong></li>
+    </ul>
+  }
+</AdminStateView>
+<label class="adminkit-billing-sandbox"><input type="checkbox" checked="@_sandbox" @onchange="SandboxChangedAsync" /> @L["BillingWidgetSandbox"]</label>
+<p class="adminkit-billing-note">@L["BillingWidgetNote"] @L["BillingTrialNote"]</p>
+
+@code {
+    private readonly CancellationTokenSource _disposed = new();
+    private AdminViewState _state = AdminViewState.Loading;
+    private BillingTrialStats? _stats;
+    private bool _sandbox;
+
+    [CascadingParameter]
+    public AdminWidgetContext? Context { get; set; }
+
+    /// <inheritdoc />
+    public void Dispose() => _disposed.Cancel();
+
+    /// <inheritdoc />
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await LoadAsync();
+        }
+    }
+
+    private async Task SandboxChangedAsync(ChangeEventArgs e)
+    {
+        _sandbox = e.Value is true;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _state = AdminViewState.Loading;
+        StateHasChanged();
+        try
+        {
+            await Billing.EnsureReadAsync(_disposed.Token);
+            var sandbox = _sandbox;
+            _stats = await Cache.GetOrAddAsync(Context?.Id ?? "billing.trials", $"{sandbox}:{Zone.Today:yyyy-MM-dd}", ct => Billing.GetTrialStatsAsync(Zone, sandbox, ct), _disposed.Token);
+            _state = AdminViewState.Ready;
+        }
+        catch (AdminForbiddenException)
+        {
+            throw;
+        }
+        catch (OperationCanceledException) when (_disposed.IsCancellationRequested)
+        {
+            return;
+        }
+        catch (Exception)
+        {
+            // The service logged the cause; the widget shows a fixed text only.
+            _state = AdminViewState.Error;
+        }
+
+        StateHasChanged();
+    }
+
+    // Converted / cohort; null (a dash) when no mature trial started in the period.
+    private static decimal? Rate(SubscriptionPeriodStatistics period) => period.TrialCohort == 0 ? null : (decimal)period.TrialConverted / period.TrialCohort;
+}
