@@ -8,7 +8,7 @@ public class FlakyProofTests
     {
         var run = Environment.GetEnvironmentVariable("GITHUB_RUN_ID") ?? "local";
         var attempt = Environment.GetEnvironmentVariable("GITHUB_RUN_ATTEMPT") ?? "0";
-        var marker = Path.Combine(Path.GetTempPath(), $"flaky-proof-{run}-{attempt}-main");
+        var marker = Path.Join(Path.GetTempPath(), $"flaky-proof-{run}-{attempt}-main");
         if (!File.Exists(marker))
         {
             File.WriteAllText(marker, "first run");
