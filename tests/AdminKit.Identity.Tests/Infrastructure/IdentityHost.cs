@@ -50,7 +50,7 @@ public sealed class IdentityHost : IAsyncDisposable, IDisposable
     }
 
     /// <summary>A host with the Identity registration of the test (for example an in-memory store).</summary>
-    public static IdentityHost Create(string connectionString, Action<IServiceCollection> identity, Action<AdminKitBuilder> users, SaveCounter? saves = null, Action<IServiceCollection>? last = null)
+    public static IdentityHost Create(string connectionString, Action<IServiceCollection> identity, Action<AdminKitBuilder> users, SaveCounter? saves = null, Action<IServiceCollection>? last = null, Action<AdminKitOptions>? database = null)
     {
         var services = new ServiceCollection();
         var logs = new LogCapture();
@@ -58,7 +58,15 @@ public sealed class IdentityHost : IAsyncDisposable, IDisposable
         identity(services);
         users(services.AddAdminKit(o =>
         {
-            o.UseNpgsql(connectionString);
+            if (database is null)
+            {
+                o.UseNpgsql(connectionString);
+            }
+            else
+            {
+                database(o);
+            }
+
             o.TotpIssuer = "Example Admin";
         }));
         // Token providers need Data Protection. The default key ring (keys in the user profile) can
