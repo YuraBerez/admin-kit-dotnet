@@ -8,6 +8,16 @@ All notable changes are listed here. The format follows
 
 ### Added
 
+- Dashboard widget platform (ADR-0016, `docs/dashboard.md`): `AddKeyedDashboardWidget` gives a widget a
+  stable ID `<module>.<key>` and a default order and width (`AdminWidgetWidth.Third`, `Half`, `Full`).
+  The host sets `Enabled`, `Order`, `Width` and `Parameters` for a widget ID with
+  `o.Dashboard.Widget(id, ...)`, and sets `o.Dashboard.TimeZone` (IANA ID, default UTC) and
+  `o.Dashboard.CacheDuration` (1 to 5 minutes, default 2). An unknown widget ID, a bad zone, a bad
+  duration or a parameter name without a `[Parameter]` stops the start. A widget reads
+  `AdminWidgetContext` (cascading), `AdminDashboardTimeZone` and `AdminWidgetCache` (a process-local
+  result cache over `IMemoryCache`, which `AddAdminKit` now registers). New components
+  `AdminStatTile` (value, change in percent with an arrow, a dash when the earlier value is 0 or
+  missing, optional sparkline) and `AdminTrendChart` (inline SVG with a text alternative).
 - UI kit for module pages (ADR-0015, `docs/ui-kit.md`): `AdminConfirmDialog` (a scoped service,
   `ConfirmAsync`), `AdminToast` (`Success`, `Info`, `Warning`, `Error`), `AdminStateView`
   (`Ready`, `Loading`, `Empty`, `Error` with a reference and "Try again") and `AdminButton` with four
@@ -16,6 +26,9 @@ All notable changes are listed here. The format follows
 
 ### Changed
 
+- **Breaking for test doubles:** `IAdminModuleBuilder` has a new member, `AddKeyedDashboardWidget`. A
+  class that implements the interface in a test must add it. AdminKit is the only implementation
+  in the packages.
 - An unhandled page error shows the error view with a reference (the correlation ID, also in the
   log), a "Try again" button and a link to the dashboard. The exception text is not shown.
 - Buttons: the label of each filled button keeps 4.5:1 contrast on hover in light and dark mode,

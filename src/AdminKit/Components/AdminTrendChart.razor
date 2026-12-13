@@ -1,0 +1,74 @@
+@using System.Globalization
+@using Microsoft.AspNetCore.Components
+@using Microsoft.Extensions.Localization
+@namespace AdminKit.Components
+@inject IStringLocalizer<AdminKitStrings> L
+@* A line chart of values by date, as inline SVG with a text alternative. No chart library (ADR-0008). Rules: docs/dashboard.md. *@
+@if (!_hasPoints)
+{
+  <div class="adminkit-empty adminkit-trend-empty"><p>@L["StateEmpty"]</p></div>
+}
+else
+{
+  <figure class="adminkit-trend">
+    <svg class="adminkit-trend-svg" style="@_style" viewBox="@_viewBox" preserveAspectRatio="none" role="img" aria-label="@_summary" focusable="false">
+      <polygon class="adminkit-trend-area" points="@_area" />
+      <polyline class="adminkit-trend-line" points="@_line" fill="none" vector-effect="non-scaling-stroke" />
+    </svg>
+    <figcaption class="adminkit-trend-caption">
+      <span>@_first</span>
+      <span>@_range</span>
+      <span>@_last</span>
+    </figcaption>
+  </figure>
+}
+
+@code {
+    private const string NumberFormat = "#,##0.##";
+
+    /// <summary>The points, oldest first. Without a point the chart shows the empty text.</summary>
+    [Parameter]
+    public IReadOnlyList<AdminTrendPoint>? Points { get; set; }
+
+    /// <summary>What the chart shows, for example "New users per day". It is the text alternative.</summary>
+    [Parameter]
+    [EditorRequired]
+    public string Label { get; set; } = string.Empty;
+
+    /// <summary>The height in pixels. The default is 160. The width is the width of the parent.</summary>
+    [Parameter]
+    public int Height { get; set; } = 160;
+
+    private bool _hasPoints;
+    private string _style = string.Empty;
+    private string _viewBox = string.Empty;
+    private string _summary = string.Empty;
+    private string _area = string.Empty;
+    private string _line = string.Empty;
+    private string _first = string.Empty;
+    private string _last = string.Empty;
+    private string _range = string.Empty;
+
+    /// <inheritdoc />
+    protected override void OnParametersSet()
+    {
+        _hasPoints = Points is { Count: > 0 };
+        if (!_hasPoints)
+        {
+            return;
+        }
+
+        var values = Points!.Select(p => p.Value).ToList();
+        var height = Height.ToString(CultureInfo.InvariantCulture);
+        var low = values.Min().ToString(NumberFormat, CultureInfo.CurrentCulture);
+        var high = values.Max().ToString(NumberFormat, CultureInfo.CurrentCulture);
+        _first = Points![0].Date.ToString("d", CultureInfo.CurrentCulture);
+        _last = Points[^1].Date.ToString("d", CultureInfo.CurrentCulture);
+        _range = L["TrendChartRange", low, high];
+        _summary = L["TrendChartSummary", Label, _first, _last, low, high];
+        _style = $"height: {height}px";
+        _viewBox = $"0 0 600 {height}";
+        _line = AdminSparkline.Points(values, 600, Height, 6);
+        _area = $"0,{height} {_line} 600,{height}";
+    }
+}

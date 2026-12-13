@@ -1,0 +1,195 @@
+# Dashboard
+
+The dashboard is the start page of the admin. It shows the widgets of the modules that the
+admin may see. A host decides which widgets show, in which order and how wide. A module author
+adds widgets and builds them from the shared tiles. The decision is in
+[ADR-0016](adr/0016-dashboard-widgets.md). A sample widget is
+`samples/AdminKit.Sample.Module/OpenOrdersWidget.razor`.
+
+## How it works
+
+- Each widget has an ID: `<module id>.<key>`, for example `sample.orders`. A widget that a module
+  registered without a key has the ID `<module id>.<n>`, where n is its position in the module. A
+  position changes when the module adds a widget before it, so a host must not use it in the
+  options.
+- A widget shows only when the admin has its permission. Without it AdminKit does not create the
+  component.
+- Each widget is in its own error boundary. An exception shows a general text in that widget
+  only, and goes to the log with the module ID. The other widgets and the page stay.
+- The grid has 3 columns on a wide screen and 1 column on a narrow screen. A widget is `Third`
+  (1 column), `Half` (2 columns, the default) or `Full` (3 columns).
+- Widgets sort by order (lower first), then by title.
+
+## Configure the built-in widgets
+
+Set the widgets by ID in `AddAdminKit`:
+
+```csharp
+services.AddAdminKit(o =>
+{
+    o.UseNpgsql(connectionString);
+    o.Dashboard.TimeZone = "Europe/Kyiv";                 // default "UTC"
+    o.Dashboard.CacheDuration = TimeSpan.FromMinutes(5);  // 1 to 5 minutes, default 2
+
+    o.Dashboard
+        .Widget("users.new", w => w.Enabled = false)             // hide a widget for every admin (the ID must exist, else the start fails)
+        .Widget("sample.orders", w =>
+        {
+            w.Order = -1;                                         // before the others
+            w.Width = AdminWidgetWidth.Full;
+            w.Parameters["Days"] = 5;                             // a [Parameter] of the component
+        });
+});
+```
+
+| Setting | What it does |
+|---|---|
+| `Enabled` | `false` hides the widget for every admin. The component is not created. The default is `true`. |
+| `Order` | Replaces the order of the module. |
+| `Width` | Replaces the width of the module. |
+| `Parameters` | Gives values to the public `[Parameter]` properties of the component, by name (no case). |
+
+AdminKit checks the options when the host starts. These stop the start, with a message that
+names the problem:
+
+- a widget ID that no widget has (the message lists the known IDs);
+- a time zone that the system does not know (use an IANA ID such as `Europe/Kyiv`);
+- a cache time outside 1 to 5 minutes;
+- a parameter name without a matching public `[Parameter]` property;
+- a width that is not `Third`, `Half` or `Full`.
+
+`Enabled = false` is final. A later per-admin setting (hide or reorder) works on the widgets that
+the host left enabled.
+
+## Add your own widget
+
+1. Write a component. It is not routable (no `@page`).
+2. Register it in your module with `AddKeyedDashboardWidget`:
+
+```csharp
+builder
+    .AddPermission("orders.read", "Read the orders", AdminBuiltInRoles.Admin)
+    .AddKeyedDashboardWidget<OpenOrdersWidget>(
+        key: "open-orders",          // ^[a-z][a-z0-9_.-]*$, unique in the module
+        title: "WidgetOpenOrders",   // a key of your module strings, or a plain text
+        permission: "orders.read",   // a registered permission, of any module
+        order: 10,
+        width: AdminWidgetWidth.Half);
+```
+
+Use `AddKeyedDashboardWidget` for every widget that a host can configure. The older
+`AddDashboardWidget(title, permission, order)` still works, but its widget ID is a position. It
+has no width, so it is `Half`.
+
+### Load the data
+
+Load after the first render and show a state until the data comes, so a slow widget does not block
+the page. The widget sets its own `AdminStateView`:
+
+```razor
+@inject OrderService Orders
+
+<AdminStateView State="_state" ErrorText="The orders could not be loaded." OnRetry="LoadAsync">
+  <AdminStatTile Label="Open orders" Value="_open" Previous="_lastWeek" PeriodLabel="vs last week" />
+</AdminStateView>
+
+@code {
+    private AdminViewState _state = AdminViewState.Loading;
+    private decimal _open, _lastWeek;
+
+    [Parameter] public int Days { get; set; } = 7;   // a host can set it with Widget(...).Parameters["Days"]
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender) { await LoadAsync(); }
+    }
+
+    private async Task LoadAsync() { /* set _state to Ready, Empty or Error, then StateHasChanged() */ }
+}
+```
+
+Your service must call `IAdminAuthorization.EnsurePermissionAsync` itself (see
+[modules.md](modules.md), rule 8). Throw nothing for an expected error: set `Error` and show a
+fixed text. An exception that you do not catch shows the general error text of the widget and
+goes to the log. Do not put exception text in `ErrorText`.
+
+### Know your place: `AdminWidgetContext`
+
+The dashboard cascades an `AdminWidgetContext` to each widget:
+
+```csharp
+[CascadingParameter] public AdminWidgetContext? Context { get; set; }
+// Context.Id, Context.TimeZone (TimeZoneInfo), Context.Parameters (what the host set)
+```
+
+It is null when the component runs on a page of its own.
+
+### Days, weeks and months: `AdminDashboardTimeZone`
+
+Inject the scoped `AdminDashboardTimeZone` for every date calculation, so all widgets agree on
+"today":
+
+```csharp
+@inject AdminDashboardTimeZone Zone
+var today = Zone.Today;                                  // DateOnly in the dashboard zone
+var from = Zone.StartOfDay(today.AddDays(-6));           // DateTimeOffset, first instant of the day
+```
+
+### Cache a slow query: `AdminWidgetCache`
+
+```csharp
+var rows = await Cache.GetOrAddAsync($"orders.per-day:{userType}", ct => Orders.PerDayAsync(userType, ct), cancellationToken);
+```
+
+- It keeps the result for `Dashboard.CacheDuration` (1 to 5 minutes). Callers with the same key
+  wait for one load. A load that throws is not cached.
+- The key has no admin in it, so the result must not depend on the admin. Check the permission
+  **before** you call the cache. Put everything else that changes the result in the key: a user
+  type, a period, a tenant.
+- The cache is in the memory of the process. A host with many instances runs the query once for
+  each instance. `AddAdminKit` registers `IMemoryCache` with `AddMemoryCache`; the cache shares it
+  with the host and uses the key prefix `adminkit.widget:`.
+
+## Use the tiles
+
+### `AdminStatTile`
+
+```razor
+<AdminStatTile Label="New users" Value="120" Previous="100" Format="#,##0"
+               Trend="@(new decimal[] { 3, 5, 4, 8, 7 })" PeriodLabel="vs last week" />
+```
+
+| Parameter | Meaning |
+|---|---|
+| `Label` | What the number is. |
+| `Value` | The number. `null` shows a dash. |
+| `Previous` | The number of the earlier period. |
+| `Format` | A .NET number format. The default is `#,##0.##`. The current culture formats it. |
+| `Trend` | Values for a small line under the number, oldest first. It shows with 2 or more values. |
+| `PeriodLabel` | The text after the change. You translate it. |
+
+The change is `(Value - Previous) / |Previous|`. A rise shows `▲` and a fall shows `▼`, with the
+percent. `Previous` of 0 or `null` shows a dash instead of a change, never infinity. The change
+has a text for assistive technology ("Up 20%"); the arrow and the sparkline are hidden from it.
+
+### `AdminTrendChart`
+
+```razor
+<AdminTrendChart Label="New users per day" Points="_points" Height="160" />
+```
+
+`Points` is a list of `AdminTrendPoint(DateOnly date, decimal value)`, oldest first. The chart is
+inline SVG that is as wide as its parent. It shows the first and last date and the lowest and
+highest value under the line, and it has a text alternative (`aria-label`) with the same facts.
+Without a point it shows the empty text. It has no chart library and no script.
+
+Both components use the colours of the admin theme, so they follow the brand colour and the dark
+mode.
+
+## Test a widget
+
+A widget is a Razor component, so test it with bUnit. Cascade an `AdminWidgetContext`
+(`new AdminWidgetContext("sample.orders", TimeZoneInfo.Utc, new Dictionary<string, object?>())`),
+register `AdminDashboardTimeZone` and `AdminWidgetCache` (with a `MemoryCache`), and replace your
+service with a fake. A host that implements `IAdminModuleBuilder` in a test double must implement
+`AddKeyedDashboardWidget` since 0.6.0.

@@ -115,6 +115,9 @@ public static class AdminKitServiceCollectionExtensions
         services.AddLocalization();
         services.AddSingleton(sp => AdminMenu.Create(sp.GetRequiredService<AdminModuleCatalog>()));
         services.AddSingleton<AdminModuleStrings>();
+        services.AddMemoryCache();
+        services.AddSingleton<AdminWidgetCache>();
+        services.AddScoped<AdminDashboardTimeZone>();
         services.AddScoped<AdminActionRunner>();
         services.AddScoped(sp => new AdminToast(sp.GetRequiredService<MudBlazor.ISnackbar>(), sp.GetRequiredService<IStringLocalizer<AdminKitStrings>>()));
         services.AddScoped(sp => new AdminConfirmDialog(sp.GetRequiredService<MudBlazor.IDialogService>(), sp.GetRequiredService<IStringLocalizer<AdminKitStrings>>()));

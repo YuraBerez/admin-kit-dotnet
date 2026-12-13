@@ -11,5 +11,6 @@
 | [files.md](files.md) | Host guide of the files module `AdminKit.Files` |
 | [feature-flags.md](feature-flags.md) | Host guide of the feature flags module `AdminKit.FeatureFlags` |
 | [ui-kit.md](ui-kit.md) | Shared UI for module pages: buttons, confirm dialog, toast, state view |
+| [dashboard.md](dashboard.md) | The dashboard: configure the built-in widgets, add your own widget, use the stat tile and the trend chart |
 | [adr/](adr/README.md) | Architecture decision records |
 | [plans/](plans/) | Implementation plans before code (plan review) |

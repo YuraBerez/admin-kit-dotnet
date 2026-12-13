@@ -1,26 +1,66 @@
+@using AdminKit.Components
 @using Microsoft.AspNetCore.Components
 @namespace AdminKit.Sample.Orders
 @inject SampleOrderBook Orders
+@inject AdminWidgetCache Cache
+@inject AdminDashboardTimeZone Zone
 
-@* A dashboard widget: it loads after the first render, so a slow widget does not block the page. *@
-@if (_open is null)
-{
-  <p>Loading...</p>
-}
-else
-{
-  <p>Open orders: <strong>@_open</strong></p>
-}
+@* A dashboard widget with the building blocks of docs/dashboard.md: it loads after the first render
+   (so a slow widget does not block the page), keeps the result for a short time in the widget cache,
+   shows the loading, empty and error states with AdminStateView, and uses AdminStatTile and
+   AdminTrendChart. A host can set the Days parameter: o.Dashboard.Widget("sample.orders", w => w.Parameters["Days"] = 10). *@
+<AdminStateView State="_state" ErrorText="The orders could not be loaded." OnRetry="LoadAsync">
+  <AdminStatTile Label="New orders" Value="_current" Previous="_previous" Trend="_trend" PeriodLabel="@($"vs the {Days} days before")" />
+  <div class="mt-4">
+    <AdminTrendChart Label="New orders per day" Points="_points" />
+  </div>
+</AdminStateView>
 
 @code {
-    private int? _open;
+    private AdminViewState _state = AdminViewState.Loading;
+    private decimal _current;
+    private decimal _previous;
+    private IReadOnlyList<decimal> _trend = [];
+    private IReadOnlyList<AdminTrendPoint> _points = [];
+
+    /// <summary>The number of days of one period, 1 to 7. The default is 7.</summary>
+    [Parameter]
+    public int Days { get; set; } = 7;
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (firstRender)
         {
-            _open = await Orders.CountOpenAsync(CancellationToken.None);
-            StateHasChanged();
+            await LoadAsync();
         }
+    }
+
+    private async Task LoadAsync()
+    {
+        _state = AdminViewState.Loading;
+        StateHasChanged();
+        try
+        {
+            // The permission check comes first: the cache has no admin in its key.
+            await Orders.CountOpenAsync(CancellationToken.None);
+            var days = Math.Clamp(Days, 1, 7);
+            var perDay = await Cache.GetOrAddAsync("sample.orders.new-per-day", Orders.NewOrdersPerDayAsync);
+            var today = Zone.Today;
+            _trend = [.. perDay.Skip(perDay.Count - days).Select(n => (decimal)n)];
+            _current = perDay.Skip(perDay.Count - days).Sum();
+            _previous = perDay.Skip(perDay.Count - (2 * days)).Take(days).Sum();
+            _points = [.. perDay.Select((n, i) => new AdminTrendPoint(today.AddDays(i - perDay.Count + 1), n))];
+            _state = perDay.Count == 0 ? AdminViewState.Empty : AdminViewState.Ready;
+        }
+        catch (AdminForbiddenException)
+        {
+            throw;
+        }
+        catch (Exception)
+        {
+            _state = AdminViewState.Error;
+        }
+
+        StateHasChanged();
     }
 }

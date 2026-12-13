@@ -46,6 +46,15 @@ public sealed class SampleOrderBook(IAdminAuthorization authorization)
         return Orders.Count(o => o.IsOpen);
     }
 
+    /// <summary>The new orders for each of the last 14 days, oldest first. Sample numbers.</summary>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>14 numbers.</returns>
+    public async Task<IReadOnlyList<int>> NewOrdersPerDayAsync(CancellationToken cancellationToken)
+    {
+        await authorization.EnsurePermissionAsync(SampleModule.ReadPermission, cancellationToken).ConfigureAwait(false);
+        return [2, 3, 1, 4, 3, 2, 2, 3, 4, 2, 5, 6, 4, 3];
+    }
+
     /// <summary>Tells whether a customer is flagged.</summary>
     /// <param name="customerId">The customer ID.</param>
     /// <param name="cancellationToken">Cancels the call.</param>

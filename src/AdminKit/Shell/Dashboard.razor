@@ -6,6 +6,7 @@
 @using AdminKit.Roles
 @using Microsoft.AspNetCore.Components
 @using Microsoft.Extensions.Localization
+@using Microsoft.Extensions.Options
 @using MudBlazor
 @namespace AdminKit.Shell
 @attribute [EditorBrowsable(EditorBrowsableState.Never)]
@@ -16,6 +17,8 @@
 @inject AdminAuthorization Access
 @inject AdminModuleStrings ModuleText
 @inject AdminPermissionsChanged Changes
+@inject IOptions<AdminKitOptions> Options
+@inject AdminDashboardTimeZone Zone
 @* The start page with the widgets of the modules that the admin may see (a widget without its
    permission is not rendered at all), each in its own error boundary. Not a contract. *@
 <AdminPage Title="@L["Dashboard"]" Subtitle="@L["DashboardSubtitle"]">
@@ -26,13 +29,15 @@
   else
   {
     <MudGrid Class="adminkit-widgets">
-      @foreach (var widget in _widgets)
+      @foreach (var item in _widgets)
       {
-        <MudItem xs="12" md="6" @key="widget">
-          <MudPaper Class="adminkit-widget pa-4" data-adminkit-widget="@widget.Id">
-            <MudText Typo="Typo.h6" Class="adminkit-widget-title">@ModuleText.Text(widget.Widget.Title, widget.Module.Strings)</MudText>
-            @* AdminSlot is internal, so it is placed through DynamicComponent. *@
-            <DynamicComponent Type="typeof(AdminSlot)" Parameters="@Slot(widget)" />
+        <MudItem xs="12" md="@Columns(item.Width)" @key="item.Entry.Id">
+          <MudPaper Class="adminkit-widget pa-4" data-adminkit-widget="@item.Entry.Id">
+            <MudText Typo="Typo.h6" Class="adminkit-widget-title">@ModuleText.Text(item.Entry.Widget.Title, item.Entry.Module.Strings)</MudText>
+            @* AdminSlot is internal, so it is placed through DynamicComponent. The widget reads its place from the context. *@
+            <CascadingValue Value="_contexts[item.Entry.Id]">
+              <DynamicComponent Type="typeof(AdminSlot)" Parameters="@Slot(item)" />
+            </CascadingValue>
           </MudPaper>
         </MudItem>
       }
@@ -42,7 +47,8 @@
 </AdminPage>
 
 @code {
-    private IReadOnlyList<AdminWidgetEntry> _widgets = [];
+    private IReadOnlyList<AdminDashboardItem> _widgets = [];
+    private Dictionary<string, AdminWidgetContext> _contexts = [];
 
     /// <summary>Stops the filter after role changes.</summary>
     public void Dispose() => Changes.Changed -= OnPermissionsChanged;
@@ -54,24 +60,42 @@
         await FilterAsync();
     }
 
-    private static Dictionary<string, object> Slot(AdminWidgetEntry widget) => new()
+    private static int Columns(AdminWidgetWidth width) => width switch
     {
-        [nameof(AdminSlot.ModuleId)] = widget.Module.Id,
-        [nameof(AdminSlot.Component)] = widget.Widget.Component,
+        AdminWidgetWidth.Third => 4,
+        AdminWidgetWidth.Full => 12,
+        _ => 6,
     };
+
+    private static Dictionary<string, object> Slot(AdminDashboardItem item)
+    {
+        var slot = new Dictionary<string, object>
+        {
+            [nameof(AdminSlot.ModuleId)] = item.Entry.Module.Id,
+            [nameof(AdminSlot.Component)] = item.Entry.Widget.Component,
+        };
+
+        if (item.Parameters.Count > 0)
+        {
+            slot[nameof(AdminSlot.Parameters)] = item.Parameters.Where(p => p.Value is not null).ToDictionary(p => p.Key, p => p.Value!);
+        }
+
+        return slot;
+    }
 
     private async Task FilterAsync()
     {
-        var visible = new List<AdminWidgetEntry>();
-        foreach (var widget in Catalog.Widgets)
+        var visible = new List<AdminDashboardItem>();
+        foreach (var item in AdminDashboardLayout.Arrange(Catalog.Widgets, Options.Value.Dashboard))
         {
-            if (await Access.HasPermissionAsync(widget.Widget.Permission))
+            if (await Access.HasPermissionAsync(item.Entry.Widget.Permission))
             {
-                visible.Add(widget);
+                visible.Add(item);
             }
         }
 
         _widgets = visible;
+        _contexts = visible.ToDictionary(i => i.Entry.Id, i => new AdminWidgetContext(i.Entry.Id, Zone.Zone, i.Parameters), StringComparer.Ordinal);
     }
 
     private void OnPermissionsChanged(object? sender, AdminRoleEvent change) => _ = InvokeAsync(async () =>

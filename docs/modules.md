@@ -134,7 +134,8 @@ is [`samples/AdminKit.Sample`](../samples/AdminKit.Sample).
 10. **Dashboard widgets.** `AddDashboardWidget<TComponent>` adds a widget to the dashboard. The
     component is not routable. The widget shows only when the admin has its permission. Load the
     data after the first render (`OnAfterRenderAsync` with `firstRender`), and show a loading
-    state until then, so a slow widget does not block the page.
+    state until then, so a slow widget does not block the page. A widget that a host can
+    configure uses `AddKeyedDashboardWidget` and gets a stable ID. Guide: [dashboard.md](dashboard.md).
 11. **Errors in tabs and widgets.** Each tab and widget renders in its own error boundary. An
     exception shows a general error text in that part only, and goes to the log with your module
     ID. The page and the other parts stay. An `AdminForbiddenException` from

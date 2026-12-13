@@ -54,3 +54,62 @@ AdminKit.Components.AdminViewState.Loading = 1 -> AdminKit.Components.AdminViewS
 AdminKit.Components.AdminViewState.Ready = 0 -> AdminKit.Components.AdminViewState
 ~override AdminKit.Components.AdminButton.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
 ~override AdminKit.Components.AdminStateView.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+AdminKit.AdminDashboardOptions
+AdminKit.AdminDashboardOptions.AdminDashboardOptions() -> void
+AdminKit.AdminDashboardOptions.CacheDuration.get -> System.TimeSpan
+AdminKit.AdminDashboardOptions.CacheDuration.set -> void
+AdminKit.AdminDashboardOptions.TimeZone.get -> string!
+AdminKit.AdminDashboardOptions.TimeZone.set -> void
+AdminKit.AdminDashboardOptions.Widget(string! id, System.Action<AdminKit.AdminWidgetSettings!>! configure) -> AdminKit.AdminDashboardOptions!
+AdminKit.AdminDashboardTimeZone
+AdminKit.AdminDashboardTimeZone.AdminDashboardTimeZone(Microsoft.Extensions.Options.IOptions<AdminKit.AdminKitOptions!>! options, System.TimeProvider! time) -> void
+AdminKit.AdminDashboardTimeZone.StartOfDay(System.DateOnly date) -> System.DateTimeOffset
+AdminKit.AdminDashboardTimeZone.Today.get -> System.DateOnly
+AdminKit.AdminDashboardTimeZone.Zone.get -> System.TimeZoneInfo!
+AdminKit.AdminKitOptions.Dashboard.get -> AdminKit.AdminDashboardOptions!
+AdminKit.AdminWidgetCache
+AdminKit.AdminWidgetCache.AdminWidgetCache(Microsoft.Extensions.Caching.Memory.IMemoryCache! cache, Microsoft.Extensions.Options.IOptions<AdminKit.AdminKitOptions!>! options) -> void
+AdminKit.AdminWidgetCache.GetOrAddAsync<T>(string! key, System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<T>!>! load, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<T>!
+AdminKit.AdminWidgetContext
+AdminKit.AdminWidgetContext.AdminWidgetContext(string! id, System.TimeZoneInfo! timeZone, System.Collections.Generic.IReadOnlyDictionary<string!, object?>! parameters) -> void
+AdminKit.AdminWidgetContext.Id.get -> string!
+AdminKit.AdminWidgetContext.Parameters.get -> System.Collections.Generic.IReadOnlyDictionary<string!, object?>!
+AdminKit.AdminWidgetContext.TimeZone.get -> System.TimeZoneInfo!
+AdminKit.AdminWidgetSettings
+AdminKit.AdminWidgetSettings.AdminWidgetSettings() -> void
+AdminKit.AdminWidgetSettings.Enabled.get -> bool
+AdminKit.AdminWidgetSettings.Enabled.set -> void
+AdminKit.AdminWidgetSettings.Order.get -> int?
+AdminKit.AdminWidgetSettings.Order.set -> void
+AdminKit.AdminWidgetSettings.Parameters.get -> System.Collections.Generic.IDictionary<string!, object?>!
+AdminKit.AdminWidgetSettings.Width.get -> AdminKit.AdminWidgetWidth?
+AdminKit.AdminWidgetSettings.Width.set -> void
+AdminKit.Components.AdminStatTile
+AdminKit.Components.AdminStatTile.AdminStatTile() -> void
+AdminKit.Components.AdminStatTile.Format.get -> string?
+AdminKit.Components.AdminStatTile.Format.set -> void
+AdminKit.Components.AdminStatTile.Label.get -> string!
+AdminKit.Components.AdminStatTile.Label.set -> void
+AdminKit.Components.AdminStatTile.PeriodLabel.get -> string?
+AdminKit.Components.AdminStatTile.PeriodLabel.set -> void
+AdminKit.Components.AdminStatTile.Previous.get -> decimal?
+AdminKit.Components.AdminStatTile.Previous.set -> void
+AdminKit.Components.AdminStatTile.Trend.get -> System.Collections.Generic.IReadOnlyList<decimal>?
+AdminKit.Components.AdminStatTile.Trend.set -> void
+AdminKit.Components.AdminStatTile.Value.get -> decimal?
+AdminKit.Components.AdminStatTile.Value.set -> void
+AdminKit.Components.AdminTrendChart
+AdminKit.Components.AdminTrendChart.AdminTrendChart() -> void
+AdminKit.Components.AdminTrendChart.Height.get -> int
+AdminKit.Components.AdminTrendChart.Height.set -> void
+AdminKit.Components.AdminTrendChart.Label.get -> string!
+AdminKit.Components.AdminTrendChart.Label.set -> void
+AdminKit.Components.AdminTrendChart.Points.get -> System.Collections.Generic.IReadOnlyList<AdminKit.Components.AdminTrendPoint!>?
+AdminKit.Components.AdminTrendChart.Points.set -> void
+AdminKit.Components.AdminTrendPoint
+AdminKit.Components.AdminTrendPoint.AdminTrendPoint(System.DateOnly date, decimal value) -> void
+AdminKit.Components.AdminTrendPoint.Date.get -> System.DateOnly
+AdminKit.Components.AdminTrendPoint.Value.get -> decimal
+~override AdminKit.Components.AdminStatTile.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+~override AdminKit.Components.AdminTrendChart.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+override AdminKit.Components.AdminTrendChart.OnParametersSet() -> void
