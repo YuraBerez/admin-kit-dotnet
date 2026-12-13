@@ -116,7 +116,7 @@ public interface IAdminModuleBuilder
     /// <param name="order">The position of the widget; lower first.</param>
     /// <param name="width">The width of the widget in the dashboard grid.</param>
     /// <returns>This builder.</returns>
-    IAdminModuleBuilder AddKeyedDashboardWidget<TComponent>(string key, string title, string permission, int order = 0, AdminWidgetWidth width = AdminWidgetWidth.Half)
+    IAdminModuleBuilder AddKeyedDashboardWidget<TComponent>(string key, string title, string permission, int order = 0, AdminWidgetWidth width = AdminWidgetWidth.TwoThirds)
         where TComponent : IComponent;
 
     /// <summary>

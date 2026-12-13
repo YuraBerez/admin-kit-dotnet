@@ -14,13 +14,13 @@ A widget loads its own data, so the widget sets the state of the `AdminStateView
 - `docs/dashboard.md` (new; link from README, `docs/modules.md`), `docs/adr/0016-dashboard-widgets.md`, `CHANGELOG.md`, `PublicAPI.Unshipped.txt` (both projects), sample module.
 
 **Contracts.**
-- `IAdminModuleBuilder AddDashboardWidget<TComponent>(string key, string title, string permission, int order = 0, AdminWidgetWidth width = AdminWidgetWidth.Half)`. Key: `^[a-z][a-z0-9_.-]*$`, unique in the module. Full ID is `<module>.<key>`.
-- `enum AdminWidgetWidth { Third = 1, Half = 2, Full = 3 }`: 1, 2 or 3 columns of the 3-column grid (`md`: 4/8/12). Default `Half`.
+- `IAdminModuleBuilder AddDashboardWidget<TComponent>(string key, string title, string permission, int order = 0, AdminWidgetWidth width = AdminWidgetWidth.TwoThirds)`. Key: `^[a-z][a-z0-9_.-]*$`, unique in the module. Full ID is `<module>.<key>`.
+- `enum AdminWidgetWidth { Third = 1, TwoThirds = 2, Full = 3 }`: 1, 2 or 3 columns of the 3-column grid (`md`: 4/8/12). Default `TwoThirds`.
 - `AdminDashboardOptions`: `string TimeZone` (IANA ID, default `"UTC"`, checked at start); `TimeSpan CacheDuration` (default 2 min, 1 to 5 min); `AdminDashboardOptions Widget(string id, Action<AdminWidgetSettings> configure)`.
 - `AdminWidgetSettings`: `bool Enabled = true`, `int? Order`, `AdminWidgetWidth? Width`, `IDictionary<string, object?> Parameters`. Unknown ID stops the start with the list of known IDs. Host call: `o.Dashboard.Widget("users.new", w => w.Enabled = false)`.
 - Parameters reach the component as `[Parameter]` values by name, plus the cascading `AdminWidgetContext` (`Id`, `TimeZone`, `Parameters`). A name without a matching `[Parameter]` stops the start.
 - `AdminDashboardTimeZone` (scoped service): `TimeZoneInfo Zone`, `DateOnly Today`, `DateTimeOffset StartOfDay(DateOnly)`. Consumer: widgets (#52, #55, #53).
-- `AdminWidgetCache.GetOrAddAsync<T>(string key, Func<CancellationToken, Task<T>> load, CancellationToken ct)`: `IMemoryCache`, one load per key at a time, duration from options. A failed load is not cached. Key has no admin data: the query result must not depend on the admin.
+- `AdminWidgetCache.GetOrAddAsync<T>(string widgetId, string key, Func<CancellationToken, Task<T>> load, CancellationToken ct)`: `IMemoryCache`, one load per key at a time, duration from options. A failed load is not cached. Key has no admin data: the query result must not depend on the admin.
 - `AdminStatTile` parameters: `string Label`, `decimal? Value`, `decimal? Previous`, `string? Format`, `IReadOnlyList<decimal>? Trend`, `string? PeriodLabel`. Delta = (Value − Previous) / Previous, shown with ▲ or ▼ and the percent. `Previous` of 0 or null shows "—". Number format by the current culture.
 - `AdminTrendChart` parameters: `IReadOnlyList<AdminTrendPoint> Points` (`record AdminTrendPoint(DateOnly Date, decimal Value)`), `string Label`, `int Height = 160`. It renders inline SVG with a text alternative; no new dependency (ADR-0008).
 

@@ -409,7 +409,7 @@ internal sealed partial class AdminModuleCatalog
 
                 if (!Enum.IsDefined(widget.Width))
                 {
-                    errors.Add($"{module.Name}: {part} has the width {(int)widget.Width}, which is not valid. Use AdminWidgetWidth.Third, Half or Full.");
+                    errors.Add($"{module.Name}: {part} has the width {(int)widget.Width}, which is not valid. Use AdminWidgetWidth.Third, TwoThirds or Full.");
                 }
 
                 if (errors.Count == count)

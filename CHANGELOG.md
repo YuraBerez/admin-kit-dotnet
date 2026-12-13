@@ -9,7 +9,7 @@ All notable changes are listed here. The format follows
 ### Added
 
 - Dashboard widget platform (ADR-0016, `docs/dashboard.md`): `AddKeyedDashboardWidget` gives a widget a
-  stable ID `<module>.<key>` and a default order and width (`AdminWidgetWidth.Third`, `Half`, `Full`).
+  stable ID `<module>.<key>` and a default order and width (`AdminWidgetWidth.Third`, `TwoThirds`, `Full`).
   The host sets `Enabled`, `Order`, `Width` and `Parameters` for a widget ID with
   `o.Dashboard.Widget(id, ...)`, and sets `o.Dashboard.TimeZone` (IANA ID, default UTC) and
   `o.Dashboard.CacheDuration` (1 to 5 minutes, default 2). An unknown widget ID, a bad zone, a bad

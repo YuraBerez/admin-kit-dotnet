@@ -19,7 +19,7 @@ public sealed class AdminDashboardLayoutTests
         var items = AdminDashboardLayout.Arrange(Catalog().Widgets, new AdminDashboardOptions());
 
         Assert.Equal(["test.stock", "test.sales", "test.2"], items.Select(i => i.Entry.Id));
-        Assert.Equal([AdminWidgetWidth.Half, AdminWidgetWidth.Full, AdminWidgetWidth.Half], items.Select(i => i.Width));
+        Assert.Equal([AdminWidgetWidth.TwoThirds, AdminWidgetWidth.Full, AdminWidgetWidth.TwoThirds], items.Select(i => i.Width));
     }
 
     [Fact]

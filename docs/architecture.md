@@ -968,7 +968,7 @@ public interface IAdminModuleBuilder   // implemented by AdminKit only; new memb
     IAdminModuleBuilder AddDashboardWidget<TComponent>(string title, string permission,
         int order = 0) where TComponent : IComponent;
     IAdminModuleBuilder AddKeyedDashboardWidget<TComponent>(string key, string title, string permission,
-        int order = 0, AdminWidgetWidth width = AdminWidgetWidth.Half) where TComponent : IComponent;   // ID <module>.<key>
+        int order = 0, AdminWidgetWidth width = AdminWidgetWidth.TwoThirds) where TComponent : IComponent;   // ID <module>.<key>
 
     IAdminModuleBuilder AddAction<TTarget>(AdminActionDefinition<TTarget> action)
         where TTarget : notnull;   // TTarget = AdminUserRef or AdminEntityRef (V14)

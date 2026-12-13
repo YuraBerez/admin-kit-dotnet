@@ -194,7 +194,7 @@ public sealed class DashboardTests : ShellTestContext
             b => b
                 .AddKeyedDashboardWidget<StockWidget>("stock", "Stock", EvaluatorKit.Read, order: 0, width: AdminWidgetWidth.Third)
                 .AddKeyedDashboardWidget<SalesWidget>("sales", "Sales", EvaluatorKit.Read, order: 1)
-                .AddKeyedDashboardWidget<SecretWidget>("secret", "Secret", EvaluatorKit.Read, order: 2, width: AdminWidgetWidth.Half),
+                .AddKeyedDashboardWidget<SecretWidget>("secret", "Secret", EvaluatorKit.Read, order: 2, width: AdminWidgetWidth.TwoThirds),
             o => o.Dashboard.Widget("test.secret", w => w.Width = AdminWidgetWidth.Full));
 
         var items = Render<Dashboard>().FindAll(".adminkit-widgets > .mud-grid-item");

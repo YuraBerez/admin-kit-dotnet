@@ -6,8 +6,8 @@ public enum AdminWidgetWidth
     /// <summary>One column.</summary>
     Third = 1,
 
-    /// <summary>Two columns of three, half the width. The default.</summary>
-    Half = 2,
+    /// <summary>Two of three columns. The default.</summary>
+    TwoThirds = 2,
 
     /// <summary>The full width.</summary>
     Full = 3,

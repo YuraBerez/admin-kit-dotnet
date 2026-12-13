@@ -66,7 +66,7 @@ internal static class AdminDashboardLayout
 
             if (settings.Width is { } width && !Enum.IsDefined(width))
             {
-                yield return $"AdminKit options: Dashboard.Widget('{id}') has the width {(int)width}, which is not valid. Use AdminWidgetWidth.Third, Half or Full.";
+                yield return $"AdminKit options: Dashboard.Widget('{id}') has the width {(int)width}, which is not valid. Use AdminWidgetWidth.Third, TwoThirds or Full.";
             }
 
             foreach (var name in settings.Parameters.Keys)

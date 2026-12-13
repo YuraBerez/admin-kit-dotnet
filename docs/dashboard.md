@@ -17,7 +17,7 @@ adds widgets and builds them from the shared tiles. The decision is in
 - Each widget is in its own error boundary. An exception shows a general text in that widget
   only, and goes to the log with the module ID. The other widgets and the page stay.
 - The grid has 3 columns on a wide screen and 1 column on a narrow screen. A widget is `Third`
-  (1 column), `Half` (2 columns, the default) or `Full` (3 columns).
+  (1 column), `TwoThirds` (2 columns, the default) or `Full` (3 columns).
 - Widgets sort by order (lower first), then by title.
 
 ## Configure the built-in widgets
@@ -56,7 +56,7 @@ names the problem:
 - a time zone that the system does not know (use an IANA ID such as `Europe/Kyiv`);
 - a cache time outside 1 to 5 minutes;
 - a parameter name without a matching public `[Parameter]` property;
-- a width that is not `Third`, `Half` or `Full`.
+- a width that is not `Third`, `TwoThirds` or `Full`.
 
 `Enabled = false` is final. A later per-admin setting (hide or reorder) works on the widgets that
 the host left enabled.
@@ -74,12 +74,12 @@ builder
         title: "WidgetOpenOrders",   // a key of your module strings, or a plain text
         permission: "orders.read",   // a registered permission, of any module
         order: 10,
-        width: AdminWidgetWidth.Half);
+        width: AdminWidgetWidth.TwoThirds);
 ```
 
 Use `AddKeyedDashboardWidget` for every widget that a host can configure. The older
 `AddDashboardWidget(title, permission, order)` still works, but its widget ID is a position. It
-has no width, so it is `Half`.
+has no width, so it is `TwoThirds`.
 
 ### Load the data
 

@@ -1,6 +1,6 @@
 #nullable enable
 AdminKit.AdminWidgetWidth
 AdminKit.AdminWidgetWidth.Full = 3 -> AdminKit.AdminWidgetWidth
-AdminKit.AdminWidgetWidth.Half = 2 -> AdminKit.AdminWidgetWidth
+AdminKit.AdminWidgetWidth.TwoThirds = 2 -> AdminKit.AdminWidgetWidth
 AdminKit.AdminWidgetWidth.Third = 1 -> AdminKit.AdminWidgetWidth
-AdminKit.IAdminModuleBuilder.AddKeyedDashboardWidget<TComponent>(string! key, string! title, string! permission, int order = 0, AdminKit.AdminWidgetWidth width = AdminKit.AdminWidgetWidth.Half) -> AdminKit.IAdminModuleBuilder!
+AdminKit.IAdminModuleBuilder.AddKeyedDashboardWidget<TComponent>(string! key, string! title, string! permission, int order = 0, AdminKit.AdminWidgetWidth width = AdminKit.AdminWidgetWidth.TwoThirds) -> AdminKit.IAdminModuleBuilder!

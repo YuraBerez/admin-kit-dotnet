@@ -73,7 +73,7 @@ internal sealed class RecordingModuleBuilder(string moduleId) : IAdminModuleBuil
         return this;
     }
 
-    public IAdminModuleBuilder AddKeyedDashboardWidget<TComponent>(string key, string title, string permission, int order = 0, AdminWidgetWidth width = AdminWidgetWidth.Half)
+    public IAdminModuleBuilder AddKeyedDashboardWidget<TComponent>(string key, string title, string permission, int order = 0, AdminWidgetWidth width = AdminWidgetWidth.TwoThirds)
         where TComponent : IComponent
     {
         Others++;
