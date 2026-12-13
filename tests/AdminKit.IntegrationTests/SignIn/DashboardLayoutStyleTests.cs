@@ -61,7 +61,7 @@ public sealed class DashboardLayoutStyleTests(PostgresFixture postgres) : IClass
             await page.SetViewportSizeAsync(width, 900);
             await page.GotoAsync(origin + "/admin/");
             // The widget loads after the circuit starts: a click before that is lost.
-            await page.Locator(".adminkit-stat-tile").WaitForAsync(new LocatorWaitForOptions { Timeout = 30000 });
+            await page.Locator(".adminkit-stat-tile").First.WaitForAsync(new LocatorWaitForOptions { Timeout = 30000 });
             await page.Locator(".adminkit-customize").ClickAsync();
             await page.Locator("[data-adminkit-layout-item]").First.WaitForAsync();
             var probe = await page.EvaluateAsync<Metrics>(Probe);

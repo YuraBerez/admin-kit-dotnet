@@ -72,8 +72,8 @@ public sealed class DashboardStyleTests(PostgresFixture postgres) : IClassFixtur
                 await page.GotoAsync(origin + "/admin/");
 
                 // The widget loads after the first render: wait for the tile.
-                await page.Locator(".adminkit-stat-tile").WaitForAsync(new LocatorWaitForOptions { Timeout = 30000 });
-                await page.Locator(".adminkit-trend-line").WaitForAsync();
+                await page.Locator(".adminkit-stat-tile").First.WaitForAsync(new LocatorWaitForOptions { Timeout = 30000 });
+                await page.Locator(".adminkit-trend-line").First.WaitForAsync();
                 var probe = await page.EvaluateAsync<Metrics>(Probe);
 
                 Check(probe.CssLoaded, $"{where}: adminkit.css is not loaded", problems);

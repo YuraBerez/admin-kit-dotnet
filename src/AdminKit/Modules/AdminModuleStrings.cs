@@ -18,6 +18,16 @@ internal sealed class AdminModuleStrings(AdminModuleCatalog catalog, IStringLoca
     public string Text(string text, Type? strings) =>
         strings is null ? text : _localizers.GetOrAdd(strings, factory.Create)[text];
 
+    /// <summary>The title of a dashboard widget. A user widget adds the display name of its user type.</summary>
+    public string WidgetTitle(AdminWidgetEntry entry)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        var title = Text(entry.Widget.Title, entry.Module.Strings);
+        return entry.Widget.UserStats is { } stats
+            ? string.Format(CultureInfo.CurrentCulture, title, Text(stats.Type.DisplayName, stats.Type.Strings))
+            : title;
+    }
+
     /// <summary>The description of a permission, in the strings of its module.</summary>
     public string Description(AdminPermissionDefinition permission)
     {

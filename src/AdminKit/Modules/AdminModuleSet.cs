@@ -113,6 +113,22 @@ internal sealed class AdminModuleSet(IServiceCollection services)
             AddPermission(users, type, AdminUserVerbs.Block, "PermissionUsersBlock", AdminBuiltInRoles.Admin, sensitive: true);
         }
 
+        if (typeof(IAdminUserStatsStore).IsAssignableFrom(type.StoreType))
+        {
+            foreach (var (kind, title, order, width, needs) in AdminUserStatsKinds.All)
+            {
+                users.Widgets.Add(new AdminWidgetDefinition(
+                    typeof(Users.UserStatsWidget),
+                    title,
+                    type.Permission(AdminUserVerbs.Read),
+                    order,
+                    users.Id,
+                    $"{type.Key}.{kind}",
+                    width,
+                    new AdminUserStatsWidget(type, kind, needs)));
+            }
+        }
+
         foreach (var action in AdminUserActions.For(type))
         {
             users.Actions.Add(AdminModuleBuilder.Registration(action, users.Id));

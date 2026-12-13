@@ -15,7 +15,10 @@ internal sealed record AdminMenuItemDefinition(Type Page, string Title, string? 
 internal sealed record AdminUserTabDefinition(Type Component, string Title, string Permission, string? UserType, int Order, string ModuleId);
 
 /// <summary>A widget of the dashboard. <paramref name="Key"/> is null for a widget that has only its position ID.</summary>
-internal sealed record AdminWidgetDefinition(Type Component, string Title, string Permission, int Order, string ModuleId, string? Key = null, AdminWidgetWidth Width = AdminWidgetWidth.TwoThirds);
+internal sealed record AdminWidgetDefinition(Type Component, string Title, string Permission, int Order, string ModuleId, string? Key = null, AdminWidgetWidth Width = AdminWidgetWidth.TwoThirds, AdminUserStatsWidget? UserStats = null);
+
+/// <summary>A built-in user widget: one <see cref="Kind"/> of one user type. It shows only when the store supports <see cref="Needs"/>.</summary>
+internal sealed record AdminUserStatsWidget(Users.AdminUserType Type, string Kind, AdminUserStatsParts Needs);
 
 /// <summary>
 /// A menu link of a built-in module without a page type (for example one link per user type to a
