@@ -118,6 +118,7 @@ public static class AdminKitServiceCollectionExtensions
         services.AddMemoryCache();
         services.AddSingleton<AdminWidgetCache>();
         services.AddScoped<AdminDashboardTimeZone>();
+        services.AddScoped<IAdminDashboardPreferences, AdminDashboardPreferences>();
         services.AddScoped<AdminHealthReader>();
         services.AddScoped<AdminActionRunner>();
         services.AddScoped(sp => new AdminToast(sp.GetRequiredService<MudBlazor.ISnackbar>(), sp.GetRequiredService<IStringLocalizer<AdminKitStrings>>()));
@@ -154,6 +155,7 @@ public static class AdminKitServiceCollectionExtensions
 
         // App users (#8): one service per scope; it calls the keyed store of a type in a child scope.
         services.AddScoped<IAdminUserService, AdminUserService>();
+        services.AddScoped<AdminUserStatsReader>();
         services.AddSingleton<AdminUserValues>();
 
         // Host entities (#14): one service per scope; it reads the host context in a child scope.

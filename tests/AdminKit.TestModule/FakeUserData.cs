@@ -60,6 +60,9 @@ public sealed class FakeUserData
     /// <summary>Items that a search adds to its page (for bad-data tests).</summary>
     public IReadOnlyList<AdminUserSummary> ExtraItems { get; set; } = [];
 
+    /// <summary>The stats parts that <see cref="FakeUserStore"/> supports.</summary>
+    public AdminUserStatsParts StatsParts { get; set; } = AdminUserStatsParts.Created | AdminUserStatsParts.LastSignIn | AdminUserStatsParts.Blocked | AdminUserStatsParts.EmailConfirmation;
+
     /// <summary>The count of write calls.</summary>
     public int Writes { get; set; }
 

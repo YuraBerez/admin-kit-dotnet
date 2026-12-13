@@ -84,6 +84,13 @@ AdminKit.AdminWidgetSettings.Order.set -> void
 AdminKit.AdminWidgetSettings.Parameters.get -> System.Collections.Generic.IDictionary<string!, object?>!
 AdminKit.AdminWidgetSettings.Width.get -> AdminKit.AdminWidgetWidth?
 AdminKit.AdminWidgetSettings.Width.set -> void
+AdminKit.Components.AdminStatChange
+AdminKit.Components.AdminStatChange.AdminStatChange() -> void
+AdminKit.Components.AdminStatChange.Previous.get -> decimal?
+AdminKit.Components.AdminStatChange.Previous.set -> void
+AdminKit.Components.AdminStatChange.Value.get -> decimal?
+AdminKit.Components.AdminStatChange.Value.set -> void
+~override AdminKit.Components.AdminStatChange.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
 AdminKit.Components.AdminStatTile
 AdminKit.Components.AdminStatTile.AdminStatTile() -> void
 AdminKit.Components.AdminStatTile.Format.get -> string?
@@ -113,6 +120,7 @@ AdminKit.Components.AdminTrendPoint.Value.get -> decimal
 ~override AdminKit.Components.AdminStatTile.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
 ~override AdminKit.Components.AdminTrendChart.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
 override AdminKit.Components.AdminTrendChart.OnParametersSet() -> void
+override AdminKit.Shell.Dashboard.OnAfterRenderAsync(bool firstRender) -> System.Threading.Tasks.Task!
 AdminKit.Components.AdminButton.AdditionalAttributes.get -> System.Collections.Generic.IReadOnlyDictionary<string!, object!>?
 AdminKit.Components.AdminButton.AdditionalAttributes.set -> void
 AdminKit.Components.AdminDateField
@@ -236,3 +244,13 @@ override AdminKit.Shell.SystemHealthWidget.OnAfterRenderAsync(bool firstRender) 
 AdminKit.IAdminWidgetAvailability
 AdminKit.IAdminWidgetAvailability.IsAvailable(System.IServiceProvider! services) -> bool
 AdminKit.IAdminWidgetAvailability.WidgetId.get -> string!
+AdminKit.Users.UserStatsWidget
+AdminKit.Users.UserStatsWidget.Context.get -> AdminKit.AdminWidgetContext?
+AdminKit.Users.UserStatsWidget.Context.set -> void
+AdminKit.Users.UserStatsWidget.Kind.get -> string!
+AdminKit.Users.UserStatsWidget.Kind.set -> void
+AdminKit.Users.UserStatsWidget.UserStatsWidget() -> void
+AdminKit.Users.UserStatsWidget.UserType.get -> string!
+AdminKit.Users.UserStatsWidget.UserType.set -> void
+override AdminKit.Users.UserStatsWidget.OnAfterRenderAsync(bool firstRender) -> System.Threading.Tasks.Task!
+~override AdminKit.Users.UserStatsWidget.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void

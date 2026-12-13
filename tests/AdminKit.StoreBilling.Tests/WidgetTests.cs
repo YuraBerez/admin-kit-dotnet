@@ -174,7 +174,7 @@ public sealed class WidgetTests : BunitContext
 
         widget.WaitForAssertion(() => Assert.Equal("25%", widget.Find(".adminkit-stat-value").TextContent));
         Assert.Contains("▲", widget.Find(".adminkit-stat-delta").TextContent, StringComparison.Ordinal);
-        Assert.Equal(["20", "5"], widget.FindAll(".adminkit-billing-compare strong").Select(s => s.TextContent));
+        Assert.Equal(["20", "5"], widget.FindAll(".adminkit-stat-compare strong").Select(s => s.TextContent));
         Assert.Contains(_stats.Periods, p => p.From == At(11, 5) && p.To == At(12, 5));
         Assert.Contains(_stats.Periods, p => p.From == At(10, 6) && p.To == At(11, 5));
     }

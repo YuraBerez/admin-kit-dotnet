@@ -96,6 +96,21 @@ internal interface IAdminUserService
     /// <exception cref="AdminForbiddenException">The admin may not reset passwords (also: no MFA session).</exception>
     /// <exception cref="AdminUserStoreException">The store failed or did not answer in time.</exception>
     Task<AdminUserResult> SendPasswordResetAsync(AdminUserType type, string userId, string reason, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Runs one read of the stats store of the type (dashboard widgets) in one child scope with the timeout of the type.
+    /// Needs <c>users.&lt;key&gt;.read</c>.
+    /// </summary>
+    /// <typeparam name="T">The type of the result.</typeparam>
+    /// <param name="type">The user type.</param>
+    /// <param name="operation">The name of the read, for the log.</param>
+    /// <param name="read">The read. It must use only the members of the parts that the store supports.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>The result of <paramref name="read"/>.</returns>
+    /// <exception cref="InvalidOperationException">The store of the type does not implement <see cref="IAdminUserStatsStore"/>.</exception>
+    /// <exception cref="AdminForbiddenException">The admin may not read the type.</exception>
+    /// <exception cref="AdminUserStoreException">The store failed or did not answer in time.</exception>
+    Task<T> ReadStatsAsync<T>(AdminUserType type, string operation, Func<IAdminUserStatsStore, CancellationToken, Task<T>> read, CancellationToken cancellationToken = default);
 }
 
 /// <summary>
@@ -161,6 +176,21 @@ internal sealed partial class AdminUserService(
         }
 
         return new AdminUserList { Items = items, TotalCount = list.TotalCount is >= 0 ? list.TotalCount : null, HasMore = list.HasMore };
+    }
+
+    public async Task<T> ReadStatsAsync<T>(AdminUserType type, string operation, Func<IAdminUserStatsStore, CancellationToken, Task<T>> read, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(type);
+        ArgumentNullException.ThrowIfNull(read);
+        await authorization.EnsurePermissionAsync(type.Permission(AdminUserVerbs.Read), cancellationToken).ConfigureAwait(false);
+        return await CallAsync(
+            type,
+            operation,
+            null,
+            (store, _, ct) => store is IAdminUserStatsStore stats
+                ? read(stats, ct)
+                : throw new InvalidOperationException($"The user store of type '{type.Key}' does not implement IAdminUserStatsStore."),
+            cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<AdminUserDetails?> FindAsync(AdminUserType type, string userId, CancellationToken cancellationToken = default)

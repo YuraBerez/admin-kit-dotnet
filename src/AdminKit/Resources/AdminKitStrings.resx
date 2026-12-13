@@ -1669,6 +1669,162 @@
     <value>Go to the dashboard</value>
     <comment>Link of the error view and of the 404 and access-denied pages to the dashboard.</comment>
   </data>
+  <data name="WidgetUsersNew" xml:space="preserve">
+    <value>New users: {0}</value>
+    <comment>Title of the dashboard widget with the new user counts. {0} is the name of the user type.</comment>
+  </data>
+  <data name="WidgetUsersActive" xml:space="preserve">
+    <value>Recently active: {0}</value>
+    <comment>Title of the dashboard widget with the users who signed in lately. {0} is the name of the user type.</comment>
+  </data>
+  <data name="WidgetUsersBlocked" xml:space="preserve">
+    <value>Blocked users: {0}</value>
+    <comment>Title of the dashboard widget with the number of blocked users. {0} is the name of the user type.</comment>
+  </data>
+  <data name="WidgetUsersUnconfirmed" xml:space="preserve">
+    <value>Unconfirmed e-mail: {0}</value>
+    <comment>Title of the dashboard widget with the number of users whose e-mail is not confirmed. {0} is the name of the user type.</comment>
+  </data>
+  <data name="WidgetUsersLatest" xml:space="preserve">
+    <value>Latest registrations: {0}</value>
+    <comment>Title of the dashboard widget with the newest users. {0} is the name of the user type.</comment>
+  </data>
+  <data name="WidgetUsersError" xml:space="preserve">
+    <value>The user numbers could not be loaded.</value>
+    <comment>Error text of a user dashboard widget.</comment>
+  </data>
+  <data name="WidgetUsersEmpty" xml:space="preserve">
+    <value>No users yet.</value>
+    <comment>Empty text of a user dashboard widget.</comment>
+  </data>
+  <data name="UsersStatToday" xml:space="preserve">
+    <value>Today</value>
+    <comment>Label of the tile with the users created today.</comment>
+  </data>
+  <data name="UsersStatVsYesterday" xml:space="preserve">
+    <value>vs yesterday, same time</value>
+    <comment>Text after the change of the today tile; it compares today so far with yesterday up to the same time of day.</comment>
+  </data>
+  <data name="UsersStatLast7" xml:space="preserve">
+    <value>Last 7 days</value>
+    <comment>Label of the tile with the users created in the last 7 complete days.</comment>
+  </data>
+  <data name="UsersStatLast30" xml:space="preserve">
+    <value>Last 30 days</value>
+    <comment>Label of the tile with the users created in the last 30 complete days.</comment>
+  </data>
+  <data name="UsersStatVsPrevious" xml:space="preserve">
+    <value>vs the previous period</value>
+    <comment>Text after the change of a tile; it compares a period with the period of the same length before it.</comment>
+  </data>
+  <data name="UsersStatAllTime" xml:space="preserve">
+    <value>All time</value>
+    <comment>Label of the tile with all users.</comment>
+  </data>
+  <data name="UsersCompareTitle" xml:space="preserve">
+    <value>Today compared at the same time of day</value>
+    <comment>Accessible name of the list that compares today with an earlier day up to the same time of day.</comment>
+  </data>
+  <data name="UsersCompareWeek" xml:space="preserve">
+    <value>Same weekday last week</value>
+    <comment>Row of the comparison list: the same weekday one week ago, up to the same time of day.</comment>
+  </data>
+  <data name="UsersCompareMonth" xml:space="preserve">
+    <value>Same day last month</value>
+    <comment>Row of the comparison list: the same day of the month one month ago, up to the same time of day.</comment>
+  </data>
+  <data name="UsersTrendLabel" xml:space="preserve">
+    <value>New users per day</value>
+    <comment>Label of the chart of the users created on each of the last 30 days.</comment>
+  </data>
+  <data name="UsersActive1" xml:space="preserve">
+    <value>Last 24 hours</value>
+    <comment>Label of the tile with the users whose last sign-in is in the last 24 hours.</comment>
+  </data>
+  <data name="UsersActive7" xml:space="preserve">
+    <value>Last 7 days</value>
+    <comment>Label of the tile with the users whose last sign-in is in the last 7 days.</comment>
+  </data>
+  <data name="UsersActive30" xml:space="preserve">
+    <value>Last 30 days</value>
+    <comment>Label of the tile with the users whose last sign-in is in the last 30 days.</comment>
+  </data>
+  <data name="UsersStickiness" xml:space="preserve">
+    <value>Stickiness (24 hours / 30 days)</value>
+    <comment>Label of the tile with the share of the users active in 24 hours among the users active in 30 days.</comment>
+  </data>
+  <data name="UsersActiveNote" xml:space="preserve">
+    <value>A snapshot from the last sign-in of each user. It has no history.</value>
+    <comment>Note under the recently active tiles: the numbers use the last sign-in time only, so they cannot show an earlier day.</comment>
+  </data>
+  <data name="UsersBlockedLabel" xml:space="preserve">
+    <value>Blocked</value>
+    <comment>Label of the tile with the number of blocked users.</comment>
+  </data>
+  <data name="UsersUnconfirmedLabel" xml:space="preserve">
+    <value>Unconfirmed e-mail</value>
+    <comment>Label of the tile with the number of users whose e-mail is not confirmed.</comment>
+  </data>
+  <data name="DashboardCustomize" xml:space="preserve">
+    <value>Customize</value>
+    <comment>The button that opens the edit mode of the dashboard layout.</comment>
+  </data>
+  <data name="DashboardCustomizeHelp" xml:space="preserve">
+    <value>Choose which widgets show and in which order. Only you see this layout.</value>
+    <comment>The help text above the list in the edit mode of the dashboard layout.</comment>
+  </data>
+  <data name="DashboardHiddenState" xml:space="preserve">
+    <value>Hidden</value>
+    <comment>Shown next to a widget that the admin hid, in the edit mode of the dashboard layout.</comment>
+  </data>
+  <data name="DashboardMoveUp" xml:space="preserve">
+    <value>Move {0} up</value>
+    <comment>The label of the button that moves a widget up; {0} is the widget title.</comment>
+  </data>
+  <data name="DashboardMoveDown" xml:space="preserve">
+    <value>Move {0} down</value>
+    <comment>The label of the button that moves a widget down; {0} is the widget title.</comment>
+  </data>
+  <data name="DashboardHideWidget" xml:space="preserve">
+    <value>Hide {0}</value>
+    <comment>The label of the button that hides a widget; {0} is the widget title.</comment>
+  </data>
+  <data name="DashboardShowWidget" xml:space="preserve">
+    <value>Show {0}</value>
+    <comment>The label of the button that shows a hidden widget again; {0} is the widget title.</comment>
+  </data>
+  <data name="DashboardMoved" xml:space="preserve">
+    <value>Moved to position {0} of {1}</value>
+    <comment>Announced to a screen reader after a widget moved; {0} is the new position, {1} the number of widgets.</comment>
+  </data>
+  <data name="DashboardHidden" xml:space="preserve">
+    <value>{0} hidden</value>
+    <comment>Announced to a screen reader after a widget was hidden; {0} is the widget title.</comment>
+  </data>
+  <data name="DashboardShown" xml:space="preserve">
+    <value>{0} shown</value>
+    <comment>Announced to a screen reader after a widget was shown again; {0} is the widget title.</comment>
+  </data>
+  <data name="DashboardReset" xml:space="preserve">
+    <value>Reset to default</value>
+    <comment>The button that deletes the own dashboard layout of the admin.</comment>
+  </data>
+  <data name="DashboardResetConfirm" xml:space="preserve">
+    <value>Delete your layout and show the default dashboard?</value>
+    <comment>The question before the own dashboard layout is deleted.</comment>
+  </data>
+  <data name="DashboardResetConfirmButton" xml:space="preserve">
+    <value>Reset layout</value>
+    <comment>The button that confirms the reset of the dashboard layout.</comment>
+  </data>
+  <data name="DashboardAllHidden" xml:space="preserve">
+    <value>You hid every widget.</value>
+    <comment>The dashboard when the admin hid all widgets that they may see.</comment>
+  </data>
+  <data name="DashboardRestore" xml:space="preserve">
+    <value>Show widgets</value>
+    <comment>The button that opens the edit mode when the admin hid every widget.</comment>
+  </data>
   <data name="FileDropMany" xml:space="preserve">
     <value>Drop files here or choose files</value>
     <comment>The text of a file input that takes many files.</comment>

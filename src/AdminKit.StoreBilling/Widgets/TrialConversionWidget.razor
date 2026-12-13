@@ -20,7 +20,7 @@
   @if (_stats is { } stats)
   {
     <AdminStatTile Label="@L["BillingTrialRate"]" Value="Rate(stats.Last30)" Previous="Rate(stats.Previous30)" Format="0.#%" PeriodLabel="@L["BillingVsPrevious"]" />
-    <ul class="adminkit-billing-compare">
+    <ul class="adminkit-stat-compare">
       <li><span>@L["BillingTrialCohort"]</span> <strong>@stats.Last30.TrialCohort.ToString("#,##0", CultureInfo.CurrentCulture)</strong></li>
       <li><span>@L["BillingTrialConverted"]</span> <strong>@stats.Last30.TrialConverted.ToString("#,##0", CultureInfo.CurrentCulture)</strong></li>
     </ul>

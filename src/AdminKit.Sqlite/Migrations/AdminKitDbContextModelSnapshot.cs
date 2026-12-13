@@ -271,6 +271,35 @@ namespace AdminKit.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("AdminKit.Data.AdminDashboardPreference", b =>
+                {
+                    b.Property<Guid>("AdminId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("admin_id");
+
+                    b.Property<string>("WidgetId")
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("widget_id");
+
+                    b.Property<bool>("Hidden")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("hidden");
+
+                    b.Property<int?>("Position")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("position");
+
+                    b.Property<long>("UpdatedAt")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("AdminId", "WidgetId")
+                        .HasName("pk_admin_dashboard_layout");
+
+                    b.ToTable("admin_dashboard_layout", (string)null);
+                });
+
             modelBuilder.Entity("AdminKit.Data.AdminFeatureFlagOverride", b =>
                 {
                     b.Property<string>("Key")
@@ -685,6 +714,16 @@ namespace AdminKit.Data.Migrations
                         .HasName("pk_admin_data_protection_keys");
 
                     b.ToTable("admin_data_protection_keys", (string)null);
+                });
+
+            modelBuilder.Entity("AdminKit.Data.AdminDashboardPreference", b =>
+                {
+                    b.HasOne("AdminKit.Data.AdminAccount", null)
+                        .WithMany()
+                        .HasForeignKey("AdminId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_admin_dashboard_layout_admin_admins_admin_id");
                 });
 
             modelBuilder.Entity("AdminKit.Data.AdminInvitation", b =>

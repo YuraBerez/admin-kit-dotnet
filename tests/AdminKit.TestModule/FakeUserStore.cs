@@ -6,7 +6,7 @@ namespace AdminKit.TestModule;
 /// A store with every capability over <see cref="FakeUserData"/>. One class serves several keys: it
 /// reads its key with <c>[ServiceKey]</c> and sees only the users of that key (the type scope rule).
 /// </summary>
-public class FakeUserStore : IAdminUserProfileStore, IAdminUserEmailStore, IAdminUserPasswordStore, IAdminUserBlockStore, IDisposable
+public class FakeUserStore : IAdminUserProfileStore, IAdminUserEmailStore, IAdminUserPasswordStore, IAdminUserBlockStore, IAdminUserStatsStore, IDisposable
 {
     private readonly string _key;
     private readonly FakeUserData _data;
@@ -82,10 +82,66 @@ public class FakeUserStore : IAdminUserProfileStore, IAdminUserEmailStore, IAdmi
     public Task<AdminUserResult> SetBlockedAsync(AdminUserBlockChange change, CancellationToken cancellationToken) => WriteAsync(change?.UserId, "block", change, cancellationToken);
 
     /// <inheritdoc />
+    public AdminUserStatsParts Supported => _data.Throw is { } failure ? throw failure : _data.StatsParts;
+
+    /// <inheritdoc />
+    public async Task<long> CountCreatedAsync(DateTimeOffset since, DateTimeOffset before, CancellationToken cancellationToken)
+    {
+        await StatsAsync("stats_created", AdminUserStatsParts.Created, cancellationToken).ConfigureAwait(false);
+        return Own().Count(u => u.CreatedAt is { } at && at >= since && at < before);
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<AdminDayCount>> CountCreatedPerDayAsync(DateOnly firstDay, int days, TimeZoneInfo zone, CancellationToken cancellationToken)
+    {
+        await StatsAsync("stats_per_day", AdminUserStatsParts.Created, cancellationToken).ConfigureAwait(false);
+        var local = Own().Where(u => u.CreatedAt is not null).Select(u => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(u.CreatedAt!.Value, zone).DateTime)).ToList();
+        return [.. Enumerable.Range(0, days).Select(i => firstDay.AddDays(i)).Select(day => new AdminDayCount(day, local.Count(d => d == day)))];
+    }
+
+    /// <inheritdoc />
+    public async Task<long> CountActiveAsync(DateTimeOffset since, DateTimeOffset before, CancellationToken cancellationToken)
+    {
+        await StatsAsync("stats_active", AdminUserStatsParts.LastSignIn, cancellationToken).ConfigureAwait(false);
+        return Own().Count(u => u.LastSignInAt is { } at && at >= since && at < before);
+    }
+
+    /// <inheritdoc />
+    public async Task<long> CountBlockedAsync(CancellationToken cancellationToken)
+    {
+        await StatsAsync("stats_blocked", AdminUserStatsParts.Blocked, cancellationToken).ConfigureAwait(false);
+        return Own().Count(u => u.IsBlocked);
+    }
+
+    /// <inheritdoc />
+    public async Task<long> CountUnconfirmedEmailAsync(CancellationToken cancellationToken)
+    {
+        await StatsAsync("stats_unconfirmed", AdminUserStatsParts.EmailConfirmation, cancellationToken).ConfigureAwait(false);
+        return Own().Count(u => u.Email is not null && u.PendingEmail is not null);
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<AdminUserSummary>> LatestCreatedAsync(int count, CancellationToken cancellationToken)
+    {
+        await StatsAsync("stats_latest", AdminUserStatsParts.Created, cancellationToken).ConfigureAwait(false);
+        return [.. Own().Where(u => u.CreatedAt is not null).OrderByDescending(u => u.CreatedAt).Take(count).Select(Summary)];
+    }
+
+    /// <inheritdoc />
     public void Dispose()
     {
         _data.OnDisposed();
         GC.SuppressFinalize(this);
+    }
+
+    private async Task StatsAsync(string operation, AdminUserStatsParts part, CancellationToken cancellationToken)
+    {
+        if (!_data.StatsParts.HasFlag(part))
+        {
+            throw new NotSupportedException($"The fake store does not support {part}.");
+        }
+
+        await _data.BeforeCallAsync(_key, operation, _context, _instance, cancellationToken).ConfigureAwait(false);
     }
 
     private IEnumerable<FakeUser> Own() => _data.Users.Where(u => u.Type == _key);

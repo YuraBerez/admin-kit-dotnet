@@ -20,6 +20,20 @@ Thanks for your interest in AdminKit.
 
 5. Open a pull request into `main`. Pull requests are merged with squash or rebase.
 
+## Flaky tests
+
+CI runs the tests through `scripts/test-retry.sh`. A test that fails is re-run **once**, and only
+the failed tests are re-run (the same arguments, so coverage is still collected, and the merged
+coverage report never counts a line twice). If the test passes on the re-run, the job is green and
+the test is listed as **flaky** in the job summary and in a `Flaky test` annotation. If it fails
+again, the job is red. A failure that is not a failed test (build error, crashed test host) is not
+re-run. A flaky test is a bug: fix it or open an issue; do not rely on the re-run. A theory
+(a test with data rows) is re-run as a whole. To use the same policy on your computer:
+
+```bash
+scripts/test-retry.sh ./test-results AdminKit.slnx -c Release
+```
+
 ## Local PostgreSQL
 
 `docker compose up -d` starts PostgreSQL on port 5432 (set `ADMINKIT_PG_PORT` for another
@@ -57,8 +71,8 @@ generated, and each provider has its own.
 
 A shipped migration never changes. The unit tests fail when the model of a provider has changes
 without a migration, when a migration is public, or when the PostgreSQL migrations no longer give
-the script of 0.4.0 (`tests/AdminKit.Tests/Data/PostgreSqlMigrations-0.4.0.sql`; a new PostgreSQL
-migration adds to the end of it).
+the script of 0.4.0 (`tests/AdminKit.Tests/Data/PostgreSqlMigrations-0.4.0.sql`; the test generates
+the script only up to the last 0.4.0 migration, so a new migration does not change that file).
 
 ## Rules
 

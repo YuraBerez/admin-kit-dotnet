@@ -24,14 +24,14 @@
     {
       <section class="adminkit-billing-metric" data-adminkit-billing-metric="@metric.Key">
         <h3 class="adminkit-billing-metric-title">@L[metric.Title]</h3>
-        <div class="adminkit-billing-tiles">
+        <div class="adminkit-stat-grid">
           <AdminStatTile Label="@L["BillingPeriodToday"]" Value="metric.Of(stats.Today)" Previous="metric.Of(stats.Yesterday)" Format="@metric.Format" PeriodLabel="@L["BillingVsYesterday"]" />
           <AdminStatTile Label="@L["BillingPeriod7"]" Value="metric.Of(stats.Last7)" Previous="metric.Of(stats.Previous7)" Format="@metric.Format" PeriodLabel="@L["BillingVsPrevious"]" />
           <AdminStatTile Label="@L["BillingPeriod30"]" Value="metric.Of(stats.Last30)" Previous="metric.Of(stats.Previous30)" Format="@metric.Format" PeriodLabel="@L["BillingVsPrevious"]" />
         </div>
-        <ul class="adminkit-billing-compare">
-          <li><span>@L["BillingCompareWeek"]</span> <strong>@Text(metric, stats.SameWeekday)</strong> <span>@Change(metric.Of(stats.Today), metric.Of(stats.SameWeekday))</span></li>
-          <li><span>@L["BillingCompareMonth"]</span> <strong>@Text(metric, stats.SameDayLastMonth)</strong> <span>@Change(metric.Of(stats.Today), metric.Of(stats.SameDayLastMonth))</span></li>
+        <ul class="adminkit-stat-compare">
+          <li><span>@L["BillingCompareWeek"]</span> <strong>@Text(metric, stats.SameWeekday)</strong> <span><AdminStatChange Value="metric.Of(stats.Today)" Previous="metric.Of(stats.SameWeekday)" /></span></li>
+          <li><span>@L["BillingCompareMonth"]</span> <strong>@Text(metric, stats.SameDayLastMonth)</strong> <span><AdminStatChange Value="metric.Of(stats.Today)" Previous="metric.Of(stats.SameDayLastMonth)" /></span></li>
         </ul>
       </section>
     }
@@ -107,17 +107,4 @@
 
     private static string Text(Metric metric, SubscriptionPeriodStatistics period) =>
         metric.Of(period) is { } value ? value.ToString(metric.Format, CultureInfo.CurrentCulture) : "—";
-
-    // The change as the stat tile shows it: an arrow and a percent, or a dash when the earlier value is 0.
-    private static string Change(decimal? value, decimal? previous)
-    {
-        if (value is not { } now || previous is not { } before || before == 0m)
-        {
-            return "—";
-        }
-
-        var delta = (now - before) / Math.Abs(before);
-        var percent = Math.Abs(delta).ToString("0.#%", CultureInfo.CurrentCulture);
-        return delta > 0m ? $"▲ {percent}" : delta < 0m ? $"▼ {percent}" : "0%";
-    }
 }

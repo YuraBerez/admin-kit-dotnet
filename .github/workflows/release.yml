@@ -65,7 +65,7 @@ jobs:
           global-json-file: global.json
       # Unit and integration tests; the integration tests start PostgreSQL and SQL Server in Docker.
       - name: Test
-        run: dotnet test AdminKit.slnx -c Release
+        run: scripts/test-retry.sh ./test-results AdminKit.slnx -c Release
 
   publish:
     name: publish

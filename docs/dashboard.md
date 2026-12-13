@@ -20,6 +20,24 @@ adds widgets and builds them from the shared tiles. The decision is in
   (1 column), `TwoThirds` (2 columns, the default) or `Full` (3 columns).
 - Widgets sort by order (lower first), then by title.
 
+## The layout of one admin
+
+Each admin can change the dashboard for themselves. The **Customize** button opens an edit mode
+with a list of the widgets that the admin may see. The buttons next to each widget show or hide it
+and move it up or down. **Save** stores the layout, **Cancel** drops the changes and **Reset to
+default** deletes the layout of the admin, after a confirm dialog. The decision is in
+[ADR-0017](adr/0017-dashboard-admin-layout.md).
+
+- The host options stay the base layer. A widget that the host disabled never shows, and the admin
+  layer never adds a widget.
+- A widget that the admin hid is dimmed in the edit list, so it can come back. When the admin hid
+  every widget, the page says so and has a button to open the edit mode.
+- A new widget that the host or a module adds shows last, until the admin moves it.
+- When an admin loses the permission of a widget, the widget disappears at once. The stored choice
+  stays and applies again when the permission returns.
+- The layout is a personal view setting. A change is not written to the audit log. A host has no API
+  to read or set it. Rows are in the table `dashboard_layout` and are deleted with the admin.
+
 ## Configure the built-in widgets
 
 Set the widgets by ID in `AddAdminKit`:
@@ -122,6 +140,53 @@ internal sealed class MyAvailability(string widgetId) : IAdminWidgetAvailability
 ```
 
 A widget with no availability is always shown. AdminKit registers one for `system.health` (hidden without `HealthCheckService`). A hidden widget is not created.
+
+### User widgets
+
+Each user type whose store implements [`IAdminUserStatsStore`](#count-users-iadminuserstatsstore)
+(the Identity store does) gets five widgets in the built-in module `users`. A widget shows for an
+admin who has `users.<type>.read`. The ID is `users.<type>.<kind>`, for example
+`users.customer.new`. The title has the display name of the type. A host changes order, width and
+visibility with `o.Dashboard.Widget(id, ...)`. A user type whose store has no stats capability has
+no widget.
+
+| Kind | Width | Shows | Needs part |
+|---|---|---|---|
+| `new` | TwoThirds | Today so far, last 7 days, last 30 days, all time, and a 30-day chart | `Created` |
+| `active` | Third | Last sign-in in the last 24 hours, 7 days and 30 days, and stickiness | `LastSignIn` |
+| `blocked` | Third | The number of blocked users | `Blocked` |
+| `unconfirmed` | Third | The number of users with an unconfirmed e-mail | `EmailConfirmation` |
+| `latest` | TwoThirds | The newest 5 users, each a link to the user card | `Created` |
+
+A widget whose part is not in `Supported` does not show (its tiles need that part). A store that
+throws when the dashboard asks for `Supported` also hides its widgets, and the failure goes to the log.
+
+Rules of the numbers:
+
+- A day starts and ends in `Dashboard.TimeZone` (default UTC).
+- "Today" counts from the start of today to now. It is compared with yesterday, with the same
+  weekday last week and with the same day last month, each up to the same elapsed time of its day.
+  Elapsed time is real time, so on a day with a clock change the range is 23 or 25 hours long at
+  most. The same day last month is the same date, and a short month uses its last day (31 March
+  compares with 28 February).
+- "Last 7 days" and "last 30 days" are the last complete days (today is not in them). Each is
+  compared with the days of the same length just before it. "All time" has no comparison.
+- A change shows a dash when the earlier value is 0. It never shows infinity.
+- "Recently active" is a snapshot of the last sign-in time of each user. It has no history: it
+  cannot show who was active on an earlier day. The windows are 24 hours, 7 days and 30 days back
+  from now. Stickiness is the users active in 24 hours divided by the users active in 30 days. It is
+  a dash when nobody was active in 30 days.
+- "Blocked" does not count a timed lockout after failed sign-ins. This is the same rule as the user
+  list filter.
+- Every number is cached for `Dashboard.CacheDuration`, in `AdminWidgetCache`, by widget ID and user
+  type. The read permission is checked before the cache, so a cached number never goes to an admin
+  without it.
+
+To remove one widget, set `Enabled = false` for its ID:
+
+```csharp
+o.Dashboard.Widget("users.customer.latest", w => w.Enabled = false);
+```
 
 ## Add your own widget
 
@@ -256,6 +321,15 @@ var rows = await Cache.GetOrAddAsync(context.Id, $"per-day:{userType}", ct => Or
 The change is `(Value - Previous) / |Previous|`. A rise shows `▲` and a fall shows `▼`, with the
 percent. `Previous` of 0 or `null` shows a dash instead of a change, never infinity. The change
 has a text for assistive technology ("Up 20%"); the arrow and the sparkline are hidden from it.
+
+### `AdminStatChange`
+
+```razor
+<AdminStatChange Value="@_today" Previous="@_sameWeekday" />
+```
+
+The change alone, with the same rule and the same text for assistive technology as the tile. Use it in a
+list of comparisons. `Value` and `Previous` are `decimal?`. A dash shows when `Previous` is 0 or `null`.
 
 ### `AdminTrendChart`
 

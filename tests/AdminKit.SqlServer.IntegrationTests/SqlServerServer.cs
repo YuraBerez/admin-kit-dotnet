@@ -108,3 +108,6 @@ public sealed class SqlServerSearchTests(SqlServerServer server) : SearchSuite(s
 
 [Collection(SqlServerTestGroup.Name)]
 public sealed class SqlServerFeatureFlagTests(SqlServerServer server) : FeatureFlagSuite(server.Snapshot);
+
+[Collection(SqlServerTestGroup.Name)]
+public sealed class SqlServerDashboardLayoutTests(SqlServerServer server) : DashboardLayoutSuite(server.Snapshot);

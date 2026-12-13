@@ -395,7 +395,7 @@ internal sealed partial class AdminModuleCatalog
             {
                 var widget = module.Widgets[position];
                 var count = errors.Count;
-                var once = widgetTypes.Add(widget.Component);
+                var once = widget.UserStats is not null || widgetTypes.Add(widget.Component);
                 var part = $"the dashboard widget {widget.Component.FullName}";
                 CheckSlot(module, part, widget.Component, widget.Title, widget.Permission, permissions, once, "Register a component once in a slot.", errors);
                 if (widget.Key is not null && (widget.Key.Length > MaxIdLength || !WidgetKeyPattern().IsMatch(widget.Key)))
