@@ -61,6 +61,47 @@ names the problem:
 `Enabled = false` is final. A later per-admin setting (hide or reorder) works on the widgets that
 the host left enabled.
 
+## Built-in widgets
+
+| ID | Permission | Shows |
+|---|---|---|
+| `system.health` | `system.health` (granted to Admin, sensitive: an MFA session) | The health checks of the host and the AdminKit version. |
+
+Each built-in widget is a keyed widget, so a host configures it with `o.Dashboard.Widget(id, ...)`
+like its own widgets, for example `w.Enabled = false` or `w.Width = AdminWidgetWidth.Full`.
+
+### `system.health`
+
+The widget shows each check that `HealthCheckService` runs: its name, its status (`Healthy`,
+`Degraded` or `Unhealthy`, as text and not only as a colour), how long it ran, and its description.
+The first line shows the worst status and the total time. The AdminKit version is under the list.
+
+- **Hidden without health checks.** A host that did not call `AddHealthChecks` has no
+  `HealthCheckService`, so the widget does not show at all. A host with the service and no check
+  shows the empty text.
+- **Own permission.** Give `system.health` to a role to let its admins see the widget. SuperAdmin
+  and Admin have it by default; Manager does not. AdminKit checks the permission again before it
+  runs the checks, and before it reads the cache.
+- **A slow check does not block the page.** The widget loads after the first render and shows the
+  loading bar until the checks end. A check that does not end in 10 seconds gives the error text
+  with "Try again". The details of a failure go to the log, never to the page.
+- **Cached.** The result stays for `Dashboard.CacheDuration` (default 2 minutes), the same for all
+  admins. A refresh of the page does not run the checks again inside that time. An error or a
+  timeout is not cached.
+- **No exception text.** The widget never shows `HealthReportEntry.Exception`. The description is
+  shown as the check gives it (cut at 200 characters), so a check must not put secrets or exception
+  messages in its description.
+- The text is in `AdminKitStrings` (keys `WidgetSystemHealth`, `HealthStatus*`, `HealthDuration`,
+  `HealthError`, `HealthEmpty`), so it follows the request culture like the rest of AdminKit.
+
+```csharp
+services.AddHealthChecks().AddNpgSql(connectionString);   // the widget shows when this is registered
+services.AddAdminKit(o => o.UseNpgsql(connectionString));
+
+// Optional: change the widget.
+o.Dashboard.Widget("system.health", w => { w.Width = AdminWidgetWidth.Full; w.Order = 100; });
+```
+
 ## Add your own widget
 
 1. Write a component. It is not routable (no `@page`).
@@ -134,6 +175,29 @@ Inject the scoped `AdminDashboardTimeZone` for every date calculation, so all wi
 var today = Zone.Today;                                  // DateOnly in the dashboard zone
 var from = Zone.StartOfDay(today.AddDays(-6));           // DateTimeOffset, first instant of the day
 ```
+
+### Count users: `IAdminUserStatsStore`
+
+A user store can also implement `IAdminUserStatsStore` (optional, read only). The Identity store
+of `AdminKit.Identity` does ([identity.md](identity.md#counts-for-dashboard-widgets)). Get it from
+the keyed store and read `Supported` first, so the widget hides a tile that the store cannot answer:
+
+```csharp
+var store = Services.GetRequiredKeyedService<IAdminUserStore>("customer") as IAdminUserStatsStore;
+if (store is { Supported: var parts } && parts.HasFlag(AdminUserStatsParts.Created))
+{
+    var week = await store.CountCreatedAsync(Zone.StartOfDay(today.AddDays(-6)), Zone.StartOfDay(today.AddDays(1)), ct);
+    var days = await store.CountCreatedPerDayAsync(today.AddDays(-29), 30, Zone.Zone, ct); // sparkline
+}
+```
+
+- Counts take a half-open range `[since, before)`. For "same elapsed time" compare two ranges of
+  the same length. "All time" is `since = DateTimeOffset.MinValue`.
+- `CountActiveAsync` counts the last sign-in in the range. It needs the `LastSignIn` part.
+- `CountBlockedAsync` counts blocked users only. A timed lockout after failed sign-ins is not
+  blocked, so the tile matches the user list filter.
+- `LatestCreatedAsync(1..50)` returns the newest users as list rows.
+- The time zone and the cache stay in the widget (`AdminDashboardTimeZone`, `AdminWidgetCache`).
 
 ### Cache a slow query: `AdminWidgetCache`
 

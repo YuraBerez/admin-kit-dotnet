@@ -82,7 +82,7 @@ public sealed class AdminPermissionEvaluatorTests
         var all = _kit.Registry.Permissions.Keys.ToHashSet(StringComparer.Ordinal);
 
         Assert.True(_kit.Evaluator.BuiltInPermissions(AdminBuiltInRoleIds.SuperAdmin).SetEquals(all));
-        Assert.True(_kit.Evaluator.BuiltInPermissions(AdminBuiltInRoleIds.Admin).SetEquals([AdminKitPermissions.AuditRead, EvaluatorKit.Read, EvaluatorKit.ManagerRead]));
+        Assert.True(_kit.Evaluator.BuiltInPermissions(AdminBuiltInRoleIds.Admin).SetEquals([AdminKitPermissions.AuditRead, AdminKitPermissions.SystemHealth, EvaluatorKit.Read, EvaluatorKit.ManagerRead]));
         Assert.True(_kit.Evaluator.BuiltInPermissions(AdminBuiltInRoleIds.Manager).SetEquals([EvaluatorKit.ManagerRead]));
         Assert.Empty(_kit.Evaluator.BuiltInPermissions(Guid.NewGuid()));
     }

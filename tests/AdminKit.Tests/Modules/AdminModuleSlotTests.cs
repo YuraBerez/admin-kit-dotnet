@@ -16,8 +16,8 @@ public sealed class AdminModuleSlotTests
         Assert.Empty(catalog.Errors);
         Assert.Equal([typeof(CustomerOnlyTab), typeof(OrdersTab)], catalog.UserTabs.Select(t => t.Tab.Component));
         Assert.Equal("customer_v2", catalog.UserTabs[0].Tab.UserType);
-        Assert.Equal([typeof(SalesWidget)], catalog.Widgets.Select(w => w.Widget.Component));
-        Assert.All(catalog.Widgets, w => Assert.Equal("shop", w.Module.Id));
+        Assert.Equal([typeof(SalesWidget)], catalog.Widgets.Where(w => !w.Module.IsBuiltIn).Select(w => w.Widget.Component));
+        Assert.All(catalog.Widgets.Where(w => !w.Module.IsBuiltIn), w => Assert.Equal("shop", w.Module.Id));
     }
 
     [Fact]
@@ -36,7 +36,7 @@ public sealed class AdminModuleSlotTests
         AssertError(catalog, $"Module 'shop' ({typeof(LambdaModule).FullName}): the user tab {typeof(OrdersTab).FullName} needs the permission 'shop.unknown', which is not registered.");
         AssertError(catalog, $"the dashboard widget {typeof(SalesWidget).FullName} needs the permission 'other.read', which is not registered.");
         Assert.Empty(catalog.UserTabs);
-        Assert.Empty(catalog.Widgets);
+        Assert.DoesNotContain(catalog.Widgets, w => !w.Module.IsBuiltIn);
     }
 
     [Fact]
@@ -63,7 +63,7 @@ public sealed class AdminModuleSlotTests
         AssertError(catalog, $"Module 'shop' ({typeof(LambdaModule).FullName}): the user tab {typeof(OrdersTab).FullName} is registered twice.");
         AssertError(catalog, $"Module 'sales' ({typeof(LambdaModule).FullName}): the dashboard widget {typeof(SalesWidget).FullName} is registered twice.");
         Assert.Single(catalog.UserTabs);
-        Assert.Equal("stock", Assert.Single(catalog.Widgets).Module.Id);
+        Assert.Equal("stock", Assert.Single(catalog.Widgets, w => !w.Module.IsBuiltIn).Module.Id);
     }
 
     [Fact]
@@ -131,7 +131,7 @@ public sealed class AdminModuleSlotTests
             .AddDashboardWidget<SalesWidget>("Sales", "shop.read", order: 5)
             .AddDashboardWidget<StockWidget>("Stock", "shop.read", order: 1)));
 
-        Assert.Equal(["shop.1", "shop.0"], catalog.Widgets.Select(w => w.Id));
+        Assert.Equal(["shop.1", "shop.0"], catalog.Widgets.Where(w => !w.Module.IsBuiltIn).Select(w => w.Id));
     }
 
     [Fact]
@@ -181,13 +181,13 @@ public sealed class AdminModuleSlotTests
 
         // Equal order and title: the module registered first comes first.
         Assert.Equal([typeof(NotesTab), typeof(OrdersTab), typeof(CustomerOnlyTab), typeof(SecretTab)], catalog.UserTabs.Select(t => t.Tab.Component));
-        Assert.Equal([typeof(StockWidget), typeof(SalesWidget), typeof(SecretWidget)], catalog.Widgets.Select(w => w.Widget.Component));
+        Assert.Equal([typeof(StockWidget), typeof(SalesWidget), typeof(SecretWidget)], catalog.Widgets.Where(w => !w.Module.IsBuiltIn).Select(w => w.Widget.Component));
 
         // The order does not depend on the registration order of the modules beyond the last key.
         var reversed = ModuleKit.Build(
             new LambdaModule("crm", b => b.AddPermission("crm.read", "Read", AdminBuiltInRoles.None).AddDashboardWidget<SecretWidget>("Same", "crm.read", order: 2)),
             ModuleKit.Shop(b => b.AddDashboardWidget<SalesWidget>("Same", "shop.read", order: 2)));
-        Assert.Equal([typeof(SecretWidget), typeof(SalesWidget)], reversed.Widgets.Select(w => w.Widget.Component));
+        Assert.Equal([typeof(SecretWidget), typeof(SalesWidget)], reversed.Widgets.Where(w => !w.Module.IsBuiltIn).Select(w => w.Widget.Component));
     }
 
     private static void AssertError(AdminModuleCatalog catalog, string expected) =>

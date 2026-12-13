@@ -109,6 +109,9 @@ internal sealed class AdminIdentityTypeSettings<TUser>
 
     public Func<TUser, DateTimeOffset?>? LastSignInAt { get; init; }
 
+    /// <summary>The expression behind <see cref="LastSignInAt"/>, for the database (the stats store).</summary>
+    public Expression<Func<TUser, DateTimeOffset?>>? LastSignInAtExpression { get; init; }
+
     public required IReadOnlyList<AdminIdentityFieldMap<TUser>> Fields { get; init; }
 
     public Func<IQueryable<TUser>, string, IQueryable<TUser>>? Search { get; init; }

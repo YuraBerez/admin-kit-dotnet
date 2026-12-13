@@ -14,10 +14,24 @@ All notable changes are listed here. The format follows
   type, size and count, `OnFiles` and `OnRejected`), `AdminImagePicker` (one image, preview of at most
   1 MiB from a data URL checked by its first bytes) and `AdminDateField` (`DateOnly?`, ISO format).
   `AdminSelectedFile` hands over a file only through `OpenAsync`, which checks the size limit again.
-  `AdminButton` takes extra HTML attributes. New spacing tokens `--adminkit-space-1..6` and the classes
+  `AdminButton` takes extra `aria-*` and `data-*` attributes (other keys are dropped). New spacing tokens `--adminkit-space-1..6` and the classes
   `adminkit-stack`, `adminkit-row`, `adminkit-grid-2`. The Files and Feature flags pages use the kit and
   have no inline `style` any more. The type check of the kit is a filter for the admin, not a security
   check: the host verifies the file signature.
+- Health widget `system.health` on the dashboard: each check of `HealthCheckService` with its
+  status, duration and description, plus the AdminKit version. It has its own permission
+  `system.health` (granted to Admin, sensitive: an MFA session), loads after the first render with a 10-second limit, keeps the
+  result for `Dashboard.CacheDuration`, never shows exception text, and is hidden when the host did not
+  register health checks. New built-in module `system`; **Breaking:** the module ID `system` is
+  reserved; a host module with that ID now stops the start.
+- User stats store: optional `IAdminUserStatsStore : IAdminUserStore` (`Supported` as
+  `AdminUserStatsParts`, `CountCreatedAsync`, `CountCreatedPerDayAsync` with `AdminDayCount`,
+  `CountActiveAsync`, `CountBlockedAsync`, `CountUnconfirmedEmailAsync`, `LatestCreatedAsync`) for
+  dashboard counts computed in the database. The Identity store implements it from `CreatedAt` and
+  `LastSignInAt` (a part with no mapping is not in `Supported`). On SQLite the date columns need a
+  value converter (`docs/identity.md`). The converter changes the column type from TEXT to INTEGER,
+  so convert existing rows first (a migration or a table rebuild, also for `LockoutEnd`), and store
+  `DateTimeOffset` values in UTC.
 - Dashboard widget platform (ADR-0016, `docs/dashboard.md`): `AddKeyedDashboardWidget` gives a widget a
   stable ID `<module>.<key>` and a default order and width (`AdminWidgetWidth.Third`, `TwoThirds`, `Full`).
   The host sets `Enabled`, `Order`, `Width` and `Parameters` for a widget ID with

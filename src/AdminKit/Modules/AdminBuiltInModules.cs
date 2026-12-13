@@ -13,7 +13,7 @@ namespace AdminKit.Modules;
 internal static class AdminBuiltInModules
 {
     /// <summary>The built-in modules, in their fixed order.</summary>
-    public static IReadOnlyList<IAdminModule> Create() => [new RolesModule(), new AdminsModule(), new SettingsModule(), new AuditModule(), new UsersModule(), new EntitiesModule()];
+    public static IReadOnlyList<IAdminModule> Create() => [new RolesModule(), new AdminsModule(), new SettingsModule(), new AuditModule(), new UsersModule(), new EntitiesModule(), new SystemModule()];
 
     /// <summary>The permissions of the built-in modules (a throwaway set; for tests and seams).</summary>
     public static IReadOnlyList<AdminPermissionDefinition> Permissions { get; } = BuildPermissions();
@@ -99,6 +99,21 @@ internal static class AdminBuiltInModules
         public string DisplayName => "ModuleEntities";
 
         public void Configure(IAdminModuleBuilder module) => module.UseStrings<AdminKitStrings>();
+    }
+
+    /// <summary>System: the health widget of the dashboard (it shows only when the host registers health checks).</summary>
+    private sealed class SystemModule : IAdminModule
+    {
+        public string Id => "system";
+
+        public string DisplayName => "ModuleSystem";
+
+        public void Configure(IAdminModuleBuilder module)
+        {
+            module.UseStrings<AdminKitStrings>();
+            module.AddPermission(AdminKitPermissions.SystemHealth, "PermissionSystemHealth", AdminBuiltInRoles.Admin, sensitive: true);
+            module.AddKeyedDashboardWidget<SystemHealthWidget>("health", "WidgetSystemHealth", AdminKitPermissions.SystemHealth, order: 1000, width: AdminWidgetWidth.TwoThirds);
+        }
     }
 
     /// <summary>Audit: the read-only audit log page.</summary>
