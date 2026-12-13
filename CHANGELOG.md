@@ -18,7 +18,6 @@ All notable changes are listed here. The format follows
   **Requirement:** `AdminKit.StoreBilling` now needs `StoreBilling.Entitlements` 1.1.0 or later (the range
   is `[1.1.0, 2.0.0)`, a manual change under ADR-0008). A host on 0.3.x or 1.0.x must upgrade StoreBilling first.
 - `IAdminWidgetAvailability`: a module hides one of its dashboard widgets when the host cannot supply its data.
-
 - Form kit (ADR-0015 addendum, `docs/ui-kit.md`): `AdminFormSection` (title, help, one or two columns,
   footer), `AdminFormActions` (primary and cancel buttons, `Busy`, `DisabledReason` linked with
   `aria-describedby`, optional sticky bar), `AdminFileInput` (drop zone over a native input, limits for
