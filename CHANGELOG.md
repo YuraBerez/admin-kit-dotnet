@@ -64,6 +64,9 @@ All notable changes are listed here. The format follows
 
 ### Changed
 
+- CI: a failed test is re-run once (`scripts/test-retry.sh`, xUnit on VSTest). A test that passes on
+  the re-run is reported as flaky in the job summary and does not fail the job; a test that fails
+  again fails the job. Only the failed tests are re-run. Test artifacts are kept for 7 days.
 - **Breaking for test doubles:** `IAdminModuleBuilder` has a new member, `AddKeyedDashboardWidget`. A
   class that implements the interface in a test must add it. AdminKit is the only implementation
   in the packages.
