@@ -1,0 +1,69 @@
+@using Microsoft.AspNetCore.Components
+@using Microsoft.AspNetCore.Components.Web
+@using Microsoft.Extensions.Localization
+@using MudBlazor
+@namespace AdminKit.Components
+@inject IStringLocalizer<AdminKitStrings> L
+@* The button bar of a form: the primary action first, then Cancel. A disabled primary action always
+   shows why, in text under the bar that the button points to with aria-describedby (ADR-0015). *@
+<div class="adminkit-form-actions@(Sticky ? " adminkit-form-actions-sticky" : "")">
+  <div class="adminkit-row">
+    <AdminButton Kind="PrimaryKind" Disabled="@(Busy || HasReason)" OnClick="OnPrimary" aria-describedby="@(HasReason ? _reasonId : null)" aria-busy="@(Busy ? "true" : null)">
+      @if (Busy)
+      {
+        <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="adminkit-form-actions-spinner" aria-label="@L["FormBusy"]" />
+      }
+      @(PrimaryText ?? L["FormSave"])
+    </AdminButton>
+    @if (CancelHref is not null || OnCancel.HasDelegate)
+    {
+      <AdminButton Kind="AdminButtonKind.Quiet" Href="@CancelHref" OnClick="OnCancel">@(CancelText ?? L["FormCancel"])</AdminButton>
+    }
+  </div>
+  @if (HasReason)
+  {
+    <p class="adminkit-form-actions-reason" id="@_reasonId">@DisabledReason</p>
+  }
+</div>
+
+@code {
+    private readonly string _reasonId = "adminkit-actions-" + Guid.NewGuid().ToString("N")[..8];
+
+    /// <summary>The text of the primary button. Without a value "Save" shows.</summary>
+    [Parameter]
+    public string? PrimaryText { get; set; }
+
+    /// <summary>The look of the primary button. The default is <see cref="AdminButtonKind.Primary"/>.</summary>
+    [Parameter]
+    public AdminButtonKind PrimaryKind { get; set; } = AdminButtonKind.Primary;
+
+    /// <summary>Called when the admin clicks the primary button.</summary>
+    [Parameter]
+    public EventCallback<MouseEventArgs> OnPrimary { get; set; }
+
+    /// <summary>The text of the Cancel button. Without a value "Cancel" shows.</summary>
+    [Parameter]
+    public string? CancelText { get; set; }
+
+    /// <summary>A target for Cancel. With a value Cancel is a link.</summary>
+    [Parameter]
+    public string? CancelHref { get; set; }
+
+    /// <summary>Called when the admin clicks Cancel. Cancel shows when this or <see cref="CancelHref"/> is set.</summary>
+    [Parameter]
+    public EventCallback<MouseEventArgs> OnCancel { get; set; }
+
+    /// <summary>True while the action runs: the primary button shows a spinner and is disabled. Cancel stays on.</summary>
+    [Parameter]
+    public bool Busy { get; set; }
+
+    /// <summary>Why the primary button is disabled. With a value the button is disabled and the text shows under the bar.</summary>
+    [Parameter]
+    public string? DisabledReason { get; set; }
+
+    /// <summary>True to keep the bar at the bottom of the screen on a long form.</summary>
+    [Parameter]
+    public bool Sticky { get; set; }
+
+    private bool HasReason => !string.IsNullOrWhiteSpace(DisabledReason);
+}

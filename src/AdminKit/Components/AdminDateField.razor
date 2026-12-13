@@ -1,0 +1,50 @@
+@using Microsoft.AspNetCore.Components
+@using MudBlazor
+@namespace AdminKit.Components
+@* A date input with a calendar. The format is ISO (yyyy-MM-dd); the month and day names use the admin
+   culture. MudBlazor is an internal detail (ADR-0015). *@
+<MudDatePicker Date="@ToDate(Value)" DateChanged="ChangedAsync" Label="@Label" HelperText="@HelperText" Required="Required"
+               Disabled="Disabled" MinDate="@ToDate(Min)" MaxDate="@ToDate(Max)" DateFormat="yyyy-MM-dd" Variant="Variant.Outlined"
+               Editable="true" Class="adminkit-date-field" />
+
+@code {
+    /// <summary>The selected date, or null.</summary>
+    [Parameter]
+    public DateOnly? Value { get; set; }
+
+    /// <summary>Called when the admin changes the date.</summary>
+    [Parameter]
+    public EventCallback<DateOnly?> ValueChanged { get; set; }
+
+    /// <summary>The label above the field.</summary>
+    [Parameter]
+    public string Label { get; set; } = string.Empty;
+
+    /// <summary>The earliest date that can be selected.</summary>
+    [Parameter]
+    public DateOnly? Min { get; set; }
+
+    /// <summary>The latest date that can be selected.</summary>
+    [Parameter]
+    public DateOnly? Max { get; set; }
+
+    /// <summary>True to mark the field as required.</summary>
+    [Parameter]
+    public bool Required { get; set; }
+
+    /// <summary>A help text under the field.</summary>
+    [Parameter]
+    public string? HelperText { get; set; }
+
+    /// <summary>True to disable the field.</summary>
+    [Parameter]
+    public bool Disabled { get; set; }
+
+    private static DateTime? ToDate(DateOnly? value) => value?.ToDateTime(TimeOnly.MinValue);
+
+    private async Task ChangedAsync(DateTime? date)
+    {
+        Value = date is { } d ? DateOnly.FromDateTime(d) : null;
+        await ValueChanged.InvokeAsync(Value);
+    }
+}

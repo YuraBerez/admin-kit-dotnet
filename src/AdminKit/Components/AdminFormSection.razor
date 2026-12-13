@@ -1,0 +1,43 @@
+@using Microsoft.AspNetCore.Components
+@namespace AdminKit.Components
+@* A card that groups the fields of a form: a title, an optional help text, a one or two column grid
+   that stacks under 600 px, and a footer for the errors of the fields (ADR-0015). *@
+<section class="adminkit-card adminkit-form-section" aria-labelledby="@_titleId" aria-describedby="@(Help is null ? null : _helpId)">
+  <h2 class="adminkit-form-section-title" id="@_titleId">@Title</h2>
+  @if (!string.IsNullOrEmpty(Help))
+  {
+    <p class="adminkit-form-section-help" id="@_helpId">@Help</p>
+  }
+  <div class="adminkit-form-grid@(Columns >= 2 ? " adminkit-grid-2" : " adminkit-stack")">
+    @ChildContent
+  </div>
+  @if (Footer is not null)
+  {
+    <div class="adminkit-form-section-footer">@Footer</div>
+  }
+</section>
+
+@code {
+    private readonly string _titleId = "adminkit-section-" + Guid.NewGuid().ToString("N")[..8];
+    private string _helpId => _titleId + "-help";
+
+    /// <summary>The title of the section.</summary>
+    [Parameter]
+    public string Title { get; set; } = string.Empty;
+
+    /// <summary>An optional text under the title.</summary>
+    [Parameter]
+    public string? Help { get; set; }
+
+    /// <summary>The number of columns of the field grid: 1 (default) or 2. Both stack to one column under 600 px.</summary>
+    [Parameter]
+    public int Columns { get; set; } = 1;
+
+    /// <summary>The fields.</summary>
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+    /// <summary>An optional area under the fields, for example the errors of the fields.</summary>
+    [Parameter]
+    public RenderFragment? Footer { get; set; }
+}

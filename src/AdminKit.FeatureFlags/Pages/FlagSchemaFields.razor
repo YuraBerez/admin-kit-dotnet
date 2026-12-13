@@ -46,13 +46,13 @@
                 MaxLength="@DynamicSchema.DescriptionMaxLength" Class="adminkit-flags-description-input" />
   @if (errors.TryGetValue("schema", out var schemaProblem))
   {
-    <MudText Typo="Typo.caption" Color="Color.Error" Class="adminkit-flags-schema-error" Style="word-break: break-word">@schemaProblem</MudText>
+    <MudText Typo="Typo.caption" Color="Color.Error" Class="adminkit-flags-schema-error adminkit-break-word">@schemaProblem</MudText>
   }
   <MudSwitch T="bool" Value="panel.Public" ValueChanged="v => ChangedAsync(panel, x => x.Public = v)" Color="Color.Primary" Label="@L["FlagsPublicSwitch"]" Class="adminkit-flags-public-switch" />
   <MudText Typo="Typo.caption" Class="adminkit-flags-public-help">@L["FlagsPublicHelp"]</MudText>
   @if (errors.TryGetValue("value", out var currentValue))
   {
-    <MudAlert Severity="Severity.Error" Dense="true" Class="adminkit-flags-schema-value-error mt-2" Style="word-break: break-word">@currentValue</MudAlert>
+    <MudAlert Severity="Severity.Error" Dense="true" Class="adminkit-flags-schema-value-error mt-2 adminkit-break-word">@currentValue</MudAlert>
   }
 }
 

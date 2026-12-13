@@ -26,10 +26,26 @@
   <AdminStateView State="AdminViewState.Loading" />
   <AdminStateView State="AdminViewState.Empty" EmptyText="No orders yet." EmptyAction="Open the orders" EmptyHref="sample/orders" />
   <AdminStateView State="AdminViewState.Error" ErrorText="Could not load the orders." Reference="0123abcd" OnRetry="Retry" />
+  <AdminFormSection Title="Shipping" Help="When and how the order goes out." Columns="2">
+    <ChildContent>
+      <AdminDateField Label="Ship on" @bind-Value="_shipOn" Min="new DateOnly(2000, 1, 1)" HelperText="Format yyyy-MM-dd" />
+      <AdminImagePicker @bind-Value="_label" HintText="PNG, JPEG or WebP." />
+      <AdminFileInput Multiple="true" Accept=".pdf,.csv" MaxFileSize="1048576" MaxFiles="3" OnFiles="OnDocuments" />
+    </ChildContent>
+    <Footer>@_documents</Footer>
+  </AdminFormSection>
+  <AdminFormActions PrimaryText="Ship the order" Sticky="true" CancelHref="sample/orders" OnPrimary="Ship" DisabledReason="@(_shipOn is null ? "Choose a ship date first." : null)" />
 </AdminPage>
 
 @code {
     private string _answer = string.Empty;
+    private string _documents = string.Empty;
+    private DateOnly? _shipOn;
+    private AdminSelectedFile? _label;
+
+    private void OnDocuments(IReadOnlyList<AdminSelectedFile> files) => _documents = files.Count + " document(s) chosen.";
+
+    private void Ship() => _answer = "shipped " + _shipOn;
 
     private async Task AskAsync() =>
         _answer = await Confirm.ConfirmAsync("Delete the order", "The order is deleted for good.", "Delete", destructive: true) ? "confirmed" : "cancelled";

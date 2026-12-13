@@ -60,6 +60,60 @@ page shows the error view with the correlation ID, a "Try again" button that sho
 and a link to the dashboard. The exception is in the log with the same ID. A denied action
 (`AdminForbiddenException`) keeps its own message.
 
+## Form kit
+
+```razor
+<AdminFormSection Title="Shipping" Help="When the order goes out." Columns="2">
+  <ChildContent>
+    <AdminDateField Label="Ship on" @bind-Value="_shipOn" Min="DateOnly.FromDateTime(DateTime.Today)" />
+    <AdminImagePicker @bind-Value="_label" />
+  </ChildContent>
+  <Footer>@_errors</Footer>
+</AdminFormSection>
+<AdminFormActions PrimaryText="Ship the order" OnPrimary="ShipAsync" CancelHref="orders" Sticky="true"
+                  Busy="_busy" DisabledReason="@(_shipOn is null ? "Choose a ship date first." : null)" />
+```
+
+| Component | Parameters |
+|---|---|
+| `AdminFormSection` | `Title`, `Help`, `Columns` (1 or 2; one column under 600 px), `ChildContent`, `Footer` |
+| `AdminFormActions` | `PrimaryText`, `PrimaryKind`, `OnPrimary`, `CancelText`, `CancelHref`, `OnCancel`, `Busy`, `DisabledReason`, `Sticky` |
+| `AdminFileInput` | `Multiple`, `Accept`, `MaxFileSize` (5 MiB), `MaxFiles` (10), `OnFiles`, `OnRejected`, `Disabled`, `DropText`, `HintText`, `ShowResult`, `Reset()` |
+| `AdminImagePicker` | `Value`, `ValueChanged`, `Accept` (PNG, JPEG, WebP), `MaxFileSize`, `PreviewMaxBytes` (1 MiB maximum), `OnRejected`, `Disabled` |
+| `AdminDateField` | `Value` (`DateOnly?`), `ValueChanged`, `Label`, `Min`, `Max`, `Required`, `HelperText`, `Disabled` |
+
+Rules:
+
+- A disabled primary button always shows why. `DisabledReason` disables the button and shows the
+  text under the bar. `Busy` shows a spinner on the primary button and disables only that button.
+  `Sticky` keeps the bar at the bottom of the screen, under the drawer.
+- Under a section, a field has its label above the control and its help under it.
+- `AdminFileInput` shows the limits, announces the result in an `aria-live` line and works with
+  Tab, Enter, Space and a drop. `OnRejected` runs first with the files that were not accepted
+  (`TooLarge`, `WrongType`, `TooMany`); `OnFiles` runs once for each selection, with an empty list
+  when no file passed. Call `Reset()` to let the admin select the same file again.
+- `AdminSelectedFile` has `Name`, `Size`, `ContentType` and `OpenAsync`. `OpenAsync` is the only way
+  to read the file. It checks the size limit of the input again, so a file that the browser
+  reported with a wrong size is stopped when the stream is read. No bytes travel to the server
+  before the host reads the stream.
+- **The host verifies the file.** The name, the size and the media type come from the browser. The
+  type check of the kit uses the media type and the extension, so it is a filter for the admin and
+  not a security check. Before the host stores or serves a file, it must read the first bytes
+  (the file signature), check the real size while it reads, and make its own storage name.
+- `AdminImagePicker` shows a preview only for a file of at most 1 MiB, and only when its first bytes
+  are PNG, JPEG or WebP. The preview is a `data:` URL that the circuit holds. It is never
+  uploaded and is dropped on Remove. The shell Content Security Policy needs no change for it.
+  A larger file shows its name and size only.
+- `AdminDateField` shows the date as `yyyy-MM-dd` and uses the admin culture for month and day names.
+  A time field is not part of the kit yet.
+
+Layout tokens in `adminkit.css`: `--adminkit-space-1` to `--adminkit-space-6` (0.25 to 2 rem) and the
+classes `adminkit-stack` (column, 1 rem gap), `adminkit-row` (wrapping row, 0.5 rem gap),
+`adminkit-row-tight`, `adminkit-grid-2` (two columns, one under 600 px), `adminkit-list-row`,
+`adminkit-break-all`, `adminkit-break-word`, `adminkit-pre-wrap`, `adminkit-mono`. A module page uses
+these classes and sets no `style` attribute; a test fails when a `.razor` file in `src` has one
+(`AdminTrendChart` keeps its data-driven height).
+
 ## Menu and layout
 
 Every menu entry has an icon; an entry that gives none gets a default one. A group title is a plain
