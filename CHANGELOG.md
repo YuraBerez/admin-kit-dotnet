@@ -6,6 +6,12 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- MudBlazor 9.15.0 (was 9.14.0). Dependabot no longer changes the `StoreBilling.Entitlements` and
+  `AWSSDK.S3` ranges (ADR-0008: the lower bound is the oldest supported version) and keeps `Microsoft.Bcl.*`
+  on major 10.
+
 ## [0.5.2] - 2026-12-11
 
 ### Added

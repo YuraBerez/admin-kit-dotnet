@@ -11,7 +11,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="MudBlazor" Version="9.14.0" />
+    <PackageReference Include="MudBlazor" Version="9.15.0" />
     <!-- ADR-0008: the QR code of the TOTP enrollment; pinned, an update is a reviewed change. -->
     <PackageReference Include="Net.Codecrete.QrCodeGenerator" Version="3.2.1" />
     <!-- ADR-0012: provider-neutral; each provider package (AdminKit.PostgreSql, .SqlServer, .Sqlite) brings its EF Core provider. -->

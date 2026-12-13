@@ -27,6 +27,14 @@ updates:
       # The dotnet-ef tool must match the EF Core major the packages use.
       - dependency-name: "dotnet-ef"
         update-types: ["version-update:semver-major"]
+      # Microsoft.Bcl.* versions with .NET too: stay on major 10 (same reason as above).
+      - dependency-name: "Microsoft.Bcl.*"
+        update-types: ["version-update:semver-major"]
+      # Version ranges (ADR-0008): the lower bound is the oldest supported version and the tests
+      # restore it on purpose. Dependabot raises the lower bound, which drops support for hosts.
+      # Change these ranges by hand when the package needs a newer version.
+      - dependency-name: "StoreBilling.Entitlements"
+      - dependency-name: "AWSSDK.S3"
     groups:
       test-tools:
         patterns: ["bunit*", "coverlet.*", "xunit*", "Microsoft.NET.Test.Sdk", "Testcontainers*"]
