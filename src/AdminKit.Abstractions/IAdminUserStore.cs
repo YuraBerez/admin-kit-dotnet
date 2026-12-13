@@ -90,3 +90,55 @@ public interface IAdminUserBlockStore : IAdminUserStore
     /// <returns>The result.</returns>
     Task<AdminUserResult> SetBlockedAsync(AdminUserBlockChange change, CancellationToken cancellationToken);
 }
+
+/// <summary>
+/// Optional: counts of the users of one type, computed in the database, for dashboard widgets. A
+/// store that implements it does not need an <see cref="AdminUserCapabilities"/> flag (it only
+/// reads). A widget finds it with <c>store as IAdminUserStatsStore</c> and reads
+/// <see cref="Supported"/> to hide a tile that the store cannot answer. A member whose part is not
+/// supported throws <see cref="NotSupportedException"/>. The type scope rule of
+/// <see cref="IAdminUserStore"/> applies. A host should index the date columns that it maps.
+/// </summary>
+public interface IAdminUserStatsStore : IAdminUserStore
+{
+    /// <summary>The parts that this store answers.</summary>
+    AdminUserStatsParts Supported { get; }
+
+    /// <summary>The users created in <c>[since, before)</c>. Users without a creation time are not counted. "All time" is <c>since = DateTimeOffset.MinValue</c>.</summary>
+    /// <param name="since">The start, included.</param>
+    /// <param name="before">The end, not included.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>The count.</returns>
+    Task<long> CountCreatedAsync(DateTimeOffset since, DateTimeOffset before, CancellationToken cancellationToken);
+
+    /// <summary>The users created on each of <paramref name="days"/> calendar days of <paramref name="zone"/>, from <paramref name="firstDay"/>. Days without a user are in the result with count 0.</summary>
+    /// <param name="firstDay">The first day, in <paramref name="zone"/>.</param>
+    /// <param name="days">The number of days, 1 to 62.</param>
+    /// <param name="zone">The time zone that decides where a day starts.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>One entry for each day, in order.</returns>
+    Task<IReadOnlyList<AdminDayCount>> CountCreatedPerDayAsync(DateOnly firstDay, int days, TimeZoneInfo zone, CancellationToken cancellationToken);
+
+    /// <summary>The users whose last sign-in is in <c>[since, before)</c>. Users who never signed in are not counted.</summary>
+    /// <param name="since">The start, included.</param>
+    /// <param name="before">The end, not included.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>The count.</returns>
+    Task<long> CountActiveAsync(DateTimeOffset since, DateTimeOffset before, CancellationToken cancellationToken);
+
+    /// <summary>The blocked users. A lockout that ends later (after failed sign-ins) is not a block, as in the user list filter.</summary>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>The count.</returns>
+    Task<long> CountBlockedAsync(CancellationToken cancellationToken);
+
+    /// <summary>The users that have an email which is not confirmed.</summary>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>The count.</returns>
+    Task<long> CountUnconfirmedEmailAsync(CancellationToken cancellationToken);
+
+    /// <summary>The newest users, newest first. The same data as a row of the user list.</summary>
+    /// <param name="count">How many users, 1 to 50.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>The users.</returns>
+    Task<IReadOnlyList<AdminUserSummary>> LatestCreatedAsync(int count, CancellationToken cancellationToken);
+}

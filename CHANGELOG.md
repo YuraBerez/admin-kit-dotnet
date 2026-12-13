@@ -14,6 +14,14 @@ All notable changes are listed here. The format follows
   result for `Dashboard.CacheDuration`, never shows exception text, and is hidden when the host did not
   register health checks. New built-in module `system`; **Breaking:** the module ID `system` is
   reserved; a host module with that ID now stops the start.
+- User stats store: optional `IAdminUserStatsStore : IAdminUserStore` (`Supported` as
+  `AdminUserStatsParts`, `CountCreatedAsync`, `CountCreatedPerDayAsync` with `AdminDayCount`,
+  `CountActiveAsync`, `CountBlockedAsync`, `CountUnconfirmedEmailAsync`, `LatestCreatedAsync`) for
+  dashboard counts computed in the database. The Identity store implements it from `CreatedAt` and
+  `LastSignInAt` (a part with no mapping is not in `Supported`). On SQLite the date columns need a
+  value converter (`docs/identity.md`). The converter changes the column type from TEXT to INTEGER,
+  so convert existing rows first (a migration or a table rebuild, also for `LockoutEnd`), and store
+  `DateTimeOffset` values in UTC.
 - Dashboard widget platform (ADR-0016, `docs/dashboard.md`): `AddKeyedDashboardWidget` gives a widget a
   stable ID `<module>.<key>` and a default order and width (`AdminWidgetWidth.Third`, `TwoThirds`, `Full`).
   The host sets `Enabled`, `Order`, `Width` and `Parameters` for a widget ID with
