@@ -23,6 +23,9 @@
     private IReadOnlyList<decimal> _trend = [];
     private IReadOnlyList<AdminTrendPoint> _points = [];
 
+    [CascadingParameter]
+    public AdminWidgetContext Context { get; set; } = default!;
+
     /// <summary>The number of days of one period, 1 to 7. The default is 7.</summary>
     [Parameter]
     public int Days { get; set; } = 7;
@@ -44,7 +47,7 @@
             // The permission check comes first: the cache has no admin in its key.
             await Orders.CountOpenAsync(CancellationToken.None);
             var days = Math.Clamp(Days, 1, 7);
-            var perDay = await Cache.GetOrAddAsync("sample.orders.new-per-day", Orders.NewOrdersPerDayAsync);
+            var perDay = await Cache.GetOrAddAsync(Context.Id, "new-per-day", Orders.NewOrdersPerDayAsync);
             var today = Zone.Today;
             _trend = [.. perDay.Skip(perDay.Count - days).Select(n => (decimal)n)];
             _current = perDay.Skip(perDay.Count - days).Sum();

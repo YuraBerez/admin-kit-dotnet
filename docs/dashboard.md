@@ -32,7 +32,7 @@ services.AddAdminKit(o =>
     o.Dashboard.CacheDuration = TimeSpan.FromMinutes(5);  // 1 to 5 minutes, default 2
 
     o.Dashboard
-        .Widget("users.new", w => w.Enabled = false)             // hide a widget for every admin (the ID must exist, else the start fails)
+        .Widget("example.widget", w => w.Enabled = false)        // hide a widget for every admin ("example.widget" is an example ID; the ID must exist, else the start fails)
         .Widget("sample.orders", w =>
         {
             w.Order = -1;                                         // before the others
@@ -138,12 +138,12 @@ var from = Zone.StartOfDay(today.AddDays(-6));           // DateTimeOffset, firs
 ### Cache a slow query: `AdminWidgetCache`
 
 ```csharp
-var rows = await Cache.GetOrAddAsync($"orders.per-day:{userType}", ct => Orders.PerDayAsync(userType, ct), cancellationToken);
+var rows = await Cache.GetOrAddAsync(context.Id, $"per-day:{userType}", ct => Orders.PerDayAsync(userType, ct), cancellationToken);
 ```
 
 - It keeps the result for `Dashboard.CacheDuration` (1 to 5 minutes). Callers with the same key
   wait for one load. A load that throws is not cached.
-- The key has no admin in it, so the result must not depend on the admin. Check the permission
+- The cache key is the widget ID plus your key, so two widgets never share a result. The key has no admin in it, so the result must not depend on the admin. Check the permission
   **before** you call the cache. Put everything else that changes the result in the key: a user
   type, a period, a tenant.
 - The cache is in the memory of the process. A host with many instances runs the query once for

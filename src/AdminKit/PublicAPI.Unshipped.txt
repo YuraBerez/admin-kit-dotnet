@@ -69,7 +69,7 @@ AdminKit.AdminDashboardTimeZone.Zone.get -> System.TimeZoneInfo!
 AdminKit.AdminKitOptions.Dashboard.get -> AdminKit.AdminDashboardOptions!
 AdminKit.AdminWidgetCache
 AdminKit.AdminWidgetCache.AdminWidgetCache(Microsoft.Extensions.Caching.Memory.IMemoryCache! cache, Microsoft.Extensions.Options.IOptions<AdminKit.AdminKitOptions!>! options) -> void
-AdminKit.AdminWidgetCache.GetOrAddAsync<T>(string! key, System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<T>!>! load, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<T>!
+AdminKit.AdminWidgetCache.GetOrAddAsync<T>(string! widgetId, string! key, System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<T>!>! load, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<T>!
 AdminKit.AdminWidgetContext
 AdminKit.AdminWidgetContext.AdminWidgetContext(string! id, System.TimeZoneInfo! timeZone, System.Collections.Generic.IReadOnlyDictionary<string!, object?>! parameters) -> void
 AdminKit.AdminWidgetContext.Id.get -> string!

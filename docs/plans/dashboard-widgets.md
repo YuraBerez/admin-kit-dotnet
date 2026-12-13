@@ -15,7 +15,7 @@ A widget loads its own data, so the widget sets the state of the `AdminStateView
 
 **Contracts.**
 - `IAdminModuleBuilder AddDashboardWidget<TComponent>(string key, string title, string permission, int order = 0, AdminWidgetWidth width = AdminWidgetWidth.Half)`. Key: `^[a-z][a-z0-9_.-]*$`, unique in the module. Full ID is `<module>.<key>`.
-- `enum AdminWidgetWidth { Third = 1, Half = 2, Full = 3 }`: 1, 2 or 3 columns of the 3-column grid (`md`: 4/6/12). Default `Half` = today's `md=6`.
+- `enum AdminWidgetWidth { Third = 1, Half = 2, Full = 3 }`: 1, 2 or 3 columns of the 3-column grid (`md`: 4/8/12). Default `Half`.
 - `AdminDashboardOptions`: `string TimeZone` (IANA ID, default `"UTC"`, checked at start); `TimeSpan CacheDuration` (default 2 min, 1 to 5 min); `AdminDashboardOptions Widget(string id, Action<AdminWidgetSettings> configure)`.
 - `AdminWidgetSettings`: `bool Enabled = true`, `int? Order`, `AdminWidgetWidth? Width`, `IDictionary<string, object?> Parameters`. Unknown ID stops the start with the list of known IDs. Host call: `o.Dashboard.Widget("users.new", w => w.Enabled = false)`.
 - Parameters reach the component as `[Parameter]` values by name, plus the cascading `AdminWidgetContext` (`Id`, `TimeZone`, `Parameters`). A name without a matching `[Parameter]` stops the start.

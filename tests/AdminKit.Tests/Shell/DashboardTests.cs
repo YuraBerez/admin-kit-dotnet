@@ -201,7 +201,7 @@ public sealed class DashboardTests : ShellTestContext
 
         Assert.Equal(3, items.Count);
         Assert.Contains("mud-grid-item-md-4", items[0].ClassName, StringComparison.Ordinal);
-        Assert.Contains("mud-grid-item-md-6", items[1].ClassName, StringComparison.Ordinal);
+        Assert.Contains("mud-grid-item-md-8", items[1].ClassName, StringComparison.Ordinal);
         Assert.Contains("mud-grid-item-md-12", items[2].ClassName, StringComparison.Ordinal);
     }
 

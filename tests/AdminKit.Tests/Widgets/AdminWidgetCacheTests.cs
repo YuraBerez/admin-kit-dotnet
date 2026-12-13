@@ -27,9 +27,30 @@ public sealed class AdminWidgetCacheTests : IDisposable
         var loads = 0;
         Task<int> Load(CancellationToken _) => Task.FromResult(++loads);
 
-        Assert.Equal(1, await cache.GetOrAddAsync("k", Load));
-        Assert.Equal(1, await cache.GetOrAddAsync("k", Load));
-        Assert.Equal(2, await cache.GetOrAddAsync("other", Load));
+        Assert.Equal(1, await cache.GetOrAddAsync("w", "k", Load));
+        Assert.Equal(1, await cache.GetOrAddAsync("w", "k", Load));
+        Assert.Equal(2, await cache.GetOrAddAsync("w", "other", Load));
+    }
+
+    [Fact]
+    public async Task Two_widgets_with_the_same_key_do_not_share_a_result()
+    {
+        var cache = Create();
+
+        Assert.Equal(1, await cache.GetOrAddAsync("a.widget", "k", _ => Task.FromResult(1)));
+        Assert.Equal(2, await cache.GetOrAddAsync("b.widget", "k", _ => Task.FromResult(2)));
+        Assert.Equal(1, await cache.GetOrAddAsync("a.widget", "k", _ => Task.FromResult(9)));
+    }
+
+    [Fact]
+    public async Task A_host_cache_with_a_size_limit_still_keeps_the_result()
+    {
+        using var limited = new MemoryCache(new MemoryCacheOptions { SizeLimit = 10 });
+        var cache = new AdminWidgetCache(limited, Options.Create(new AdminKitOptions { TotpIssuer = "Example Admin" }));
+        var loads = 0;
+
+        Assert.Equal(1, await cache.GetOrAddAsync("w", "k", _ => Task.FromResult(++loads)));
+        Assert.Equal(1, await cache.GetOrAddAsync("w", "k", _ => Task.FromResult(++loads)));
     }
 
     [Fact]
@@ -46,7 +67,7 @@ public sealed class AdminWidgetCacheTests : IDisposable
             return 7;
         }
 
-        var calls = Enumerable.Range(0, 5).Select(_ => cache.GetOrAddAsync("k", Load)).ToList();
+        var calls = Enumerable.Range(0, 5).Select(_ => cache.GetOrAddAsync("w", "k", Load)).ToList();
         release.SetResult();
 
         Assert.All(await Task.WhenAll(calls), v => Assert.Equal(7, v));
@@ -59,8 +80,8 @@ public sealed class AdminWidgetCacheTests : IDisposable
         var cache = Create();
         var loads = 0;
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => cache.GetOrAddAsync<int>("k", _ => throw new InvalidOperationException("down")));
-        Assert.Equal(5, await cache.GetOrAddAsync("k", _ => Task.FromResult(5 + (loads++ * 0))));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => cache.GetOrAddAsync<int>("w", "k", _ => throw new InvalidOperationException("down")));
+        Assert.Equal(5, await cache.GetOrAddAsync("w", "k", _ => Task.FromResult(5 + (loads++ * 0))));
         Assert.Equal(1, loads);
     }
 
@@ -75,8 +96,8 @@ public sealed class AdminWidgetCacheTests : IDisposable
             return Task.FromResult<string?>(null);
         }
 
-        Assert.Null(await cache.GetOrAddAsync("k", Load));
-        Assert.Null(await cache.GetOrAddAsync("k", Load));
+        Assert.Null(await cache.GetOrAddAsync("w", "k", Load));
+        Assert.Null(await cache.GetOrAddAsync("w", "k", Load));
         Assert.Equal(1, loads);
     }
 
@@ -92,13 +113,13 @@ public sealed class AdminWidgetCacheTests : IDisposable
         var loads = 0;
         Task<int> Load(CancellationToken _) => Task.FromResult(++loads);
 
-        await cache.GetOrAddAsync("k", Load);
+        await cache.GetOrAddAsync("w", "k", Load);
         clock.Advance(TimeSpan.FromMinutes(1));
-        await cache.GetOrAddAsync("k", Load);
+        await cache.GetOrAddAsync("w", "k", Load);
         Assert.Equal(1, loads);
 
         clock.Advance(TimeSpan.FromMinutes(2));
-        Assert.Equal(2, await cache.GetOrAddAsync("k", Load));
+        Assert.Equal(2, await cache.GetOrAddAsync("w", "k", Load));
     }
 
     [Fact]
@@ -108,9 +129,9 @@ public sealed class AdminWidgetCacheTests : IDisposable
         using var cancelled = new CancellationTokenSource();
         await cancelled.CancelAsync();
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => cache.GetOrAddAsync("k", _ => Task.FromResult(1), cancelled.Token));
-        await Assert.ThrowsAsync<ArgumentException>(() => cache.GetOrAddAsync(" ", _ => Task.FromResult(1)));
-        await Assert.ThrowsAsync<ArgumentNullException>(() => cache.GetOrAddAsync<int>("k", null!));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => cache.GetOrAddAsync("w", "k", _ => Task.FromResult(1), cancelled.Token));
+        await Assert.ThrowsAsync<ArgumentException>(() => cache.GetOrAddAsync("w", " ", _ => Task.FromResult(1)));
+        await Assert.ThrowsAsync<ArgumentNullException>(() => cache.GetOrAddAsync<int>("w", "k", null!));
     }
 
     private sealed class FakeClock : Microsoft.Extensions.Internal.ISystemClock
