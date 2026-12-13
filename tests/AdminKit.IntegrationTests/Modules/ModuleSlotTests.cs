@@ -39,6 +39,55 @@ public sealed class ModuleSlotTests(PostgresFixture postgres) : IClassFixture<Po
     }
 
     [Fact]
+    public void Dashboard_options_with_an_unknown_widget_a_bad_zone_or_a_bad_cache_time_stop_the_start()
+    {
+        using var host = new TestHostFactory(
+            new Dictionary<string, string?>
+            {
+                ["ConnectionStrings:AdminKit"] = "Host=localhost;Database=unused",
+                ["AdminKit:SkipAuditStartCheck"] = "true",
+            },
+            services => services.Configure<AdminKitOptions>(o =>
+            {
+                o.Dashboard.TimeZone = "Nowhere/Land";
+                o.Dashboard.CacheDuration = TimeSpan.FromHours(1);
+                o.Dashboard.Widget("module.nope", w => w.Enabled = false);
+            }));
+
+        var message = Assert.Throws<Microsoft.Extensions.Options.OptionsValidationException>(() => host.CreateClient().Dispose()).Message;
+
+        Assert.Contains("Dashboard.TimeZone 'Nowhere/Land'", message, StringComparison.Ordinal);
+        Assert.Contains("Dashboard.CacheDuration", message, StringComparison.Ordinal);
+        Assert.Contains("Dashboard.Widget('module.nope') names no widget. Known widget IDs:", message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_host_options_disable_reorder_and_resize_keyed_widgets_on_the_dashboard()
+    {
+        var db = await postgres.CreateDatabaseAsync();
+        Assert.Equal(0, (await AdminKitHosts.RunAsync(o => o.UseNpgsql(db), "admin-kit", "migrate")).ExitCode);
+        await using var host = PipelineHost.Create("plain", connectionString: db, services: s =>
+        {
+            s.AddAdminModule(new Module("slots", b => b
+                .AddPermission(Slots, "Read slots", AdminBuiltInRoles.None)
+                .AddKeyedDashboardWidget<LastWidget>("last", "Last", Slots, order: 1)
+                .AddKeyedDashboardWidget<FailingWidget>("failing", "Failing", Slots, order: 2)));
+            s.Configure<AdminKitOptions>(o => o.Dashboard
+                .Widget("slots.failing", w => w.Enabled = false)
+                .Widget("slots.last", w => w.Width = AdminWidgetWidth.Full));
+        });
+        using var client = host.Client();
+
+        var html = await DashboardAsync(host, client, await RoleRows.AdminWithAsync(db, Slots));
+
+        Assert.Contains("data-adminkit-widget=\"slots.last\"", html, StringComparison.Ordinal);
+        Assert.Contains("Last widget content", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("slots.failing", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("This part could not be shown.", html, StringComparison.Ordinal);
+        Assert.Contains("mud-grid-item-md-12", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task The_dashboard_renders_the_allowed_widgets_in_order_and_isolates_a_failing_widget()
     {
         var db = await postgres.CreateDatabaseAsync();

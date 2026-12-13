@@ -101,6 +101,25 @@ public interface IAdminModuleBuilder
         where TComponent : IComponent;
 
     /// <summary>
+    /// Adds a widget with a stable key to the dashboard. The full widget ID is
+    /// <c>&lt;module id&gt;.&lt;key&gt;</c>. A host sets <c>Enabled</c>, <c>Order</c>, <c>Width</c> and
+    /// parameters for this ID with <c>o.Dashboard.Widget</c>, so use this overload for any widget
+    /// that a host can configure: the key does not change when the module registers another widget
+    /// before this one. The rules of <see cref="AddDashboardWidget{TComponent}(string, string, int)"/>
+    /// apply. It has its own name because the analyzer rules RS0026 and RS0027 do not allow another
+    /// overload of <c>AddDashboardWidget</c> that has more parameters.
+    /// </summary>
+    /// <typeparam name="TComponent">A component that is not abstract and has no route. A component is a widget once.</typeparam>
+    /// <param name="key">The key: <c>^[a-z][a-z0-9_.-]*$</c>, unique in the module.</param>
+    /// <param name="title">A key of the module strings or a plain text; not empty.</param>
+    /// <param name="permission">A registered permission (of any module).</param>
+    /// <param name="order">The position of the widget; lower first.</param>
+    /// <param name="width">The width of the widget in the dashboard grid.</param>
+    /// <returns>This builder.</returns>
+    IAdminModuleBuilder AddKeyedDashboardWidget<TComponent>(string key, string title, string permission, int order = 0, AdminWidgetWidth width = AdminWidgetWidth.TwoThirds)
+        where TComponent : IComponent;
+
+    /// <summary>
     /// Adds an action on a target. The action bar shows it to an admin who has its permission; the
     /// action runner checks the permission again against the database for every target, refuses a
     /// run outside <see cref="AdminActionDefinition{TTarget}.Scope"/>, refuses a selection of more

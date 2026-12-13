@@ -3,6 +3,7 @@ using AdminKit.Tests.Authorization;
 using AdminKit.Tests.Modules;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 namespace AdminKit.Tests.Shell;
 
@@ -164,6 +165,69 @@ public sealed class DashboardTests : ShellTestContext
 
         dashboard.WaitForAssertion(() => Assert.Empty(dashboard.FindAll("[data-adminkit-widget]")));
         Assert.NotNull(dashboard.Find(".adminkit-empty"));
+    }
+
+    [Fact]
+    public void A_widget_with_a_key_has_the_key_in_its_ID_and_the_host_can_disable_or_reorder_it()
+    {
+        Grants.Custom(_admin, EvaluatorKit.Read);
+        UseWidgets(
+            b => b
+                .AddKeyedDashboardWidget<StockWidget>("stock", "Stock", EvaluatorKit.Read, order: 0)
+                .AddKeyedDashboardWidget<SalesWidget>("sales", "Sales", EvaluatorKit.Read, order: 1)
+                .AddKeyedDashboardWidget<SecretWidget>("secret", "Secret", EvaluatorKit.Read, order: 2),
+            o => o.Dashboard
+                .Widget("test.stock", w => w.Order = 5)
+                .Widget("test.secret", w => w.Enabled = false));
+
+        var dashboard = Render<Dashboard>();
+
+        Assert.Equal(["test.sales", "test.stock"], dashboard.FindAll("[data-adminkit-widget]").Select(w => w.GetAttribute("data-adminkit-widget")));
+        Assert.Equal(0, _instances[typeof(SecretWidget)]);
+    }
+
+    [Fact]
+    public void The_width_is_one_two_or_three_columns_and_the_host_can_change_it()
+    {
+        Grants.Custom(_admin, EvaluatorKit.Read);
+        UseWidgets(
+            b => b
+                .AddKeyedDashboardWidget<StockWidget>("stock", "Stock", EvaluatorKit.Read, order: 0, width: AdminWidgetWidth.Third)
+                .AddKeyedDashboardWidget<SalesWidget>("sales", "Sales", EvaluatorKit.Read, order: 1)
+                .AddKeyedDashboardWidget<SecretWidget>("secret", "Secret", EvaluatorKit.Read, order: 2, width: AdminWidgetWidth.TwoThirds),
+            o => o.Dashboard.Widget("test.secret", w => w.Width = AdminWidgetWidth.Full));
+
+        var items = Render<Dashboard>().FindAll(".adminkit-widgets > .mud-grid-item");
+
+        Assert.Equal(3, items.Count);
+        Assert.Contains("mud-grid-item-md-4", items[0].ClassName, StringComparison.Ordinal);
+        Assert.Contains("mud-grid-item-md-8", items[1].ClassName, StringComparison.Ordinal);
+        Assert.Contains("mud-grid-item-md-12", items[2].ClassName, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_host_parameters_reach_the_component_and_the_context_is_cascaded()
+    {
+        Grants.Custom(_admin, EvaluatorKit.Read);
+        UseWidgets(
+            b => b.AddKeyedDashboardWidget<ParameterWidget>("greet", "Greeting", EvaluatorKit.Read),
+            o =>
+            {
+                o.Dashboard.TimeZone = "Etc/GMT-2";
+                o.Dashboard.Widget("test.greet", w => w.Parameters["greeting"] = "Hello");
+            });
+
+        var dashboard = Render<Dashboard>();
+
+        Assert.Equal("Hello|test.greet|Etc/GMT-2|greeting", dashboard.Find("p.param").TextContent);
+    }
+
+    private void UseWidgets(Action<IAdminModuleBuilder> configure, Action<AdminKitOptions> options)
+    {
+        UseWidgets(configure);
+        var value = new AdminKitOptions { TotpIssuer = "Example Admin" };
+        options(value);
+        Services.AddSingleton(Options.Create(value));
     }
 
     private void UseWidgets(Action<IAdminModuleBuilder> configure) => Services.AddSingleton(SlotKit.Catalog(configure));

@@ -14,8 +14,8 @@ internal sealed record AdminMenuItemDefinition(Type Page, string Title, string? 
 /// <summary>A tab of the user detail page; <see cref="UserType"/> null is every user type.</summary>
 internal sealed record AdminUserTabDefinition(Type Component, string Title, string Permission, string? UserType, int Order, string ModuleId);
 
-/// <summary>A widget of the dashboard.</summary>
-internal sealed record AdminWidgetDefinition(Type Component, string Title, string Permission, int Order, string ModuleId);
+/// <summary>A widget of the dashboard. <paramref name="Key"/> is null for a widget that has only its position ID.</summary>
+internal sealed record AdminWidgetDefinition(Type Component, string Title, string Permission, int Order, string ModuleId, string? Key = null, AdminWidgetWidth Width = AdminWidgetWidth.TwoThirds);
 
 /// <summary>
 /// A menu link of a built-in module without a page type (for example one link per user type to a
@@ -176,6 +176,17 @@ internal sealed class AdminModuleBuilder(AdminModuleEntry entry, IServiceCollect
         ArgumentNullException.ThrowIfNull(permission);
         ThrowIfFrozen();
         entry.Widgets.Add(new AdminWidgetDefinition(typeof(TComponent), title, permission, order, entry.Id));
+        return this;
+    }
+
+    public IAdminModuleBuilder AddKeyedDashboardWidget<TComponent>(string key, string title, string permission, int order = 0, AdminWidgetWidth width = AdminWidgetWidth.TwoThirds)
+        where TComponent : IComponent
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        ArgumentNullException.ThrowIfNull(title);
+        ArgumentNullException.ThrowIfNull(permission);
+        ThrowIfFrozen();
+        entry.Widgets.Add(new AdminWidgetDefinition(typeof(TComponent), title, permission, order, entry.Id, key, width));
         return this;
     }
 

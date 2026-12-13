@@ -14,7 +14,7 @@ internal sealed class AdminPermissionValidator(AdminModuleCatalog catalog, Admin
     public ValidateOptionsResult Validate(string? name, AdminKitOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
-        List<string> errors = [.. catalog.Errors, .. userTypes.Errors, .. entities.Errors, .. entities.CheckModel(services), .. registry.Errors, .. AdminCodeRoleRules.Validate(options.CodeRoles, registry)];
+        List<string> errors = [.. catalog.Errors, .. userTypes.Errors, .. entities.Errors, .. entities.CheckModel(services), .. registry.Errors, .. AdminCodeRoleRules.Validate(options.CodeRoles, registry), .. AdminDashboardLayout.Validate(options.Dashboard, catalog)];
         return errors.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(errors);
     }
 }

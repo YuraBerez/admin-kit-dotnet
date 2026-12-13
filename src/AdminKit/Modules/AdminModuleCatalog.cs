@@ -16,8 +16,9 @@ internal sealed record AdminUserTabEntry(AdminUserTabDefinition Tab, AdminModule
 /// <param name="Widget">The definition.</param>
 /// <param name="Module">The module that registered it.</param>
 /// <param name="Id">
-/// <c>&lt;module id&gt;.&lt;n&gt;</c>, n the registration position in its module (from 0): stable
-/// for a module version, and it names no type. The dashboard renders it as <c>data-adminkit-widget</c>.
+/// <c>&lt;module id&gt;.&lt;key&gt;</c> for a widget with a key, else <c>&lt;module id&gt;.&lt;n&gt;</c>, n the
+/// registration position in its module (from 0): it names no type. A key does not change when the
+/// module adds another widget; a position does. The dashboard renders it as <c>data-adminkit-widget</c>.
 /// </param>
 internal sealed record AdminWidgetEntry(AdminWidgetDefinition Widget, AdminModuleEntry Module, string Id);
 
@@ -365,6 +366,7 @@ internal sealed partial class AdminModuleCatalog
         var widgets = new List<AdminWidgetEntry>();
         var tabTypes = new Dictionary<Type, List<string?>>();
         var widgetTypes = new HashSet<Type>();
+        var widgetKeys = new HashSet<string>(StringComparer.Ordinal);
         foreach (var module in modules)
         {
             foreach (var tab in module.UserTabs)
@@ -394,10 +396,25 @@ internal sealed partial class AdminModuleCatalog
                 var widget = module.Widgets[position];
                 var count = errors.Count;
                 var once = widgetTypes.Add(widget.Component);
-                CheckSlot(module, $"the dashboard widget {widget.Component.FullName}", widget.Component, widget.Title, widget.Permission, permissions, once, "Register a component once in a slot.", errors);
+                var part = $"the dashboard widget {widget.Component.FullName}";
+                CheckSlot(module, part, widget.Component, widget.Title, widget.Permission, permissions, once, "Register a component once in a slot.", errors);
+                if (widget.Key is not null && (widget.Key.Length > MaxIdLength || !WidgetKeyPattern().IsMatch(widget.Key)))
+                {
+                    errors.Add($"{module.Name}: {part} has the key '{widget.Key}', which is not valid. Use ^[a-z][a-z0-9_.-]*$ with at most {MaxIdLength} characters.");
+                }
+                else if (widget.Key is not null && !widgetKeys.Add(module.Id + "." + widget.Key))
+                {
+                    errors.Add($"{module.Name}: {part} has the key '{widget.Key}', which another widget of the module already has. A widget key is unique in its module.");
+                }
+
+                if (!Enum.IsDefined(widget.Width))
+                {
+                    errors.Add($"{module.Name}: {part} has the width {(int)widget.Width}, which is not valid. Use AdminWidgetWidth.Third, TwoThirds or Full.");
+                }
+
                 if (errors.Count == count)
                 {
-                    widgets.Add(new AdminWidgetEntry(widget, module, FormattableString.Invariant($"{module.Id}.{position}")));
+                    widgets.Add(new AdminWidgetEntry(widget, module, widget.Key is null ? FormattableString.Invariant($"{module.Id}.{position}") : $"{module.Id}.{widget.Key}"));
                 }
             }
         }
@@ -562,6 +579,9 @@ internal sealed partial class AdminModuleCatalog
 
     [GeneratedRegex("^[a-z][a-z0-9_]*$", RegexOptions.CultureInvariant)]
     private static partial Regex IdPattern();
+
+    [GeneratedRegex(@"^[a-z][a-z0-9_.-]*\z", RegexOptions.CultureInvariant)]
+    private static partial Regex WidgetKeyPattern();
 
     // The rule of the audit action name: 2 to 4 segments.
     [GeneratedRegex(@"^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*){1,3}\z", RegexOptions.CultureInvariant)]

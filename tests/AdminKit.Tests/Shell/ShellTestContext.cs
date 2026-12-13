@@ -37,6 +37,7 @@ public abstract class ShellTestContext : BunitContext, IAsyncLifetime
         Services.AddSingleton<AdminPermissionEvaluator>();
         Services.AddSingleton<AdminPermissionsChanged>();
         Services.AddScoped<AdminPageCheck>();
+        Services.AddScoped<AdminDashboardTimeZone>();
         Services.AddScoped<AdminContext>();
         Services.AddScoped<IAdminContext>(sp => sp.GetRequiredService<AdminContext>());
         Services.AddScoped<AdminAuthorization>();

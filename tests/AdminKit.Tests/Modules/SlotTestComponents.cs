@@ -164,3 +164,22 @@ public sealed class HidingWrongUserTab : RefUserBase
 
 /// <summary>Inherits a valid <c>User</c> parameter.</summary>
 public sealed class InheritedUserTab : RefUserBase;
+
+/// <summary>Shows its parameter and the context that the dashboard gives it.</summary>
+public sealed class ParameterWidget : ComponentBase
+{
+    [Parameter]
+    public string? Greeting { get; set; }
+
+    [CascadingParameter]
+    public AdminWidgetContext? Context { get; set; }
+
+    protected override void BuildRenderTree(RenderTreeBuilder builder)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        builder.OpenElement(0, "p");
+        builder.AddAttribute(1, "class", "param");
+        builder.AddContent(2, $"{Greeting}|{Context?.Id}|{Context?.TimeZone.Id}|{string.Join(',', Context?.Parameters.Keys ?? [])}");
+        builder.CloseElement();
+    }
+}
