@@ -1,0 +1,48 @@
+@using AdminKit.Components
+@using Microsoft.AspNetCore.Components
+@namespace AdminKit.Sample.Orders
+@page "/sample/ui-kit"
+@attribute [AdminPermission(SampleModule.ReadPermission)]
+@inject AdminConfirmDialog Confirm
+@inject AdminToast Toast
+
+@* The shared UI of the admin on one page: the four buttons, the state view, a confirm dialog, toasts
+   and an error that the layout catches. *@
+<AdminPage Title="UI kit" Subtitle="The buttons, states, confirm dialog and toasts that every module uses." BackHref="sample/orders" BackLabel="Orders">
+  <div class="sample-buttons">
+    <AdminButton Kind="AdminButtonKind.Primary">Save</AdminButton>
+    <AdminButton Kind="AdminButtonKind.Secondary">Export</AdminButton>
+    <AdminButton Kind="AdminButtonKind.Danger">Delete</AdminButton>
+    <AdminButton Kind="AdminButtonKind.Quiet">Cancel</AdminButton>
+    <AdminButton Kind="AdminButtonKind.Primary" Disabled="true">Save disabled</AdminButton>
+    <AdminButton Kind="AdminButtonKind.Secondary" Disabled="true">Export disabled</AdminButton>
+  </div>
+  <div class="sample-actions">
+    <AdminButton Kind="AdminButtonKind.Secondary" OnClick="AskAsync">Ask</AdminButton>
+    <AdminButton Kind="AdminButtonKind.Secondary" OnClick="ShowToasts">Toasts</AdminButton>
+    <AdminButton Kind="AdminButtonKind.Secondary" OnClick="Fail">Fail</AdminButton>
+  </div>
+  <p class="sample-answer">@_answer</p>
+  <AdminStateView State="AdminViewState.Loading" />
+  <AdminStateView State="AdminViewState.Empty" EmptyText="No orders yet." EmptyAction="Open the orders" EmptyHref="sample/orders" />
+  <AdminStateView State="AdminViewState.Error" ErrorText="Could not load the orders." Reference="0123abcd" OnRetry="Retry" />
+</AdminPage>
+
+@code {
+    private string _answer = string.Empty;
+
+    private async Task AskAsync() =>
+        _answer = await Confirm.ConfirmAsync("Delete the order", "The order is deleted for good.", "Delete", destructive: true) ? "confirmed" : "cancelled";
+
+    private void ShowToasts()
+    {
+        Toast.Success("Saved.");
+        Toast.Info("Nothing changed.");
+        Toast.Warning("The order is old.");
+        Toast.Error("The order could not be saved.", "0123abcd");
+    }
+
+    private static void Fail() => throw new InvalidOperationException("A failure of the sample page.");
+
+    private void Retry() => _answer = "retry";
+}

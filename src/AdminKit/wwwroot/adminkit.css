@@ -268,6 +268,28 @@
   border-color: var(--mud-palette-lines-inputs);
 }
 
+/* A disabled button: a muted fill, a dashed border and a not-allowed cursor, so it is not a flat
+   enabled button on a dark surface. MudBlazor sets pointer-events:none on it; the cursor needs
+   events, and a disabled button gets no click anyway. */
+.adminkit-shell .mud-button-root:disabled,
+.adminkit-shell .mud-button-root.mud-disabled {
+  border: 1px dashed var(--mud-palette-lines-inputs) !important;
+  background-color: var(--mud-palette-action-disabled-background);
+  color: var(--mud-palette-action-disabled) !important;
+  cursor: not-allowed;
+  pointer-events: auto;
+}
+
+.adminkit-state .adminkit-state-reference {
+  display: block;
+  margin-top: 0.25rem;
+  font-size: 0.8125rem;
+}
+
+.adminkit-state .adminkit-button {
+  margin-top: 0.5rem;
+}
+
 .adminkit-page .mud-alert {
   margin-bottom: 1rem;
   border-radius: 8px;

@@ -1,9 +1,11 @@
 @using System.ComponentModel
 @using AdminKit
+@using AdminKit.Components
 @using Microsoft.AspNetCore.Components
 @using Microsoft.AspNetCore.Components.Authorization
 @using Microsoft.AspNetCore.Components.Web
 @using Microsoft.Extensions.Localization
+@using Microsoft.Extensions.Logging
 @using Microsoft.Extensions.Options
 @using MudBlazor
 @namespace AdminKit.Shell
@@ -11,6 +13,8 @@
 @attribute [EditorBrowsable(EditorBrowsableState.Never)]
 @inject IOptions<AdminKitOptions> Options
 @inject IStringLocalizer<AdminKitStrings> L
+@inject IAdminContext Context
+@inject ILogger<AdminLayout> Logger
 @* The admin layout: app bar, menu drawer and the page in an error boundary. An anonymous user
    (the 404 page) gets no menu. A denied action (AdminForbiddenException) shows a message, keeps
    the circuit and checks the page again; a missing two-factor step sends the browser to the
@@ -22,6 +26,8 @@
 @* The keeper is internal: rendered by type, so it is not a public component. *@
 <DynamicComponent Type="typeof(AdminSessionKeeper)" />
 <MudPopoverProvider />
+<MudDialogProvider />
+<MudSnackbarProvider />
 <MudLayout Class="adminkit-shell">
   <MudAppBar Elevation="0" Class="adminkit-appbar">
     @if (_signedIn)
@@ -71,7 +77,9 @@
             }
             else
             {
-              <MudAlert Severity="Severity.Error">@L["ErrorText"]</MudAlert>
+              @* The reference is the correlation ID that the log line below also holds; no exception text. *@
+              <AdminStateView State="AdminViewState.Error" Reference="@ReferenceOf(error)" OnRetry="Retry" />
+              <AdminButton Kind="AdminButtonKind.Quiet" Href="./">@L["BackToDashboard"]</AdminButton>
             }
           </ErrorContent>
         </ErrorBoundary>
@@ -111,6 +119,22 @@
             _userName = identity?.Name;
         }
     }
+
+    private Exception? _logged;
+
+    // The reference of the error view: the correlation ID, which the log line of the error also holds.
+    private string ReferenceOf(Exception error)
+    {
+        if (!ReferenceEquals(_logged, error))
+        {
+            _logged = error;
+            Logger.LogError(error, "A page of the admin failed. Reference {CorrelationId}.", Context.CorrelationId);
+        }
+
+        return Context.CorrelationId;
+    }
+
+    private void Retry() => _errorBoundary?.Recover();
 
     private void ToggleDrawer() => _drawerOpen = !_drawerOpen;
 }

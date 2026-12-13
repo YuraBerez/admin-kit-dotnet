@@ -10,6 +10,10 @@
    detail; no parameter has a MudBlazor type (ADR-0002, ADR-0010). *@
 <PageTitle>@(L["PageTitle", Title, Options.Value.ProductName])</PageTitle>
 <div class="adminkit-page">
+  @if (!string.IsNullOrEmpty(BackHref))
+  {
+    <AdminButton Kind="AdminButtonKind.Quiet" Href="@BackHref" Icon="@Icons.Material.Filled.ArrowBack">@(BackLabel ?? L["PageBack"])</AdminButton>
+  }
   <div class="adminkit-page-header">
     <div class="adminkit-page-heading">
       <MudText Typo="Typo.h4" HtmlTag="h1">@Title</MudText>
@@ -34,6 +38,14 @@
     /// <summary>An optional line under the title that says what the page is for.</summary>
     [Parameter]
     public string? Subtitle { get; set; }
+
+    /// <summary>An optional link above the title that goes back to the parent view.</summary>
+    [Parameter]
+    public string? BackHref { get; set; }
+
+    /// <summary>The text of the back link. Without a value, "Back".</summary>
+    [Parameter]
+    public string? BackLabel { get; set; }
 
     /// <summary>Buttons or links next to the title, for example "Add".</summary>
     [Parameter]

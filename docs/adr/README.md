@@ -19,3 +19,4 @@ One file per decision: `NNNN-short-title.md`, numbered in order. Copy
 | [0012](0012-database-provider-packages.md) | Database provider packages with an internal dialect | ACCEPTED |
 | [0013](0013-files-module.md) | Files module: a storage port with local, Azure Blob and S3 stores | ACCEPTED |
 | [0014](0014-feature-flags-module.md) | Feature flags module: declared keys, an override table and a polling configuration source | ACCEPTED |
+| [0015](0015-ui-kit-wrappers.md) | UI kit wrappers: confirm dialog, toast, state view and button | ACCEPTED |
