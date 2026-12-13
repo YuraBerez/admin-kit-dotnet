@@ -1,0 +1,105 @@
+@using System.ComponentModel
+@using System.Globalization
+@using AdminKit.Authorization
+@using AdminKit.Components
+@using Microsoft.AspNetCore.Components
+@using Microsoft.Extensions.Diagnostics.HealthChecks
+@using Microsoft.Extensions.Localization
+@using Microsoft.Extensions.Logging
+@namespace AdminKit.Shell
+@attribute [EditorBrowsable(EditorBrowsableState.Never)]
+@implements IDisposable
+@inject IStringLocalizer<AdminKitStrings> L
+@inject AdminHealthReader Reader
+@inject ILogger<SystemHealthWidget> Log
+@* The built-in widget "system.health": the health checks of the host and the AdminKit version. It
+   loads after the first render, so a slow check does not block the dashboard, and it shows each check
+   with its status, duration and description, never the exception text. Not a contract. *@
+<AdminStateView State="_state" ErrorText="@L["HealthError"]" EmptyText="@L["HealthEmpty"]" OnRetry="LoadAsync">
+  @if (_snapshot is not null)
+  {
+    <p class="adminkit-health-summary">
+      <span class="@StatusClass(_snapshot.Status)">@StatusText(_snapshot.Status)</span>
+      <span class="adminkit-health-duration">@Duration(_snapshot.Duration)</span>
+    </p>
+    <ul class="adminkit-health-list">
+      @foreach (var entry in _snapshot.Entries)
+      {
+        <li class="adminkit-health-entry" data-adminkit-health="@entry.Name">
+          <span class="adminkit-health-name">@entry.Name</span>
+          <span class="@StatusClass(entry.Status)">@StatusText(entry.Status)</span>
+          <span class="adminkit-health-duration">@Duration(entry.Duration)</span>
+          @if (entry.Description is not null)
+          {
+            <span class="adminkit-health-description">@entry.Description</span>
+          }
+        </li>
+      }
+    </ul>
+  }
+</AdminStateView>
+<p class="adminkit-health-version">@L["Version", AdminKitInfo.Version]</p>
+
+@code {
+    private readonly CancellationTokenSource _disposed = new();
+    private AdminViewState _state = AdminViewState.Loading;
+    private AdminHealthSnapshot? _snapshot;
+
+    [CascadingParameter]
+    public AdminWidgetContext? Context { get; set; }
+
+    /// <inheritdoc />
+    public void Dispose() => _disposed.Cancel();
+
+    /// <inheritdoc />
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await LoadAsync();
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        _state = AdminViewState.Loading;
+        StateHasChanged();
+        try
+        {
+            _snapshot = await Reader.ReadAsync(Context?.Id ?? "system.health", _disposed.Token);
+            _state = _snapshot.Entries.Count == 0 ? AdminViewState.Empty : AdminViewState.Ready;
+        }
+        catch (AdminForbiddenException)
+        {
+            throw;
+        }
+        catch (OperationCanceledException) when (_disposed.IsCancellationRequested)
+        {
+            return;
+        }
+        catch (Exception ex)
+        {
+            // The details go to the log only; the widget shows a fixed text.
+            Log.LogWarning(ex, "The health widget could not read the health checks.");
+            _state = AdminViewState.Error;
+        }
+
+        StateHasChanged();
+    }
+
+    private string StatusText(HealthStatus status) => status switch
+    {
+        HealthStatus.Healthy => L["HealthStatusHealthy"],
+        HealthStatus.Degraded => L["HealthStatusDegraded"],
+        _ => L["HealthStatusUnhealthy"],
+    };
+
+    private static string StatusClass(HealthStatus status) => status switch
+    {
+        HealthStatus.Healthy => "adminkit-health-status adminkit-health-healthy",
+        HealthStatus.Degraded => "adminkit-health-status adminkit-health-degraded",
+        _ => "adminkit-health-status adminkit-health-unhealthy",
+    };
+
+    private string Duration(TimeSpan duration) => L["HealthDuration", Math.Round(duration.TotalMilliseconds).ToString("N0", CultureInfo.CurrentCulture)];
+}

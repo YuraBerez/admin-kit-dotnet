@@ -17,7 +17,7 @@ public sealed class AdminDashboardLayoutTests
     [Fact]
     public void Defaults_keep_the_order_and_width_of_the_module()
     {
-        var items = AdminDashboardLayout.Arrange(Catalog().Widgets, new AdminDashboardOptions());
+        var items = AdminDashboardLayout.Arrange(Catalog().Widgets.Where(w => !w.Module.IsBuiltIn), new AdminDashboardOptions());
 
         Assert.Equal(["test.stock", "test.sales", "test.2"], items.Select(i => i.Entry.Id));
         Assert.Equal([AdminWidgetWidth.TwoThirds, AdminWidgetWidth.Full, AdminWidgetWidth.TwoThirds], items.Select(i => i.Width));
@@ -31,7 +31,7 @@ public sealed class AdminDashboardLayoutTests
             .Widget("test.sales", w => w.Width = AdminWidgetWidth.Third)
             .Widget("test.2", w => w.Enabled = false);
 
-        var items = AdminDashboardLayout.Arrange(Catalog().Widgets, options);
+        var items = AdminDashboardLayout.Arrange(Catalog().Widgets.Where(w => !w.Module.IsBuiltIn), options);
 
         Assert.Equal(["test.sales", "test.stock"], items.Select(i => i.Entry.Id));
         Assert.Equal(AdminWidgetWidth.Third, items[0].Width);
@@ -118,7 +118,7 @@ public sealed class AdminDashboardLayoutTests
         Assert.Contains(catalog.Errors, e => e.Contains("has the key 'Bad Key', which is not valid", StringComparison.Ordinal));
         Assert.Contains(catalog.Errors, e => e.Contains("has the key 'ok', which another widget of the module already has", StringComparison.Ordinal));
         Assert.Contains(catalog.Errors, e => e.Contains("has the width 0", StringComparison.Ordinal));
-        Assert.Equal(["shop.ok"], catalog.Widgets.Select(w => w.Id));
+        Assert.Equal(["shop.ok"], catalog.Widgets.Where(w => !w.Module.IsBuiltIn).Select(w => w.Id));
     }
 
     [Fact]
@@ -129,10 +129,10 @@ public sealed class AdminDashboardLayoutTests
             new LambdaModule("two", b => b.AddPermission("two.read", "Read", AdminBuiltInRoles.None).AddKeyedDashboardWidget<StockWidget>("total", "Stock", "two.read")));
 
         Assert.Empty(catalog.Errors);
-        Assert.Equal(["one.total", "two.total"], catalog.Widgets.Select(w => w.Id).Order(StringComparer.Ordinal));
+        Assert.Equal(["one.total", "two.total"], catalog.Widgets.Where(w => !w.Module.IsBuiltIn).Select(w => w.Id).Order(StringComparer.Ordinal));
     }
 
-    private static List<AdminDashboardItem> Visible() => AdminDashboardLayout.Arrange(Catalog().Widgets, new AdminDashboardOptions());
+    private static List<AdminDashboardItem> Visible() => AdminDashboardLayout.Arrange(Catalog().Widgets.Where(w => !w.Module.IsBuiltIn), new AdminDashboardOptions());
 
     private static AdminDashboardPreference Row(string id, bool hidden = false, int? position = null) =>
         new() { AdminId = Guid.Empty, WidgetId = id, Hidden = hidden, Position = position };

@@ -805,7 +805,7 @@ One naming scheme for every module: lowercase segments with dots, `<module>[.<sc
 - The first segment is the module ID. The last segment is the action (`read`, `grant`,
   `reset_password`). A middle segment is used only when the module has more than one scope of the
   same action, for example one per user type.
-- Examples: `audit.read`, `admins.manage`, `roles.manage`, `settings.manage`, `billing.read`,
+- Examples: `audit.read`, `system.health`, `admins.manage`, `roles.manage`, `settings.manage`, `billing.read`,
   `billing.grant`, `billing.catalog`, `users.customer.read`, `users.customer.reset_password`.
 - `users.read` in issue #5 becomes `users.<type>.read`, because #8 sets permissions per user type.
 - Permission names are public API (ADR-0005).
@@ -1019,7 +1019,7 @@ public sealed class AdminKitBuilder   // returned by AddAdminKit
 ```
 
 - **Registration.** `AddAdminKit` registers the core and the built-in modules (`roles`,
-  `admins`, `settings`, `audit`, in this order) and returns `AdminKitBuilder`. `AddModule` creates the
+  `admins`, `settings`, `audit`, `users`, `entities`, `system`, in this order) and returns `AdminKitBuilder`. `AddModule` creates the
   module and calls `Configure` at once, exactly one time, so the module adds its services before
   the container is built. Host modules follow in call order. A package extends the builder
   (`builder.AddStoreBilling(...)`), as authentication handlers extend `AuthenticationBuilder`.
