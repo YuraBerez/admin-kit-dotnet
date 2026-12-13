@@ -28,6 +28,7 @@ public sealed partial class AdminDataTable<TItem> : ComponentBase, IDisposable
     private AdminActorDirectory? _directory;
     private ILogger? _logger;
     private TimeSpan _searchDelay = DefaultSearchDelay;
+    private TimeProvider _time = TimeProvider.System;
     private int _requestId;
     private int _page = 1;
     private int _pageSize = 25;
@@ -129,7 +130,9 @@ public sealed partial class AdminDataTable<TItem> : ComponentBase, IDisposable
     /// <inheritdoc />
     protected override void OnInitialized()
     {
-        _searchDelay = (Services.GetService(typeof(AdminDataTableTiming)) as AdminDataTableTiming)?.SearchDelay ?? DefaultSearchDelay;
+        var timing = Services.GetService(typeof(AdminDataTableTiming)) as AdminDataTableTiming;
+        _searchDelay = timing?.SearchDelay ?? DefaultSearchDelay;
+        _time = timing?.Time ?? TimeProvider.System;
         _logger = (Services.GetService(typeof(ILoggerFactory)) as ILoggerFactory)?.CreateLogger("AdminKit.DataTable");
         _directory = Services.GetService(typeof(AdminActorDirectory)) as AdminActorDirectory;
         _directory?.TableOpened();
@@ -392,7 +395,7 @@ public sealed partial class AdminDataTable<TItem> : ComponentBase, IDisposable
         // One timer: a new key restarts it.
         if (_timer is null)
         {
-            _timer = TimeProvider.System.CreateTimer(_ => _ = InvokeAsync(ApplySearchAsync), null, _searchDelay, Timeout.InfiniteTimeSpan);
+            _timer = _time.CreateTimer(_ => _ = InvokeAsync(ApplySearchAsync), null, _searchDelay, Timeout.InfiniteTimeSpan);
         }
         else
         {

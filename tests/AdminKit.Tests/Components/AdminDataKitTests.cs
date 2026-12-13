@@ -11,9 +11,9 @@ namespace AdminKit.Tests.Components;
 
 public sealed class AdminDataKitTests : ShellTestContext
 {
-    private static readonly TimeSpan Debounce = TimeSpan.FromMilliseconds(120);
+    private static readonly TimeSpan Debounce = TimeSpan.FromMilliseconds(300);
 
-    public AdminDataKitTests() => Services.AddSingleton(new AdminDataTableTiming { SearchDelay = Debounce });
+    public AdminDataKitTests() => Services.AddSingleton(new AdminDataTableTiming { SearchDelay = Debounce, Time = Time });
 
     private sealed record Row(string Id, string Name, string Note);
 
@@ -137,22 +137,25 @@ public sealed class AdminDataKitTests : ShellTestContext
     // --- search and debounce ---
 
     [Fact]
-    public async Task The_search_waits_for_the_delay_after_the_last_key_and_resets_the_page()
+    public void The_search_waits_for_the_delay_after_the_last_key_and_resets_the_page()
     {
         var seen = new List<AdminDataRequest>();
         var table = RenderTable(Ok(seen, _ => Rows(2, total: 120)), searchable: true);
         table.WaitForAssertion(() => Assert.Single(seen));
+        var initial = seen.Count;
         Assert.Equal("200", table.Find(".adminkit-datatable-search input").GetAttribute("maxlength"));
         Assert.Equal(TimeSpan.FromMilliseconds(300), AdminDataTable<Row>.DefaultSearchDelay);
 
         table.Find(".adminkit-datatable-search input").Input("ad");
-        await Task.Delay(Debounce / 2);
+        Time.Advance(TimeSpan.FromMilliseconds(250));
         table.Find(".adminkit-datatable-search input").Input("ada");
-        await Task.Delay(Debounce / 2);
-        Assert.Single(seen);
+        Time.Advance(TimeSpan.FromMilliseconds(250));
+        Assert.Equal(initial, seen.Count);
 
-        table.WaitForAssertion(() => Assert.Equal(2, seen.Count), TimeSpan.FromSeconds(15));
+        Time.Advance(TimeSpan.FromMilliseconds(60));
+        table.WaitForAssertion(() => Assert.Equal(initial + 1, seen.Count));
         Assert.Equal("ada", seen.Last().Search);
+        Assert.Null(seen[0].Search);
         Assert.Equal(1, seen.Last().Page);
     }
 
@@ -163,8 +166,9 @@ public sealed class AdminDataKitTests : ShellTestContext
         table.WaitForAssertion(() => Assert.Equal("Nothing to show yet.", table.Find(".adminkit-state-empty p").TextContent.Trim()));
 
         table.Find(".adminkit-datatable-search input").Input("zzz");
+        Time.Advance(Debounce);
 
-        table.WaitForAssertion(() => Assert.Equal("No results for this filter.", table.Find(".adminkit-state-empty p").TextContent.Trim()), TimeSpan.FromSeconds(15));
+        table.WaitForAssertion(() => Assert.Equal("No results for this filter.", table.Find(".adminkit-state-empty p").TextContent.Trim()));
     }
 
     [Fact]
@@ -176,7 +180,8 @@ public sealed class AdminDataKitTests : ShellTestContext
         table.Find(".adminkit-datatable-search input").Input("ada");
 
         await DisposeComponentsAsync();
-        await Task.Delay(Debounce * 3);
+        Time.Advance(Debounce * 3);
+        await Task.Delay(50);
 
         Assert.Single(seen);
     }
