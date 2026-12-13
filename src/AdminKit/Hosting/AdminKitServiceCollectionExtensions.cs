@@ -161,6 +161,7 @@ public static class AdminKitServiceCollectionExtensions
 
         // App users (#8): one service per scope; it calls the keyed store of a type in a child scope.
         services.AddScoped<IAdminUserService, AdminUserService>();
+        services.AddScoped<AdminUserStatsReader>();
         services.AddSingleton<AdminUserValues>();
 
         // Host entities (#14): one service per scope; it reads the host context in a child scope.

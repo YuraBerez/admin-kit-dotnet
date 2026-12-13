@@ -68,6 +68,17 @@ internal sealed class FakeUserService : IAdminUserService
         return WriteThrows is { } exception ? Task.FromException<AdminUserResult>(exception) : Task.FromResult(WriteResult);
     }
 
+    /// <summary>The stats store that <see cref="ReadStatsAsync{T}"/> reads, by user type key.</summary>
+    public Dictionary<string, IAdminUserStatsStore> Stats { get; } = [];
+
+    public List<string> StatsReads { get; } = [];
+
+    public Task<T> ReadStatsAsync<T>(AdminUserType type, string operation, Func<IAdminUserStatsStore, CancellationToken, Task<T>> read, CancellationToken cancellationToken = default)
+    {
+        StatsReads.Add($"{type.Key}:{operation}");
+        return read(Stats[type.Key], cancellationToken);
+    }
+
     public Task<AdminUserResult> SendPasswordResetAsync(AdminUserType type, string userId, string reason, CancellationToken cancellationToken = default)
     {
         ActionWrites.Add((type.Key, userId, "reset_password", reason));

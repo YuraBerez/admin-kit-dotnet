@@ -1190,6 +1190,63 @@
   border-radius: 10px;
 }
 
+/* Built-in user widgets. */
+.adminkit-user-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: 0.75rem;
+}
+
+.adminkit-user-compare {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--mud-palette-text-secondary);
+  font-size: 0.875rem;
+}
+
+.adminkit-user-compare li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.adminkit-user-note {
+  margin: 0.75rem 0 0;
+  color: var(--mud-palette-text-secondary);
+  font-size: 0.875rem;
+}
+
+.adminkit-user-latest {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.adminkit-user-latest li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+  align-items: baseline;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--mud-palette-lines-default);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.adminkit-user-latest-email,
+.adminkit-user-latest-date {
+  color: var(--mud-palette-text-secondary);
+  font-size: 0.875rem;
+}
+
+.adminkit-user-latest-date {
+  margin-inline-start: auto;
+}
+
 /* Data kit: data table, pager, status chip, id, actor name (ADR-0018). Logical properties only. */
 .adminkit-datatable {
   display: flex;

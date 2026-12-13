@@ -72,18 +72,15 @@
     [Parameter]
     public string? PeriodLabel { get; set; }
 
-    // (Value - Previous) / |Previous|; null without a value to compare with.
-    private decimal? Delta => Value is { } value && Previous is { } previous && previous != 0m
-        ? (value - previous) / Math.Abs(previous)
-        : null;
+    private decimal? Delta => AdminStatDelta.Compute(Value, Previous);
 
     private string ValueText => Value is { } value ? value.ToString(Format ?? DefaultFormat, CultureInfo.CurrentCulture) : Dash;
 
-    private static string Arrow(decimal delta) => delta > 0m ? "▲" : "▼";
+    private static string Arrow(decimal delta) => AdminStatDelta.Arrow(delta);
 
-    private static string DeltaKind(decimal delta) => delta > 0m ? "up" : delta < 0m ? "down" : "flat";
+    private static string DeltaKind(decimal delta) => AdminStatDelta.Kind(delta);
 
-    private static string Percent(decimal delta) => Math.Abs(delta).ToString("0.#%", CultureInfo.CurrentCulture);
+    private static string Percent(decimal delta) => AdminStatDelta.Percent(delta);
 
-    private string DeltaText(decimal delta) => delta > 0m ? L["StatDeltaUp", Percent(delta)] : delta < 0m ? L["StatDeltaDown", Percent(delta)] : L["StatDeltaFlat"];
+    private string DeltaText(decimal delta) => AdminStatDelta.Text(L, delta);
 }

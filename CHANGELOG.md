@@ -36,6 +36,15 @@ All notable changes are listed here. The format follows
   result for `Dashboard.CacheDuration`, never shows exception text, and is hidden when the host did not
   register health checks. New built-in module `system`; **Breaking:** the module ID `system` is
   reserved; a host module with that ID now stops the start.
+- Built-in user widgets on the dashboard (`docs/dashboard.md`): for each user type whose store
+  implements `IAdminUserStatsStore`, five widgets `users.<type>.new`, `.active`, `.blocked`,
+  `.unconfirmed` and `.latest` for admins with `users.<type>.read`. New users (today against
+  yesterday, the same weekday last week and the same day last month at the same elapsed time; 7 and
+  30 days against the days before; all time; a 30-day chart), recently active users (24 hours, 7 and
+  30 days, stickiness, a snapshot from the last sign-in), blocked users, unconfirmed e-mail and the
+  latest registrations with a link to the user card. A widget is hidden when the store does not
+  support its parts. The new public type is the component `AdminKit.Users.UserStatsWidget` (a
+  building block of the dashboard; not for direct use).
 - User stats store: optional `IAdminUserStatsStore : IAdminUserStore` (`Supported` as
   `AdminUserStatsParts`, `CountCreatedAsync`, `CountCreatedPerDayAsync` with `AdminDayCount`,
   `CountActiveAsync`, `CountBlockedAsync`, `CountUnconfirmedEmailAsync`, `LatestCreatedAsync`) for
@@ -62,6 +71,9 @@ All notable changes are listed here. The format follows
 
 ### Changed
 
+- CI: a failed test is re-run once (`scripts/test-retry.sh`, xUnit on VSTest). A test that passes on
+  the re-run is reported as flaky in the job summary and does not fail the job; a test that fails
+  again fails the job. Only the failed tests are re-run. Test artifacts are kept for 7 days.
 - **Breaking for test doubles:** `IAdminModuleBuilder` has a new member, `AddKeyedDashboardWidget`. A
   class that implements the interface in a test must add it. AdminKit is the only implementation
   in the packages.

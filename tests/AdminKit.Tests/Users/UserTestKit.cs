@@ -78,8 +78,9 @@ internal sealed class UserTestKit : IAsyncDisposable
 
     private readonly ServiceProvider _provider;
 
-    public UserTestKit(Action<AdminKitBuilder>? configure = null, TimeSpan? timeout = null)
+    public UserTestKit(Action<AdminKitBuilder>? configure = null, TimeSpan? timeout = null, DateTimeOffset? now = null)
     {
+        Time = new(now ?? new DateTimeOffset(2026, 12, 4, 12, 0, 0, TimeSpan.Zero));
         var services = new ServiceCollection();
         services.AddLogging(b => b.AddProvider(Logs).SetMinimumLevel(LogLevel.Trace));
         services.AddSingleton<TimeProvider>(Time);
@@ -129,7 +130,7 @@ internal sealed class UserTestKit : IAsyncDisposable
 
     public FakeUserData Data { get; } = FakeUserData.Seeded();
 
-    public FakeTimeProvider Time { get; } = new(new DateTimeOffset(2026, 12, 4, 12, 0, 0, TimeSpan.Zero));
+    public FakeTimeProvider Time { get; }
 
     public FakeAuthorization Authorization { get; } = new();
 
