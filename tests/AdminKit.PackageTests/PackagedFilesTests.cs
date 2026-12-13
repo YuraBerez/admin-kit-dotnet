@@ -55,7 +55,7 @@ public sealed class PackagedFilesTests(PackagedHost packages) : IClassFixture<Pa
             await page.WaitForLoadStateAsync(LoadState.NetworkIdle);
             var found = await PackagedBrowser.StyleProblemsAsync(page, "empty");
 
-            await page.SetInputFilesAsync(".adminkit-files-input", new FilePayload { Name = "Logo.PNG", MimeType = "image/png", Buffer = Png });
+            await page.SetInputFilesAsync(".adminkit-dropzone-input", new FilePayload { Name = "Logo.PNG", MimeType = "image/png", Buffer = Png });
             await page.Locator(".adminkit-files-upload-row:has-text('Saved as logo.png')").WaitForAsync(new LocatorWaitForOptions { Timeout = 30000 });
             Assert.True(File.Exists(Path.Combine(_root, "logo.png")));
             found.AddRange(await PackagedBrowser.StyleProblemsAsync(page, "list"));

@@ -38,7 +38,7 @@ public sealed class FilesHostTests(PostgresFixture postgres) : IClassFixture<Pos
             const text = s.color !== background(button.parentElement);
             if (!border && !fill && !text) problems.push('button "' + button.textContent.trim() + '": no border, background or contrast');
           }
-          const zone = document.querySelector('.adminkit-files-dropzone');
+          const zone = document.querySelector('.adminkit-dropzone');
           if (zone) {
             const z = getComputedStyle(zone);
             if (parseFloat(z.borderTopWidth) < 1 || z.borderTopStyle === 'none') problems.push('the drop zone has no border');
@@ -95,7 +95,7 @@ public sealed class FilesHostTests(PostgresFixture postgres) : IClassFixture<Pos
         await AssertStyledAsync(page, "empty");
 
         // The browser says text/html; the module ignores it and stores image/png.
-        await page.SetInputFilesAsync(".adminkit-files-input", new FilePayload { Name = "My Logo.PNG", MimeType = "text/html", Buffer = Png });
+        await page.SetInputFilesAsync(".adminkit-dropzone-input", new FilePayload { Name = "My Logo.PNG", MimeType = "text/html", Buffer = Png });
         try
         {
             await page.Locator(".adminkit-files-upload-row:has-text('Saved as my-logo.png')").WaitForAsync(new LocatorWaitForOptions { Timeout = 15000 });
@@ -121,11 +121,11 @@ public sealed class FilesHostTests(PostgresFixture postgres) : IClassFixture<Pos
         Assert.Equal(Png, await served.Content.ReadAsByteArrayAsync());
 
         // A second upload of the same name gets a new name; the first file stays.
-        await page.SetInputFilesAsync(".adminkit-files-input", new FilePayload { Name = "my-logo.png", MimeType = "image/png", Buffer = Png });
+        await page.SetInputFilesAsync(".adminkit-dropzone-input", new FilePayload { Name = "my-logo.png", MimeType = "image/png", Buffer = Png });
         await page.Locator(".adminkit-files-upload-row:has-text('Saved as my-logo-2.png')").WaitForAsync();
 
         // HTML named as an image is refused and writes nothing.
-        await page.SetInputFilesAsync(".adminkit-files-input", new FilePayload { Name = "evil.png", MimeType = "image/png", Buffer = "<script>alert(1)</script>"u8.ToArray() });
+        await page.SetInputFilesAsync(".adminkit-dropzone-input", new FilePayload { Name = "evil.png", MimeType = "image/png", Buffer = "<script>alert(1)</script>"u8.ToArray() });
         await page.Locator(".adminkit-files-upload-row:has-text('does not match')").WaitForAsync();
         Assert.False(File.Exists(Path.Combine(_root, "evil.png")));
 
@@ -138,9 +138,9 @@ public sealed class FilesHostTests(PostgresFixture postgres) : IClassFixture<Pos
         Assert.False(File.Exists(Path.Combine(_root, "my-logo-2.png")));
 
         // A folder, then a file in it.
-        await page.ClickAsync(".adminkit-files-new-folder");
+        await page.ClickAsync("button:has-text('New folder')");
         await page.FillAsync(".adminkit-files-folder-name input", "Team Photos");
-        await page.ClickAsync(".adminkit-files-folder-create");
+        await page.ClickAsync(".adminkit-form-actions .adminkit-button-primary");
         await page.Locator(".adminkit-files-folder-link:has-text('team-photos')").WaitForAsync();
         Assert.True(Directory.Exists(Path.Combine(_root, "team-photos")));
 
@@ -181,7 +181,7 @@ public sealed class FilesHostTests(PostgresFixture postgres) : IClassFixture<Pos
         await File.WriteAllBytesAsync(source, Enumerable.Repeat((byte)'a', megabytes * 1024 * 1024).ToArray());
 
         var watch = System.Diagnostics.Stopwatch.StartNew();
-        await page.SetInputFilesAsync(".adminkit-files-input", source);
+        await page.SetInputFilesAsync(".adminkit-dropzone-input", source);
         await page.Locator(".adminkit-files-upload-row:has-text('Saved as big.txt')").WaitForAsync(new LocatorWaitForOptions { Timeout = 240000 });
         watch.Stop();
 

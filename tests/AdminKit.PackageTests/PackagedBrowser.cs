@@ -90,7 +90,7 @@ internal static class PackagedBrowser
             const text = s.color !== background(button.parentElement);
             if (!border && !fill && !text) problems.push('button "' + button.textContent.trim() + '": no border, background or contrast');
           }
-          const zone = document.querySelector('.adminkit-files-dropzone');
+          const zone = document.querySelector('.adminkit-dropzone');
           if (zone) {
             const z = getComputedStyle(zone);
             if (parseFloat(z.borderTopWidth) < 1 || z.borderTopStyle === 'none') problems.push('the drop zone has no border');

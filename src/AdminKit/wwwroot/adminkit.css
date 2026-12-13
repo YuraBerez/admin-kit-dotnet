@@ -929,3 +929,191 @@
     color: var(--mud-palette-text-primary);
   }
 }
+
+/* Form kit: spacing tokens, layout classes, form section, form actions, drop zone. Logical properties only. */
+:root {
+  --adminkit-space-1: 0.25rem;
+  --adminkit-space-2: 0.5rem;
+  --adminkit-space-3: 0.75rem;
+  --adminkit-space-4: 1rem;
+  --adminkit-space-5: 1.5rem;
+  --adminkit-space-6: 2rem;
+}
+
+.adminkit-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--adminkit-space-4);
+}
+
+.adminkit-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--adminkit-space-2);
+}
+
+.adminkit-row-tight {
+  gap: var(--adminkit-space-1);
+}
+
+.adminkit-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--adminkit-space-4);
+}
+
+@media (max-width: 600px) {
+  .adminkit-grid-2 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.adminkit-list-row {
+  border-block-end: 1px solid var(--mud-palette-lines-default);
+}
+
+.adminkit-break-all {
+  word-break: break-all;
+}
+
+.adminkit-break-word {
+  overflow-wrap: anywhere;
+}
+
+.adminkit-pre-wrap {
+  white-space: pre-wrap;
+}
+
+.adminkit-mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+.adminkit-full-width {
+  inline-size: 100%;
+}
+
+.adminkit-media-fit {
+  max-inline-size: 100%;
+  max-block-size: 60vh;
+}
+
+.adminkit-thumb {
+  object-fit: cover;
+}
+
+.adminkit-form-section {
+  margin-block-end: var(--adminkit-space-5);
+}
+
+.adminkit-form-section-title {
+  margin: 0 0 var(--adminkit-space-1);
+  font-size: 1.125rem;
+  font-weight: 600;
+}
+
+.adminkit-form-section-help {
+  margin: 0 0 var(--adminkit-space-4);
+  color: var(--mud-palette-text-secondary);
+}
+
+.adminkit-form-section-footer {
+  margin-block-start: var(--adminkit-space-4);
+  color: var(--mud-palette-error);
+}
+
+.adminkit-form-actions {
+  padding-block: var(--adminkit-space-3);
+}
+
+.adminkit-form-actions-sticky {
+  position: sticky;
+  inset-block-end: 0;
+  z-index: 1;
+  padding-inline: var(--adminkit-space-4);
+  background: var(--mud-palette-surface);
+  border-block-start: 1px solid var(--mud-palette-lines-default);
+}
+
+.adminkit-form-actions-reason {
+  margin: var(--adminkit-space-2) 0 0;
+  color: var(--mud-palette-text-secondary);
+  font-size: 0.875rem;
+}
+
+.adminkit-form-actions-spinner {
+  margin-inline-end: var(--adminkit-space-2);
+}
+
+.adminkit-dropzone {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--adminkit-space-1);
+  padding: var(--adminkit-space-5);
+  border: 2px dashed var(--mud-palette-lines-inputs);
+  border-radius: 8px;
+  background: var(--mud-palette-surface);
+  text-align: center;
+}
+
+.adminkit-dropzone:hover,
+.adminkit-dropzone:focus-within {
+  border-color: var(--mud-palette-primary);
+}
+
+.adminkit-dropzone:focus-within {
+  outline: 2px solid var(--mud-palette-primary);
+  outline-offset: 2px;
+}
+
+.adminkit-dropzone-disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.adminkit-dropzone-text {
+  font-weight: 500;
+}
+
+.adminkit-dropzone-hint {
+  color: var(--mud-palette-text-secondary);
+  font-size: 0.875rem;
+}
+
+.adminkit-dropzone-input {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.adminkit-dropzone-disabled .adminkit-dropzone-input {
+  cursor: not-allowed;
+}
+
+.adminkit-dropzone-result {
+  min-block-size: 1.25rem;
+  margin-block-start: var(--adminkit-space-2);
+  color: var(--mud-palette-text-secondary);
+  font-size: 0.875rem;
+}
+
+.adminkit-image-picker-current {
+  margin-block-start: var(--adminkit-space-3);
+}
+
+.adminkit-image-picker-preview {
+  max-inline-size: 8rem;
+  max-block-size: 8rem;
+  border: 1px solid var(--mud-palette-lines-default);
+  border-radius: 6px;
+  object-fit: contain;
+}
+
+.adminkit-date-field {
+  inline-size: 100%;
+}

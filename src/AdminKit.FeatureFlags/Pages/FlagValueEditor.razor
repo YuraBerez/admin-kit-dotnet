@@ -30,7 +30,7 @@
       break;
     default:
       <MudTextField T="string" Variant="Variant.Outlined" Value="panel.Text" ValueChanged="v => ChangedAsync(panel, v)" Immediate="true" Lines="8" Label="@L["FlagsValueLabel"]"
-                    Error="@(error is not null)" ErrorText="@error" Style="font-family: monospace" Class="adminkit-flags-json" />
+                    Error="@(error is not null)" ErrorText="@error" Class="adminkit-flags-json adminkit-mono" />
       break;
   }
 }

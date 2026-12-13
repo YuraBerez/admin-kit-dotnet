@@ -113,6 +113,119 @@ AdminKit.Components.AdminTrendPoint.Value.get -> decimal
 ~override AdminKit.Components.AdminStatTile.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
 ~override AdminKit.Components.AdminTrendChart.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
 override AdminKit.Components.AdminTrendChart.OnParametersSet() -> void
+AdminKit.Components.AdminButton.AdditionalAttributes.get -> System.Collections.Generic.IReadOnlyDictionary<string!, object!>?
+AdminKit.Components.AdminButton.AdditionalAttributes.set -> void
+AdminKit.Components.AdminDateField
+AdminKit.Components.AdminDateField.AdminDateField() -> void
+AdminKit.Components.AdminDateField.Disabled.get -> bool
+AdminKit.Components.AdminDateField.Disabled.set -> void
+AdminKit.Components.AdminDateField.HelperText.get -> string?
+AdminKit.Components.AdminDateField.HelperText.set -> void
+AdminKit.Components.AdminDateField.Label.get -> string!
+AdminKit.Components.AdminDateField.Label.set -> void
+AdminKit.Components.AdminDateField.Max.get -> System.DateOnly?
+AdminKit.Components.AdminDateField.Max.set -> void
+AdminKit.Components.AdminDateField.Min.get -> System.DateOnly?
+AdminKit.Components.AdminDateField.Min.set -> void
+AdminKit.Components.AdminDateField.Required.get -> bool
+AdminKit.Components.AdminDateField.Required.set -> void
+AdminKit.Components.AdminDateField.Value.get -> System.DateOnly?
+AdminKit.Components.AdminDateField.Value.set -> void
+AdminKit.Components.AdminDateField.ValueChanged.get -> Microsoft.AspNetCore.Components.EventCallback<System.DateOnly?>
+AdminKit.Components.AdminDateField.ValueChanged.set -> void
+AdminKit.Components.AdminFileInput
+AdminKit.Components.AdminFileInput.Accept.get -> string?
+AdminKit.Components.AdminFileInput.Accept.set -> void
+AdminKit.Components.AdminFileInput.AdminFileInput() -> void
+AdminKit.Components.AdminFileInput.Disabled.get -> bool
+AdminKit.Components.AdminFileInput.Disabled.set -> void
+AdminKit.Components.AdminFileInput.DropText.get -> string?
+AdminKit.Components.AdminFileInput.DropText.set -> void
+AdminKit.Components.AdminFileInput.HintText.get -> string?
+AdminKit.Components.AdminFileInput.HintText.set -> void
+AdminKit.Components.AdminFileInput.MaxFileSize.get -> long
+AdminKit.Components.AdminFileInput.MaxFileSize.set -> void
+AdminKit.Components.AdminFileInput.MaxFiles.get -> int
+AdminKit.Components.AdminFileInput.MaxFiles.set -> void
+AdminKit.Components.AdminFileInput.Multiple.get -> bool
+AdminKit.Components.AdminFileInput.Multiple.set -> void
+AdminKit.Components.AdminFileInput.OnFiles.get -> Microsoft.AspNetCore.Components.EventCallback<System.Collections.Generic.IReadOnlyList<AdminKit.Components.AdminSelectedFile!>!>
+AdminKit.Components.AdminFileInput.OnFiles.set -> void
+AdminKit.Components.AdminFileInput.OnRejected.get -> Microsoft.AspNetCore.Components.EventCallback<System.Collections.Generic.IReadOnlyList<AdminKit.Components.AdminFileRejection!>!>
+AdminKit.Components.AdminFileInput.OnRejected.set -> void
+AdminKit.Components.AdminFileInput.Reset() -> void
+AdminKit.Components.AdminFileInput.ShowResult.get -> bool
+AdminKit.Components.AdminFileInput.ShowResult.set -> void
+AdminKit.Components.AdminFileRejection
+AdminKit.Components.AdminFileRejection.Name.get -> string!
+AdminKit.Components.AdminFileRejection.Reason.get -> AdminKit.Components.AdminFileRejectionReason
+AdminKit.Components.AdminFileRejectionReason
+AdminKit.Components.AdminFileRejectionReason.TooLarge = 0 -> AdminKit.Components.AdminFileRejectionReason
+AdminKit.Components.AdminFileRejectionReason.TooMany = 2 -> AdminKit.Components.AdminFileRejectionReason
+AdminKit.Components.AdminFileRejectionReason.WrongType = 1 -> AdminKit.Components.AdminFileRejectionReason
+AdminKit.Components.AdminFormActions
+AdminKit.Components.AdminFormActions.AdminFormActions() -> void
+AdminKit.Components.AdminFormActions.Busy.get -> bool
+AdminKit.Components.AdminFormActions.Busy.set -> void
+AdminKit.Components.AdminFormActions.CancelHref.get -> string?
+AdminKit.Components.AdminFormActions.CancelHref.set -> void
+AdminKit.Components.AdminFormActions.CancelText.get -> string?
+AdminKit.Components.AdminFormActions.CancelText.set -> void
+AdminKit.Components.AdminFormActions.DisabledReason.get -> string?
+AdminKit.Components.AdminFormActions.DisabledReason.set -> void
+AdminKit.Components.AdminFormActions.OnCancel.get -> Microsoft.AspNetCore.Components.EventCallback<Microsoft.AspNetCore.Components.Web.MouseEventArgs!>
+AdminKit.Components.AdminFormActions.OnCancel.set -> void
+AdminKit.Components.AdminFormActions.OnPrimary.get -> Microsoft.AspNetCore.Components.EventCallback<Microsoft.AspNetCore.Components.Web.MouseEventArgs!>
+AdminKit.Components.AdminFormActions.OnPrimary.set -> void
+AdminKit.Components.AdminFormActions.PrimaryKind.get -> AdminKit.Components.AdminButtonKind
+AdminKit.Components.AdminFormActions.PrimaryKind.set -> void
+AdminKit.Components.AdminFormActions.PrimaryText.get -> string?
+AdminKit.Components.AdminFormActions.PrimaryText.set -> void
+AdminKit.Components.AdminFormActions.Sticky.get -> bool
+AdminKit.Components.AdminFormActions.Sticky.set -> void
+AdminKit.Components.AdminFormSection
+AdminKit.Components.AdminFormSection.AdminFormSection() -> void
+AdminKit.Components.AdminFormSection.ChildContent.get -> Microsoft.AspNetCore.Components.RenderFragment?
+AdminKit.Components.AdminFormSection.ChildContent.set -> void
+AdminKit.Components.AdminFormSection.Columns.get -> int
+AdminKit.Components.AdminFormSection.Columns.set -> void
+AdminKit.Components.AdminFormSection.Footer.get -> Microsoft.AspNetCore.Components.RenderFragment?
+AdminKit.Components.AdminFormSection.Footer.set -> void
+AdminKit.Components.AdminFormSection.Help.get -> string?
+AdminKit.Components.AdminFormSection.Help.set -> void
+AdminKit.Components.AdminFormSection.Title.get -> string!
+AdminKit.Components.AdminFormSection.Title.set -> void
+AdminKit.Components.AdminImagePicker
+AdminKit.Components.AdminImagePicker.Accept.get -> string!
+AdminKit.Components.AdminImagePicker.Accept.set -> void
+AdminKit.Components.AdminImagePicker.AdminImagePicker() -> void
+AdminKit.Components.AdminImagePicker.Disabled.get -> bool
+AdminKit.Components.AdminImagePicker.Disabled.set -> void
+AdminKit.Components.AdminImagePicker.DropText.get -> string?
+AdminKit.Components.AdminImagePicker.DropText.set -> void
+AdminKit.Components.AdminImagePicker.HintText.get -> string?
+AdminKit.Components.AdminImagePicker.HintText.set -> void
+AdminKit.Components.AdminImagePicker.MaxFileSize.get -> long
+AdminKit.Components.AdminImagePicker.MaxFileSize.set -> void
+AdminKit.Components.AdminImagePicker.OnRejected.get -> Microsoft.AspNetCore.Components.EventCallback<System.Collections.Generic.IReadOnlyList<AdminKit.Components.AdminFileRejection!>!>
+AdminKit.Components.AdminImagePicker.OnRejected.set -> void
+AdminKit.Components.AdminImagePicker.PreviewMaxBytes.get -> long
+AdminKit.Components.AdminImagePicker.PreviewMaxBytes.set -> void
+AdminKit.Components.AdminImagePicker.Value.get -> AdminKit.Components.AdminSelectedFile?
+AdminKit.Components.AdminImagePicker.Value.set -> void
+AdminKit.Components.AdminImagePicker.ValueChanged.get -> Microsoft.AspNetCore.Components.EventCallback<AdminKit.Components.AdminSelectedFile?>
+AdminKit.Components.AdminImagePicker.ValueChanged.set -> void
+AdminKit.Components.AdminSelectedFile
+AdminKit.Components.AdminSelectedFile.ContentType.get -> string!
+AdminKit.Components.AdminSelectedFile.Name.get -> string!
+AdminKit.Components.AdminSelectedFile.OpenAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.IO.Stream!>!
+AdminKit.Components.AdminSelectedFile.Size.get -> long
+override AdminKit.Components.AdminImagePicker.OnParametersSet() -> void
+~override AdminKit.Components.AdminDateField.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+~override AdminKit.Components.AdminFileInput.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+~override AdminKit.Components.AdminFormActions.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+~override AdminKit.Components.AdminFormSection.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+~override AdminKit.Components.AdminImagePicker.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
 AdminKit.Shell.SystemHealthWidget
 AdminKit.Shell.SystemHealthWidget.Context.get -> AdminKit.AdminWidgetContext?
 AdminKit.Shell.SystemHealthWidget.Context.set -> void

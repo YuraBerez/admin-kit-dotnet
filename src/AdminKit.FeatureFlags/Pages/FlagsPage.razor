@@ -81,7 +81,7 @@
       <MudTextField T="string" Variant="Variant.Outlined" @bind-Value="_filter" Immediate="true" Label="@L["FlagsFilter"]" Class="adminkit-flags-filter mb-3" Clearable="true" />
       @foreach (var group in Groups(list))
       {
-        <MudText Typo="Typo.subtitle1" Class="adminkit-flags-group mt-3" Style="word-break: break-word">@group.Name</MudText>
+        <MudText Typo="Typo.subtitle1" Class="adminkit-flags-group mt-3 adminkit-break-word">@group.Name</MudText>
         <MudGrid Spacing="1" Class="adminkit-flags-header d-none d-sm-flex">
           <MudItem sm="4"><MudText Typo="Typo.caption">@L["FlagsColKey"]</MudText></MudItem>
           <MudItem sm="1"><MudText Typo="Typo.caption">@L["FlagsColType"]</MudText></MudItem>
@@ -92,18 +92,18 @@
         @foreach (var row in group.Rows)
         {
           var changed = ChangedText(row);
-          <MudGrid Spacing="1" Class="adminkit-flags-row align-center" Style="border-bottom: 1px solid var(--mud-palette-lines-default)" data-flag-key="@row.Declaration.Key">
+          <MudGrid Spacing="1" Class="adminkit-flags-row align-center adminkit-list-row" data-flag-key="@row.Declaration.Key">
             <MudItem xs="12" sm="4">
-              <MudText Typo="Typo.body2" Class="adminkit-flags-key" Style="word-break: break-all">@row.Declaration.Key</MudText>
+              <MudText Typo="Typo.body2" Class="adminkit-flags-key adminkit-break-all">@row.Declaration.Key</MudText>
               @if (!string.IsNullOrEmpty(row.Declaration.Description))
               {
-                <MudText Typo="Typo.caption" Class="adminkit-flags-description" Style="word-break: break-word">@Resolve(row.Declaration.Description)</MudText>
+                <MudText Typo="Typo.caption" Class="adminkit-flags-description adminkit-break-word">@Resolve(row.Declaration.Description)</MudText>
               }
             </MudItem>
             <MudItem xs="4" sm="1"><MudText Typo="Typo.body2" Class="adminkit-flags-type-name">@TypeName(row.Declaration.Type)</MudText></MudItem>
             <MudItem xs="8" sm="3">
-              <div class="d-flex flex-wrap align-center" style="gap: 6px">
-                <MudText Typo="Typo.body2" Class="adminkit-flags-value" Style="word-break: break-all; white-space: pre-wrap">@ValueText(row.Value, row.Declaration.Type)</MudText>
+              <div class="adminkit-row">
+                <MudText Typo="Typo.body2" Class="adminkit-flags-value adminkit-break-all adminkit-pre-wrap">@ValueText(row.Value, row.Declaration.Type)</MudText>
                 @if (row.Declaration.Public)
                 {
                   <MudChip T="string" Size="Size.Small" Class="adminkit-flags-public-badge">@L["FlagsPublic"]</MudChip>
@@ -112,18 +112,18 @@
               </div>
               @if (row.Source == FlagSource.Override)
               {
-                <MudText Typo="Typo.caption" Class="adminkit-flags-lower" Style="word-break: break-all">@LowerText(row)</MudText>
+                <MudText Typo="Typo.caption" Class="adminkit-flags-lower adminkit-break-all">@LowerText(row)</MudText>
               }
               @if (!row.ConfigurationValueValid)
               {
                 <MudText Typo="Typo.caption" Color="Color.Warning" Class="adminkit-flags-config-invalid">@L["FlagsConfigurationInvalid"]</MudText>
               }
             </MudItem>
-            <MudItem xs="6" sm="2"><MudText Typo="Typo.caption" Class="adminkit-flags-changed" Style="word-break: break-all">@changed</MudText></MudItem>
+            <MudItem xs="6" sm="2"><MudText Typo="Typo.caption" Class="adminkit-flags-changed adminkit-break-all">@changed</MudText></MudItem>
             <MudItem xs="6" sm="2">
               @if (_canManage && list.OverridesReadable)
               {
-                <div class="d-flex flex-wrap" style="gap: 4px">
+                <div class="adminkit-row adminkit-row-tight">
                   @if (row.IgnoredRow is null)
                   {
                     <MudButton Size="Size.Small" Variant="Variant.Outlined" OnClick="() => OpenPanel(row, isReset: false)" Class="adminkit-flags-edit">@L["FlagsEdit"]</MudButton>
@@ -138,7 +138,7 @@
             @foreach (var issue in row.Issues)
             {
               <MudItem xs="12">
-                <MudAlert Severity="@(issue.IsError ? Severity.Error : Severity.Warning)" Dense="true" Class="@("adminkit-flags-issue " + (issue.IsError ? "adminkit-flags-issue-error" : "adminkit-flags-issue-warning"))" Style="word-break: break-word">@IssueText(issue)</MudAlert>
+                <MudAlert Severity="@(issue.IsError ? Severity.Error : Severity.Warning)" Dense="true" Class="@("adminkit-flags-issue adminkit-break-word " + (issue.IsError ? "adminkit-flags-issue-error" : "adminkit-flags-issue-warning"))">@IssueText(issue)</MudAlert>
               </MudItem>
             }
           </MudGrid>
@@ -159,10 +159,10 @@
       <MudText Typo="Typo.caption" Class="mb-2">@L["FlagsRemovedHelp"]</MudText>
       @foreach (var (stored, _) in list.NotDeclared)
       {
-        <MudGrid Spacing="1" Class="adminkit-flags-removed-row align-center" Style="border-bottom: 1px solid var(--mud-palette-lines-default)">
-          <MudItem xs="12" sm="5"><MudText Typo="Typo.body2" Style="word-break: break-all">@stored.Key</MudText></MudItem>
+        <MudGrid Spacing="1" Class="adminkit-flags-removed-row align-center adminkit-list-row">
+          <MudItem xs="12" sm="5"><MudText Class="adminkit-break-all" Typo="Typo.body2">@stored.Key</MudText></MudItem>
           <MudItem xs="4" sm="1"><MudText Typo="Typo.body2">@stored.ValueType</MudText></MudItem>
-          <MudItem xs="8" sm="4"><MudText Typo="Typo.caption" Style="word-break: break-all">@L["FlagsChangedBy", stored.UpdatedBy, FormatTime(stored.UpdatedAt)]</MudText></MudItem>
+          <MudItem xs="8" sm="4"><MudText Class="adminkit-break-all" Typo="Typo.caption">@L["FlagsChangedBy", stored.UpdatedBy, FormatTime(stored.UpdatedAt)]</MudText></MudItem>
           <MudItem xs="12" sm="2">
             @if (_canManage && list.OverridesReadable)
             {
