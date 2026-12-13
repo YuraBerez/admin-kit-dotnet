@@ -8,6 +8,16 @@ All notable changes are listed here. The format follows
 
 ### Added
 
+- Form kit (ADR-0015 addendum, `docs/ui-kit.md`): `AdminFormSection` (title, help, one or two columns,
+  footer), `AdminFormActions` (primary and cancel buttons, `Busy`, `DisabledReason` linked with
+  `aria-describedby`, optional sticky bar), `AdminFileInput` (drop zone over a native input, limits for
+  type, size and count, `OnFiles` and `OnRejected`), `AdminImagePicker` (one image, preview of at most
+  1 MiB from a data URL checked by its first bytes) and `AdminDateField` (`DateOnly?`, ISO format).
+  `AdminSelectedFile` hands over a file only through `OpenAsync`, which checks the size limit again.
+  `AdminButton` takes extra HTML attributes. New spacing tokens `--adminkit-space-1..6` and the classes
+  `adminkit-stack`, `adminkit-row`, `adminkit-grid-2`. The Files and Feature flags pages use the kit and
+  have no inline `style` any more. The type check of the kit is a filter for the admin, not a security
+  check: the host verifies the file signature.
 - Dashboard widget platform (ADR-0016, `docs/dashboard.md`): `AddKeyedDashboardWidget` gives a widget a
   stable ID `<module>.<key>` and a default order and width (`AdminWidgetWidth.Third`, `TwoThirds`, `Full`).
   The host sets `Enabled`, `Order`, `Width` and `Parameters` for a widget ID with

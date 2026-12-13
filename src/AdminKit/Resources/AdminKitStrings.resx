@@ -1669,4 +1669,64 @@
     <value>Go to the dashboard</value>
     <comment>Link of the error view and of the 404 and access-denied pages to the dashboard.</comment>
   </data>
+  <data name="FileDropMany" xml:space="preserve">
+    <value>Drop files here or choose files</value>
+    <comment>The text of a file input that takes many files.</comment>
+  </data>
+  <data name="FileDropOne" xml:space="preserve">
+    <value>Drop a file here or choose a file</value>
+    <comment>The text of a file input that takes one file.</comment>
+  </data>
+  <data name="FileHintTypes" xml:space="preserve">
+    <value>Allowed: {0}.</value>
+    <comment>The allowed file types under a file input. {0} is a list such as PNG, JPEG.</comment>
+  </data>
+  <data name="FileHintSize" xml:space="preserve">
+    <value>Up to {0} for each file.</value>
+    <comment>The size limit under a file input. {0} is a size such as 5 MB.</comment>
+  </data>
+  <data name="FileHintCount" xml:space="preserve">
+    <value>Up to {0} files.</value>
+    <comment>The limit of files in one selection. {0} is a number.</comment>
+  </data>
+  <data name="FileSelected" xml:space="preserve">
+    <value>{0} selected.</value>
+    <comment>Announced after a selection. {0} is the number of accepted files.</comment>
+  </data>
+  <data name="FileRejectedLarge" xml:space="preserve">
+    <value>{0}: larger than {1}.</value>
+    <comment>Announced when a file is too large. {0} is the file name, {1} the limit.</comment>
+  </data>
+  <data name="FileRejectedType" xml:space="preserve">
+    <value>{0}: this file type is not allowed.</value>
+    <comment>Announced when a file has a type that is not allowed. {0} is the file name.</comment>
+  </data>
+  <data name="FileRejectedMany" xml:space="preserve">
+    <value>{0}: too many files selected.</value>
+    <comment>Announced when a selection has too many files. {0} is the file name.</comment>
+  </data>
+  <data name="ImagePreviewAlt" xml:space="preserve">
+    <value>Preview of {0}</value>
+    <comment>The alt text of the preview of an image. {0} is the file name.</comment>
+  </data>
+  <data name="ImageRemove" xml:space="preserve">
+    <value>Remove</value>
+    <comment>The button that removes the selected image.</comment>
+  </data>
+  <data name="ImageRemoveLabel" xml:space="preserve">
+    <value>Remove {0}</value>
+    <comment>The accessible name of the remove button of an image. {0} is the file name.</comment>
+  </data>
+  <data name="FormSave" xml:space="preserve">
+    <value>Save</value>
+    <comment>The default text of the primary button of a form.</comment>
+  </data>
+  <data name="FormCancel" xml:space="preserve">
+    <value>Cancel</value>
+    <comment>The default text of the cancel button of a form.</comment>
+  </data>
+  <data name="FormBusy" xml:space="preserve">
+    <value>Working</value>
+    <comment>The accessible name of the spinner in the primary button of a form while it works.</comment>
+  </data>
 </root>

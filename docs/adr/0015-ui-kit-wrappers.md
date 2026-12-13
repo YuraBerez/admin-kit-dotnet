@@ -58,3 +58,19 @@ contract (ADR-0009), so the shape of these wrappers is hard to change after the 
 - The error view never shows exception text. Support finds the cause from the reference ID in the log.
 
 See [ui-kit.md](../ui-kit.md) for the usage and the button rules.
+
+## Addendum: form kit
+
+`AdminFormSection`, `AdminFormActions`, `AdminFileInput`, `AdminImagePicker` and `AdminDateField`
+follow the same rules: no MudBlazor type and no `IBrowserFile` in a public member, text from
+`AdminKitStrings.resx` with a parameter that overrides it, `aria-*` built in.
+
+- `AdminSelectedFile` and `AdminFileRejection` are public so a host can handle a selection. A file
+  can only be read through `AdminSelectedFile.OpenAsync`, which applies `MaxFileSize` again. The
+  type check is a filter for the admin; the host checks the file signature (see `docs/ui-kit.md`).
+- The image preview is a server-side `data:` URL, limited to 1 MiB for each file. The alternative,
+  an object URL made in the browser, needs `blob:` in `img-src` and a script under the shell nonce.
+  That is a CSP change for a small gain, so it is not done. Reopen it if the memory of the circuit
+  becomes a problem.
+- `AdminDateField` is public from the start (the sample page uses it). `AdminButton` accepts extra
+  attributes, so a bar can link its button to a reason text with `aria-describedby`.

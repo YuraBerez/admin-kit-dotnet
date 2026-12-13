@@ -27,3 +27,11 @@
 ## Plan deviations (resolved in the review)
 
 Preview stays a server `data:` URL with a 1 MiB limit; no object URL, no script, no CSP change. `MaxFileSize` is enforced in `OpenAsync` as well. Docs state that the host verifies the file signature.
+
+## Plan deviations (implementation)
+
+- `OnFiles` runs once for each selection, also with an empty list, so a host can finish a batch of rejections. `OnRejected` runs first.
+- Public additions that the plan did not list: `AdminFileInput.Reset()`, `AdminFileInput.ShowResult`, `AdminFileRejectionReason` (the enum behind `Reason`), `AdminButton.AdditionalAttributes` (for `aria-describedby`).
+- `AdminImagePicker` checks the first bytes (PNG, JPEG, WebP) before it shows a preview, as the review asked.
+- The FeatureFlags pages only lose their inline styles; they have no form that needs `AdminFormSection`. The `Style=` attribute of MudBlazor components was removed too, not only `style=`.
+- The `FilesPage` upload service takes a synchronous opener, so the page calls `OpenAsync` through a small wait on an already completed task.
