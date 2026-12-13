@@ -12,25 +12,63 @@
 @inject AdminPermissionsChanged Changes
 @inject AdminAuthorization Access
 @inject AdminModuleStrings ModuleText
+@inject Microsoft.Extensions.Localization.IStringLocalizer<AdminKitStrings> L
 @* The menu from the internal registry, without the entries whose page the admin may not open
    (convenience only: the page checks again). It filters again after a committed role change.
    Not a contract. *@
-<MudNavMenu Class="adminkit-nav">
-  @foreach (var group in _groups)
+<div class="adminkit-nav-filter">
+  <MudTextField T="string" @bind-Value="Filter" Immediate="true" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true"
+                Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Outlined.Search" Placeholder="@L["MenuFilterPlaceholder"]"
+                UserAttributes="@(new Dictionary<string, object> { ["aria-label"] = L["MenuFilterLabel"].Value })" />
+</div>
+<MudNavMenu Class="adminkit-nav" aria-label="@L["MenuLabel"]">
+  @foreach (var entry in Shown)
   {
-    if (group.Title is null)
+    if (entry.Group.Title is null)
     {
-      @Links(group.Items)
+      @Links(entry.Items)
     }
     else
     {
-      <MudNavGroup Title="@Text(group.Title, group.Strings)" Icon="@group.Icon" Expanded="true">@Links(group.Items)</MudNavGroup>
+      <div class="adminkit-nav-group" role="group" aria-labelledby="adminkit-nav-group-@entry.Index">
+        <div class="adminkit-nav-group-title" id="adminkit-nav-group-@entry.Index">@Text(entry.Group.Title, entry.Group.Strings)</div>
+        @Links(entry.Items)
+      </div>
     }
+  }
+  @if (Shown.Count == 0)
+  {
+    <p class="adminkit-nav-empty">@L["MenuFilterEmpty"]</p>
   }
 </MudNavMenu>
 
 @code {
+    // The icon of an entry that has none, so the text of every entry starts at the same place.
+    private const string DefaultIcon = Icons.Material.Outlined.Article;
+
     private IReadOnlyList<AdminMenuGroup> _groups = [];
+
+    private List<(AdminMenuGroup Group, IReadOnlyList<AdminMenuItem> Items, int Index)> Shown =>
+        _groups.Select((g, i) => (Group: g, Items: Matching(g), Index: i)).Where(g => g.Items.Count > 0).ToList();
+
+    private string? Filter { get; set; }
+
+    // The entries to show: all of them, or the ones whose title (or whose group title) has the filter text.
+    private IReadOnlyList<AdminMenuItem> Matching(AdminMenuGroup group)
+    {
+        if (string.IsNullOrWhiteSpace(Filter))
+        {
+            return group.Items;
+        }
+
+        var text = Filter.Trim();
+        if (group.Title is not null && Text(group.Title, group.Strings).Contains(text, StringComparison.CurrentCultureIgnoreCase))
+        {
+            return group.Items;
+        }
+
+        return group.Items.Where(i => Text(i.Title, i.Strings).Contains(text, StringComparison.CurrentCultureIgnoreCase)).ToList();
+    }
 
     /// <summary>Stops the filter after role changes.</summary>
     public void Dispose() => Changes.Changed -= OnPermissionsChanged;
@@ -81,7 +119,7 @@
     {
         foreach (var item in items)
         {
-            <MudNavLink Href="@item.Href" Icon="@item.Icon" Match="@(item.Href.Length == 0 ? NavLinkMatch.All : NavLinkMatch.Prefix)">@Text(item.Title, item.Strings)</MudNavLink>
+            <MudNavLink Href="@item.Href" Icon="@(item.Icon ?? DefaultIcon)" Match="@(item.Href.Length == 0 ? NavLinkMatch.All : NavLinkMatch.Prefix)">@Text(item.Title, item.Strings)</MudNavLink>
         }
     };
 }

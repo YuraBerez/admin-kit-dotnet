@@ -59,3 +59,11 @@ only when `OnRetry` has a delegate.
 page shows the error view with the correlation ID, a "Try again" button that shows the page again,
 and a link to the dashboard. The exception is in the log with the same ID. A denied action
 (`AdminForbiddenException`) keeps its own message.
+
+## Menu and layout
+
+Every menu entry has an icon; an entry that gives none gets a default one. A group title is a plain
+label (all groups stay open). The filter field at the top of the menu (Ctrl+K) matches entry and group
+titles. Under 960 px the drawer is an overlay that starts closed and closes after a click on an entry;
+under 600 px the sign-out link is in the drawer. The first link of each page is "Skip to content".
+The 404 and access-denied pages have a "Go to the dashboard" button.

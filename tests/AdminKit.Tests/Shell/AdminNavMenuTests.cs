@@ -36,7 +36,7 @@ public sealed class AdminNavMenuTests : ShellTestContext
         var menu = Render<AdminNavMenu>();
 
         Assert.Equal(["a", "b", "y", "z", "x"], menu.FindAll("a.mud-nav-link").Select(a => a.GetAttribute("href")));
-        Assert.Equal(["Group one", "Group two"], menu.FindAll(".mud-nav-group > button").Select(g => g.TextContent.Trim()));
+        Assert.Equal(["Group one", "Group two"], menu.FindAll(".adminkit-nav-group-title").Select(g => g.TextContent.Trim()));
     }
 
     [Fact]
@@ -54,7 +54,7 @@ public sealed class AdminNavMenuTests : ShellTestContext
         var menu = Render<AdminNavMenu>();
 
         Assert.Equal(["t/read"], menu.FindAll("a.mud-nav-link").Select(a => a.GetAttribute("href")));
-        Assert.Equal(["Data"], menu.FindAll(".mud-nav-group > button").Select(g => g.TextContent.Trim()));
+        Assert.Equal(["Data"], menu.FindAll(".adminkit-nav-group-title").Select(g => g.TextContent.Trim()));
     }
 
     [Fact]
@@ -65,7 +65,7 @@ public sealed class AdminNavMenuTests : ShellTestContext
         var menu = Render<AdminNavMenu>();
 
         Assert.Equal(["", "admins", "roles", "audit"], menu.FindAll("a.mud-nav-link").Select(a => a.GetAttribute("href")));
-        Assert.Equal("Administration", menu.Find(".mud-nav-group > button").TextContent.Trim());
+        Assert.Equal("Administration", menu.Find(".adminkit-nav-group-title").TextContent.Trim());
         Assert.Equal(["Admins", "Roles", "Audit log"], menu.FindAll("a.mud-nav-link").Skip(1).Select(a => a.TextContent.Trim()));
 
         Grants.Clear(_admin);
@@ -100,7 +100,7 @@ public sealed class AdminNavMenuTests : ShellTestContext
         var menu = Render<AdminNavMenu>();
 
         Assert.Equal(["", "shop/orders", "shop"], menu.FindAll("a.mud-nav-link").Select(a => a.GetAttribute("href")));
-        Assert.Equal(["Shop"], menu.FindAll(".mud-nav-group > button").Select(g => g.TextContent.Trim()));
+        Assert.Equal(["Shop"], menu.FindAll(".adminkit-nav-group-title").Select(g => g.TextContent.Trim()));
     }
 
     [Fact]
@@ -113,7 +113,7 @@ public sealed class AdminNavMenuTests : ShellTestContext
 
         var menu = Render<AdminNavMenu>();
 
-        Assert.Equal(["Administration"], menu.FindAll(".mud-nav-group > button").Select(g => g.TextContent.Trim()));
+        Assert.Equal(["Administration"], menu.FindAll(".adminkit-nav-group-title").Select(g => g.TextContent.Trim()));
         Assert.Contains("NoSuchKey", menu.FindAll("a.mud-nav-link").Select(a => a.TextContent.Trim()));
     }
 }
