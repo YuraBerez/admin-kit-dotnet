@@ -15,6 +15,11 @@ All notable changes are listed here. The format follows
   (admin names cached 60 s, user names only for a caller who holds `users.<key>.read`, never cached) and
   `AdminFormat` (dates in the dashboard time zone, numbers and sizes in the circuit culture). **In a
   multi-instance host a renamed admin shows the old name on the other instances for up to 60 seconds.**
+- Dashboard layout of one admin (ADR-0017, `docs/dashboard.md`): a "Customize" button opens an edit mode
+  where the admin shows or hides each widget and moves it up or down, then saves, cancels or resets to
+  the default layout. The layout is personal, is not in the audit log and never adds a widget that the
+  host disabled or that the admin may not see. New table `dashboard_layout` (one migration for each
+  provider). No public API.
 - Form kit (ADR-0015 addendum, `docs/ui-kit.md`): `AdminFormSection` (title, help, one or two columns,
   footer), `AdminFormActions` (primary and cancel buttons, `Busy`, `DisabledReason` linked with
   `aria-describedby`, optional sticky bar), `AdminFileInput` (drop zone over a native input, limits for

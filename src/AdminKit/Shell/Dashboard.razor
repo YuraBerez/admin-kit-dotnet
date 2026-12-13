@@ -2,6 +2,7 @@
 @using System.ComponentModel
 @using AdminKit.Authorization
 @using AdminKit.Components
+@using AdminKit.Data
 @using AdminKit.Modules
 @using AdminKit.Roles
 @using Microsoft.AspNetCore.Components
@@ -19,13 +20,50 @@
 @inject AdminPermissionsChanged Changes
 @inject IOptions<AdminKitOptions> Options
 @inject AdminDashboardTimeZone Zone
+@inject IAdminDashboardPreferences Preferences
+@inject AdminConfirmDialog Confirm
 @inject IServiceProvider Services
 @* The start page with the widgets of the modules that the admin may see (a widget without its
    permission is not rendered at all), each in its own error boundary. Not a contract. *@
 <AdminPage Title="@L["Dashboard"]" Subtitle="@L["DashboardSubtitle"]">
-  @if (_widgets.Count == 0)
+  <Actions>
+    @if (!_editing && _allowed.Count > 0)
+    {
+      <AdminButton Kind="AdminButtonKind.Secondary" Icon="@Icons.Material.Filled.Tune" OnClick="StartEdit"><span class="adminkit-customize">@L["DashboardCustomize"]</span></AdminButton>
+    }
+  </Actions>
+  <ChildContent>
+  @if (_editing)
   {
-    <MudText Typo="Typo.body1" Class="adminkit-empty">@L["DashboardEmpty"]</MudText>
+    <section class="adminkit-layout-editor" aria-label="@L["DashboardCustomize"]">
+      <MudText Typo="Typo.body2" Class="adminkit-layout-help">@L["DashboardCustomizeHelp"]</MudText>
+      <ul class="adminkit-layout-list">
+        @foreach (var entry in _draft)
+        {
+          @Row(entry)
+        }
+      </ul>
+      <p class="adminkit-visually-hidden" role="status" aria-live="polite">@_announcement</p>
+      <div class="adminkit-layout-actions">
+        <AdminButton Kind="AdminButtonKind.Primary" Disabled="_busy" OnClick="SaveAsync"><span class="adminkit-layout-save">@L["Save"]</span></AdminButton>
+        <AdminButton Kind="AdminButtonKind.Secondary" Disabled="_busy" OnClick="CancelEdit"><span class="adminkit-layout-cancel">@L["Cancel"]</span></AdminButton>
+        <AdminButton Kind="AdminButtonKind.Quiet" Disabled="_busy" OnClick="ResetAsync"><span class="adminkit-layout-reset">@L["DashboardReset"]</span></AdminButton>
+      </div>
+    </section>
+  }
+  else if (_widgets.Count == 0)
+  {
+    <MudText Typo="Typo.body1" Class="adminkit-empty">
+      @if (_allowed.Count > 0)
+      {
+        @L["DashboardAllHidden"]
+        <AdminButton Kind="AdminButtonKind.Quiet" OnClick="StartEdit"><span class="adminkit-restore">@L["DashboardRestore"]</span></AdminButton>
+      }
+      else
+      {
+        @L["DashboardEmpty"]
+      }
+    </MudText>
   }
   else
   {
@@ -45,11 +83,20 @@
     </MudGrid>
   }
   <MudText Typo="Typo.caption" Class="adminkit-version">@L["Version", AdminKitInfo.Version]</MudText>
+  </ChildContent>
 </AdminPage>
 
 @code {
     private IReadOnlyList<AdminDashboardItem> _widgets = [];
+    private IReadOnlyList<AdminDashboardItem> _allowed = [];
+    private IReadOnlyList<AdminDashboardPreference> _rows = [];
     private Dictionary<string, AdminWidgetContext> _contexts = [];
+    private readonly Dictionary<string, MudIconButton> _buttons = new(StringComparer.Ordinal);
+    private List<(AdminDashboardItem Item, bool Hidden)> _draft = [];
+    private bool _editing;
+    private bool _busy;
+    private string _announcement = string.Empty;
+    private string? _focus;
 
     /// <summary>Stops the filter after role changes.</summary>
     public void Dispose() => Changes.Changed -= OnPermissionsChanged;
@@ -58,6 +105,7 @@
     protected override async Task OnInitializedAsync()
     {
         Changes.Changed += OnPermissionsChanged;
+        _rows = await Preferences.LoadAsync();
         await FilterAsync();
     }
 
@@ -101,8 +149,125 @@
             }
         }
 
-        _widgets = visible;
-        _contexts = visible.ToDictionary(i => i.Entry.Id, i => new AdminWidgetContext(i.Entry.Id, Zone.Zone, i.Parameters), StringComparer.Ordinal);
+        _allowed = visible;
+        Apply();
+    }
+
+    // The admin layer on the widgets that the host left enabled and the admin may see (ADR-0017).
+    private void Apply()
+    {
+        _widgets = AdminDashboardLayout.Merge(_allowed, _rows);
+        _contexts = _widgets.ToDictionary(i => i.Entry.Id, i => new AdminWidgetContext(i.Entry.Id, Zone.Zone, i.Parameters), StringComparer.Ordinal);
+    }
+
+    private RenderFragment Row((AdminDashboardItem Item, bool Hidden) entry)
+    {
+        var index = _draft.IndexOf(entry);
+        var id = entry.Item.Entry.Id;
+        var upKey = id + "/up";
+        var downKey = id + "/down";
+        var title = ModuleText.Text(entry.Item.Entry.Widget.Title, entry.Item.Entry.Module.Strings);
+        return @<li class="adminkit-layout-item @(entry.Hidden ? "adminkit-layout-hidden" : "")" data-adminkit-layout-item="@id" @key="id">
+            <span class="adminkit-layout-title">@title</span>
+            @if (entry.Hidden)
+            {
+              <span class="adminkit-layout-state">@L["DashboardHiddenState"]</span>
+            }
+            <span class="adminkit-layout-buttons">
+              <MudIconButton Icon="@Icons.Material.Filled.ArrowUpward" Size="Size.Small" Disabled="@(index == 0)" aria-label="@L["DashboardMoveUp", title]" Class="adminkit-layout-up" OnClick="() => Move(index, -1)" @ref="_buttons[upKey]" />
+              <MudIconButton Icon="@Icons.Material.Filled.ArrowDownward" Size="Size.Small" Disabled="@(index == _draft.Count - 1)" aria-label="@L["DashboardMoveDown", title]" Class="adminkit-layout-down" OnClick="() => Move(index, 1)" @ref="_buttons[downKey]" />
+              <MudIconButton Icon="@(entry.Hidden ? Icons.Material.Filled.Visibility : Icons.Material.Filled.VisibilityOff)" Size="Size.Small" aria-label="@(entry.Hidden ? L["DashboardShowWidget", title] : L["DashboardHideWidget", title])" Class="adminkit-layout-toggle" OnClick="() => Toggle(index)" />
+            </span>
+          </li>;
+    }
+
+    private void StartEdit()
+    {
+        _draft = AdminDashboardLayout.Order(_allowed, _rows);
+        _announcement = string.Empty;
+        _editing = true;
+    }
+
+    private void CancelEdit() => _editing = false;
+
+    private void Toggle(int index)
+    {
+        var hidden = !_draft[index].Hidden;
+        _draft[index] = (_draft[index].Item, hidden);
+        var title = ModuleText.Text(_draft[index].Item.Entry.Widget.Title, _draft[index].Item.Entry.Module.Strings);
+        _announcement = hidden ? L["DashboardHidden", title] : L["DashboardShown", title];
+    }
+
+    private void Move(int index, int step)
+    {
+        var target = index + step;
+        if (target < 0 || target >= _draft.Count)
+        {
+            return;
+        }
+
+        (_draft[index], _draft[target]) = (_draft[target], _draft[index]);
+        _announcement = L["DashboardMoved", target + 1, _draft.Count];
+
+        // The focus stays on the moved item: the same button, or the other one at the end of the list.
+        var kind = step < 0 ? (target == 0 ? "down" : "up") : (target == _draft.Count - 1 ? "up" : "down");
+        _focus = _draft[target].Item.Entry.Id + "/" + kind;
+    }
+
+    /// <inheritdoc />
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_focus is { } key)
+        {
+            _focus = null;
+            if (_buttons.TryGetValue(key, out var button))
+            {
+                await button.FocusAsync();
+            }
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        _busy = true;
+        try
+        {
+            await Preferences.SaveAsync([.. _draft.Select(d => (d.Item.Entry.Id, d.Hidden))]);
+            // The rows come from the saved draft: a second read would hide a failure behind the host layout.
+            var saved = _draft.Select(d => d.Item.Entry.Id).ToHashSet(StringComparer.Ordinal);
+            _rows =
+            [
+                .. _rows.Where(r => !saved.Contains(r.WidgetId)),
+                .. _draft.Select((d, i) => new AdminDashboardPreference { WidgetId = d.Item.Entry.Id, Hidden = d.Hidden, Position = i }),
+            ];
+            Apply();
+            _editing = false;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task ResetAsync()
+    {
+        if (!await Confirm.ConfirmAsync(L["DashboardReset"], L["DashboardResetConfirm"], L["DashboardResetConfirmButton"], destructive: true))
+        {
+            return;
+        }
+
+        _busy = true;
+        try
+        {
+            await Preferences.ResetAsync();
+            _rows = [];
+            Apply();
+            _editing = false;
+        }
+        finally
+        {
+            _busy = false;
+        }
     }
 
     private void OnPermissionsChanged(object? sender, AdminRoleEvent change) => _ = InvokeAsync(async () =>

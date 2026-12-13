@@ -124,6 +124,7 @@ public static class AdminKitServiceCollectionExtensions
         services.TryAddScoped<IAdminActorResolver, AdminActorResolver>();
         services.AddScoped<AdminActorLookup>();
         services.AddScoped<AdminActorDirectory>();
+        services.AddScoped<IAdminDashboardPreferences, AdminDashboardPreferences>();
         services.AddScoped<AdminHealthReader>();
         services.AddScoped<AdminActionRunner>();
         services.AddScoped(sp => new AdminToast(sp.GetRequiredService<MudBlazor.ISnackbar>(), sp.GetRequiredService<IStringLocalizer<AdminKitStrings>>()));
