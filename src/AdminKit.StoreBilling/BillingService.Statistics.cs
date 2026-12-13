@@ -37,18 +37,10 @@ internal sealed partial class BillingService
     /// <summary>The permission check of a widget. A widget calls it before it reads its cache.</summary>
     public Task EnsureReadAsync(CancellationToken cancellationToken) => access.EnsurePermissionAsync(BillingPermissions.Read, cancellationToken);
 
-    /// <summary>True when the host's store gives the statistics queries. It creates a scope and builds the store, and reads no data.</summary>
+    /// <summary>True when the host's store gives the statistics queries. The dashboard passes one scope for the whole load, so the store is built once. It reads no data.</summary>
     public static bool StatisticsAvailable(IServiceProvider provider)
     {
-        try
-        {
-            using var scope = provider.GetRequiredService<IServiceScopeFactory>().CreateScope();
-            return scope.ServiceProvider.GetService<ISubscriptionStatisticsQueries>() is not null;
-        }
-        catch (InvalidOperationException)
-        {
-            return false;
-        }
+        return provider.GetService<ISubscriptionStatisticsQueries>() is not null;
     }
 
     /// <summary>Active subscriptions now by store, and the trend of the last days (<c>billing.read</c>).</summary>

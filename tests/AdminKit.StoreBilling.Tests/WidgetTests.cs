@@ -252,7 +252,7 @@ public sealed class WidgetTests : BunitContext
         var without = new ServiceCollection().AddScoped<ISubscriptionStatisticsQueries>(_ => null!).BuildServiceProvider();
         var missing = new ServiceCollection().BuildServiceProvider();
 
-        Assert.True(BillingService.StatisticsAvailable(with.CreateScope().ServiceProvider));
+        Assert.True(BillingService.StatisticsAvailable(with));
         Assert.False(BillingService.StatisticsAvailable(without));
         Assert.False(BillingService.StatisticsAvailable(missing));
     }

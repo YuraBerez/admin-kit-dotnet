@@ -108,7 +108,8 @@ o.Dashboard.Widget("system.health", w => { w.Width = AdminWidgetWidth.Full; w.Or
 A module registers an `IAdminWidgetAvailability` (a singleton) to hide one of its widgets when the host
 cannot supply the data, for example when a service that the widget needs is not registered. The dashboard
 asks it after the permission check, each time it builds the list of widgets, so it must be fast and must
-not read a database:
+not read a database. It gets one scope for the whole load, so a scoped service is built once. A check that
+throws hides the widget and the dashboard logs the error. `system.health` uses the same mechanism:
 
 ```csharp
 builder.Services.AddSingleton<IAdminWidgetAvailability>(new MyAvailability("orders.open-orders"));
@@ -120,7 +121,7 @@ internal sealed class MyAvailability(string widgetId) : IAdminWidgetAvailability
 }
 ```
 
-A widget with no availability is always shown. A hidden widget is not created.
+A widget with no availability is always shown. AdminKit registers one for `system.health` (hidden without `HealthCheckService`). A hidden widget is not created.
 
 ## Add your own widget
 

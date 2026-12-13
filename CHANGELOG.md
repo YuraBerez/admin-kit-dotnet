@@ -15,9 +15,10 @@ All notable changes are listed here. The format follows
   dead-letter page, with `UseDeadLetters`). They need `billing.read`, count production purchases with a
   checkbox for sandbox, use `Dashboard.TimeZone` for days, say that the metrics start at the StoreBilling
   1.1.0 upgrade, and are hidden when the store does not implement `ISubscriptionStatisticsQueries`.
-  **Requirement:** `AdminKit.StoreBilling` now needs `StoreBilling.Entitlements` 1.1.0 or later (the range
+  **Breaking:** `AdminKit.StoreBilling` now needs `StoreBilling.Entitlements` 1.1.0 or later (the range
   is `[1.1.0, 2.0.0)`, a manual change under ADR-0008). A host on 0.3.x or 1.0.x must upgrade StoreBilling first.
-- `IAdminWidgetAvailability`: a module hides one of its dashboard widgets when the host cannot supply its data.
+- `IAdminWidgetAvailability`: a module hides one of its dashboard widgets when the host cannot supply its data
+  (the health widget uses it too). A check that throws hides the widget and is logged.
 - Form kit (ADR-0015 addendum, `docs/ui-kit.md`): `AdminFormSection` (title, help, one or two columns,
   footer), `AdminFormActions` (primary and cancel buttons, `Busy`, `DisabledReason` linked with
   `aria-describedby`, optional sticky bar), `AdminFileInput` (drop zone over a native input, limits for

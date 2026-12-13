@@ -178,9 +178,19 @@ public sealed class SystemHealthWidgetTests : ShellTestContext
     [Fact]
     public void The_dashboard_hides_the_widget_when_the_host_has_no_health_checks()
     {
+        Services.AddSingleton<IAdminWidgetAvailability>(new AdminHealthAvailability("system.health"));
         Assert.False(AdminHealthReader.IsAvailable(Services));
 
         Assert.Empty(Render<Dashboard>().FindAll("[data-adminkit-widget]"));
+    }
+
+    [Fact]
+    public void The_health_widget_is_hidden_through_the_availability_mechanism()
+    {
+        var availability = new AdminHealthAvailability("system.health");
+
+        Assert.Equal("system.health", availability.WidgetId);
+        Assert.False(availability.IsAvailable(Services));
     }
 
     [Fact]
