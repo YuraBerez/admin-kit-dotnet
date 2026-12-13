@@ -1701,6 +1701,14 @@
     <value>Moved to position {0} of {1}</value>
     <comment>Announced to a screen reader after a widget moved; {0} is the new position, {1} the number of widgets.</comment>
   </data>
+  <data name="DashboardHidden" xml:space="preserve">
+    <value>{0} hidden</value>
+    <comment>Announced to a screen reader after a widget was hidden; {0} is the widget title.</comment>
+  </data>
+  <data name="DashboardShown" xml:space="preserve">
+    <value>{0} shown</value>
+    <comment>Announced to a screen reader after a widget was shown again; {0} is the widget title.</comment>
+  </data>
   <data name="DashboardReset" xml:space="preserve">
     <value>Reset to default</value>
     <comment>The button that deletes the own dashboard layout of the admin.</comment>

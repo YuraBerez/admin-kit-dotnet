@@ -4,6 +4,7 @@ using AdminKit.Tests.Authorization;
 using AdminKit.Tests.Modules;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using MudBlazor;
 
 namespace AdminKit.Tests.Shell;
 
@@ -85,15 +86,44 @@ public sealed class DashboardLayoutEditTests : ShellTestContext
     public void Reset_asks_first_and_then_deletes_the_rows()
     {
         Preferences.Rows.Add(new AdminDashboardPreference { WidgetId = "test.0", Hidden = true });
+        var provider = Render<MudDialogProvider>();
         var dashboard = Render<Dashboard>();
         dashboard.Find(".adminkit-customize").Click();
 
         dashboard.Find(".adminkit-layout-reset").Click();
+        provider.WaitForAssertion(() => Assert.Contains("Delete your layout", provider.Markup, StringComparison.Ordinal));
         Assert.NotEmpty(Preferences.Rows);
-        dashboard.Find(".adminkit-layout-reset-confirm").Click();
+        provider.WaitForAssertion(() => provider.Find(".adminkit-button-danger").Click());
 
         dashboard.WaitForAssertion(() => Assert.Equal(2, dashboard.FindAll("[data-adminkit-widget]").Count));
         Assert.Empty(Preferences.Rows);
+    }
+
+    [Fact]
+    public void Cancelling_the_reset_keeps_the_rows_and_the_edit_mode()
+    {
+        Preferences.Rows.Add(new AdminDashboardPreference { WidgetId = "test.0", Hidden = true });
+        var provider = Render<MudDialogProvider>();
+        var dashboard = Render<Dashboard>();
+        dashboard.Find(".adminkit-customize").Click();
+
+        dashboard.Find(".adminkit-layout-reset").Click();
+        provider.WaitForAssertion(() => provider.Find(".adminkit-button-quiet").Click());
+
+        Assert.NotEmpty(Preferences.Rows);
+        Assert.NotEmpty(dashboard.FindAll("[data-adminkit-layout-item]"));
+    }
+
+    [Fact]
+    public void Hide_and_show_are_announced()
+    {
+        var dashboard = Render<Dashboard>();
+        dashboard.Find(".adminkit-customize").Click();
+
+        dashboard.FindAll(".adminkit-layout-toggle")[0].Click();
+        Assert.Equal("Stock hidden", dashboard.Find("[role=status]").TextContent.Trim());
+        dashboard.FindAll(".adminkit-layout-toggle")[0].Click();
+        Assert.Equal("Stock shown", dashboard.Find("[role=status]").TextContent.Trim());
     }
 
     [Fact]

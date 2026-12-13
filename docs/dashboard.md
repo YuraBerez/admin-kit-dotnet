@@ -25,7 +25,7 @@ adds widgets and builds them from the shared tiles. The decision is in
 Each admin can change the dashboard for themselves. The **Customize** button opens an edit mode
 with a list of the widgets that the admin may see. The buttons next to each widget show or hide it
 and move it up or down. **Save** stores the layout, **Cancel** drops the changes and **Reset to
-default** deletes the layout of the admin. The decision is in
+default** deletes the layout of the admin, after a confirm dialog. The decision is in
 [ADR-0017](adr/0017-dashboard-admin-layout.md).
 
 - The host options stay the base layer. A widget that the host disabled never shows, and the admin

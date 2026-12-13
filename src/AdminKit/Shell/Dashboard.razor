@@ -21,6 +21,7 @@
 @inject IOptions<AdminKitOptions> Options
 @inject AdminDashboardTimeZone Zone
 @inject IAdminDashboardPreferences Preferences
+@inject AdminConfirmDialog Confirm
 @* The start page with the widgets of the modules that the admin may see (a widget without its
    permission is not rendered at all), each in its own error boundary. Not a contract. *@
 <AdminPage Title="@L["Dashboard"]" Subtitle="@L["DashboardSubtitle"]">
@@ -42,18 +43,10 @@
         }
       </ul>
       <p class="adminkit-visually-hidden" role="status" aria-live="polite">@_announcement</p>
-      @if (_confirmReset)
-      {
-        <div class="adminkit-layout-confirm" role="alert">
-          <MudText Typo="Typo.body2">@L["DashboardResetConfirm"]</MudText>
-          <AdminButton Kind="AdminButtonKind.Danger" OnClick="ResetAsync"><span class="adminkit-layout-reset-confirm">@L["DashboardResetConfirmButton"]</span></AdminButton>
-          <AdminButton Kind="AdminButtonKind.Secondary" OnClick="CancelReset">@L["Cancel"]</AdminButton>
-        </div>
-      }
       <div class="adminkit-layout-actions">
         <AdminButton Kind="AdminButtonKind.Primary" Disabled="_busy" OnClick="SaveAsync"><span class="adminkit-layout-save">@L["Save"]</span></AdminButton>
         <AdminButton Kind="AdminButtonKind.Secondary" Disabled="_busy" OnClick="CancelEdit"><span class="adminkit-layout-cancel">@L["Cancel"]</span></AdminButton>
-        <AdminButton Kind="AdminButtonKind.Quiet" Disabled="_busy" OnClick="AskReset"><span class="adminkit-layout-reset">@L["DashboardReset"]</span></AdminButton>
+        <AdminButton Kind="AdminButtonKind.Quiet" Disabled="_busy" OnClick="ResetAsync"><span class="adminkit-layout-reset">@L["DashboardReset"]</span></AdminButton>
       </div>
     </section>
   }
@@ -101,7 +94,6 @@
     private List<(AdminDashboardItem Item, bool Hidden)> _draft = [];
     private bool _editing;
     private bool _busy;
-    private bool _confirmReset;
     private string _announcement = string.Empty;
     private string? _focus;
 
@@ -185,7 +177,6 @@
     private void StartEdit()
     {
         _draft = AdminDashboardLayout.Order(_allowed, _rows);
-        _confirmReset = false;
         _announcement = string.Empty;
         _editing = true;
     }
@@ -194,7 +185,10 @@
 
     private void Toggle(int index)
     {
-        _draft[index] = (_draft[index].Item, !_draft[index].Hidden);
+        var hidden = !_draft[index].Hidden;
+        _draft[index] = (_draft[index].Item, hidden);
+        var title = ModuleText.Text(_draft[index].Item.Entry.Widget.Title, _draft[index].Item.Entry.Module.Strings);
+        _announcement = hidden ? L["DashboardHidden", title] : L["DashboardShown", title];
     }
 
     private void Move(int index, int step)
@@ -232,7 +226,13 @@
         try
         {
             await Preferences.SaveAsync([.. _draft.Select(d => (d.Item.Entry.Id, d.Hidden))]);
-            _rows = await Preferences.LoadAsync();
+            // The rows come from the saved draft: a second read would hide a failure behind the host layout.
+            var saved = _draft.Select(d => d.Item.Entry.Id).ToHashSet(StringComparer.Ordinal);
+            _rows =
+            [
+                .. _rows.Where(r => !saved.Contains(r.WidgetId)),
+                .. _draft.Select((d, i) => new AdminDashboardPreference { WidgetId = d.Item.Entry.Id, Hidden = d.Hidden, Position = i }),
+            ];
             Apply();
             _editing = false;
         }
@@ -242,19 +242,19 @@
         }
     }
 
-    private void AskReset() => _confirmReset = true;
-
-    private void CancelReset() => _confirmReset = false;
-
     private async Task ResetAsync()
     {
+        if (!await Confirm.ConfirmAsync(L["DashboardReset"], L["DashboardResetConfirm"], L["DashboardResetConfirmButton"], destructive: true))
+        {
+            return;
+        }
+
         _busy = true;
         try
         {
             await Preferences.ResetAsync();
             _rows = [];
             Apply();
-            _confirmReset = false;
             _editing = false;
         }
         finally

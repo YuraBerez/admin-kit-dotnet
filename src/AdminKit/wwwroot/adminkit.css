@@ -919,8 +919,7 @@
 }
 
 .adminkit-layout-buttons,
-.adminkit-layout-actions,
-.adminkit-layout-confirm {
+.adminkit-layout-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;

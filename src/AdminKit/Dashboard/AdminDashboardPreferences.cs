@@ -32,9 +32,14 @@ internal sealed partial class AdminDashboardPreferences(
 {
     public async Task<IReadOnlyList<AdminDashboardPreference>> LoadAsync(CancellationToken cancellationToken = default)
     {
+        // An actor that is no admin has no layout. This is no read failure, so it stays out of the try.
+        if (TryAdminId() is not { } adminId)
+        {
+            return [];
+        }
+
         try
         {
-            var adminId = AdminId();
             var db = await contexts.CreateAsync(cancellationToken).ConfigureAwait(false);
             await using (db.ConfigureAwait(false))
             {
@@ -107,7 +112,7 @@ internal sealed partial class AdminDashboardPreferences(
     }
 
     // The ID comes from the context of the request, never from the UI.
-    private Guid AdminId() => context.Actor.Kind == AdminActorKind.Admin && Guid.TryParse(context.Actor.Id, out var id)
-        ? id
-        : throw new InvalidOperationException("The dashboard layout belongs to a signed-in admin.");
+    private Guid? TryAdminId() => context.Actor.Kind == AdminActorKind.Admin && Guid.TryParse(context.Actor.Id, out var id) ? id : null;
+
+    private Guid AdminId() => TryAdminId() ?? throw new InvalidOperationException("The dashboard layout belongs to a signed-in admin.");
 }
