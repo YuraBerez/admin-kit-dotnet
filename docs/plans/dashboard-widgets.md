@@ -1,5 +1,4 @@
 ## Implementation plan
-
 Issue #47 (epic #46). Needs ADR-0015 (the widget key and options are hard to reverse). #58 merges
 first: reuse its `AdminStateView` (loading, error, empty). Builds on `AddDashboardWidget`, `AdminWidgetEntry`, `Dashboard.razor`.
 
