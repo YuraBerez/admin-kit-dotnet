@@ -8,3 +8,14 @@ document.addEventListener('keydown', (event) => {
     }
   }
 });
+
+// The skip link moves focus to the main area. The page has <base href>, so a plain "#adminkit-main"
+// link would navigate to the admin root; the click is handled here and the href stays as a fallback.
+document.addEventListener('click', (event) => {
+  const link = event.target instanceof Element ? event.target.closest('.adminkit-skip-link') : null;
+  const main = document.getElementById('adminkit-main');
+  if (link && main) {
+    event.preventDefault();
+    main.focus();
+  }
+});

@@ -140,6 +140,12 @@ public sealed class ShellNavigationStyleTests(PostgresFixture postgres) : IClass
 
         if (!phone)
         {
+            await page.EvaluateAsync("() => document.activeElement?.blur()");
+            if (await page.EvaluateAsync<bool>("() => document.activeElement?.closest('.adminkit-nav-filter') != null"))
+            {
+                problems.Add($"{where}: the filter still has focus before Ctrl+K");
+            }
+
             await page.Keyboard.PressAsync("Control+k");
             if (!await page.EvaluateAsync<bool>("() => document.activeElement?.closest('.adminkit-nav-filter') !== null"))
             {
@@ -151,6 +157,16 @@ public sealed class ShellNavigationStyleTests(PostgresFixture postgres) : IClass
             if (!await page.EvaluateAsync<bool>("() => document.activeElement?.classList.contains('adminkit-skip-link') === true"))
             {
                 problems.Add($"{where}: the skip link is not the first stop of the Tab key");
+            }
+
+            // On a page that is not the dashboard the skip link must stay on the page (<base href>).
+            await OpenAsync(page, page.Url.Replace("/admin/", "/admin/sample/ui-kit"));
+            var before = page.Url;
+            await page.Keyboard.PressAsync("Tab");
+            await page.Keyboard.PressAsync("Enter");
+            if (page.Url != before || !await page.EvaluateAsync<bool>("() => document.activeElement?.id === 'adminkit-main'"))
+            {
+                problems.Add($"{where}: the skip link does not move focus to the main area ({page.Url})");
             }
         }
     }
