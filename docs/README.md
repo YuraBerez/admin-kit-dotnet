@@ -10,5 +10,6 @@
 | [store-billing.md](store-billing.md) | Host guide of the subscriptions module `AdminKit.StoreBilling` |
 | [files.md](files.md) | Host guide of the files module `AdminKit.Files` |
 | [feature-flags.md](feature-flags.md) | Host guide of the feature flags module `AdminKit.FeatureFlags` |
+| [ui-kit.md](ui-kit.md) | Shared UI for module pages: buttons, confirm dialog, toast, state view |
 | [adr/](adr/README.md) | Architecture decision records |
 | [plans/](plans/) | Implementation plans before code (plan review) |

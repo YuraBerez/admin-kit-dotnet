@@ -147,6 +147,40 @@ public sealed class AdminLayoutTests : ShellTestContext
             })));
 
     [Fact]
+    public void Another_error_shows_the_reference_and_no_exception_text_and_try_again_recovers()
+    {
+        var layout = Render<LayoutView>(p => p
+            .Add(l => l.Layout, typeof(AdminLayout))
+            .Add(l => l.ChildContent, (RenderFragment)(b =>
+            {
+                b.OpenComponent<ThrowingButton>(0);
+                b.AddComponentParameter(1, nameof(ThrowingButton.Other), true);
+                b.CloseComponent();
+            })));
+
+        layout.Find("button.throw").Click();
+
+        var reference = Services.GetRequiredService<IAdminContext>().CorrelationId;
+        Assert.Contains(reference, layout.Find(".adminkit-state-reference").TextContent, StringComparison.Ordinal);
+        Assert.DoesNotContain("secret exception detail", layout.Markup, StringComparison.Ordinal);
+        Assert.NotEmpty(layout.FindAll("a.adminkit-button-quiet"));
+
+        layout.Find(".adminkit-state-error button").Click();
+
+        Assert.Empty(layout.FindAll(".adminkit-state-error"));
+        Assert.NotEmpty(layout.FindAll("button.throw"));
+    }
+
+    [Fact]
+    public void The_layout_has_the_dialog_and_snackbar_providers()
+    {
+        var layout = RenderThrowing(AdminForbiddenReason.MissingPermission);
+
+        Assert.NotNull(layout.FindComponent<MudBlazor.MudSnackbarProvider>());
+        Assert.NotNull(layout.FindComponent<MudBlazor.MudDialogProvider>());
+    }
+
+    [Fact]
     public void Another_error_shows_the_general_error()
     {
         var layout = Render<LayoutView>(p => p
@@ -182,6 +216,6 @@ public sealed class AdminLayoutTests : ShellTestContext
             builder.CloseElement();
         }
 
-        private void Throw() => throw (Other ? new InvalidOperationException("other") : new AdminForbiddenException("test.write", Reason));
+        private void Throw() => throw (Other ? new InvalidOperationException("secret exception detail") : new AdminForbiddenException("test.write", Reason));
     }
 }

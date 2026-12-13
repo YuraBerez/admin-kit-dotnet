@@ -1601,4 +1601,28 @@
     <value>The change was refused.</value>
     <comment>Message after a save that a rule of the application refused, when the rule gives no text.</comment>
   </data>
+  <data name="StateLoading" xml:space="preserve">
+    <value>Loading</value>
+    <comment>Accessible name of the loading bar.</comment>
+  </data>
+  <data name="StateEmpty" xml:space="preserve">
+    <value>Nothing to show yet.</value>
+    <comment>Default text of an empty view.</comment>
+  </data>
+  <data name="StateTryAgain" xml:space="preserve">
+    <value>Try again</value>
+    <comment>Button of an error view that loads the data again.</comment>
+  </data>
+  <data name="StateReference" xml:space="preserve">
+    <value>Reference: {0}</value>
+    <comment>Reference ID that the user can quote to support. {0} is the ID.</comment>
+  </data>
+  <data name="PageBack" xml:space="preserve">
+    <value>Back</value>
+    <comment>Default text of the back link of a page.</comment>
+  </data>
+  <data name="BackToDashboard" xml:space="preserve">
+    <value>Go to the dashboard</value>
+    <comment>Link of the error view to the dashboard.</comment>
+  </data>
 </root>

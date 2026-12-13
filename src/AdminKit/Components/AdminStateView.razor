@@ -1,0 +1,77 @@
+@using Microsoft.AspNetCore.Components
+@using Microsoft.Extensions.Localization
+@using MudBlazor
+@namespace AdminKit.Components
+@inject IStringLocalizer<AdminKitStrings> L
+@* The loading, empty and error views of a page or a widget in one place. It never shows exception
+   text: an error shows a text and a reference ID only (ADR-0015). *@
+@if (State == AdminViewState.Loading)
+{
+  <MudProgressLinear Indeterminate="true" Class="adminkit-state adminkit-state-loading" aria-label="@L["StateLoading"]" />
+}
+else if (State == AdminViewState.Empty)
+{
+  <div class="adminkit-empty adminkit-state adminkit-state-empty">
+    <p>@(EmptyText ?? L["StateEmpty"])</p>
+    @if (HasEmptyAction)
+    {
+      <AdminButton Kind="AdminButtonKind.Secondary" Href="@EmptyHref">@EmptyAction</AdminButton>
+    }
+  </div>
+}
+else if (State == AdminViewState.Error)
+{
+  <MudAlert Severity="Severity.Error" Class="adminkit-state adminkit-state-error" role="alert">
+    <span class="adminkit-state-text">@(ErrorText ?? L["ErrorText"])</span>
+    @if (!string.IsNullOrEmpty(Reference))
+    {
+      <span class="adminkit-state-reference">@L["StateReference", Reference]</span>
+    }
+    @if (OnRetry.HasDelegate)
+    {
+      <AdminButton Kind="AdminButtonKind.Secondary" OnClick="Retry">@L["StateTryAgain"]</AdminButton>
+    }
+  </MudAlert>
+}
+else
+{
+  @ChildContent
+}
+
+@code {
+    /// <summary>The state to show.</summary>
+    [Parameter]
+    public AdminViewState State { get; set; }
+
+    /// <summary>The text of the empty state. Without a value a default text shows.</summary>
+    [Parameter]
+    public string? EmptyText { get; set; }
+
+    /// <summary>The text of the next-step link of the empty state. It needs <see cref="EmptyHref"/>.</summary>
+    [Parameter]
+    public string? EmptyAction { get; set; }
+
+    /// <summary>The target of the next-step link of the empty state. It needs <see cref="EmptyAction"/>.</summary>
+    [Parameter]
+    public string? EmptyHref { get; set; }
+
+    /// <summary>The text of the error state. Do not pass exception text. Without a value a default text shows.</summary>
+    [Parameter]
+    public string? ErrorText { get; set; }
+
+    /// <summary>A reference ID that the user can quote to support, for example the correlation ID.</summary>
+    [Parameter]
+    public string? Reference { get; set; }
+
+    /// <summary>Called by "Try again" of the error state. The button shows only when this has a delegate.</summary>
+    [Parameter]
+    public EventCallback OnRetry { get; set; }
+
+    /// <summary>The content that shows in the <see cref="AdminViewState.Ready"/> state.</summary>
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+    private bool HasEmptyAction => !string.IsNullOrEmpty(EmptyAction) && !string.IsNullOrEmpty(EmptyHref);
+
+    private Task Retry() => OnRetry.InvokeAsync();
+}

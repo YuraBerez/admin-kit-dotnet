@@ -67,4 +67,56 @@ public sealed class AdminThemeTests
     [InlineData(null, false)]
     public void Only_six_digit_hex_colours_are_valid(string? value, bool valid) =>
         Assert.Equal(valid, AdminTheme.IsHexColor(value));
+
+    // 20 host colours: dark, light, saturated and grey.
+    public static TheoryData<string> HostColours() => new()
+    {
+        "#4F46E5", "#0F172A", "#FDE047", "#000000", "#FFFFFF", "#0F766E", "#DC2626", "#16A34A",
+        "#2563EB", "#9333EA", "#EA580C", "#F59E0B", "#84CC16", "#06B6D4", "#EC4899", "#64748B",
+        "#78350F", "#1E3A8A", "#A3E635", "#7F1D1D",
+    };
+
+    [Theory]
+    [MemberData(nameof(HostColours))]
+    public void A_primary_button_label_is_readable_at_rest_and_on_hover_in_both_modes(string color)
+    {
+        var theme = new AdminTheme(color);
+
+        Assert.True(AdminTheme.Contrast(theme.LightOnPrimary, theme.LightPrimary) >= 4.5, "light rest " + color);
+        Assert.True(AdminTheme.Contrast(theme.LightOnPrimary, theme.LightHover) >= 4.5, "light hover " + color + " " + theme.LightHover);
+        Assert.True(AdminTheme.Contrast(theme.DarkOnPrimary, theme.DarkPrimary) >= 4.5, "dark rest " + color);
+        Assert.True(AdminTheme.Contrast(theme.DarkOnPrimary, theme.DarkHover) >= 4.5, "dark hover " + color + " " + theme.DarkHover);
+    }
+
+    [Fact]
+    public void A_disabled_button_label_keeps_at_least_3_to_1_on_its_fill_in_both_modes()
+    {
+        var palette = new AdminTheme(null).Theme;
+
+        foreach (var p in new MudBlazor.Palette[] { palette.PaletteLight, palette.PaletteDark })
+        {
+            var text = p.ActionDisabled.ToString(MudBlazor.Utilities.MudColorOutputFormats.Hex)[..7];
+            var fill = p.ActionDisabledBackground.ToString(MudBlazor.Utilities.MudColorOutputFormats.Hex)[..7];
+            Assert.True(AdminTheme.Contrast(text, fill) >= 3.0, text + " on " + fill);
+        }
+    }
+
+    [Fact]
+    public void A_danger_button_label_is_readable_at_rest_and_on_hover_in_both_modes()
+    {
+        var palette = new AdminTheme(null).Theme;
+
+        foreach (var (error, label, hover) in new[]
+        {
+            (palette.PaletteLight.Error, palette.PaletteLight.ErrorContrastText, palette.PaletteLight.ErrorDarken),
+            (palette.PaletteDark.Error, palette.PaletteDark.ErrorContrastText, palette.PaletteDark.ErrorDarken),
+        })
+        {
+            var fill = error.ToString(MudBlazor.Utilities.MudColorOutputFormats.Hex)[..7];
+            var text = label.ToString(MudBlazor.Utilities.MudColorOutputFormats.Hex)[..7];
+            var over = new MudBlazor.Utilities.MudColor(hover).ToString(MudBlazor.Utilities.MudColorOutputFormats.Hex)[..7];
+            Assert.True(AdminTheme.Contrast(text, fill) >= 4.5, "rest " + fill + " " + text);
+            Assert.True(AdminTheme.Contrast(text, over) >= 4.5, "hover " + over + " " + text);
+        }
+    }
 }

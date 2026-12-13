@@ -38,6 +38,7 @@ public sealed class SampleModule : IAdminModule
             .AddPages(typeof(SampleModule).Assembly)
             .AddMenuGroup(ModuleId, "Sample", order: 10)
             .AddMenuItem<OrdersPage>("Orders", ModuleId)
+            .AddMenuItem<UiKitPage>("UI kit", ModuleId, order: 1)
             .AddUserTab<CustomerOrdersTab>("Orders", ReadPermission, userType: "customer")
             .AddDashboardWidget<OpenOrdersWidget>("Open orders", ReadPermission)
             .AddAction(new AdminActionDefinition<AdminUserRef>
