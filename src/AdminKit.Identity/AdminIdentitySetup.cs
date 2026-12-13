@@ -84,6 +84,7 @@ internal static class AdminIdentitySetup<TUser, TKey>
             CreatedAtExpression = options.CreatedAt,
             CreatedAt = options.CreatedAt?.Compile(),
             LastSignInAt = options.LastSignInAt?.Compile(),
+            LastSignInAtExpression = options.LastSignInAt,
             Fields = fields,
             Search = options.Search,
             CountTotal = options.CountTotal,

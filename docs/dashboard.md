@@ -135,6 +135,29 @@ var today = Zone.Today;                                  // DateOnly in the dash
 var from = Zone.StartOfDay(today.AddDays(-6));           // DateTimeOffset, first instant of the day
 ```
 
+### Count users: `IAdminUserStatsStore`
+
+A user store can also implement `IAdminUserStatsStore` (optional, read only). The Identity store
+of `AdminKit.Identity` does ([identity.md](identity.md#counts-for-dashboard-widgets)). Get it from
+the keyed store and read `Supported` first, so the widget hides a tile that the store cannot answer:
+
+```csharp
+var store = Services.GetRequiredKeyedService<IAdminUserStore>("customer") as IAdminUserStatsStore;
+if (store is { Supported: var parts } && parts.HasFlag(AdminUserStatsParts.Created))
+{
+    var week = await store.CountCreatedAsync(Zone.StartOfDay(today.AddDays(-6)), Zone.StartOfDay(today.AddDays(1)), ct);
+    var days = await store.CountCreatedPerDayAsync(today.AddDays(-29), 30, Zone.Zone, ct); // sparkline
+}
+```
+
+- Counts take a half-open range `[since, before)`. For "same elapsed time" compare two ranges of
+  the same length. "All time" is `since = DateTimeOffset.MinValue`.
+- `CountActiveAsync` counts the last sign-in in the range. It needs the `LastSignIn` part.
+- `CountBlockedAsync` counts blocked users only. A timed lockout after failed sign-ins is not
+  blocked, so the tile matches the user list filter.
+- `LatestCreatedAsync(1..50)` returns the newest users as list rows.
+- The time zone and the cache stay in the widget (`AdminDashboardTimeZone`, `AdminWidgetCache`).
+
 ### Cache a slow query: `AdminWidgetCache`
 
 ```csharp
