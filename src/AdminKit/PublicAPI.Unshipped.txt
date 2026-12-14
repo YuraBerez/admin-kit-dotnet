@@ -409,6 +409,7 @@ override AdminKit.AdminActorScope.ToString() -> string!
 override AdminKit.Components.AdminActorName.OnAfterRenderAsync(bool firstRender) -> System.Threading.Tasks.Task!
 override AdminKit.Components.AdminActorName.OnInitialized() -> void
 override AdminKit.Components.AdminColumn<TItem>.OnInitialized() -> void
+override AdminKit.Components.AdminColumn<TItem>.OnParametersSet() -> void
 override AdminKit.Components.AdminDataPage<TItem>.Equals(object? obj) -> bool
 override AdminKit.Components.AdminDataPage<TItem>.GetHashCode() -> int
 override AdminKit.Components.AdminDataPage<TItem>.ToString() -> string!

@@ -549,6 +549,59 @@ public sealed class AdminDataKitTests : ShellTestContext
     }
 
     [Fact]
+    public void An_actor_name_that_renders_after_the_table_loaded_resolves_without_a_page_change()
+    {
+        var resolver = UseResolver();
+        var table = Render<AdminDataTable<Row>>(p => p
+            .Add(x => x.Load, (r, t) => Task.FromResult(Rows(2, 2)))
+            .Add(x => x.RowKey, r => r.Id)
+            .Add(x => x.Caption, "Audit")
+            .Add(x => x.Columns, Columns()));
+        table.WaitForAssertion(() => Assert.Contains("Name 1", table.Markup, StringComparison.Ordinal));
+
+        var late = Render<AdminActorName>(p => p.Add(x => x.ActorId, "late-1"));
+
+        late.WaitForAssertion(() => Assert.Equal("Name of late-1", late.Find(".adminkit-actor").TextContent));
+        Assert.Contains(resolver.Calls, c => c.Any(a => a.Id == "late-1"));
+    }
+
+    [Fact]
+    public void A_page_size_above_the_maximum_is_not_offered()
+    {
+        var table = Render<AdminDataTable<Row>>(p => p
+            .Add(x => x.Load, (r, t) => Task.FromResult(Rows(2, 2)))
+            .Add(x => x.RowKey, r => r.Id)
+            .Add(x => x.Caption, "Orders")
+            .Add(x => x.PageSizes, [500, 25, 100, 25])
+            .Add(x => x.Columns, Columns()));
+        table.WaitForAssertion(() => Assert.Contains("Name 1", table.Markup, StringComparison.Ordinal));
+
+        Assert.Equal((IEnumerable<int>)[25, 100], table.FindComponent<AdminPager>().Instance.PageSizes);
+    }
+
+    [Fact]
+    public void A_retry_after_a_failed_page_change_loads_the_requested_page()
+    {
+        var seen = new List<AdminDataRequest>();
+        var fail = false;
+        var table = RenderTable((r, _) =>
+        {
+            seen.Add(r);
+            return fail && r.Page == 2 ? Task.FromException<AdminDataPage<Row>>(new InvalidOperationException("x")) : Task.FromResult(Rows(2, 100));
+        });
+        table.WaitForAssertion(() => Assert.Contains("Name 1", table.Markup, StringComparison.Ordinal));
+        fail = true;
+        table.FindAll("button").First(b => b.GetAttribute("aria-label")?.Contains("next", StringComparison.OrdinalIgnoreCase) == true
+            || b.GetAttribute("aria-label")?.Contains("Next", StringComparison.Ordinal) == true).Click();
+        table.WaitForAssertion(() => Assert.Contains("adminkit-state", table.Markup, StringComparison.Ordinal));
+        fail = false;
+
+        table.FindAll("button").First(b => b.TextContent.Contains("again", StringComparison.OrdinalIgnoreCase)).Click();
+
+        table.WaitForAssertion(() => Assert.Equal(2, seen[^1].Page));
+    }
+
+    [Fact]
     public void A_name_that_the_page_gives_is_used_and_nothing_is_resolved()
     {
         var resolver = UseResolver();

@@ -11,14 +11,14 @@ internal sealed class AdminActorDirectory(Actors.AdminActorLookup lookup)
     private readonly Dictionary<AdminActorRef, string> _names = [];
     private readonly HashSet<AdminActorRef> _asked = [];
     private readonly List<AdminActorName> _members = [];
-    private int _tables;
+    private int _busy;
 
-    /// <summary>The number of tables that are open: while it is above 0, a table does the flush.</summary>
-    public bool InTable => Volatile.Read(ref _tables) > 0;
+    /// <summary>True while a table loads a page or has not flushed its names yet: the table does the flush then. At other times a component flushes itself.</summary>
+    public bool TableBusy => Volatile.Read(ref _busy) > 0;
 
-    public void TableOpened() => Interlocked.Increment(ref _tables);
+    public void TableBusyBegin() => Interlocked.Increment(ref _busy);
 
-    public void TableClosed() => Interlocked.Decrement(ref _tables);
+    public void TableBusyEnd() => Interlocked.Decrement(ref _busy);
 
     public void Register(AdminActorName member)
     {
@@ -44,12 +44,11 @@ internal sealed class AdminActorDirectory(Actors.AdminActorLookup lookup)
         }
     }
 
-    /// <summary>Forgets the names and the asked IDs: the next flush resolves again.</summary>
+    /// <summary>Forgets the asked IDs: the next flush resolves again and replaces the names. A name stays until then, so another table keeps its names.</summary>
     public void NewRound()
     {
         lock (_gate)
         {
-            _names.Clear();
             _asked.Clear();
         }
     }
