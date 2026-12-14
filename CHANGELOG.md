@@ -8,6 +8,15 @@ All notable changes are listed here. The format follows
 
 ### Added
 
+- Entity picker and link (ADR-0019, `docs/ui-kit.md`): `AdminEntityPicker` (a search select over one callback
+  that takes `AdminPickerRequest` and returns `AdminPickerPage` of `AdminPickerItem`; pages of 10, a "Show more"
+  option, a debounce of 300 ms, the last request wins; the WAI-ARIA combobox pattern with a live region) and
+  `AdminEntityLink` (a link to the row of a registered entity for an admin who holds `entities.<key>.read`, the
+  short ID for any other admin). The entity form uses the picker for a foreign key, a calendar and a time input for
+  a date and a time, the short ID with a copy button for a key that the form cannot change, and asks
+  "Leave without saving?" before a link click leaves a changed form (the browser asks before a tab close).
+  A date and time in the form, the list and the detail page uses `Dashboard.TimeZone`; filters and the CSV
+  export stay UTC. A reference whose target row is not found shows "(deleted) <short key>".
 - Subscription widgets in `AdminKit.StoreBilling` (`docs/store-billing.md`): `billing.active` (subscribers
   now, by store, with a trend of 14 days), `billing.activity` (new subscriptions, auto-renew turned off,
   expirations and churn rate for today so far, 7 days and 30 days, each against the period before),
@@ -84,6 +93,11 @@ All notable changes are listed here. The format follows
 
 ### Changed
 
+- Entities: a one-column foreign key of a registered entity to another registered entity of the same
+  context, which has a `Title`, now gets a reference without a `.Reference<T>` call: the list and the detail
+  page show the title of the target row, and the form has the picker. **A list of an existing host can change
+  (a key becomes a name); add `.NoReference()` on the field to keep the key.** Composite and shadow foreign
+  keys, owned types, targets that are not registered or have no title are skipped without an error.
 - CI: a failed test is re-run once (`scripts/test-retry.sh`, xUnit on VSTest). A test that passes on
   the re-run is reported as flaky in the job summary and does not fail the job; a test that fails
   again fails the job. Only the failed tests are re-run. Test artifacts are kept for 7 days.
