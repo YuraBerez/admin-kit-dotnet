@@ -21,14 +21,14 @@ The token is the disposal token of the page. After 1.0 a new capability uses a d
 (with a test of the default) or a new optional interface (ADR-0020), never a new required member.
 **Flow.** Per widget: permission first, then each check with that `WidgetId`, in order. A check that
 throws logs the error with the widget ID and hides only that widget; other widgets still run. Checks
-run one after the other, because one scope is not thread-safe. The scope is disposed with `await using`.
-A cancellation of our token ends the load without a log.
+run one after the other, because one scope is not thread-safe. Each check has a 2 s limit: a linked token (page token + limit) is passed to it, and `Task.WaitAsync(limit, pageToken)` also bounds a check that ignores the token. A fired limit logs the widget ID and hides the widget; a canceled page token ends the load with no log. `Dashboard.razor` owns a disposal CTS, canceled in `Dispose`; `OnInitializedAsync` and the permission callback catch that cancellation; the scope is `CreateAsyncScope`. The scope is disposed with `await using`.
+
 **Migration (hosts with the 0.6.0 interface).** Replace `public bool IsAvailable(IServiceProvider s) => X;`
 with `public ValueTask<bool> IsAvailableAsync(IServiceProvider s, CancellationToken ct) =>
 ValueTask.FromResult(X);`. The registration does not change. Show it in the CHANGELOG and `docs/dashboard.md`.
 **Tests.** `DashboardTests`: async check hides a widget; a throwing check hides only its widget, logs,
 and the next widget shows; one scope for all checks, disposed; no check call without permission; canceled
-token, no log. `SystemHealthWidgetTests` and StoreBilling `WidgetTests`: move to the async member. New
+page token, no log; a check that ignores its token is cut at the limit and logged; a check that honors it is canceled at the limit and logged. `SystemHealthWidgetTests` and StoreBilling `WidgetTests`: move to the async member. New
 `AdminUserStatsAvailabilityTests`: all parts supported; a missing part hides; `AdminUserStoreException` hides and logs.
 **Risks and open questions.** (1) Replace (this plan) or a new interface name with the old one kept?
 Keeping both doubles the paths in the dashboard. We recommend replace; the host cost is one line.

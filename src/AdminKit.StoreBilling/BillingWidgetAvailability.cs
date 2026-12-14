@@ -5,5 +5,6 @@ internal sealed class BillingWidgetAvailability(string widgetId, Func<IServicePr
 {
     public string WidgetId => widgetId;
 
-    public bool IsAvailable(IServiceProvider services) => check(services);
+    public ValueTask<bool> IsAvailableAsync(IServiceProvider services, CancellationToken cancellationToken) =>
+        ValueTask.FromResult(check(services));
 }

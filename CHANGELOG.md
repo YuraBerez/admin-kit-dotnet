@@ -43,6 +43,15 @@ All notable changes are listed here. The format follows
   scrolls into view, the open row is marked (`aria-current`), the JSON boxes scroll, wrap and have a copy
   button. No public API change.
 
+### Breaking
+
+- `IAdminWidgetAvailability` is async (0.x, ADR-0020 applies from 1.0). `bool IsAvailable(IServiceProvider)`
+  becomes `ValueTask<bool> IsAvailableAsync(IServiceProvider, CancellationToken)`. **Migration (one line):**
+  `public bool IsAvailable(IServiceProvider s) => X;` becomes
+  `public ValueTask<bool> IsAvailableAsync(IServiceProvider s, CancellationToken ct) => ValueTask.FromResult(X);`.
+  The registration does not change. Each check has a time limit of 2 seconds: past it the widget is hidden
+  and the dashboard logs it. A check must honor its token. Details: [docs/dashboard.md](docs/dashboard.md).
+
 ### Changed
 
 - Entities: a one-column foreign key of a registered entity to another registered entity of the same
