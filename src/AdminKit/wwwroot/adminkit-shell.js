@@ -24,7 +24,10 @@ document.addEventListener('click', (event) => {
 new MutationObserver((records) => {
   for (const record of records) {
     const target = record.target;
-    if (target instanceof Element && target.classList.contains('adminkit-picker-active')) {
+    if (!(target instanceof Element) || !target.closest('.adminkit-picker-list')) {
+      continue;
+    }
+    if (target.classList.contains('adminkit-picker-active')) {
       target.scrollIntoView({ block: 'nearest' });
     }
   }
