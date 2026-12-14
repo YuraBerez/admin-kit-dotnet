@@ -126,16 +126,9 @@ public sealed class UserListTests : UserShellContext
 
         page.WaitForAssertion(() => Assert.Equal("Active filters: 3", page.Find(".adminkit-users-filter-count").TextContent.Trim()));
 
-        // A render between the find and the click can drop the first click on a busy machine: click again until the URL changes.
-        page.WaitForAssertion(() =>
-        {
-            if (page.FindAll("[data-users-clear]").Count > 0 && Navigation.Uri != "http://localhost/users/customer")
-            {
-                page.Find("[data-users-clear]").Click();
-            }
-
-            Assert.Equal("http://localhost/users/customer", Navigation.Uri);
-        });
+        // MudButton runs the click handler after Click returns (the first click is not lost): wait for the URL, no second click.
+        page.Find("[data-users-clear]").Click();
+        page.WaitForAssertion(() => Assert.Equal("http://localhost/users/customer", Navigation.Uri));
         page.WaitForAssertion(() =>
         {
             Assert.Null(LastQuery.Search);

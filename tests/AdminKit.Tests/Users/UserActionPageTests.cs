@@ -100,6 +100,31 @@ public sealed class UserActionPageTests : UserShellContext
     }
 
     [Fact]
+    public async Task A_slow_load_that_a_newer_one_replaced_does_not_change_what_select_all_selects()
+    {
+        SignIn("users.customer.read", "users.customer.block");
+        var slow = new TaskCompletionSource<AdminUserList>();
+        var calls = 0;
+        UserService.ListAsync = _ => ++calls == 1
+            ? slow.Task
+            : Task.FromResult(new AdminUserList { Items = [new() { Id = "new-1", DisplayName = "New" }], TotalCount = 1 });
+        var page = RenderList("customer");
+
+        // A status change starts a second load while the first one still waits.
+        await page.InvokeAsync(() => page.FindComponents<MudSelect<string>>().First(s => s.Instance.Class == "adminkit-users-status").Instance.ValueChanged.InvokeAsync("blocked"));
+        page.WaitForAssertion(() => Assert.Single(page.FindAll(".adminkit-user-select")));
+
+        // The old load ends late with other users: they must not reach the selection.
+        slow.SetResult(new AdminUserList { Items = [new() { Id = "old-1", DisplayName = "Old" }, new() { Id = "old-2", DisplayName = "Older" }], TotalCount = 2 });
+        await Task.Delay(50, CancellationToken.None);
+        page.Find(".adminkit-users-select-all input").Change(true);
+
+        Assert.Equal("1 selected on this page", page.Find(".adminkit-users-selected").TextContent.Trim());
+        page.Find(".adminkit-users-bulk [data-adminkit-action='users.customer.unblock']").Click();
+        Assert.Contains("1", page.Find(".adminkit-action-confirm").TextContent, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Select_all_selects_every_user_of_the_page()
     {
         SignIn("users.customer.read", "users.customer.block");

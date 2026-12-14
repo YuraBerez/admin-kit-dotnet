@@ -231,6 +231,9 @@
         var query = BuildQuery(request);
         var list = await Users.SearchAsync(_type!, query, token);
 
+        // A superseded request must not replace the rows on screen: the table drops its result, so this callback must not keep it.
+        token.ThrowIfCancellationRequested();
+
         // The selection keeps only the users of the new page.
         _pageItems = list.Items;
         SetSelection(_selected.Where(id => list.Items.Any(u => string.Equals(u.Id, id, StringComparison.Ordinal))));

@@ -2,7 +2,9 @@ using System.Net;
 using AdminKit.Audit;
 using AdminKit.Modules;
 using AdminKit.Shell;
+using AdminKit.Tests.Authorization;
 using AdminKit.Tests.Shell;
+using AdminKit.Tests.Users;
 using AdminKit.Users;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
@@ -174,11 +176,47 @@ public sealed class AuditLogTests : ShellTestContext
     {
         var types = AdminUserTypeCatalog.Build([AdminUserType.Create("customer", typeof(object), new AdminUserTypeOptions())]);
         Services.AddSingleton(types);
+        SignIn("users.customer.read");
         _reader.Page = new AdminAuditPage([Item(1, "succeeded", target: "customer", targetId: "c/1")], null, null);
 
         var page = Render<AuditLog>();
 
         Assert.Equal("users/customer/details?id=c%2F1", page.Find("a.adminkit-audit-target-link").GetAttribute("href"));
+    }
+
+    [Fact]
+    public void Without_the_read_permission_of_the_user_type_the_target_is_text_and_not_a_link()
+    {
+        var types = AdminUserTypeCatalog.Build([AdminUserType.Create("customer", typeof(object), new AdminUserTypeOptions())]);
+        Services.AddSingleton(types);
+        SignIn("users.partner.read");
+        _reader.Page = new AdminAuditPage([Item(1, "succeeded", target: "customer", targetId: "c/1")], null, null);
+
+        var page = Render<AuditLog>();
+
+        Assert.Empty(page.FindAll("a.adminkit-audit-target-link"));
+        Assert.Equal("customer", page.Find(".adminkit-audit-target").TextContent.Trim()[..8]);
+    }
+
+    [Fact]
+    public void Opening_a_row_keeps_the_filters_that_the_admin_typed_and_did_not_apply()
+    {
+        _reader.Page = new AdminAuditPage([Item(1, "succeeded")], null, null);
+        var page = Render<AuditLog>();
+        page.Find(".adminkit-audit-action input").Input("roles.update");
+
+        Navigation.NavigateTo("audit?entry=1");
+
+        page.WaitForAssertion(() => Assert.Equal("roles.update", page.Find(".adminkit-audit-action input").GetAttribute("value")));
+    }
+
+    private void SignIn(params string[] permissions)
+    {
+        Services.AddSingleton(UserShellContext.Registry());
+        var admin = Guid.NewGuid();
+        AdminState.Set(Principals.Admin(admin, true));
+        Grants.Clear(admin);
+        Grants.Custom(admin, permissions);
     }
 
     [Fact]

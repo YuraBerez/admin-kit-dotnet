@@ -227,7 +227,7 @@
     }
 
     // Unsaved edits: a leave (a link, back, close of the tab) asks first.
-    private bool HasUnsaved => _editing && HasChanges();
+    private bool HasUnsaved => (_editing && HasChanges()) || (_emailOpen && (!string.IsNullOrWhiteSpace(_newEmail) || !string.IsNullOrWhiteSpace(_emailReason)));
 
     private async Task LeavingAsync(LocationChangingContext context)
     {

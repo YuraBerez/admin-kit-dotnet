@@ -22,6 +22,7 @@
 @inject IJSRuntime Js
 @inject IServiceProvider Services
 @inject AdminToast Toast
+@inject IAdminAuthorization Access
 @* The audit log, read-only, in an AdminDataTable with keyset (cursor) paging (ADR-0018). The filters live
    in the query string, so a link can open a filtered view; a change of the filters gives the table a new key,
    so it starts at the newest page. The table holds the cursors and the page size. Paging is Newer and Older
@@ -205,6 +206,7 @@
     private long? _entry;
     private AdminAuditDetail? _detail;
     private bool _detailFailed;
+    private HashSet<string> _readableTypes = new(StringComparer.Ordinal);
 
     [SupplyParameterFromQuery(Name = "from")]
     private string? From { get; set; }
@@ -286,22 +288,46 @@
             }
         }
 
-        // The form keeps the typed text, also a bad one, so the field shows it with its error and Apply does not change its unit (a day stays a day).
-        _form.From = Text(From);
-        _form.To = Text(To);
-        _form.ActorKind = _filter.ActorKind ?? string.Empty;
-        _form.ActorId = Text(ActorId);
-        _form.Module = Text(Module);
-        _form.Action = Text(ActionName);
-        _form.TargetType = Text(TargetType);
-        _form.TargetId = Text(TargetId);
-        _form.Outcome = _filter.Outcome ?? string.Empty;
-        _form.CorrelationId = Text(CorrelationId);
-        _form.Ip = Text(Ip);
+        // Opening a row changes only the entry: the form then keeps text that the admin typed and did not apply.
+        var filterKey = string.Join('\n', From, To, ActorKind, ActorId, Module, ActionName, TargetType, TargetId, Outcome, CorrelationId, Ip);
+        if (filterKey != _filterKey)
+        {
+            // The form keeps the typed text, also a bad one, so the field shows it with its error and Apply does not change its unit (a day stays a day).
+            _form.From = Text(From);
+            _form.To = Text(To);
+            _form.ActorKind = _filter.ActorKind ?? string.Empty;
+            _form.ActorId = Text(ActorId);
+            _form.Module = Text(Module);
+            _form.Action = Text(ActionName);
+            _form.TargetType = Text(TargetType);
+            _form.TargetId = Text(TargetId);
+            _form.Outcome = _filter.Outcome ?? string.Empty;
+            _form.CorrelationId = Text(CorrelationId);
+            _form.Ip = Text(Ip);
+        }
 
         // A new key restarts the table at the newest page; the entry is not part of it.
-        _filterKey = string.Join('\n', From, To, ActorKind, ActorId, Module, ActionName, TargetType, TargetId, Outcome, CorrelationId, Ip);
+        _filterKey = filterKey;
+        await LoadReadableTypesAsync();
         await LoadDetailAsync();
+    }
+
+    // A target links to the user page only for an admin who may read that user type.
+    private async Task LoadReadableTypesAsync()
+    {
+        _readableTypes = new(StringComparer.Ordinal);
+        if (Services.GetService(typeof(AdminUserTypeCatalog)) is not AdminUserTypeCatalog catalog)
+        {
+            return;
+        }
+
+        foreach (var type in catalog.Types)
+        {
+            if (await Access.HasPermissionAsync(type.Permission(AdminUserVerbs.Read)))
+            {
+                _readableTypes.Add(type.Key);
+            }
+        }
     }
 
     private async Task LoadDetailAsync()
@@ -478,7 +504,7 @@
     private RenderFragment Target(AdminAuditListItem e) => __builder =>
     {
         <span class="adminkit-audit-target">
-          @if (e.TargetId is not null && UserType(e.TargetType) is { } type)
+          @if (e.TargetId is not null && UserType(e.TargetType) is { } type && _readableTypes.Contains(type.Key))
           {
             <MudLink Href="@(AdminUserTypeCatalog.ModuleId + "/" + type.Key + "/details?id=" + Uri.EscapeDataString(e.TargetId))" Class="adminkit-audit-target-link" title="@L["AuditOpenTarget"]">@e.TargetType</MudLink>
           }

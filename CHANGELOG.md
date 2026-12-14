@@ -112,7 +112,9 @@ All notable changes are listed here. The format follows
   table hold the page size and the cursors; the filters and `entry` stay in the URL. The user list and the
   audit table load their first page after the first render, so a prerender shows the loading state and
   calls no store. Dates on both pages use `AdminFormat` (`yyyy-MM-dd HH:mm`, no seconds, no `UTC` suffix);
-  the exact UTC time shows as a tooltip in the audit log.
+  the exact UTC time shows as a tooltip in the audit log. **The audit `from` and `to` filters now read
+  and show the admin time zone** (they were UTC): an old bookmarked URL with a time of day shifts by the
+  zone offset.
 - CI: a failed test is re-run once (`scripts/test-retry.sh`, xUnit on VSTest). A test that passes on
   the re-run is reported as flaky in the job summary and does not fail the job; a test that fails
   again fails the job. Only the failed tests are re-run. Test artifacts are kept for 7 days.

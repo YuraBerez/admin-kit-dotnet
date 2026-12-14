@@ -328,6 +328,27 @@ public sealed class UserDetailTests : UserShellContext
     }
 
     [Fact]
+    public void Leaving_with_a_typed_new_email_asks_first()
+    {
+        SignIn(mfa: true, "users.customer.read", "users.customer.change_email");
+        var page = Render("customer", Ada.Id);
+        var navigation = Services.GetRequiredService<NavigationManager>();
+        var here = navigation.Uri;
+        page.Find("[data-user-button=change-email]").Click();
+
+        // An open form with no text does not ask; a typed address does.
+        navigation.NavigateTo("users/customer");
+        Assert.Empty(_dialogs!.FindAll(".adminkit-confirm-message"));
+        navigation.NavigateTo(here);
+        page = Render("customer", Ada.Id);
+        page.Find("[data-user-button=change-email]").Click();
+        page.Find(".adminkit-user-new-email input").Input("ada.2@example.com");
+        navigation.NavigateTo("users/customer");
+
+        Assert.Equal("The changes of the profile are not saved. If you leave, they are lost.", _dialogs!.Find(".adminkit-confirm-message").TextContent.Trim());
+    }
+
+    [Fact]
     public void A_user_who_never_signed_in_shows_never()
     {
         UserService.Find = (_, _) => new AdminUserDetails { Id = "c-9", DisplayName = "New", Email = "new@example.com" };
