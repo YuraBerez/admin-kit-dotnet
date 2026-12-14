@@ -17,6 +17,48 @@ All notable changes are listed here. The format follows
   "Leave without saving?" before a link click leaves a changed form (the browser asks before a tab close).
   A date and time in the form, the list and the detail page uses `Dashboard.TimeZone`; filters and the CSV
   export stay UTC. A reference whose target row is not found shows "(deleted) <short key>".
+
+### Changed
+
+- Entities: a one-column foreign key of a registered entity to another registered entity of the same
+  context, which has a `Title`, now gets a reference without a `.Reference<T>` call: the list and the detail
+  page show the title of the target row, and the form has the picker. **A list of an existing host can change
+  (a key becomes a name); add `.NoReference()` on the field to keep the key.** Composite and shadow foreign
+  keys, owned types, targets that are not registered or have no title are skipped without an error.
+
+## [0.6.0] - 2026-12-14
+
+This release adds the dashboard widget platform, the built-in user, health and subscription widgets, the
+personal dashboard layout and the UI kit (shell, navigation, form kit, data kit). See
+[docs/dashboard.md](docs/dashboard.md) and [docs/ui-kit.md](docs/ui-kit.md).
+
+### Breaking
+
+- `IAdminModuleBuilder` has a new member, `AddKeyedDashboardWidget`. A class that implements the interface
+  (for example a test double) must add it. AdminKit is the only implementation in the packages.
+- The module ID `system` is reserved for the built-in module (health widget). A host module with that ID
+  stops the start. Rename the module.
+- `AdminKit.StoreBilling` needs `StoreBilling.Entitlements` 1.1.0 or later (the range is `[1.1.0, 2.0.0)`).
+  A host on 0.3.x or 1.0.x must upgrade StoreBilling first.
+- SQLite hosts with the user widgets: the date columns that AdminKit reads (`CreatedAt`, `LastSignInAt`,
+  `LockoutEnd`) need a `DateTimeOffset` value converter. It changes the column type from TEXT to INTEGER,
+  so convert the existing rows first. Details: [docs/identity.md](docs/identity.md).
+
+### Upgrade from 0.5
+
+1. Update all AdminKit packages to 0.6.0 (they have the same version).
+2. Apply the migrations (`admin-kit migrate`, or `ApplyMigrationsOnStart`). 0.6.0 adds the table
+   `dashboard_layout` (one migration for each provider package; no code in the host). A host that grants
+   the runtime role by hand must grant the new table (`admin-kit migrate --grant-to` does it).
+3. Hosts that use `AdminKit.StoreBilling`: upgrade `StoreBilling.Entitlements` to 1.1.0 or later first, then
+   add and apply the migration of your own `DbContext` that StoreBilling 1.1.0 needs for its statistics
+   (`dotnet ef migrations add <Name>`). See [docs/store-billing.md](docs/store-billing.md). The subscription
+   widgets count events from the time that the host runs 1.1.0.
+4. Update any test double of `IAdminModuleBuilder`, and rename a module that uses the ID `system`.
+5. SQLite hosts: read the converter note above before you use the user widgets.
+
+### Added
+
 - Subscription widgets in `AdminKit.StoreBilling` (`docs/store-billing.md`): `billing.active` (subscribers
   now, by store, with a trend of 14 days), `billing.activity` (new subscriptions, auto-renew turned off,
   expirations and churn rate for today so far, 7 days and 30 days, each against the period before),
@@ -93,11 +135,6 @@ All notable changes are listed here. The format follows
 
 ### Changed
 
-- Entities: a one-column foreign key of a registered entity to another registered entity of the same
-  context, which has a `Title`, now gets a reference without a `.Reference<T>` call: the list and the detail
-  page show the title of the target row, and the form has the picker. **A list of an existing host can change
-  (a key becomes a name); add `.NoReference()` on the field to keep the key.** Composite and shadow foreign
-  keys, owned types, targets that are not registered or have no title are skipped without an error.
 - CI: a failed test is re-run once (`scripts/test-retry.sh`, xUnit on VSTest). A test that passes on
   the re-run is reported as flaky in the job summary and does not fail the job; a test that fails
   again fails the job. Only the failed tests are re-run. Test artifacts are kept for 7 days.
@@ -794,7 +831,8 @@ for ASP.NET Core Identity. Getting started: [docs/getting-started.md](docs/getti
   navigations (GET or HEAD, `navigate`, `document`). So a same-site page on another origin, which
   gets the `SameSite=Strict` cookie, cannot use an admin session in the background.
 
-[Unreleased]: https://github.com/YuraBerez/admin-kit-dotnet/compare/v0.5.2...HEAD
+[Unreleased]: https://github.com/YuraBerez/admin-kit-dotnet/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/YuraBerez/admin-kit-dotnet/compare/v0.5.2...v0.6.0
 [0.5.2]: https://github.com/YuraBerez/admin-kit-dotnet/compare/v0.5.1...v0.5.2
 [0.5.1]: https://github.com/YuraBerez/admin-kit-dotnet/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/YuraBerez/admin-kit-dotnet/compare/v0.4.0...v0.5.0

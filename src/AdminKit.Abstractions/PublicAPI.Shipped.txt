@@ -412,3 +412,36 @@ static AdminKit.AdminEntityResult.NotFound() -> AdminKit.AdminEntityResult!
 static AdminKit.AdminEntityResult.Rejected(string! message) -> AdminKit.AdminEntityResult!
 static AdminKit.AdminEntityResult.Success(string? id = null) -> AdminKit.AdminEntityResult!
 AdminKit.IAdminModuleBuilder.AddImageSource(string! origin) -> AdminKit.IAdminModuleBuilder!
+AdminKit.AdminWidgetWidth
+AdminKit.AdminWidgetWidth.Full = 3 -> AdminKit.AdminWidgetWidth
+AdminKit.AdminWidgetWidth.TwoThirds = 2 -> AdminKit.AdminWidgetWidth
+AdminKit.AdminWidgetWidth.Third = 1 -> AdminKit.AdminWidgetWidth
+AdminKit.IAdminModuleBuilder.AddKeyedDashboardWidget<TComponent>(string! key, string! title, string! permission, int order = 0, AdminKit.AdminWidgetWidth width = AdminKit.AdminWidgetWidth.TwoThirds) -> AdminKit.IAdminModuleBuilder!
+AdminKit.AdminDayCount
+AdminKit.AdminDayCount.AdminDayCount() -> void
+AdminKit.AdminDayCount.AdminDayCount(System.DateOnly Day, long Count) -> void
+AdminKit.AdminDayCount.Count.get -> long
+AdminKit.AdminDayCount.Count.init -> void
+AdminKit.AdminDayCount.Day.get -> System.DateOnly
+AdminKit.AdminDayCount.Day.init -> void
+AdminKit.AdminDayCount.Deconstruct(out System.DateOnly Day, out long Count) -> void
+AdminKit.AdminDayCount.Equals(AdminKit.AdminDayCount other) -> bool
+AdminKit.AdminUserStatsParts
+AdminKit.AdminUserStatsParts.Blocked = 4 -> AdminKit.AdminUserStatsParts
+AdminKit.AdminUserStatsParts.Created = 1 -> AdminKit.AdminUserStatsParts
+AdminKit.AdminUserStatsParts.EmailConfirmation = 8 -> AdminKit.AdminUserStatsParts
+AdminKit.AdminUserStatsParts.LastSignIn = 2 -> AdminKit.AdminUserStatsParts
+AdminKit.AdminUserStatsParts.None = 0 -> AdminKit.AdminUserStatsParts
+AdminKit.IAdminUserStatsStore
+AdminKit.IAdminUserStatsStore.CountActiveAsync(System.DateTimeOffset since, System.DateTimeOffset before, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<long>!
+AdminKit.IAdminUserStatsStore.CountBlockedAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<long>!
+AdminKit.IAdminUserStatsStore.CountCreatedAsync(System.DateTimeOffset since, System.DateTimeOffset before, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<long>!
+AdminKit.IAdminUserStatsStore.CountCreatedPerDayAsync(System.DateOnly firstDay, int days, System.TimeZoneInfo! zone, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<AdminKit.AdminDayCount>!>!
+AdminKit.IAdminUserStatsStore.CountUnconfirmedEmailAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<long>!
+AdminKit.IAdminUserStatsStore.LatestCreatedAsync(int count, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<AdminKit.AdminUserSummary!>!>!
+AdminKit.IAdminUserStatsStore.Supported.get -> AdminKit.AdminUserStatsParts
+override AdminKit.AdminDayCount.GetHashCode() -> int
+static AdminKit.AdminDayCount.operator !=(AdminKit.AdminDayCount left, AdminKit.AdminDayCount right) -> bool
+static AdminKit.AdminDayCount.operator ==(AdminKit.AdminDayCount left, AdminKit.AdminDayCount right) -> bool
+~override AdminKit.AdminDayCount.Equals(object obj) -> bool
+~override AdminKit.AdminDayCount.ToString() -> string
