@@ -35,12 +35,6 @@
     </ChildContent>
     <Footer>@_documents</Footer>
   </AdminFormSection>
-  <AdminFormSection Title="Customer" Help="A search select over a callback of the host: it asks for one page at a time and the list has a Show more option.">
-    <ChildContent>
-      <AdminEntityPicker Label="Customer" @bind-Value="_customer" Search="SearchCustomers" HelperText="Type to search, use the arrow keys, Enter to choose." />
-    </ChildContent>
-    <Footer>Chosen: @(_customer ?? "none")</Footer>
-  </AdminFormSection>
   <AdminFormSection Title="Orders" Help="A server-paged table with search, sort, a pager and a card layout in a narrow box. Type slow in the search to see a slow load.">
     <ChildContent>
       <AdminDataTable TItem="SampleOrder" Caption="Sample orders" Searchable="true" Load="LoadOrders" RowKey="o => o.Id" EmptyText="No orders yet." data-sample="orders">
@@ -74,6 +68,12 @@
         </Columns>
       </AdminDataTable>
     </ChildContent>
+  </AdminFormSection>
+  <AdminFormSection Title="Customer" Help="A search select over a callback of the host: it asks for one page at a time and the list has a Show more option.">
+    <ChildContent>
+      <AdminEntityPicker Label="Customer" @bind-Value="_customer" Search="SearchCustomers" HelperText="Type to search, use the arrow keys, Enter to choose." />
+    </ChildContent>
+    <Footer>Chosen: @(_customer ?? "none")</Footer>
   </AdminFormSection>
   <AdminFormActions PrimaryText="Ship the order" Sticky="true" CancelHref="sample/orders" OnPrimary="Ship" DisabledReason="@(_shipOn is null ? "Choose a ship date first." : null)" />
 </AdminPage>
