@@ -13,6 +13,7 @@
 @inject IAdminEntityService Rows
 @inject AdminEntityCatalog Catalog
 @inject AdminEntityValues Values
+@inject AdminDashboardTimeZone Zone
 @inject IAdminAuthorization Access
 @inject NavigationManager Navigation
 @inject IStringLocalizer<AdminKitStrings> L
@@ -83,6 +84,10 @@
                   @if (field.Json)
                   {
                     <pre class="adminkit-entity-json">@field.Text</pre>
+                  }
+                  else if (field.Reference is { } reference)
+                  {
+                    @AdminEntityReferenceCell.Render(field.Member, reference, field.Text)
                   }
                   else
                   {
@@ -242,9 +247,10 @@
     }
 
     // A JSON value is preformatted text; a masked or empty one is not.
-    private IEnumerable<(AdminEntityMember Member, string Text, bool Json)> FieldRows(AdminEntityRecord record) =>
-        _entity!.DetailMembers.Select((m, i) => (m, Values.Format(_entity, m, record.Values[i], list: false),
-            m.Kind == AdminEntityKind.Json && record.Values[i] is not null && !ReferenceEquals(record.Values[i], AdminEntityValues.Masked)));
+    private IEnumerable<(AdminEntityMember Member, string Text, bool Json, AdminEntityDisplay? Reference)> FieldRows(AdminEntityRecord record) =>
+        _entity!.DetailMembers.Select((m, i) => (m, Values.Format(_entity, m, record.Values[i], list: false, Zone.Zone),
+            m.Kind == AdminEntityKind.Json && record.Values[i] is not null && !ReferenceEquals(record.Values[i], AdminEntityValues.Masked),
+            record.Values[i] as AdminEntityDisplay));
 
     private IEnumerable<string> ChildCells(AdminEntityChildSet set, IReadOnlyList<object?> row) =>
         set.Columns.Select((c, i) => Values.Format(_entity!, c, row[i], list: true));

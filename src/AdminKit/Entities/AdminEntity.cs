@@ -1,3 +1,4 @@
+using AdminKit.Components;
 using AdminKit.Authorization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
@@ -129,8 +130,8 @@ internal abstract class AdminEntity
 
     public AdminEntityMember? Column(string? key) => Columns.FirstOrDefault(c => string.Equals(c.Key, key, StringComparison.Ordinal));
 
-    /// <summary>Checks the registration against the EF model of the context (E2, E3) and sets the JSON kinds. No database query.</summary>
-    public abstract void CheckModel(IServiceProvider services, List<string> errors);
+    /// <summary>Checks the registration against the EF model of the context (E2, E3), finds the implicit references to the <paramref name="registered"/> entities, and sets the JSON kinds. No database query.</summary>
+    public abstract void CheckModel(IServiceProvider services, List<string> errors, IReadOnlyList<AdminEntity> registered);
 
     /// <summary>One page of rows. The query was checked by the service.</summary>
     public abstract Task<AdminEntityPage> QueryAsync(IServiceProvider services, AdminEntityQuery query, CancellationToken cancellationToken);
@@ -181,8 +182,14 @@ internal abstract class AdminEntity
     /// </summary>
     public abstract IAsyncEnumerable<IReadOnlyList<object?>> ExportAsync(IServiceProvider services, AdminEntityQuery query, int take, CancellationToken cancellationToken);
 
-    /// <summary>The choices of the reference picker of <paramref name="field"/> (a field with a reference) for the text, or for null the first rows.</summary>
-    public abstract Task<IReadOnlyList<AdminEntityOption>> SearchReferenceAsync(IServiceProvider services, AdminEntityMember field, string? text, CancellationToken cancellationToken);
+    /// <summary>One page of the choices of the reference picker of <paramref name="field"/> (a field with a reference) for the text, or for null all rows.</summary>
+    public abstract Task<AdminPickerPage> SearchReferenceAsync(IServiceProvider services, AdminEntityMember field, string? text, int skip, int take, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// A reference to this entity for a foreign key whose key has the type <paramref name="keyType"/>,
+    /// with the title as display and search text; null without a title. Used by the implicit discovery.
+    /// </summary>
+    public abstract AdminEntityReference? ReferenceFromTitle(Type keyType);
 }
 
 /// <summary>A child collection of an entity, shown read-only on the detail page.</summary>

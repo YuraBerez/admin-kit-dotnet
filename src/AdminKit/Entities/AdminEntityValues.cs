@@ -35,7 +35,7 @@ internal sealed class AdminEntityValues(AdminModuleStrings text, IStringLocalize
     }
 
     /// <summary>The value as text; <paramref name="list"/> gives the short form of the list.</summary>
-    public string Format(AdminEntity entity, AdminEntityMember member, object? value, bool list)
+    public string Format(AdminEntity entity, AdminEntityMember member, object? value, bool list, TimeZoneInfo? zone = null)
     {
         ArgumentNullException.ThrowIfNull(member);
         if (ReferenceEquals(value, Masked))
@@ -50,8 +50,22 @@ internal sealed class AdminEntityValues(AdminModuleStrings text, IStringLocalize
 
         if (value is AdminEntityDisplay reference)
         {
-            // The display text of the target row, or the key when the row was not found.
-            var shown = reference.Text ?? Invariant(reference.Key) ?? Empty;
+            // The display text of the target row. A hidden target (the admin may not read it) shows the
+            // short key, the same as an unknown key. A row that is not found shows "(deleted) <short key>".
+            var key = AdminKit.Components.AdminId.Short(Invariant(reference.Key));
+            string shown;
+            if (reference.Text is { } name)
+            {
+                shown = name;
+            }
+            else if (key.Length == 0)
+            {
+                shown = Empty;
+            }
+            else
+            {
+                shown = reference.Hidden ? key : strings["EntityReferenceDeleted", key].Value;
+            }
             return list && shown.Length > ListLength ? string.Concat(shown.AsSpan(0, ListLength), "…") : shown;
         }
 
@@ -63,12 +77,55 @@ internal sealed class AdminEntityValues(AdminModuleStrings text, IStringLocalize
                 return Label(entity, e.ToString());
             case AdminEntityKind.Json:
                 return list ? "{…}" : JsonText(value);
+            case AdminEntityKind.DateTime when InZone(member, zone) is { } local && value is DateTime or DateTimeOffset:
+                return ZoneText(Invariant(value) ?? string.Empty, local);
             case AdminEntityKind.Text when list:
                 var s = Invariant(value) ?? string.Empty;
                 return s.Length > ListLength ? string.Concat(s.AsSpan(0, ListLength), "…") : s;
             default:
                 return Invariant(value) ?? Empty;
         }
+    }
+
+    /// <summary>The zone to show a date and time in, or null when the member shows UTC (no zone, the zone is UTC, or a local timestamp column).</summary>
+    private static TimeZoneInfo? InZone(AdminEntityMember member, TimeZoneInfo? zone) =>
+        zone is null || member.LocalTimestamp || zone.BaseUtcOffset == TimeSpan.Zero && !zone.SupportsDaylightSavingTime ? null : zone;
+
+    private static string ZoneText(string utcText, TimeZoneInfo zone) =>
+        DateTime.TryParseExact(utcText, "yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out var utc)
+            ? TimeZoneInfo.ConvertTimeFromUtc(utc, zone).ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)
+            : utcText;
+
+    /// <summary>The input text of a date and time field in the admin time zone, from the UTC text of the value.</summary>
+    public static string ToZoneInput(AdminEntityMember member, string utcText, TimeZoneInfo? zone)
+    {
+        ArgumentNullException.ThrowIfNull(member);
+        ArgumentNullException.ThrowIfNull(utcText);
+        return member.Kind == AdminEntityKind.DateTime && InZone(member, zone) is { } local ? ZoneText(utcText, local) : utcText;
+    }
+
+    /// <summary>
+    /// The UTC text of a date and time that the admin typed in the admin time zone, or null when the
+    /// text is not a time of that zone (a clock change skips it). A date without a time is the start
+    /// of that day in the zone. Text that does not parse stays as it is, so step 1 reports it.
+    /// </summary>
+    public static string? FromZoneInput(AdminEntityMember member, string text, TimeZoneInfo? zone)
+    {
+        ArgumentNullException.ThrowIfNull(member);
+        ArgumentNullException.ThrowIfNull(text);
+        if (member.Kind != AdminEntityKind.DateTime || InZone(member, zone) is not { } local || string.IsNullOrWhiteSpace(text))
+        {
+            return text;
+        }
+
+        var invariant = CultureInfo.InvariantCulture;
+        if (!DateTime.TryParseExact(text, "yyyy-MM-dd HH:mm", invariant, DateTimeStyles.None, out var typed)
+            && !DateTime.TryParseExact(text, "yyyy-MM-dd", invariant, DateTimeStyles.None, out typed))
+        {
+            return text;
+        }
+
+        return local.IsInvalidTime(typed) ? null : TimeZoneInfo.ConvertTimeToUtc(typed, local).ToString("yyyy-MM-dd HH:mm", invariant);
     }
 
     /// <summary>A value as invariant text: a time in UTC (<c>yyyy-MM-dd HH:mm</c>), a pair with six decimals.</summary>

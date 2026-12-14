@@ -1,3 +1,4 @@
+using AdminKit.Components;
 using AdminKit.Entities;
 using AdminKit.Shell;
 using AdminKit.Tests.Shell;
@@ -82,12 +83,12 @@ internal sealed class FakeEntityService : IAdminEntityService
     /// <summary>The reference searches: the field key and the text.</summary>
     public List<(string Field, string? Text)> ReferenceSearches { get; } = [];
 
-    public Func<string?, IReadOnlyList<AdminEntityOption>> Options { get; set; } = _ => [];
+    public Func<string?, IReadOnlyList<AdminPickerItem>> Options { get; set; } = _ => [];
 
-    public Task<IReadOnlyList<AdminEntityOption>> SearchReferenceAsync(AdminEntity entity, string field, string? text, CancellationToken cancellationToken = default)
+    public Task<AdminPickerPage> SearchReferenceAsync(AdminEntity entity, string field, string? text, int skip = 0, int take = 10, CancellationToken cancellationToken = default)
     {
         ReferenceSearches.Add((field, text));
-        return Task.FromResult(Options(text));
+        return Task.FromResult(new AdminPickerPage(Options(text), hasMore: false));
     }
 
     private Task<AdminEntityWriteResult> Write(string operation, string? id, IReadOnlyDictionary<string, object?> values, IReadOnlyList<object?>? version, string? reason)

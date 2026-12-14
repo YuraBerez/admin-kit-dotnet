@@ -1,3 +1,4 @@
+using AdminKit.Components;
 using System.Linq.Expressions;
 using System.Reflection;
 using System.Runtime.CompilerServices;
@@ -6,23 +7,27 @@ using Microsoft.EntityFrameworkCore.Metadata;
 
 namespace AdminKit.Entities;
 
-/// <summary>One choice of a reference picker: the key of the target row as invariant text, and its display text.</summary>
-internal sealed record AdminEntityOption(string Id, string Display);
-
-/// <summary>A reference value of the list or the detail page: the key, and the display text of the target row (null when the row was not found).</summary>
-internal sealed record AdminEntityDisplay(object Key, string? Text);
+/// <summary>
+/// A reference value of the list or the detail page: the key, and the display text of the target row.
+/// The text is null when the row was not found, or when the admin may not read the target
+/// (<paramref name="Hidden"/>: then the page shows only the short key, never "deleted").
+/// </summary>
+internal sealed record AdminEntityDisplay(object Key, string? Text, bool Hidden = false);
 
 /// <summary>
 /// The target of a foreign key field (<c>.Reference&lt;TTarget&gt;(display, search)</c>). It reads
 /// the target rows through the context of the entity, without tracking, with the host query
 /// filters, and also with the base scope of the target when the target is a registered entity:
-/// a search for the picker (at most <see cref="MaxResults"/> rows, <c>ILIKE</c> with an escaped
+/// a search for the picker (one page of at most <see cref="MaxPageSize"/> rows, <c>ILIKE</c> with an escaped
 /// pattern), and the display texts of a set of keys for the list and the detail page (one query).
 /// </summary>
 internal abstract class AdminEntityReference
 {
-    /// <summary>The most choices of one search.</summary>
-    public const int MaxResults = 10;
+    /// <summary>The rows of one search page when the caller gives no size.</summary>
+    public const int DefaultPageSize = 10;
+
+    /// <summary>The most rows of one search page.</summary>
+    public const int MaxPageSize = 25;
 
     public abstract Type TargetType { get; }
 
@@ -52,8 +57,11 @@ internal abstract class AdminEntityReference
     /// <summary>E5: the member is a foreign key to the target in the model of the context, and the expressions translate to SQL.</summary>
     public abstract void Check(DbContext context, IEntityType owner, AdminEntityMember member, string name, List<string> errors);
 
-    /// <summary>The first rows whose search text contains <paramref name="text"/> (all rows for null), in display order.</summary>
-    public abstract Task<IReadOnlyList<AdminEntityOption>> SearchAsync(DbContext context, string? text, CancellationToken cancellationToken);
+    /// <summary>
+    /// One page of the rows whose search text contains <paramref name="text"/> (all rows for null), in
+    /// display order: <paramref name="take"/> rows after <paramref name="skip"/>, and whether more follow.
+    /// </summary>
+    public abstract Task<AdminPickerPage> SearchAsync(DbContext context, string? text, int skip, int take, CancellationToken cancellationToken);
 
     /// <summary>The display texts of the target rows with these keys (a key that is not found is not in the result).</summary>
     public abstract Task<IReadOnlyDictionary<object, string?>> DisplayAsync(DbContext context, IReadOnlyCollection<object> keys, CancellationToken cancellationToken);
@@ -101,7 +109,7 @@ internal sealed class AdminEntityReference<TTarget, TKey>(Expression<Func<TTarge
         PrincipalKey = principal.Name;
         try
         {
-            _ = Search(context, "x").ToQueryString();
+            _ = Search(context, "x", 0, 1).ToQueryString();
             _ = Display(context, []).ToQueryString();
         }
         catch (Exception ex) when (ex is InvalidOperationException or NotSupportedException or ArgumentException)
@@ -110,10 +118,15 @@ internal sealed class AdminEntityReference<TTarget, TKey>(Expression<Func<TTarge
         }
     }
 
-    public override async Task<IReadOnlyList<AdminEntityOption>> SearchAsync(DbContext context, string? text, CancellationToken cancellationToken)
+    public override async Task<AdminPickerPage> SearchAsync(DbContext context, string? text, int skip, int take, CancellationToken cancellationToken)
     {
-        var rows = await Search(context, text).ToListAsync(cancellationToken).ConfigureAwait(false);
-        return rows.Select(r => new AdminEntityOption(AdminEntityValues.Invariant(r.Key) ?? string.Empty, r.Value ?? AdminEntityValues.Invariant(r.Key) ?? string.Empty)).ToList();
+        var rows = await Search(context, text, skip, take + 1).ToListAsync(cancellationToken).ConfigureAwait(false);
+        var items = rows.Take(take).Select(r =>
+        {
+            var id = AdminEntityValues.Invariant(r.Key) ?? string.Empty;
+            return new AdminPickerItem(id, r.Value ?? id);
+        }).ToList();
+        return new AdminPickerPage(items, rows.Count > take);
     }
 
     public override async Task<IReadOnlyDictionary<object, string?>> DisplayAsync(DbContext context, IReadOnlyCollection<object> keys, CancellationToken cancellationToken)
@@ -135,7 +148,7 @@ internal sealed class AdminEntityReference<TTarget, TKey>(Expression<Func<TTarge
         return result;
     }
 
-    private IQueryable<KeyValuePair<TKey, string?>> Search(DbContext context, string? text)
+    private IQueryable<KeyValuePair<TKey, string?>> Search(DbContext context, string? text, int skip, int take)
     {
         var parameter = Expression.Parameter(typeof(TTarget), "t");
         var rows = Rows(context);
@@ -147,7 +160,7 @@ internal sealed class AdminEntityReference<TTarget, TKey>(Expression<Func<TTarge
         }
 
         var key = Expression.Lambda<Func<TTarget, TKey>>(Key(parameter), parameter);
-        return rows.OrderBy(display).ThenBy(key).Take(MaxResults).Select(Project(parameter));
+        return rows.OrderBy(display).ThenBy(key).Skip(skip).Take(take).Select(Project(parameter));
     }
 
     private IQueryable<KeyValuePair<TKey, string?>> Display(DbContext context, List<TKey> keys)

@@ -16,6 +16,7 @@
 @inject IAdminEntityService Rows
 @inject AdminEntityCatalog Catalog
 @inject AdminEntityValues Values
+@inject AdminDashboardTimeZone Zone
 @inject IAdminAuthorization Access
 @inject AdminModuleCatalog Modules
 @inject NavigationManager Navigation
@@ -164,6 +165,10 @@
                   {
                     <MudLink Href="@DetailHref(_entity, row.Id)" Class="adminkit-entity-link">@cell.Text</MudLink>
                   }
+                  else if (cell.Reference is { } reference)
+                  {
+                    @AdminEntityReferenceCell.Render(cell.Column, reference, cell.Text)
+                  }
                   else
                   {
                     @cell.Text
@@ -242,8 +247,8 @@
 
     private string Label(AdminEntityMember column) => Values.Label(_entity!, column.Label);
 
-    private IEnumerable<(AdminEntityMember Column, string Text, bool First)> Cells(AdminEntityRow row) =>
-        _entity!.Columns.Select((c, i) => (c, Values.Format(_entity, c, row.Values[i], list: true), i == 0));
+    private IEnumerable<(AdminEntityMember Column, string Text, bool First, AdminEntityDisplay? Reference)> Cells(AdminEntityRow row) =>
+        _entity!.Columns.Select((c, i) => (c, Values.Format(_entity, c, row.Values[i], list: true, Zone.Zone), i == 0, row.Values[i] as AdminEntityDisplay));
 
     /// <summary>The entity key from the route.</summary>
     [Parameter]

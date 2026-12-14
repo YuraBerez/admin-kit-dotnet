@@ -124,7 +124,7 @@ internal sealed partial class AdminEntityCatalog
                 var errors = new List<string>();
                 foreach (var entity in Entities)
                 {
-                    entity.CheckModel(services, errors);
+                    entity.CheckModel(services, errors, Entities);
                     CheckKinds(entity, errors);
                 }
 

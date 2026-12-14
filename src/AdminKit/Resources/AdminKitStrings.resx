@@ -1609,14 +1609,6 @@
     <value>{0}: longitude</value>
     <comment>Label of the second input of a pair of map coordinates; {0} is the field label.</comment>
   </data>
-  <data name="EntityReferenceSearch" xml:space="preserve">
-    <value>Type to search</value>
-    <comment>Placeholder of the search select of a reference field.</comment>
-  </data>
-  <data name="EntityReferenceNone" xml:space="preserve">
-    <value>No row matches.</value>
-    <comment>Text of the search select of a reference field when the search found no row.</comment>
-  </data>
   <data name="EntityWriteRejected" xml:space="preserve">
     <value>The change was refused.</value>
     <comment>Message after a save that a rule of the application refused, when the rule gives no text.</comment>
@@ -1972,5 +1964,77 @@
   <data name="IdCopyFailed" xml:space="preserve">
     <value>The ID could not be copied.</value>
     <comment>Toast when the browser refuses to copy an ID.</comment>
+  </data>
+  <data name="PickerPlaceholder" xml:space="preserve">
+    <value>Search…</value>
+    <comment>Placeholder of the entity picker input.</comment>
+  </data>
+  <data name="PickerClear" xml:space="preserve">
+    <value>Clear selection</value>
+    <comment>Label of the clear button of the entity picker.</comment>
+  </data>
+  <data name="PickerShowMore" xml:space="preserve">
+    <value>Show more</value>
+    <comment>Last option of the entity picker list that loads the next page.</comment>
+  </data>
+  <data name="PickerNoResults" xml:space="preserve">
+    <value>No results</value>
+    <comment>Entity picker list and live region text when a search finds no row.</comment>
+  </data>
+  <data name="PickerLoading" xml:space="preserve">
+    <value>Loading…</value>
+    <comment>Entity picker list and live region text while a page loads.</comment>
+  </data>
+  <data name="PickerFailed" xml:space="preserve">
+    <value>The list could not load. Close it and try again.</value>
+    <comment>Entity picker text when the search of the host failed.</comment>
+  </data>
+  <data name="PickerResults" xml:space="preserve">
+    <value>{0} results shown</value>
+    <comment>Live region text of the entity picker; {0} is the number of options in the list.</comment>
+  </data>
+  <data name="EntityReferenceDeleted" xml:space="preserve">
+    <value>(deleted) {0}</value>
+    <comment>A reference whose target row was not found; {0} is the short key.</comment>
+  </data>
+  <data name="EntityReferenceHidden" xml:space="preserve">
+    <value>You cannot read the target of this reference.</value>
+    <comment>Help text of a reference field that the admin may not search.</comment>
+  </data>
+  <data name="EntityIdHint" xml:space="preserve">
+    <value>A GUID, for example 00000000-0000-0000-0000-000000000000.</value>
+    <comment>Help text of an ID field of a new row.</comment>
+  </data>
+  <data name="EntityFieldZone" xml:space="preserve">
+    <value>{0} ({1})</value>
+    <comment>Label of a date and time field; {0} is the field label and {1} the time zone, for example UTC+02:00.</comment>
+  </data>
+  <data name="EntityFieldTime" xml:space="preserve">
+    <value>Time</value>
+    <comment>Label of the time part of a date and time field.</comment>
+  </data>
+  <data name="EntityLatRange" xml:space="preserve">
+    <value>−90 … 90</value>
+    <comment>Help text of a latitude input.</comment>
+  </data>
+  <data name="EntityLngRange" xml:space="preserve">
+    <value>−180 … 180</value>
+    <comment>Help text of a longitude input.</comment>
+  </data>
+  <data name="GuardTitle" xml:space="preserve">
+    <value>Leave without saving?</value>
+    <comment>Title of the dialog of the unsaved-changes guard.</comment>
+  </data>
+  <data name="GuardMessage" xml:space="preserve">
+    <value>You have changes that are not saved. If you leave, they are lost.</value>
+    <comment>Text of the dialog of the unsaved-changes guard.</comment>
+  </data>
+  <data name="GuardLeave" xml:space="preserve">
+    <value>Leave</value>
+    <comment>Confirm button of the unsaved-changes dialog.</comment>
+  </data>
+  <data name="GuardStay" xml:space="preserve">
+    <value>Stay</value>
+    <comment>Cancel button of the unsaved-changes dialog.</comment>
   </data>
 </root>

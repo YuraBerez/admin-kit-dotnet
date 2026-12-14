@@ -1,3 +1,4 @@
+using AdminKit.Components;
 using System.Globalization;
 using System.Linq.Expressions;
 using System.Reflection;
@@ -80,7 +81,7 @@ internal sealed partial class AdminEntity<TContext, TEntity> : AdminEntity
         TitleReads = _title is null ? new HashSet<string>() : AdminEntityExpressions.ReadKeys(_title);
     }
 
-    public override void CheckModel(IServiceProvider services, List<string> errors)
+    public override void CheckModel(IServiceProvider services, List<string> errors, IReadOnlyList<AdminEntity> registered)
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(errors);
@@ -126,6 +127,7 @@ internal sealed partial class AdminEntity<TContext, TEntity> : AdminEntity
                 }
             }
 
+            Discover(entityType, registered);
             foreach (var field in Fields.Where(f => f.Reference is not null))
             {
                 field.Reference!.Check(context, entityType, field, $"{Name}: the field '{field.Key}'", errors);
@@ -142,6 +144,66 @@ internal sealed partial class AdminEntity<TContext, TEntity> : AdminEntity
             if (_scope is not null)
             {
                 Translates(() => Base(context).ToQueryString(), $"{Name}: the Query scope does not translate to SQL", errors);
+            }
+        }
+    }
+
+    public override AdminEntityReference? ReferenceFromTitle(Type keyType)
+    {
+        if (_title is null)
+        {
+            return null;
+        }
+
+        var parameter = _title.Parameters[0];
+        var text = _title.ReturnType == typeof(string) ? _title.Body : Expression.Call(_title.Body, _title.Body.Type.GetMethod(nameof(ToString), Type.EmptyTypes)!);
+        var display = Expression.Lambda<Func<TEntity, string?>>(text, parameter);
+        return AdminEntityReference.Create(keyType, display, display);
+    }
+
+    /// <summary>
+    /// The implicit references. A field that has no <c>Reference</c> and no <c>NoReference()</c> gets
+    /// one when it is a plain property of the entity that is the only column of a foreign key to a
+    /// registered entity of the same context, with a title and a key of the type of the field. Every
+    /// other case is skipped without an error and the field stays a plain key: a composite foreign
+    /// key, a shadow foreign key (no property, so no field), a property of an owned type, a target that
+    /// is not registered or has no title, a self-reference is fine (the display never follows a
+    /// reference, so there is no recursion and a cycle between two entities is fine too). A column
+    /// with the key of the field shares its reference.
+    /// </summary>
+    private void Discover(IEntityType entityType, IReadOnlyList<AdminEntity> registered)
+    {
+        foreach (var field in Fields.Where(f => f.Reference is null && !f.NoReference))
+        {
+            if (field.Path is not [PropertyInfo property] || entityType.FindProperty(property.Name) is not { } efProperty)
+            {
+                continue;
+            }
+
+            var keys = efProperty.GetContainingForeignKeys().ToList();
+            if (keys.Count != 1 || keys[0].Properties.Count != 1 || keys[0].PrincipalKey.Properties.Count != 1)
+            {
+                continue;
+            }
+
+            var principal = keys[0].PrincipalKey.Properties[0];
+            var keyType = Nullable.GetUnderlyingType(field.ValueType) ?? field.ValueType;
+            if (keys[0].PrincipalEntityType.IsOwned() || (Nullable.GetUnderlyingType(principal.ClrType) ?? principal.ClrType) != keyType)
+            {
+                continue;
+            }
+
+            var target = registered.FirstOrDefault(t => t.EntityType == keys[0].PrincipalEntityType.ClrType && t.ContextType == ContextType);
+            if (target?.ReferenceFromTitle(field.ValueType) is not { } reference)
+            {
+                continue;
+            }
+
+            reference.Target = target;
+            field.Reference = reference;
+            foreach (var column in Columns.Where(c => c.Reference is null && string.Equals(c.Key, field.Key, StringComparison.Ordinal)))
+            {
+                column.Reference = reference;
             }
         }
     }
@@ -214,14 +276,14 @@ internal sealed partial class AdminEntity<TContext, TEntity> : AdminEntity
         }
     }
 
-    public override async Task<IReadOnlyList<AdminEntityOption>> SearchReferenceAsync(IServiceProvider services, AdminEntityMember field, string? text, CancellationToken cancellationToken)
+    public override async Task<AdminPickerPage> SearchReferenceAsync(IServiceProvider services, AdminEntityMember field, string? text, int skip, int take, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(field);
         var reference = field.Reference ?? throw new ArgumentException($"The field '{field.Key}' has no reference.", nameof(field));
         var (context, owned) = Required(services);
         using (owned)
         {
-            return await reference.SearchAsync(context, text, cancellationToken).ConfigureAwait(false);
+            return await reference.SearchAsync(context, text, skip, take, cancellationToken).ConfigureAwait(false);
         }
     }
 
@@ -245,14 +307,15 @@ internal sealed partial class AdminEntity<TContext, TEntity> : AdminEntity
                 continue;
             }
 
-            var texts = hidden?.Contains(reference) == true
+            var isHidden = hidden?.Contains(reference) == true;
+            var texts = isHidden
                 ? new Dictionary<object, string?>()
                 : await reference.DisplayAsync(context, keys, cancellationToken).ConfigureAwait(false);
             foreach (var row in rows)
             {
                 if (row[i] is { } key && !ReferenceEquals(key, AdminEntityValues.Masked))
                 {
-                    row[i] = new AdminEntityDisplay(key, texts.TryGetValue(key, out var text) ? text : null);
+                    row[i] = new AdminEntityDisplay(key, texts.TryGetValue(key, out var text) ? text : null, isHidden);
                 }
             }
         }

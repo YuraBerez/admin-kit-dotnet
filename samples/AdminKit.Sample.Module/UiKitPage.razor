@@ -35,6 +35,12 @@
     </ChildContent>
     <Footer>@_documents</Footer>
   </AdminFormSection>
+  <AdminFormSection Title="Customer" Help="A search select over a callback of the host: it asks for one page at a time and the list has a Show more option.">
+    <ChildContent>
+      <AdminEntityPicker Label="Customer" @bind-Value="_customer" Search="SearchCustomers" HelperText="Type to search, use the arrow keys, Enter to choose." />
+    </ChildContent>
+    <Footer>Chosen: @(_customer ?? "none")</Footer>
+  </AdminFormSection>
   <AdminFormSection Title="Orders" Help="A server-paged table with search, sort, a pager and a card layout in a narrow box. Type slow in the search to see a slow load.">
     <ChildContent>
       <AdminDataTable TItem="SampleOrder" Caption="Sample orders" Searchable="true" Load="LoadOrders" RowKey="o => o.Id" EmptyText="No orders yet." data-sample="orders">
@@ -73,6 +79,19 @@
 </AdminPage>
 
 @code {
+    private string? _customer;
+
+    // 120 fake customers, so that the list has more than one page.
+    private static Task<AdminPickerPage> SearchCustomers(AdminPickerRequest request, CancellationToken cancellationToken)
+    {
+        var all = Enumerable.Range(1, 120)
+            .Select(i => new AdminPickerItem($"c{i}", $"Customer {i}", $"customer{i}@example.com"))
+            .Where(c => request.Text is null || c.Text.Contains(request.Text, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        var page = all.Skip(request.Skip).Take(request.Take + 1).ToList();
+        return Task.FromResult(new AdminPickerPage(page.Take(request.Take).ToList(), page.Count > request.Take));
+    }
+
     private string _answer = string.Empty;
     private string _documents = string.Empty;
     private DateOnly? _shipOn;

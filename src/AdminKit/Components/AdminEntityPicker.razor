@@ -1,0 +1,369 @@
+@using System.Globalization
+@using Microsoft.AspNetCore.Components
+@using Microsoft.AspNetCore.Components.Web
+@using Microsoft.Extensions.Localization
+@using MudBlazor
+@namespace AdminKit.Components
+@implements IDisposable
+@inject IStringLocalizer<AdminKitStrings> L
+@inject TimeProvider Time
+@* A search select for one row of a large table, over a callback of the host. The list shows one page
+   of choices; "Show more" asks for the next page. It follows the WAI-ARIA combobox pattern: the input
+   has role="combobox" and owns a listbox, the keyboard moves through the options (Up and Down, Enter,
+   Escape, Tab), and a live region says how many results there are. A newer request cancels the older
+   one and the result of an older request is dropped. MudBlazor is an internal detail (ADR-0015). *@
+<div class="adminkit-picker@(Disabled ? " adminkit-picker-disabled" : string.Empty)">
+  <label for="@_inputId" class="adminkit-picker-label">@Label@(Required ? " *" : string.Empty)</label>
+  <div class="adminkit-picker-box@(Error is not null ? " adminkit-picker-invalid" : string.Empty)">
+    <input id="@_inputId" class="adminkit-picker-input" type="text" role="combobox" autocomplete="off" maxlength="@AdminPickerRequest.MaxTextLength"
+           aria-autocomplete="list" aria-haspopup="listbox" aria-expanded="@(_open ? "true" : "false")" aria-controls="@_listId"
+           aria-activedescendant="@ActiveOptionId()" aria-required="@(Required ? "true" : null)" aria-invalid="@(Error is not null ? "true" : null)"
+           aria-describedby="@DescribedBy()" value="@_text" disabled="@Disabled" placeholder="@L["PickerPlaceholder"]"
+           @oninput="InputAsync" @onkeydown="KeyDownAsync" @onfocus="OpenAsync" @onclick="OpenAsync" @onblur="Close" />
+    @if (!Disabled && !string.IsNullOrEmpty(Value))
+    {
+      <button type="button" class="adminkit-picker-clear" aria-label="@L["PickerClear"]" title="@L["PickerClear"]" @onclick="ClearAsync" @onmousedown:preventDefault="true">
+        <MudIcon Icon="@Icons.Material.Filled.Close" Size="Size.Small" />
+      </button>
+    }
+    @if (_open)
+    {
+      <ul id="@_listId" class="adminkit-picker-list" role="listbox" aria-label="@Label" @onmousedown:preventDefault="true">
+        @foreach (var option in Indexed)
+        {
+          <li id="@OptionId(option.Index)" role="option" aria-selected="@(option.Item.Id == Value ? "true" : "false")" class="adminkit-picker-option@(option.Index == _active ? " adminkit-picker-active" : string.Empty)" @onclick="() => SelectAsync(option.Item)" @key="option.Item.Id">
+            <span class="adminkit-picker-text">@option.Item.Text</span>
+            @if (!string.IsNullOrEmpty(option.Item.Description))
+            {
+              <span class="adminkit-picker-description">@option.Item.Description</span>
+            }
+          </li>
+        }
+        @if (_hasMore)
+        {
+          <li id="@OptionId(_items.Count)" role="option" aria-selected="false" class="adminkit-picker-option adminkit-picker-more@(_active == _items.Count ? " adminkit-picker-active" : string.Empty)" @onclick="ShowMoreAsync">@L["PickerShowMore"]</li>
+        }
+        @if (_items.Count == 0 && !_loading)
+        {
+          <li role="presentation" class="adminkit-picker-note">@(_failed ? L["PickerFailed"] : L["PickerNoResults"])</li>
+        }
+        @if (_loading)
+        {
+          <li role="presentation" class="adminkit-picker-note">@L["PickerLoading"]</li>
+        }
+      </ul>
+    }
+  </div>
+  <div class="adminkit-sr-only" role="status" aria-live="polite">@_status</div>
+  @if (Error is not null)
+  {
+    <div id="@_messageId" class="adminkit-picker-message adminkit-picker-error" role="alert">@Error</div>
+  }
+  else if (!string.IsNullOrEmpty(HelperText))
+  {
+    <div id="@_messageId" class="adminkit-picker-message">@HelperText</div>
+  }
+</div>
+
+@code {
+    private static int _counter;
+
+    private readonly string _inputId = "adminkit-picker-" + Interlocked.Increment(ref _counter).ToString(CultureInfo.InvariantCulture);
+    private readonly string _listId;
+    private readonly string _messageId;
+    private readonly List<AdminPickerItem> _items = [];
+    private CancellationTokenSource? _cts;
+    private CancellationTokenSource? _debounce;
+    private string _text = string.Empty;
+    private string? _display;
+    private string? _seenValue;
+    private string? _seenSelectedText;
+    private string _status = string.Empty;
+    private bool _open;
+    private bool _loading;
+    private bool _failed;
+    private bool _hasMore;
+    private bool _typed;
+    private bool _disposed;
+    private int _active = -1;
+    private int _requestId;
+
+    /// <summary>Sets the ids of the list and the message from the id of the input.</summary>
+    public AdminEntityPicker()
+    {
+        _listId = _inputId + "-list";
+        _messageId = _inputId + "-message";
+    }
+
+    /// <summary>The key of the chosen row as invariant text, or null for none.</summary>
+    [Parameter]
+    public string? Value { get; set; }
+
+    /// <summary>Called with the key of the chosen row, or null when the admin clears the choice.</summary>
+    [Parameter]
+    public EventCallback<string?> ValueChanged { get; set; }
+
+    /// <summary>The label above the input.</summary>
+    [Parameter]
+    public string Label { get; set; } = string.Empty;
+
+    /// <summary>True to mark the field as required.</summary>
+    [Parameter]
+    public bool Required { get; set; }
+
+    /// <summary>True to disable the input.</summary>
+    [Parameter]
+    public bool Disabled { get; set; }
+
+    /// <summary>A help text under the input.</summary>
+    [Parameter]
+    public string? HelperText { get; set; }
+
+    /// <summary>An error text under the input. The input is invalid while it is set.</summary>
+    [Parameter]
+    public string? Error { get; set; }
+
+    /// <summary>The text of the row that <see cref="Value"/> names, from the caller. Without it the input shows the key.</summary>
+    [Parameter]
+    public string? SelectedText { get; set; }
+
+    /// <summary>
+    /// Asks the host for one page of choices. Cancel the token to stop the work: a newer request, a
+    /// closed list or a disposed component cancels it. The host never has to return all rows.
+    /// </summary>
+    [Parameter, EditorRequired]
+    public Func<AdminPickerRequest, CancellationToken, Task<AdminPickerPage>> Search { get; set; } = default!;
+
+    internal TimeSpan SearchDelay { get; set; } = TimeSpan.FromMilliseconds(300);
+
+    /// <inheritdoc />
+    protected override void OnParametersSet()
+    {
+        // A value or a text from the caller replaces the text of the input; the text the admin chose stays when the caller repeats the same value.
+        if (!string.Equals(Value, _seenValue, StringComparison.Ordinal) || !string.Equals(SelectedText, _seenSelectedText, StringComparison.Ordinal))
+        {
+            if (!string.Equals(Value, _seenValue, StringComparison.Ordinal) || SelectedText is not null)
+            {
+                _display = string.IsNullOrEmpty(Value) ? null : SelectedText ?? Value;
+                _text = _display ?? string.Empty;
+                _typed = false;
+            }
+
+            _seenValue = Value;
+            _seenSelectedText = SelectedText;
+        }
+    }
+
+    /// <summary>Cancels a running request and stops the delay.</summary>
+    public void Dispose()
+    {
+        _disposed = true;
+        _debounce?.Cancel();
+        _debounce?.Dispose();
+        _cts?.Cancel();
+        _cts?.Dispose();
+    }
+
+    private IEnumerable<(AdminPickerItem Item, int Index)> Indexed => _items.Select((item, index) => (item, index));
+
+    private string OptionId(int index) => _inputId + "-option-" + index.ToString(CultureInfo.InvariantCulture);
+
+    private string? ActiveOptionId() => _open && _active >= 0 && _active < Count() ? OptionId(_active) : null;
+
+    private string? DescribedBy() => Error is not null || !string.IsNullOrEmpty(HelperText) ? _messageId : null;
+
+    private int Count() => _items.Count + (_hasMore ? 1 : 0);
+
+    private async Task OpenAsync()
+    {
+        if (Disabled || _open)
+        {
+            return;
+        }
+
+        _open = true;
+        await LoadAsync(reset: true);
+    }
+
+    private void Close()
+    {
+        _open = false;
+        _active = -1;
+        CancelLoad();
+        // The text that the admin typed without a choice goes back to the chosen row.
+        _text = _display ?? string.Empty;
+        _typed = false;
+    }
+
+    private async Task InputAsync(ChangeEventArgs args)
+    {
+        _text = args.Value?.ToString() ?? string.Empty;
+        _typed = true;
+        _open = true;
+        _debounce?.Cancel();
+        _debounce?.Dispose();
+        var debounce = new CancellationTokenSource();
+        _debounce = debounce;
+        try
+        {
+            await Task.Delay(SearchDelay, Time, debounce.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+
+        await LoadAsync(reset: true);
+    }
+
+    private async Task KeyDownAsync(KeyboardEventArgs args)
+    {
+        switch (args.Key)
+        {
+            case "ArrowDown":
+                if (!_open)
+                {
+                    await OpenAsync();
+                }
+
+                Move(1);
+                break;
+            case "ArrowUp":
+                if (!_open)
+                {
+                    await OpenAsync();
+                }
+
+                Move(-1);
+                break;
+            case "Enter" when _open && _active >= 0 && _active < _items.Count:
+                await SelectAsync(_items[_active]);
+                break;
+            case "Enter" when _open && _active == _items.Count && _hasMore:
+                await ShowMoreAsync();
+                break;
+            case "Escape" when _open:
+                // Escape closes the list and keeps the text that the admin typed.
+                _open = false;
+                _active = -1;
+                CancelLoad();
+                break;
+            case "Tab":
+                Close();
+                break;
+        }
+    }
+
+    private void Move(int step)
+    {
+        var count = Count();
+        if (count == 0)
+        {
+            return;
+        }
+
+        _active = _active < 0 ? (step > 0 ? 0 : count - 1) : (_active + step + count) % count;
+    }
+
+    private async Task SelectAsync(AdminPickerItem item)
+    {
+        _display = item.Text;
+        _text = item.Text;
+        _seenValue = item.Id;
+        _typed = false;
+        _open = false;
+        _active = -1;
+        CancelLoad();
+        Value = item.Id;
+        await ValueChanged.InvokeAsync(item.Id);
+    }
+
+    private async Task ClearAsync()
+    {
+        _display = null;
+        _text = string.Empty;
+        _seenValue = null;
+        _typed = false;
+        Value = null;
+        await ValueChanged.InvokeAsync(null);
+    }
+
+    private Task ShowMoreAsync() => LoadAsync(reset: false);
+
+    private void CancelLoad()
+    {
+        _debounce?.Cancel();
+        _cts?.Cancel();
+        _requestId++;
+        _loading = false;
+    }
+
+    private async Task LoadAsync(bool reset)
+    {
+        if (_disposed || !_open)
+        {
+            return;
+        }
+
+        var previous = _cts;
+        var cts = new CancellationTokenSource();
+        _cts = cts;
+        previous?.Cancel();
+        previous?.Dispose();
+        var id = ++_requestId;
+        var text = _typed && !string.IsNullOrWhiteSpace(_text) ? _text.Trim() : null;
+        if (text is { Length: > AdminPickerRequest.MaxTextLength })
+        {
+            text = text[..AdminPickerRequest.MaxTextLength];
+        }
+
+        var skip = reset ? 0 : _items.Count;
+        _loading = true;
+        _failed = false;
+        _status = L["PickerLoading"];
+        try
+        {
+            var page = await Search(new AdminPickerRequest { Text = text, Skip = skip, Take = Page }, cts.Token);
+            if (_disposed || id != _requestId)
+            {
+                return;
+            }
+
+            ArgumentNullException.ThrowIfNull(page);
+            if (reset)
+            {
+                _items.Clear();
+                _active = -1;
+            }
+
+            _items.AddRange(page.Items.Take(AdminPickerRequest.MaxTake));
+            _hasMore = page.HasMore && page.Items.Count > 0;
+            _status = _items.Count == 0 ? L["PickerNoResults"] : L["PickerResults", _items.Count];
+        }
+        catch (OperationCanceledException) when (cts.IsCancellationRequested || id != _requestId || _disposed)
+        {
+            return;
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            if (_disposed || id != _requestId)
+            {
+                return;
+            }
+
+            // The host callback failed: the list shows the message and the form stays usable.
+            _items.Clear();
+            _hasMore = false;
+            _failed = true;
+            _status = L["PickerFailed"];
+        }
+
+        _loading = false;
+        if (!_disposed)
+        {
+            StateHasChanged();
+        }
+    }
+
+    private const int Page = 10;
+}

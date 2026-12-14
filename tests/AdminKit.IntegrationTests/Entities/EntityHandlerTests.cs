@@ -164,11 +164,12 @@ public sealed class EntityHandlerTests(PostgresFixture postgres) : IClassFixture
         var list = await rows.SearchAsync(lines, new AdminEntityQuery());
         var detail = (await rows.FindAsync(lines, "1"))!;
 
-        Assert.Equal(10, first.Count);
-        Assert.Equal(new AdminEntityOption("1", "Entry 1"), first[0]);
-        Assert.Equal(["Entry 2", "Entry 20", "Entry 21", "Entry 22", "Entry 23", "Entry 24", "Entry 25", "Entry 26", "Entry 27", "Entry 28"], search.Select(o => o.Display));
-        Assert.Equal("2", search[0].Id);
-        Assert.Empty(escaped);
+        Assert.Equal(10, first.Items.Count);
+        Assert.True(first.HasMore);
+        Assert.Equal(("1", "Entry 1"), (first.Items[0].Id, first.Items[0].Text));
+        Assert.Equal(["Entry 2", "Entry 20", "Entry 21", "Entry 22", "Entry 23", "Entry 24", "Entry 25", "Entry 26", "Entry 27", "Entry 28"], search.Items.Select(o => o.Text));
+        Assert.Equal("2", search.Items[0].Id);
+        Assert.Empty(escaped.Items);
         Assert.Equal(new AdminEntityDisplay(1, "Entry 1"), Assert.Single(list.Rows).Values[1]);
         Assert.Equal(new AdminEntityDisplay(1, "Entry 1"), Assert.Single(detail.Values));
     }
@@ -188,7 +189,7 @@ public sealed class EntityHandlerTests(PostgresFixture postgres) : IClassFixture
         var edit = await response.Content.ReadAsStringAsync();
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Contains("adminkit-entity-reference", edit, StringComparison.Ordinal);
+        Assert.Contains("adminkit-picker-input", edit, StringComparison.Ordinal);
         Assert.Contains("value=\"Entry 1\"", edit, StringComparison.Ordinal);
     }
 
@@ -239,12 +240,60 @@ public sealed class EntityHandlerTests(PostgresFixture postgres) : IClassFixture
         var blindList = await blindRows.SearchAsync(blindContacts, new AdminEntityQuery());
 
         // The archived supplier is outside the base scope of the target: not offered, no display text.
-        Assert.Equal([new AdminEntityOption(Acme, "Acme")], choices);
+        Assert.Equal([(Acme, "Acme")], choices.Items.Select(i => (i.Id, i.Text)));
         Assert.Equal(
             [new AdminEntityDisplay(TestShop.Acme, "Acme"), new AdminEntityDisplay(Guid.Parse(Archived), null)],
             list.Rows.OrderBy(r => r.Id, StringComparer.Ordinal).Select(r => r.Values[1]));
         await Assert.ThrowsAsync<AdminForbiddenException>(() => blindRows.SearchReferenceAsync(blindContacts, "supplier_id", null));
-        Assert.All(blindList.Rows, r => Assert.Null(Assert.IsType<AdminEntityDisplay>(r.Values[1]).Text));
+        Assert.All(blindList.Rows, r => Assert.True(Assert.IsType<AdminEntityDisplay>(r.Values[1]) is { Text: null, Hidden: true }));
+    }
+
+    [Fact]
+    public async Task The_picker_pages_by_skip_and_take_caps_the_page_and_the_foreign_key_is_found_without_a_Reference_call()
+    {
+        var db = await MigratedDatabaseAsync();
+        await using var host = Host(db);
+        await using var scope = Circuit(host, await RoleRows.AdminWithAsync(db, "entities.ledger_line.read", "entities.ledger_line.update", "entities.ledger_entry.read"));
+        var (rows, lines) = Service(scope, "ledger_line");
+
+        var first = await rows.SearchReferenceAsync(lines, "ledger_entry_id", null, skip: 0, take: 25);
+        var second = await rows.SearchReferenceAsync(lines, "ledger_entry_id", null, skip: 25, take: 25);
+        var past = await rows.SearchReferenceAsync(lines, "ledger_entry_id", null, skip: 1000, take: 10);
+
+        Assert.Equal(25, first.Items.Count);
+        Assert.True(first.HasMore);
+        Assert.Empty(first.Items.Select(i => i.Id).Intersect(second.Items.Select(i => i.Id)));
+        Assert.Empty(past.Items);
+        Assert.False(past.HasMore);
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => rows.SearchReferenceAsync(lines, "ledger_entry_id", null, skip: 0, take: 26));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => rows.SearchReferenceAsync(lines, "ledger_entry_id", null, skip: -1, take: 10));
+
+        // The supplier contacts have no Reference call: the foreign key to the supplier (it has a title) is found from the model.
+        var contacts = host.Services.GetRequiredService<AdminEntityCatalog>().Find("supplier_contact")!;
+        Assert.Equal("supplier", contacts.Field("supplier_id")!.Reference!.Target!.Key);
+    }
+
+    [Fact]
+    public async Task The_list_links_the_target_for_an_admin_who_may_read_it_and_shows_only_the_short_id_to_one_who_may_not()
+    {
+        var db = await MigratedDatabaseAsync();
+        await using var host = Host(db);
+        using var client = host.Client();
+        var reader = host.AdminCookie(await RoleRows.AdminWithAsync(db, "entities.supplier_contact.read", "entities.supplier.read"), mfa: true);
+        var blind = host.AdminCookie(await RoleRows.AdminWithAsync(db, "entities.supplier_contact.read"), mfa: true);
+
+        using var readerResponse = await client.GetAsync("/admin/entities/supplier_contact", reader);
+        var readerPage = await readerResponse.Content.ReadAsStringAsync();
+        using var blindResponse = await client.GetAsync("/admin/entities/supplier_contact", blind);
+        var blindPage = await blindResponse.Content.ReadAsStringAsync();
+
+        Assert.Equal(HttpStatusCode.OK, readerResponse.StatusCode);
+        Assert.Contains($"entities/supplier/details?id={Acme}", readerPage, StringComparison.Ordinal);
+        Assert.Contains(">Acme<", readerPage, StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.OK, blindResponse.StatusCode);
+        Assert.DoesNotContain("entities/supplier/details", blindPage, StringComparison.Ordinal);
+        Assert.DoesNotContain(">Acme<", blindPage, StringComparison.Ordinal);
+        Assert.Contains(Acme[..8], blindPage, StringComparison.Ordinal);
     }
 
     private static (IAdminEntityService Rows, AdminEntity Entity) Service(AsyncServiceScope scope, string key) =>
