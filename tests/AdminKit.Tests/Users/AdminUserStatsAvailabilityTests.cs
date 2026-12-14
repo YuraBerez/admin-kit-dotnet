@@ -1,4 +1,5 @@
 using AdminKit.Modules;
+using AdminKit.Security;
 using AdminKit.Users;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -16,6 +17,17 @@ public sealed class AdminUserStatsAvailabilityTests
         kit.Data.StatsParts = AdminUserStatsParts.Blocked;
 
         Assert.True(await Check(kit, AdminUserStatsParts.Blocked).IsAvailableAsync(kit.Circuit.ServiceProvider, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task A_dashboard_scope_has_the_admin_of_the_circuit_and_the_widget_shows()
+    {
+        await using var kit = new UserTestKit().AllowRead("customer");
+        kit.Data.StatsParts = AdminUserStatsParts.Blocked;
+        await using var scope = AdminWidgetAvailabilityRunner.CreateScope(kit.Services, kit.Context);
+
+        Assert.Equal(kit.Context.Actor, scope.ServiceProvider.GetRequiredService<AdminContext>().Actor);
+        Assert.True(await Check(kit, AdminUserStatsParts.Blocked).IsAvailableAsync(scope.ServiceProvider, CancellationToken.None));
     }
 
     [Fact]

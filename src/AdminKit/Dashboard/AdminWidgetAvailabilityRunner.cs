@@ -1,3 +1,5 @@
+using AdminKit.Security;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 namespace AdminKit;
@@ -7,6 +9,17 @@ internal static partial class AdminWidgetAvailabilityRunner
 {
     /// <summary>The time limit of one check.</summary>
     public static readonly TimeSpan CheckLimit = TimeSpan.FromSeconds(2);
+
+    /// <summary>
+    /// A scope for the checks of one dashboard load. A new scope has no admin, and a check that reads a store checks
+    /// the permission of the admin, so the scope gets the admin of <paramref name="circuit"/>.
+    /// </summary>
+    internal static AsyncServiceScope CreateScope(IServiceProvider services, AdminContext circuit)
+    {
+        var scope = services.CreateAsyncScope();
+        scope.ServiceProvider.GetRequiredService<AdminContext>().CopyFrom(circuit);
+        return scope;
+    }
 
     /// <summary>
     /// True when every check of the widget says so. A check that throws or runs past <paramref name="limit"/> hides the

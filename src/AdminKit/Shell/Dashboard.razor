@@ -5,6 +5,7 @@
 @using AdminKit.Data
 @using AdminKit.Modules
 @using AdminKit.Roles
+@using AdminKit.Security
 @using AdminKit.Users
 @using Microsoft.AspNetCore.Components
 @using Microsoft.Extensions.DependencyInjection
@@ -26,6 +27,7 @@
 @inject IAdminDashboardPreferences Preferences
 @inject AdminConfirmDialog Confirm
 @inject IServiceProvider Services
+@inject AdminContext Context
 @inject ILogger<Dashboard> Log
 @* The start page with the widgets of the modules that the admin may see (a widget without its
    permission is not rendered at all), each in its own error boundary. Not a contract. *@
@@ -164,7 +166,7 @@
         var visible = new List<AdminDashboardItem>();
         var availability = Services.GetServices<IAdminWidgetAvailability>().ToList();
         // One scope for the whole load: a check that needs a scoped service builds it once.
-        await using var scope = Services.CreateAsyncScope();
+        await using var scope = AdminWidgetAvailabilityRunner.CreateScope(Services, Context);
         foreach (var item in AdminDashboardLayout.Arrange(Catalog.Widgets, Options.Value.Dashboard))
         {
             // The permission check comes first: the availability of a widget is not asked for an admin who may not see it.
