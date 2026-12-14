@@ -39,6 +39,8 @@ public abstract class ShellTestContext : BunitContext, IAsyncLifetime
         Services.AddSingleton<AdminPermissionsChanged>();
         Services.AddScoped<AdminPageCheck>();
         Services.AddScoped<AdminDashboardTimeZone>();
+        Services.AddScoped(sp => new AdminFormat(sp.GetRequiredService<AdminDashboardTimeZone>()));
+        Services.AddScoped(sp => new AdminToast(sp.GetRequiredService<MudBlazor.ISnackbar>(), sp.GetRequiredService<Microsoft.Extensions.Localization.IStringLocalizer<AdminKitStrings>>()));
         Services.AddSingleton(Preferences);
         Services.AddSingleton<IAdminDashboardPreferences>(Preferences);
         Services.AddScoped(sp => new AdminConfirmDialog(sp.GetRequiredService<MudBlazor.IDialogService>(), sp.GetRequiredService<Microsoft.Extensions.Localization.IStringLocalizer<AdminKitStrings>>()));

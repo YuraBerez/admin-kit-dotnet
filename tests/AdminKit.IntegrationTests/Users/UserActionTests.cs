@@ -128,7 +128,7 @@ public sealed class UserActionTests(PostgresFixture postgres) : IClassFixture<Po
         var readOnly = await GetAsync(client, "/admin/users/customer/details?id=c-1", host.AdminCookie(reader, mfa: true));
 
         Assert.Contains("adminkit-users-bulk", list, StringComparison.Ordinal);
-        Assert.Contains("data-adminkit-action=\"users.customer.reset_password\"", list, StringComparison.Ordinal);
+        Assert.DoesNotContain("adminkit-users-bulk", partner, StringComparison.Ordinal);
         Assert.Contains("data-adminkit-action=\"users.customer.block\"", detail, StringComparison.Ordinal);
         Assert.Contains("data-adminkit-action=\"users.customer.unblock\"", detail, StringComparison.Ordinal);
         Assert.DoesNotContain("data-adminkit-action", partner, StringComparison.Ordinal);

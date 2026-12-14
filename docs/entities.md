@@ -93,26 +93,41 @@ AdminKit references no spatial library: map a PostGIS point with a computed `Adm
 ### References
 
 ```csharp
-e.Column(p => p.CategoryId).Label("Category");
-e.Field(p => p.CategoryId).Label("Category").Reference<Category>(c => c.Name, search: c => c.Name);
+e.Title(c => c.Name);                                   // on the target entity
+e.Field(p => p.CategoryId).Label("Category");           // found from the EF model, no Reference call
+e.Field(p => p.CategoryId).Reference<Category>(c => c.Code, search: c => c.Name);   // or set it by hand
+e.Field(p => p.CategoryId).NoReference();               // keep the plain key
 ```
 
-- `.Reference<TTarget>(display, search)` on a foreign key field shows the target row: the detail
-  page, and a column with the same key, show `display` instead of the key. The form has a search
-  select: it shows the first 10 target rows whose `search` text contains the typed text
-  (case-insensitive), in `display` order. Without `search`, the search matches `display`.
-- The field must be a foreign key property of the entity to `TTarget`, with one column, and
-  `TTarget` must be an entity type of the same context. The start checks it.
+- **Implicit.** A foreign key field gets a reference without a call when it is a plain property of
+  the entity that is the only column of a foreign key to another registered entity of the same
+  context, the target has a `Title`, and the key types match. The display and search text is the
+  title of the target. The detail page, and a column with the same key as the field, show the title
+  instead of the key, and the form has a picker. `.Reference<T>` on the field wins over this.
+  `.NoReference()` turns it off for the field. A column that has no field with its key is not
+  discovered: it stays a key.
+- **Skipped without an error.** The field stays a plain key for a composite foreign key, a shadow
+  foreign key (no property, so no field), a property of an owned type, a target that is not a
+  registered entity of the same context, a target without `Title`, and a key of another type. A
+  self-reference (a tree) works with one level and no recursion. A cycle between two entities
+  works: the display never follows a reference.
+- `.Reference<TTarget>(display, search)` on a foreign key field sets the target by hand. The
+  field must be a foreign key property of the entity to `TTarget`, with one column, and `TTarget`
+  must be an entity type of the same context. The start checks it, also for an implicit reference.
+- **The picker** shows 10 target rows at a time whose `search` text contains the typed text
+  (case-insensitive), in `display` order, and has a "Show more" option for the next 10. A new
+  keystroke cancels the older request. The list never has all rows.
 - AdminKit reads the target rows through the same context, without tracking: one query for each
   reference column of a list page.
   - When `TTarget` is also a registered entity of the same context, the reads use its base
-    scope: your query filters, its `e.Query` and its soft-delete filter. The picker then also
-    needs `entities.<target>.read`; without it, the list and the detail page show the key
-    without the display text.
+    scope: your query filters, its `e.Query` and its soft-delete filter. The admin then also
+    needs `entities.<target>.read`. Without it, the list, the detail page and the form show only
+    the short key, the form has no search box, and the service refuses a search.
   - When `TTarget` is not registered, only your query filters apply. Register the target (with
     `Read` only, if you like) to limit the rows that the picker shows.
 - A key without a visible target row (outside the scope, deleted, or hidden by a query filter)
-  shows the key.
+  shows "(deleted)" and the short key to an admin who may read the target, and only the short key
+  to one who may not. For a registered target, an admin who may read it gets a link to the row.
 - The picker needs `entities.<key>.read` and `.create` or `.update`. It is not audited. Do not
   show a sensitive value as `display`.
 
@@ -201,10 +216,18 @@ e.Validate((p, v) =>
   concurrency token, and a key that the database generates. A key that the database does not
   generate (for example a `string` code) is written on create only.
 - The edit form sends only the changed fields. The reason is optional.
-- A `DateTime` field is UTC (`yyyy-MM-dd HH:mm`). A JSON field must parse and have at most 64 KB.
+- A `DateTime` field has a calendar and a time input. It shows and reads the time in the admin time zone
+  (`AdminKitOptions.Dashboard.TimeZone`, UTC by default) and stores UTC; a time that a clock change
+  skips is not valid. The list and the detail page show the same zone. Filters and the CSV export use UTC.
+  A `DateOnly` field has a calendar, a `TimeOnly` field has a time input. A key that the form cannot
+  change shows as the short ID with a copy button; a new row has a text input with the GUID format
+  hint. A JSON field must parse and have at most 64 KB.
   A computed `AdminLatLng` field has two number inputs: latitude (−90 to 90) and longitude (−180
   to 180). Fill both, or clear both for no value.
 - A reference field has a search select (see [References](#references)).
+- A changed form asks "Leave without saving?" before a link click leaves it (Stay or Leave), and the
+  browser asks before the tab closes. Save never asks. After a lost connection the page starts
+  new, without the changes and without the guard.
 
 ### Validation
 

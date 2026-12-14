@@ -1,10 +1,10 @@
+using AdminKit.Components;
 using AdminKit.Entities;
 using AdminKit.Shell;
 using AdminKit.Tests.Shell;
 using AdminKit.Tests.Users;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
-using MudBlazor;
 
 namespace AdminKit.Tests.Entities;
 
@@ -40,20 +40,19 @@ public sealed class EntityReferenceFormTests : ShellTestContext
     public async Task The_picker_shows_the_display_text_of_the_loaded_row_searches_and_sends_the_key_of_the_choice()
     {
         Service.Record = _ => Tag();
-        Service.Options = text => text == "cha" ? [new AdminEntityOption("9", "Chair")] : [new AdminEntityOption("7", "Desk lamp"), new AdminEntityOption("9", "Chair")];
-        Render<MudPopoverProvider>();
+        Service.Options = text => text == "cha" ? [new AdminPickerItem("9", "Chair")] : [new AdminPickerItem("7", "Desk lamp"), new AdminPickerItem("9", "Chair")];
         Navigation.NavigateTo("entities/tag/edit?id=3");
         var page = Render<EntityEdit>(p => p.Add(c => c.Entity, "tag"));
 
-        Assert.Equal("Desk lamp", page.Find(".adminkit-entity-reference input").GetAttribute("value"));
-        var picker = page.FindComponent<MudAutocomplete<AdminEntityOption>>();
+        Assert.Equal("Desk lamp", page.Find("input.adminkit-picker-input").GetAttribute("value"));
+        var picker = page.FindComponent<AdminEntityPicker>();
 
         // The text of the chosen row is no search; typed text is.
-        var first = await picker.Instance.SearchFunc!("Desk lamp", CancellationToken.None)! ?? [];
-        var found = await picker.Instance.SearchFunc!(" cha ", CancellationToken.None)! ?? [];
-        Assert.Equal(2, first.Count());
+        var first = await picker.Instance.Search(new AdminPickerRequest { Text = null }, CancellationToken.None);
+        var found = await picker.Instance.Search(new AdminPickerRequest { Text = "cha" }, CancellationToken.None);
+        Assert.Equal(2, first.Items.Count);
         Assert.Equal([("shop_item_id", null), ("shop_item_id", "cha")], Service.ReferenceSearches);
-        await page.InvokeAsync(() => picker.Instance.ValueChanged.InvokeAsync(Assert.Single(found)));
+        await page.InvokeAsync(() => picker.Instance.ValueChanged.InvokeAsync(Assert.Single(found.Items).Id));
         await page.Find("button.adminkit-entity-save").ClickAsync(new());
 
         var write = Assert.Single(Service.Writes);

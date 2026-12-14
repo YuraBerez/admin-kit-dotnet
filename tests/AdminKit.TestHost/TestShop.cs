@@ -332,7 +332,9 @@ public static class TestShop
                 e.Column(x => x.Name);
                 e.Column(x => x.SupplierId).Label("Supplier");
                 e.Field(x => x.Name);
-                e.Field(x => x.SupplierId).Label("Supplier").Reference<Supplier>(x => x.Name);
+
+                // No Reference call: the foreign key to the registered supplier (it has a title) is found from the EF model.
+                e.Field(x => x.SupplierId).Label("Supplier");
             });
     }
 

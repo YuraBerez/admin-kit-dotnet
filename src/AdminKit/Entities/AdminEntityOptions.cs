@@ -559,6 +559,18 @@ public sealed class AdminEntityField<TEntity, TValue>
         _member.Reference = AdminEntityReference.Create<TTarget>(typeof(TValue), display, search ?? display);
         return this;
     }
+
+    /// <summary>
+    /// Keeps a foreign key field a plain key. Without this call (and without <c>Reference</c>), a
+    /// one-column foreign key to another registered entity of the same context, which has a
+    /// <c>Title</c>, shows the title of the target row and has a picker in the form.
+    /// </summary>
+    /// <returns>The field.</returns>
+    public AdminEntityField<TEntity, TValue> NoReference()
+    {
+        _member.NoReference = true;
+        return this;
+    }
 }
 
 /// <summary>The read-only table of a child collection on the detail page.</summary>
