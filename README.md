@@ -4,7 +4,7 @@ An embeddable admin panel for ASP.NET Core backends. AdminKit is a Blazor Razor 
 that you add to your own host with a NuGet package: the admin runs inside your backend, on your
 PostgreSQL, SQL Server or SQLite database, behind its own authentication.
 
-> **Status: pre-release.** The packages 0.1.0 and 0.2.0 are on [nuget.org](https://www.nuget.org/packages/AdminKit).
+> **Status: pre-release.** The current version is 0.6.0, on [nuget.org](https://www.nuget.org/packages/AdminKit).
 > The API is not stable yet (0.x versions can have breaking changes). Check the
 > [CHANGELOG](CHANGELOG.md) before you update.
 
@@ -71,6 +71,14 @@ apply them. The behaviour is the same on the three databases, with these excepti
 | Table names | `admin.<table>` | `admin.<table>` | `admin_<table>` (SQLite has no schemas) |
 | Times | `timestamptz` | `datetimeoffset(6)` | `INTEGER`, UTC microseconds since 1970 |
 
+### Upgrade from 0.5
+
+0.6.0 adds the dashboard widgets, the personal dashboard layout and the UI kit. Update all packages to 0.6.0
+and apply the migrations (the new table is `dashboard_layout`). Breaking items: a new member of
+`IAdminModuleBuilder` (test doubles), the reserved module ID `system`, `StoreBilling.Entitlements` 1.1.0 or
+later for `AdminKit.StoreBilling`, and a `DateTimeOffset` value converter on SQLite for the user widgets. The
+full list and the steps are in the [CHANGELOG](CHANGELOG.md#060---2026-12-14).
+
 ### Upgrade from 0.4 (PostgreSQL)
 
 0.5.0 moves the PostgreSQL support into its own package and adds the table `feature_flag_overrides`.
@@ -89,7 +97,7 @@ A library that was compiled against 0.4 and calls `UseNpgsql` must be compiled a
 
 ## Documentation
 
-Start with the [getting-started guide](docs/getting-started.md). The dashboard and its widgets: [docs/dashboard.md](docs/dashboard.md). All documents: [docs/](docs/README.md).
+Start with the [getting-started guide](docs/getting-started.md). The dashboard and its widgets: [docs/dashboard.md](docs/dashboard.md). Shared UI for module pages (buttons, forms, data table): [docs/ui-kit.md](docs/ui-kit.md). All documents: [docs/](docs/README.md).
 
 ## Development
 
