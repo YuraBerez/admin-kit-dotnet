@@ -1,0 +1,37 @@
+@using Microsoft.AspNetCore.Components
+@using MudBlazor
+@namespace AdminKit.Components
+@* A status as an icon and a text, never colour only. Four tones, one colour map (ADR-0018). *@
+<MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="@Color" Icon="@IconPath" Class="@CssClass" Text="@Text" />
+
+@code {
+    /// <summary>The text of the status. Use a translated text, not a code.</summary>
+    [Parameter, EditorRequired]
+    public string Text { get; set; } = string.Empty;
+
+    /// <summary>The tone. The default is <see cref="AdminStatusTone.Neutral"/>.</summary>
+    [Parameter]
+    public AdminStatusTone Tone { get; set; } = AdminStatusTone.Neutral;
+
+    /// <summary>A Material icon (the SVG path string of an icon). Without a value the icon of the tone shows.</summary>
+    [Parameter]
+    public string? Icon { get; set; }
+
+    private string CssClass => "adminkit-status-chip adminkit-status-" + Tone.ToString().ToLowerInvariant();
+
+    private string IconPath => Icon ?? Tone switch
+    {
+        AdminStatusTone.Success => Icons.Material.Filled.CheckCircle,
+        AdminStatusTone.Warning => Icons.Material.Filled.Warning,
+        AdminStatusTone.Error => Icons.Material.Filled.Error,
+        _ => Icons.Material.Filled.Circle,
+    };
+
+    private Color Color => Tone switch
+    {
+        AdminStatusTone.Success => Color.Success,
+        AdminStatusTone.Warning => Color.Warning,
+        AdminStatusTone.Error => Color.Error,
+        _ => Color.Default,
+    };
+}

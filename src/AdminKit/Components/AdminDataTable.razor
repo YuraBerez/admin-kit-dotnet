@@ -1,0 +1,97 @@
+@using Microsoft.AspNetCore.Components
+@using Microsoft.AspNetCore.Components.Web
+@using Microsoft.Extensions.Localization
+@using MudBlazor
+@namespace AdminKit.Components
+@typeparam TItem
+@inject IStringLocalizer<AdminKitStrings> L
+@* A server-paged table: search, sort, a pager, loading, empty and error states, a card layout in a narrow
+   box, real table semantics at every width (ADR-0018). The host gives one callback; the table never holds
+   more than one page. Usage and rules: docs/ui-kit.md. *@
+<CascadingValue Value="this" IsFixed="true">@Columns</CascadingValue>
+<div class="adminkit-datatable" @attributes="SafeAttributes">
+  @if (Searchable)
+  {
+    <div class="adminkit-datatable-toolbar">
+      <MudTextField T="string" Value="_searchInput" ValueChanged="SearchTyped" Immediate="true" Variant="Variant.Outlined" Margin="Margin.Dense"
+                    MaxLength="MaxSearchLength" Label="@L["DataTableSearch"]" Class="adminkit-datatable-search" Clearable="true" />
+    </div>
+  }
+  <p class="adminkit-sr-only" aria-live="polite">@StatusText</p>
+  @if (_error is not null)
+  {
+    <AdminStateView State="AdminViewState.Error" Reference="@_error" OnRetry="RetryAsync" />
+  }
+  @if (_data is null && _error is null)
+  {
+    <AdminStateView State="AdminViewState.Loading" />
+  }
+  else if (_data is not null)
+  {
+    <div class="adminkit-datatable-box" aria-busy="@(_loading ? "true" : "false")">
+      @if (_loading)
+      {
+        <MudProgressLinear Indeterminate="true" Class="adminkit-datatable-progress" aria-label="@L["StateLoading"]" />
+      }
+      @if (_data.Items.Count == 0)
+      {
+        <AdminStateView State="AdminViewState.Empty" EmptyText="@(HasSearch ? L["DataTableNoResults"] : EmptyText)" />
+      }
+      else
+      {
+        <table class="adminkit-table" role="table">
+          <caption class="adminkit-sr-only">@Caption</caption>
+          <thead role="rowgroup">
+            <tr role="row">
+              @foreach (var column in _columns)
+              {
+                <th scope="col" role="columnheader" class="@ColumnClass(column)" aria-sort="@SortOf(column)">
+                  @if (column.Key is not null)
+                  {
+                    <button type="button" class="adminkit-sort" @onclick="() => SortAsync(column)">
+                      @column.Title
+                      <span class="adminkit-sort-icon" aria-hidden="true">@SortIcon(column)</span>
+                    </button>
+                  }
+                  else
+                  {
+                    @column.Title
+                  }
+                </th>
+              }
+              @if (RowActions is not null)
+              {
+                <th scope="col" role="columnheader" class="adminkit-col-actions"><span class="adminkit-sr-only">@L["DataTableActions"]</span></th>
+              }
+            </tr>
+          </thead>
+          <tbody role="rowgroup">
+            @foreach (var item in _data.Items)
+            {
+              <tr role="row" @key="RowKey(item)">
+                @foreach (var column in _columns)
+                {
+                  if (column.RowHeader)
+                  {
+                    <th scope="row" role="rowheader" class="@ColumnClass(column)" data-label="@column.Title">@column.Render(item)</th>
+                  }
+                  else
+                  {
+                    <td role="cell" class="@ColumnClass(column)" data-label="@column.Title">@column.Render(item)</td>
+                  }
+                }
+                @if (RowActions is not null)
+                {
+                  <td role="cell" class="adminkit-col-actions" data-label="@L["DataTableActions"]">@RowActions(item)</td>
+                }
+              </tr>
+            }
+          </tbody>
+        </table>
+      }
+    </div>
+    <AdminPager Page="_page" PageSize="_pageSize" PageSizes="PageSizes" TotalCount="_data.TotalCount" RowCount="_data.Items.Count" Mode="Mode"
+                HasNext="_data.HasNext && _data.NextCursor is not null" HasPrevious="_index > 0"
+                PageChanged="PageChangedAsync" PageSizeChanged="PageSizeChangedAsync" OnNext="NextAsync" OnPrevious="PreviousAsync" />
+  }
+</div>

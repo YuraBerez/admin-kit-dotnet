@@ -632,6 +632,22 @@
     <value>Last 30 days</value>
     <comment>Tile label.</comment>
   </data>
+  <data name="BillingStoreAppStore" xml:space="preserve">
+    <value>App Store</value>
+    <comment>Store name.</comment>
+  </data>
+  <data name="BillingStoreGooglePlay" xml:space="preserve">
+    <value>Google Play</value>
+    <comment>Store name.</comment>
+  </data>
+  <data name="BillingStoreStripe" xml:space="preserve">
+    <value>Stripe</value>
+    <comment>Store name.</comment>
+  </data>
+  <data name="BillingVsWeekAgo" xml:space="preserve">
+    <value>vs 7 days ago</value>
+    <comment>Text after the change of the active subscriptions tile.</comment>
+  </data>
   <data name="BillingVsYesterday" xml:space="preserve">
     <value>vs yesterday at this time</value>
     <comment>Text after the change of the today tile.</comment>

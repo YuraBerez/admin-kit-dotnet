@@ -142,6 +142,8 @@ internal sealed class AdminScope(IServiceScope scope) : IDisposable
 
     public AdminKit.Accounts.IAdminManagementService Admins => scope.ServiceProvider.GetRequiredService<AdminKit.Accounts.IAdminManagementService>();
 
+    public IAdminActorResolver Actors => scope.ServiceProvider.GetRequiredService<IAdminActorResolver>();
+
     public AdminKit.Accounts.AdminLinkService Links => scope.ServiceProvider.GetRequiredService<AdminKit.Accounts.AdminLinkService>();
 
     public void Dispose() => scope.Dispose();

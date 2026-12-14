@@ -1,3 +1,4 @@
+using AdminKit.Actors;
 using AdminKit.Auth;
 using AdminKit.Authorization;
 using AdminKit.Data;
@@ -96,6 +97,7 @@ internal sealed class AdminManagementService(
     IAdminSecurityStamp stamps,
     IAdminAuditLog audit,
     AdminPermissionCache cache,
+    AdminActorNameCache actorNames,
     IOptions<AdminKitOptions> options,
     TimeProvider time) : IAdminManagementService
 {
@@ -364,6 +366,7 @@ internal sealed class AdminManagementService(
                 await audit.WriteAsync(new AdminAuditEntry(action, "admin", adminId.ToString()), ct).ConfigureAwait(false);
                 access.Forget(adminId);
                 cache.InvalidateAfterCommit(unitOfWork);
+                actorNames.EvictAfterCommit(unitOfWork, adminId);
                 return true;
             }
         }, cancellationToken);

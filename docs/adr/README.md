@@ -22,3 +22,4 @@ One file per decision: `NNNN-short-title.md`, numbered in order. Copy
 | [0015](0015-ui-kit-wrappers.md) | UI kit wrappers: confirm dialog, toast, state view and button | ACCEPTED |
 | [0016](0016-dashboard-widgets.md) | Dashboard widgets: stable keys, host settings, building blocks | ACCEPTED |
 | [0017](0017-dashboard-admin-layout.md) | Dashboard layout of one admin | ACCEPTED |
+| [0018](0018-data-kit.md) | Data kit: server-paged table, pager and display parts | ACCEPTED |

@@ -88,7 +88,7 @@ public sealed class WidgetTests : BunitContext
         var widget = RenderWidget<ActiveSubscriptionsWidget>("billing.active");
 
         widget.WaitForAssertion(() => Assert.Contains("7", widget.Find(".adminkit-stat-value").TextContent, StringComparison.Ordinal));
-        Assert.Equal(["AppStore 5", "GooglePlay 3"], widget.FindAll(".adminkit-billing-stores li").Select(li => string.Join(' ', li.TextContent.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))));
+        Assert.Equal(["App Store 5", "Google Play 3"], widget.FindAll(".adminkit-billing-stores li").Select(li => string.Join(' ', li.TextContent.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))));
         Assert.Equal(14, _stats.Periods.Count);
         Assert.Equal(At(11, 22), _stats.Periods[0].From);
         Assert.Equal(At(12, 5), _stats.Periods[13].From);

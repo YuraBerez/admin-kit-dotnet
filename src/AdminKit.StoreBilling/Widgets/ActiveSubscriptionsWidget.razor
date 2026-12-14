@@ -20,11 +20,11 @@
   @if (_stats is { } stats)
   {
     <div class="adminkit-billing-widget">
-      <AdminStatTile Label="@L["BillingActiveTotal"]" Value="stats.Subjects" />
+      <AdminStatTile Label="@L["BillingActiveTotal"]" Value="stats.Subjects" Previous="WeekAgo(stats)" PeriodLabel="@L["BillingVsWeekAgo"]" />
       <ul class="adminkit-billing-stores" aria-label="@L["BillingActiveByStore"]">
         @foreach (var (store, count) in stats.ByStore.OrderBy(s => s.Key))
         {
-          <li data-adminkit-billing-store="@store"><span>@store</span> <strong>@count.ToString("#,##0", CultureInfo.CurrentCulture)</strong></li>
+          <li data-adminkit-billing-store="@store"><span>@StoreName(store)</span> <strong>@count.ToString("#,##0", CultureInfo.CurrentCulture)</strong></li>
         }
       </ul>
     </div>
@@ -47,6 +47,17 @@
 
     /// <inheritdoc />
     public void Dispose() => _disposed.Cancel();
+
+    // The active subscribers at the start of the day 7 days ago, from the daily series; null when the series is shorter.
+    private static decimal? WeekAgo(BillingActiveStats stats) => stats.Trend.Count > 7 ? stats.Trend[^8].Value : null;
+
+    private string StoreName(Store store) => store switch
+    {
+        Store.AppStore => L["BillingStoreAppStore"],
+        Store.GooglePlay => L["BillingStoreGooglePlay"],
+        Store.Stripe => L["BillingStoreStripe"],
+        _ => store.ToString(),
+    };
 
     /// <inheritdoc />
     protected override async Task OnAfterRenderAsync(bool firstRender)

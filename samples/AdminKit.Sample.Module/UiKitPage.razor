@@ -5,6 +5,7 @@
 @attribute [AdminPermission(SampleModule.ReadPermission)]
 @inject AdminConfirmDialog Confirm
 @inject AdminToast Toast
+@inject AdminFormat Format
 
 @* The shared UI of the admin on one page: the four buttons, the state view, a confirm dialog, toasts
    and an error that the layout catches. *@
@@ -34,6 +35,40 @@
     </ChildContent>
     <Footer>@_documents</Footer>
   </AdminFormSection>
+  <AdminFormSection Title="Orders" Help="A server-paged table with search, sort, a pager and a card layout in a narrow box. Type slow in the search to see a slow load.">
+    <ChildContent>
+      <AdminDataTable TItem="SampleOrder" Caption="Sample orders" Searchable="true" Load="LoadOrders" RowKey="o => o.Id" EmptyText="No orders yet." data-sample="orders">
+        <Columns>
+          <AdminColumn TItem="SampleOrder" Title="Order" Key="number" RowHeader="true" Value="o => o.Number" />
+          <AdminColumn TItem="SampleOrder" Title="Customer" Key="customer" Priority="AdminColumnPriority.High">
+            <Cell><AdminActorName ActorId="@context.Id" Name="@context.Customer" /></Cell>
+          </AdminColumn>
+          <AdminColumn TItem="SampleOrder" Title="Status">
+            <Cell><AdminStatusChip Text="@context.Status" Tone="@context.Tone" /></Cell>
+          </AdminColumn>
+          <AdminColumn TItem="SampleOrder" Title="Total" Key="total" Value="o => AdminFormat.Number(o.Total)" />
+          <AdminColumn TItem="SampleOrder" Title="Created" Key="created" Priority="AdminColumnPriority.Low" Value="o => Format.DateTime(o.Created)" />
+          <AdminColumn TItem="SampleOrder" Title="ID" Priority="AdminColumnPriority.Low">
+            <Cell><AdminId Value="@context.Id" /></Cell>
+          </AdminColumn>
+          <AdminColumn TItem="SampleOrder" Title="Note" Priority="AdminColumnPriority.Low" Truncate="18" Value="o => o.Note" />
+        </Columns>
+        <RowActions Context="order">
+          <AdminButton Kind="AdminButtonKind.Quiet" aria-label="@("Delete order " + order.Number)">Delete</AdminButton>
+        </RowActions>
+      </AdminDataTable>
+    </ChildContent>
+  </AdminFormSection>
+  <AdminFormSection Title="Activity" Help="A list that pages with cursors and has no total.">
+    <ChildContent>
+      <AdminDataTable TItem="SampleOrder" Caption="Sample activity" Load="LoadActivity" RowKey="o => o.Id" PageSize="10" PageSizes="@(new[] { 10, 25 })" data-sample="activity">
+        <Columns>
+          <AdminColumn TItem="SampleOrder" Title="Event" RowHeader="true" Value="o => o.Number" />
+          <AdminColumn TItem="SampleOrder" Title="When" Value="o => Format.DateTime(o.Created)" />
+        </Columns>
+      </AdminDataTable>
+    </ChildContent>
+  </AdminFormSection>
   <AdminFormActions PrimaryText="Ship the order" Sticky="true" CancelHref="sample/orders" OnPrimary="Ship" DisabledReason="@(_shipOn is null ? "Choose a ship date first." : null)" />
 </AdminPage>
 
@@ -61,4 +96,56 @@
     private static void Fail() => throw new InvalidOperationException("A failure of the sample page.");
 
     private void Retry() => _answer = "retry";
+
+    private sealed record SampleOrder(string Id, string Number, string Customer, string Status, AdminStatusTone Tone, long Total, DateTimeOffset Created, string Note);
+
+    private static readonly IReadOnlyList<SampleOrder> Orders =
+    [
+        .. Enumerable.Range(1, 120).Select(i => new SampleOrder(
+            Guid.NewGuid().ToString(),
+            "ORD-" + i.ToString("D4", System.Globalization.CultureInfo.InvariantCulture),
+            "Customer " + (i % 7 + 1),
+            i % 3 == 0 ? "Paid" : i % 3 == 1 ? "Pending" : "Failed",
+            i % 3 == 0 ? AdminStatusTone.Success : i % 3 == 1 ? AdminStatusTone.Warning : AdminStatusTone.Error,
+            i * 1250L,
+            new DateTimeOffset(2026, 12, 1, 8, 0, 0, TimeSpan.Zero).AddHours(i * 5),
+            "Leave the parcel at the front desk of building " + i)),
+    ];
+
+    private async Task<AdminDataPage<SampleOrder>> LoadOrders(AdminDataRequest request, CancellationToken token)
+    {
+        if (string.Equals(request.Search, "slow", StringComparison.OrdinalIgnoreCase))
+        {
+            await Task.Delay(1500, token);
+        }
+
+        IEnumerable<SampleOrder> rows = Orders;
+        if (!string.IsNullOrEmpty(request.Search) && !string.Equals(request.Search, "slow", StringComparison.OrdinalIgnoreCase))
+        {
+            rows = rows.Where(o => o.Number.Contains(request.Search, StringComparison.OrdinalIgnoreCase) || o.Customer.Contains(request.Search, StringComparison.OrdinalIgnoreCase));
+        }
+
+        rows = (request.SortKey, request.Descending) switch
+        {
+            ("number", false) => rows.OrderBy(o => o.Number, StringComparer.Ordinal),
+            ("number", true) => rows.OrderByDescending(o => o.Number, StringComparer.Ordinal),
+            ("customer", false) => rows.OrderBy(o => o.Customer, StringComparer.Ordinal),
+            ("customer", true) => rows.OrderByDescending(o => o.Customer, StringComparer.Ordinal),
+            ("total", false) => rows.OrderBy(o => o.Total),
+            ("total", true) => rows.OrderByDescending(o => o.Total),
+            ("created", false) => rows.OrderBy(o => o.Created),
+            ("created", true) => rows.OrderByDescending(o => o.Created),
+            _ => rows,
+        };
+        var list = rows.ToList();
+        return new AdminDataPage<SampleOrder> { Items = [.. list.Skip((request.Page - 1) * request.PageSize).Take(request.PageSize)], TotalCount = list.Count };
+    }
+
+    private Task<AdminDataPage<SampleOrder>> LoadActivity(AdminDataRequest request, CancellationToken token)
+    {
+        var start = int.TryParse(request.Cursor, out var parsed) ? parsed : 0;
+        var items = Orders.Skip(start).Take(request.PageSize).ToList();
+        var next = start + items.Count;
+        return Task.FromResult(new AdminDataPage<SampleOrder> { Items = items, HasNext = next < Orders.Count, NextCursor = next < Orders.Count ? next.ToString(System.Globalization.CultureInfo.InvariantCulture) : null });
+    }
 }
