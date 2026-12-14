@@ -22,6 +22,27 @@ internal static partial class AdminWidgetAvailabilityRunner
     }
 
     /// <summary>
+    /// The scope of the checks of one dashboard load. After a check is abandoned at the limit, the task of that check
+    /// can still run and use the scope. So <see cref="Renew"/> gives the next checks a new scope, and the old scope is
+    /// disposed only when the abandoned task ends, never while it can still use the scope.
+    /// </summary>
+    internal sealed class Scope(Func<AsyncServiceScope> create) : IAsyncDisposable
+    {
+        private AsyncServiceScope _current = create();
+
+        public IServiceProvider Services => _current.ServiceProvider;
+
+        public void Renew(Task abandoned)
+        {
+            var old = _current;
+            _current = create();
+            _ = abandoned.ContinueWith(_ => old.DisposeAsync().AsTask(), CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default).Unwrap();
+        }
+
+        public ValueTask DisposeAsync() => _current.DisposeAsync();
+    }
+
+    /// <summary>
     /// True when every check of the widget says so. A check that throws or runs past <paramref name="limit"/> hides the
     /// widget and is logged. A cancellation of <paramref name="pageToken"/> is not logged: it throws
     /// <see cref="OperationCanceledException"/> to the caller.
@@ -29,7 +50,7 @@ internal static partial class AdminWidgetAvailabilityRunner
     public static async Task<bool> RunAsync(
         IEnumerable<IAdminWidgetAvailability> checks,
         string widgetId,
-        IServiceProvider scope,
+        Scope scope,
         TimeSpan limit,
         ILogger log,
         CancellationToken pageToken)
@@ -38,10 +59,11 @@ internal static partial class AdminWidgetAvailabilityRunner
         {
             using var linked = CancellationTokenSource.CreateLinkedTokenSource(pageToken);
             linked.CancelAfter(limit);
+            var task = check.IsAvailableAsync(scope.Services, linked.Token).AsTask();
             try
             {
                 // WaitAsync also bounds a check that ignores its token.
-                if (!await check.IsAvailableAsync(scope, linked.Token).AsTask().WaitAsync(limit, pageToken).ConfigureAwait(false))
+                if (!await task.WaitAsync(limit, pageToken).ConfigureAwait(false))
                 {
                     return false;
                 }
@@ -50,8 +72,16 @@ internal static partial class AdminWidgetAvailabilityRunner
             {
                 throw;
             }
-            catch (Exception error) when (error is OperationCanceledException or TimeoutException && !pageToken.IsCancellationRequested)
+            catch (Exception error) when (!task.IsCompleted && error is TimeoutException && !pageToken.IsCancellationRequested)
             {
+                // The limit fired and the check still runs (it ignores its token): the next checks get a new scope.
+                scope.Renew(task);
+                LogTimeout(log, widgetId, (int)limit.TotalMilliseconds);
+                return false;
+            }
+            catch (OperationCanceledException) when (linked.IsCancellationRequested && !pageToken.IsCancellationRequested)
+            {
+                // The limit canceled the token and the check honored it.
                 LogTimeout(log, widgetId, (int)limit.TotalMilliseconds);
                 return false;
             }

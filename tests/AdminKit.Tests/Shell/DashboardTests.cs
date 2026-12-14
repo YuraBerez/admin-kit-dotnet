@@ -138,7 +138,7 @@ public sealed class DashboardTests : ShellTestContext
         var log = new ListLogger<Dashboard>();
         var slow = new GatedAvailability("w");
 
-        var available = await AdminWidgetAvailabilityRunner.RunAsync([slow], "w", Services.BuildServiceProvider(), TimeSpan.FromMilliseconds(50), log, CancellationToken.None);
+        var available = await AdminWidgetAvailabilityRunner.RunAsync([slow], "w", NewScope(), TimeSpan.FromMilliseconds(50), log, CancellationToken.None);
 
         Assert.False(available);
         var entry = Assert.Single(log.Entries);
@@ -148,11 +148,62 @@ public sealed class DashboardTests : ShellTestContext
     }
 
     [Fact]
+    public async Task The_next_check_after_an_abandoned_one_runs_in_a_new_scope_and_the_old_scope_lives_until_the_abandoned_check_ends()
+    {
+        var log = new ListLogger<Dashboard>();
+        var slow = new GatedAvailability("a");
+        var next = new FixedAvailability("b", true);
+        await using var scope = NewScope();
+        var first = scope.Services;
+
+        Assert.False(await AdminWidgetAvailabilityRunner.RunAsync([slow], "a", scope, TimeSpan.FromMilliseconds(50), log, CancellationToken.None));
+        Assert.True(await AdminWidgetAvailabilityRunner.RunAsync([next], "b", scope, TimeSpan.FromSeconds(5), log, CancellationToken.None));
+
+        Assert.NotSame(first, Assert.Single(next.Scopes));
+        Assert.NotNull(first.GetService<IServiceProvider>());
+        slow.Gate.SetResult(true);
+        await Task.Delay(100);
+        Assert.Throws<ObjectDisposedException>(() => first.GetService<IServiceProvider>());
+    }
+
+    [Fact]
+    public async Task A_timeout_thrown_by_the_check_itself_is_a_failure_with_the_exception()
+    {
+        var log = new ListLogger<Dashboard>();
+        var check = new FixedAvailability("w", true) { Fault = new TimeoutException("store") };
+
+        Assert.False(await AdminWidgetAvailabilityRunner.RunAsync([check], "w", NewScope(), TimeSpan.FromSeconds(5), log, CancellationToken.None));
+
+        var entry = Assert.Single(log.Entries);
+        Assert.DoesNotContain("took longer", entry.Message, StringComparison.Ordinal);
+        Assert.IsType<TimeoutException>(entry.Exception);
+    }
+
+    [Fact]
+    public async Task A_cancellation_thrown_by_the_check_itself_is_a_failure_with_the_exception()
+    {
+        var log = new ListLogger<Dashboard>();
+        var check = new FixedAvailability("w", true) { Fault = new OperationCanceledException() };
+
+        Assert.False(await AdminWidgetAvailabilityRunner.RunAsync([check], "w", NewScope(), TimeSpan.FromSeconds(5), log, CancellationToken.None));
+
+        var entry = Assert.Single(log.Entries);
+        Assert.DoesNotContain("took longer", entry.Message, StringComparison.Ordinal);
+        Assert.IsType<OperationCanceledException>(entry.Exception);
+    }
+
+    private AdminWidgetAvailabilityRunner.Scope NewScope()
+    {
+        var provider = Services.BuildServiceProvider();
+        return new AdminWidgetAvailabilityRunner.Scope(() => provider.CreateAsyncScope());
+    }
+
+    [Fact]
     public async Task A_check_that_honors_its_token_is_canceled_at_the_limit_and_is_logged()
     {
         var log = new ListLogger<Dashboard>();
 
-        var available = await AdminWidgetAvailabilityRunner.RunAsync([new TokenAvailability("w")], "w", Services.BuildServiceProvider(), TimeSpan.FromMilliseconds(50), log, CancellationToken.None);
+        var available = await AdminWidgetAvailabilityRunner.RunAsync([new TokenAvailability("w")], "w", NewScope(), TimeSpan.FromMilliseconds(50), log, CancellationToken.None);
 
         Assert.False(available);
         Assert.Contains("took longer", Assert.Single(log.Entries).Message, StringComparison.Ordinal);
@@ -163,7 +214,7 @@ public sealed class DashboardTests : ShellTestContext
     {
         var log = new ListLogger<Dashboard>();
         using var page = new CancellationTokenSource();
-        var run = AdminWidgetAvailabilityRunner.RunAsync([new TokenAvailability("w")], "w", Services.BuildServiceProvider(), TimeSpan.FromSeconds(30), log, page.Token);
+        var run = AdminWidgetAvailabilityRunner.RunAsync([new TokenAvailability("w")], "w", NewScope(), TimeSpan.FromSeconds(30), log, page.Token);
         await page.CancelAsync();
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run);
@@ -211,12 +262,19 @@ public sealed class DashboardTests : ShellTestContext
 
         public bool Throws { get; init; }
 
+        public Exception? Fault { get; init; }
+
         public string WidgetId => id;
 
         public async ValueTask<bool> IsAvailableAsync(IServiceProvider services, CancellationToken cancellationToken)
         {
             Scopes.Add(services);
             await Task.Yield();
+            if (Fault is not null)
+            {
+                throw Fault;
+            }
+
             return Throws ? throw new InvalidOperationException("broken") : available;
         }
     }

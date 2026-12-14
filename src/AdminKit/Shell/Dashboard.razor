@@ -165,8 +165,9 @@
         var token = _disposed.Token;
         var visible = new List<AdminDashboardItem>();
         var availability = Services.GetServices<IAdminWidgetAvailability>().ToList();
-        // One scope for the whole load: a check that needs a scoped service builds it once.
-        await using var scope = AdminWidgetAvailabilityRunner.CreateScope(Services, Context);
+        // One scope for the whole load: a check that needs a scoped service builds it once. A check that ignores its
+        // token and runs past the limit gets its scope kept; the next checks get a new one.
+        await using var scope = new AdminWidgetAvailabilityRunner.Scope(() => AdminWidgetAvailabilityRunner.CreateScope(Services, Context));
         foreach (var item in AdminDashboardLayout.Arrange(Catalog.Widgets, Options.Value.Dashboard))
         {
             // The permission check comes first: the availability of a widget is not asked for an admin who may not see it.
@@ -176,7 +177,7 @@
             }
 
             token.ThrowIfCancellationRequested();
-            if (!await AdminWidgetAvailabilityRunner.RunAsync(availability, item.Entry.Id, scope.ServiceProvider, AdminWidgetAvailabilityRunner.CheckLimit, Log, token))
+            if (!await AdminWidgetAvailabilityRunner.RunAsync(availability, item.Entry.Id, scope, AdminWidgetAvailabilityRunner.CheckLimit, Log, token))
             {
                 continue;
             }
