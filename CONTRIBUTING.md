@@ -69,7 +69,9 @@ arrays and seed rows into the forms that the analyzers accept (`scripts/fix-migr
 `dotnet format AdminKit.slnx`. Read each new file: SQL such as the audit triggers is never
 generated, and each provider has its own.
 
-A shipped migration never changes. The unit tests fail when the model of a provider has changes
+A shipped migration never changes: `ShippedMigrationsTests` pins the SHA-256 of every migration and designer file of a
+release (`tests/AdminKit.Tests/Data/ShippedMigrations.sha256`). When a release ships new migrations, add their lines to
+the file (`sha256sum`, line endings as LF). The unit tests fail when the model of a provider has changes
 without a migration, when a migration is public, or when the PostgreSQL migrations no longer give
 the script of 0.4.0 (`tests/AdminKit.Tests/Data/PostgreSqlMigrations-0.4.0.sql`; the test generates
 the script only up to the last 0.4.0 migration, so a new migration does not change that file).

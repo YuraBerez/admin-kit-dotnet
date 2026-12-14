@@ -19,37 +19,28 @@ namespace AdminKit.Database.Tests;
 /// </summary>
 /// <remarks>
 /// The rows go in through the current entities. When a later migration changes an old table, the
-/// insert at the old point fails: write that table with SQL for the old columns then.
+/// insert at the old point fails: then write that table with SQL for the old columns (the fallback).
+/// A shipped migration must not change: <c>ShippedMigrationsTests</c> pins its hash.
 /// </remarks>
 public abstract class UpgradeSuite(IAdminDatabase database)
 {
     private static readonly AdminActor Actor = AdminActor.System("test");
 
-    // Release, and the name of its last migration. 0.3.0 shipped PostgreSQL only: SQL Server and
-    // SQLite have no "Audit" migration (their first migration already has the audit table), so
-    // that point is skipped there.
-    public static TheoryData<string, string> Releases => new()
-    {
-        { "0.3.0", "Audit" },
-        { "0.5.2", "FeatureFlagOverrides" },
-    };
+    // 0.3.0 shipped PostgreSQL only: SQL Server and SQLite have no "Audit" migration (their first
+    // migration already has the audit table). Each provider class declares its own 0.3.0 test: it
+    // runs on PostgreSQL and is reported as skipped on the other two.
+    [Fact]
+    public Task Rows_of_the_0_5_2_schema_survive_the_upgrade_and_the_services_read_them() =>
+        UpgradeAsync("0.5.2", "FeatureFlagOverrides");
 
-    [Theory]
-    [MemberData(nameof(Releases))]
-    public async Task Rows_of_a_released_schema_survive_the_upgrade_and_the_services_read_them(string release, string lastMigration)
+    /// <summary>The upgrade from the last migration of a release; the name of that migration has no timestamp.</summary>
+    protected async Task UpgradeAsync(string release, string lastMigration)
     {
         using var host = await DatabaseHost.CreateAsync(database, migrate: false, extend: Extend);
-        string? target;
+        string target;
         await using (var context = await host.ContextAsync())
         {
-            target = context.Database.GetMigrations().SingleOrDefault(m => m.EndsWith("_" + lastMigration, StringComparison.Ordinal));
-        }
-
-        if (target is null)
-        {
-            Assert.Equal("0.3.0", release);
-            Assert.NotEqual("PostgreSQL", database.Name);
-            return;
+            target = context.Database.GetMigrations().Single(m => m.EndsWith("_" + lastMigration, StringComparison.Ordinal));
         }
 
         // The old schema, with rows in every table that it has.
@@ -69,6 +60,7 @@ public abstract class UpgradeSuite(IAdminDatabase database)
             c.RecoveryCodes.Add(new AdminRecoveryCode { Id = Guid.NewGuid(), AdminId = admin, CodeHash = [1, 2, 3], CreatedAt = Now });
             c.Invitations.Add(new AdminInvitation { Id = Guid.NewGuid(), Email = "new@example.com", NormalizedEmail = "NEW@EXAMPLE.COM", RoleIds = [role.Id], TokenHash = [4, 5], CreatedAt = Now, ExpiresAt = Now.AddDays(7), CreatedBy = admin });
             c.Tokens.Add(new AdminToken { Id = Guid.NewGuid(), Purpose = AdminToken.PasswordResetPurpose, AdminId = admin, TokenHash = [6, 7], CreatedAt = Now, CreatedBy = "system:test", ExpiresAt = Now.AddHours(1) });
+            c.CodeRoleSync.Add(new AdminCodeRoleSyncState { ProcessStartedAt = Now, RolesHash = "hash-old", SyncedAt = Now });
             if (hasFlags)
             {
                 c.FeatureFlagOverrides.Add(new AdminFeatureFlagOverride { Key = "Checkout:NewFlow", Kind = "declared", ValueType = "bool", Value = "true", Reason = "Ticket 7", UpdatedAt = Now, UpdatedBy = "system:test", Version = 2 });
@@ -100,6 +92,8 @@ public abstract class UpgradeSuite(IAdminDatabase database)
             Assert.Equal([1, 2, 3], (await context.RecoveryCodes.SingleAsync(c => c.AdminId == admin)).CodeHash);
             Assert.Equal(["NEW@EXAMPLE.COM"], await context.Invitations.Select(i => i.NormalizedEmail).ToListAsync());
             Assert.Equal(AdminToken.PasswordResetPurpose, (await context.Tokens.SingleAsync(t => t.AdminId == admin)).Purpose);
+            var sync = await context.CodeRoleSync.SingleAsync();
+            Assert.Equal(("hash-old", Now), (sync.RolesHash, sync.SyncedAt));
         }
 
         // The audit entry, through the reader, and the guard still holds for it.
