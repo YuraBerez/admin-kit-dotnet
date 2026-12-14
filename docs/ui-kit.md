@@ -105,7 +105,7 @@ Rules:
   uploaded and is dropped on Remove. The shell Content Security Policy needs no change for it.
   A larger file shows its name and size only.
 - `AdminDateField` shows the date as `yyyy-MM-dd` and uses the admin culture for month and day names.
-  A time field is not part of the kit yet.
+  The entity form has its own time input (`InputType.Time`); a time field is not part of the kit yet.
 
 Layout tokens in `adminkit.css`: `--adminkit-space-1` to `--adminkit-space-6` (0.25 to 2 rem) and the
 classes `adminkit-stack` (column, 1 rem gap), `adminkit-row` (wrapping row, 0.5 rem gap),
@@ -113,6 +113,42 @@ classes `adminkit-stack` (column, 1 rem gap), `adminkit-row` (wrapping row, 0.5 
 `adminkit-break-all`, `adminkit-break-word`, `adminkit-pre-wrap`, `adminkit-mono`. A module page uses
 these classes and sets no `style` attribute; a test fails when a `.razor` file in `src` has one
 (`AdminTrendChart` keeps its data-driven height).
+
+## Entity picker and link
+
+[ADR-0019](adr/0019-entity-picker.md). `AdminEntityPicker` is a search select for one row of a large
+table. The host gives one callback; the list asks for one page at a time (10 rows, at most
+`AdminPickerRequest.MaxTake`) and has a "Show more" option.
+
+```razor
+<AdminEntityPicker Label="Customer" @bind-Value="_customerId" SelectedText="@_customerName" Search="SearchCustomers" />
+```
+
+```csharp
+private Task<AdminPickerPage> SearchCustomers(AdminPickerRequest request, CancellationToken ct) =>
+    customers.PageAsync(request.Text, request.Skip, request.Take, ct);   // returns AdminPickerPage(items, hasMore)
+```
+
+- `Value` is the key as invariant text. `SelectedText` is the text of the current row, from the caller; without
+  it the input shows the key. After the admin chooses a row, the picker shows the text of that row.
+- `Search` gets `Text` (trimmed, at most 200 characters, null for no text), `Skip` and `Take`. A newer request
+  cancels the older one (the token) and the result of an older request is dropped. A callback that throws shows
+  "could not load" in the list; the form stays usable. The picker is not a guard: the host checks the
+  permission in its own callback. The entity form uses the entity service, which checks it.
+- It follows the WAI-ARIA combobox pattern: `role="combobox"` on the input, a `listbox` of `option` rows,
+  `aria-activedescendant`, `aria-expanded`, `aria-controls`. Arrow keys move, Enter chooses, Escape closes and keeps
+  the text, Tab leaves. A polite live region says how many results there are. The clear button has a label.
+- `Label`, `Required`, `Disabled`, `HelperText` and `Error` (a text, which also marks the input invalid).
+
+`AdminEntityLink` shows a link to the detail page of a row of a registered entity:
+
+```razor
+<AdminEntityLink EntityKey="customer" Id="@order.CustomerId.ToString()" Text="@order.CustomerName" />
+```
+
+An admin who holds `entities.<key>.read` sees the link. Any other admin sees only the short ID (the first 8
+characters), never `Text`, and never a sign that the row exists. The page of the link checks the permission again.
+A key of an entity that is not registered is not supported: show plain text.
 
 ## Data kit
 

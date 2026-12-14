@@ -1,3 +1,4 @@
+using AdminKit.Components;
 using AdminKit.Security;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -116,21 +117,23 @@ internal interface IAdminEntityService
     Task<AdminEntityExportResult> ExportAsync(AdminEntity entity, AdminEntityQuery query, Stream output, Action? starting, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// The choices of the reference picker of a field: the first <see cref="AdminEntityReference.MaxResults"/>
-    /// target rows whose search text contains <paramref name="text"/> (the first rows for blank text),
-    /// in display order. Needs <c>entities.&lt;key&gt;.read</c> and <c>.create</c> or <c>.update</c>
+    /// One page of the choices of the reference picker of a field: the target rows whose search text
+    /// contains <paramref name="text"/> (all rows for blank text), in display order,
+    /// <paramref name="take"/> rows after <paramref name="skip"/>. Needs <c>entities.&lt;key&gt;.read</c> and <c>.create</c> or <c>.update</c>
     /// (the picker is a part of the form), and <c>entities.&lt;target&gt;.read</c> when the target is
     /// a registered entity. Not audited.
     /// </summary>
     /// <param name="entity">The entity.</param>
     /// <param name="field">The key of a field with a reference that the form can write.</param>
     /// <param name="text">The search text (at most 200 characters), or null.</param>
+    /// <param name="skip">The rows to skip, 0 or more.</param>
+    /// <param name="take">The rows of the page, 1 to <see cref="AdminEntityReference.MaxPageSize"/>.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
-    /// <returns>The choices.</returns>
+    /// <returns>The page.</returns>
     /// <exception cref="ArgumentException">The field has no reference or cannot be written, or the text is too long.</exception>
     /// <exception cref="AdminForbiddenException">The admin may not read the entity, or may not create or update rows.</exception>
     /// <exception cref="AdminEntityException">The database call failed or did not answer in time.</exception>
-    Task<IReadOnlyList<AdminEntityOption>> SearchReferenceAsync(AdminEntity entity, string field, string? text, CancellationToken cancellationToken = default);
+    Task<AdminPickerPage> SearchReferenceAsync(AdminEntity entity, string field, string? text, int skip = 0, int take = AdminEntityReference.DefaultPageSize, CancellationToken cancellationToken = default);
 }
 
 /// <summary>
@@ -351,9 +354,12 @@ internal sealed partial class AdminEntityService(
         }
     }
 
-    public async Task<IReadOnlyList<AdminEntityOption>> SearchReferenceAsync(AdminEntity entity, string field, string? text, CancellationToken cancellationToken = default)
+    public async Task<AdminPickerPage> SearchReferenceAsync(AdminEntity entity, string field, string? text, int skip = 0, int take = AdminEntityReference.DefaultPageSize, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(entity);
+        ArgumentOutOfRangeException.ThrowIfNegative(skip);
+        ArgumentOutOfRangeException.ThrowIfLessThan(take, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(take, AdminEntityReference.MaxPageSize);
         if (entity.Field(field) is not { Reference: not null } member || !(member.CanWrite(create: true) && entity.Has(AdminEntityOperations.Create) || member.CanWrite(create: false) && entity.Has(AdminEntityOperations.Update)))
         {
             throw new ArgumentException($"'{field}' is not a reference field that the form can write.", nameof(field));
@@ -386,7 +392,7 @@ internal sealed partial class AdminEntityService(
             await authorization.EnsurePermissionAsync(target.Permission(AdminEntityVerbs.Read), cancellationToken).ConfigureAwait(false);
         }
 
-        return await CallAsync(entity, "reference", (services, ct) => entity.SearchReferenceAsync(services, member, search, ct), cancellationToken).ConfigureAwait(false);
+        return await CallAsync(entity, "reference", (services, ct) => entity.SearchReferenceAsync(services, member, search, skip, take, ct), cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>The longest reason of a write.</summary>

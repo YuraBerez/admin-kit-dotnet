@@ -861,6 +861,169 @@
   column-gap: 1rem;
 }
 
+/* Entity form: a date and a time input side by side, stacked on a narrow screen. */
+.adminkit-entity-datetime {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  column-gap: 1rem;
+  align-items: start;
+}
+
+/* Entity form: a key that the form cannot change (short ID with the copy button). */
+.adminkit-entity-id {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 0;
+}
+
+.adminkit-entity-id-label {
+  color: var(--mud-palette-text-secondary);
+  font-size: 0.875rem;
+}
+
+/* A reference whose target row was not found: muted, so it does not look like a name. */
+.adminkit-entity-ref-deleted {
+  color: var(--mud-palette-text-secondary);
+  font-style: italic;
+}
+
+/* ---- Entity picker: a search select over a callback of the host (WAI-ARIA combobox) ---- */
+
+.adminkit-picker {
+  position: relative;
+  display: block;
+  margin-bottom: 0.5rem;
+}
+
+.adminkit-picker-label {
+  display: block;
+  margin-bottom: 0.25rem;
+  color: var(--mud-palette-text-secondary);
+  font-size: 0.875rem;
+}
+
+.adminkit-picker-box {
+  position: relative;
+  display: flex;
+  align-items: center;
+  border: 1px solid var(--mud-palette-lines-inputs);
+  border-radius: var(--mud-default-borderradius, 4px);
+  background: var(--mud-palette-surface);
+}
+
+.adminkit-picker-box:hover {
+  border-color: var(--mud-palette-text-primary);
+}
+
+.adminkit-picker-box:focus-within {
+  border-color: var(--mud-palette-primary);
+  outline: 2px solid var(--mud-palette-primary);
+  outline-offset: -1px;
+}
+
+.adminkit-picker-invalid,
+.adminkit-picker-invalid:hover {
+  border-color: var(--mud-palette-error);
+}
+
+.adminkit-picker-input {
+  flex: 1;
+  min-width: 0;
+  padding: 0.5rem 0.75rem;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--mud-palette-text-primary);
+  font: inherit;
+}
+
+.adminkit-picker-disabled .adminkit-picker-box {
+  background: var(--mud-palette-background-gray);
+  opacity: 0.7;
+}
+
+.adminkit-picker-clear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2rem;
+  min-height: 2rem;
+  margin-right: 0.25rem;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--mud-palette-text-secondary);
+  cursor: pointer;
+}
+
+.adminkit-picker-clear:hover,
+.adminkit-picker-clear:focus-visible {
+  background: var(--mud-palette-action-default-hover);
+}
+
+.adminkit-picker-list {
+  position: absolute;
+  z-index: 1300;
+  top: 100%;
+  left: 0;
+  right: 0;
+  max-height: 16rem;
+  margin: 0.25rem 0 0;
+  padding: 0.25rem 0;
+  overflow-y: auto;
+  border: 1px solid var(--mud-palette-lines-default);
+  border-radius: var(--mud-default-borderradius, 4px);
+  background: var(--mud-palette-surface);
+  box-shadow: var(--mud-elevation-8);
+  list-style: none;
+}
+
+.adminkit-picker-option {
+  display: flex;
+  flex-direction: column;
+  padding: 0.5rem 0.75rem;
+  cursor: pointer;
+}
+
+.adminkit-picker-option:hover,
+.adminkit-picker-active {
+  background: var(--mud-palette-action-default-hover);
+}
+
+.adminkit-picker-option[aria-selected="true"] .adminkit-picker-text {
+  color: var(--mud-palette-primary);
+  font-weight: 600;
+}
+
+.adminkit-picker-description {
+  color: var(--mud-palette-text-secondary);
+  font-size: 0.8125rem;
+}
+
+.adminkit-picker-more {
+  color: var(--mud-palette-primary);
+  font-weight: 600;
+}
+
+.adminkit-picker-note {
+  padding: 0.5rem 0.75rem;
+  color: var(--mud-palette-text-secondary);
+  font-size: 0.875rem;
+}
+
+.adminkit-picker-message {
+  margin-top: 0.25rem;
+  color: var(--mud-palette-text-secondary);
+  font-size: 0.75rem;
+}
+
+.adminkit-picker-error {
+  color: var(--mud-palette-error);
+}
+
 /* ---- Navigation: filter, group titles, skip link, mobile sign-out ---- */
 
 .adminkit-skip-link {

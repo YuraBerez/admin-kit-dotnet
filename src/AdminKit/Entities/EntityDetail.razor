@@ -13,6 +13,7 @@
 @inject IAdminEntityService Rows
 @inject AdminEntityCatalog Catalog
 @inject AdminEntityValues Values
+@inject AdminDashboardTimeZone Zone
 @inject IAdminAuthorization Access
 @inject NavigationManager Navigation
 @inject IStringLocalizer<AdminKitStrings> L
@@ -78,11 +79,15 @@
             @foreach (var field in FieldRows(_record))
             {
               <tr data-field="@field.Member.Key">
-                <th>@Values.Label(_entity, field.Member.Label)</th>
-                <td>
+                <th>@FieldLabel(field.Member)</th>
+                <td title="@field.Zone">
                   @if (field.Json)
                   {
                     <pre class="adminkit-entity-json">@field.Text</pre>
+                  }
+                  else if (field.Reference is { } reference)
+                  {
+                    @AdminEntityReferenceCell.Render(field.Member, reference, field.Text)
                   }
                   else
                   {
@@ -242,9 +247,16 @@
     }
 
     // A JSON value is preformatted text; a masked or empty one is not.
-    private IEnumerable<(AdminEntityMember Member, string Text, bool Json)> FieldRows(AdminEntityRecord record) =>
-        _entity!.DetailMembers.Select((m, i) => (m, Values.Format(_entity, m, record.Values[i], list: false),
-            m.Kind == AdminEntityKind.Json && record.Values[i] is not null && !ReferenceEquals(record.Values[i], AdminEntityValues.Masked)));
+    private IEnumerable<(AdminEntityMember Member, string Text, bool Json, AdminEntityDisplay? Reference, string? Zone)> FieldRows(AdminEntityRecord record) =>
+        _entity!.DetailMembers.Select((m, i) => (m, Values.Format(_entity, m, record.Values[i], list: false, Zone.Zone),
+            m.Kind == AdminEntityKind.Json && record.Values[i] is not null && !ReferenceEquals(record.Values[i], AdminEntityValues.Masked),
+            record.Values[i] as AdminEntityDisplay, AdminEntityValues.ZoneOffsetText(m, Zone.Zone, record.Values[i])));
+
+    // The label of a field, with the zone ID of a date and time field.
+    private string FieldLabel(AdminEntityMember member) =>
+        AdminEntityValues.ZoneName(member, Zone.Zone) is { } zone
+            ? L["EntityFieldZone", Values.Label(_entity!, member.Label), zone].Value
+            : Values.Label(_entity!, member.Label);
 
     private IEnumerable<string> ChildCells(AdminEntityChildSet set, IReadOnlyList<object?> row) =>
         set.Columns.Select((c, i) => Values.Format(_entity!, c, row[i], list: true));

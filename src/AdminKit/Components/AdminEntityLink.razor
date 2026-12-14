@@ -1,0 +1,35 @@
+@using Microsoft.AspNetCore.Components
+@using MudBlazor
+@namespace AdminKit.Components
+@* A link to the detail page of a row of a registered entity, for the admin who may read that entity.
+   An admin without the permission sees plain text with the short ID, never the text of the row, and
+   never a hint that the row exists or not. The permission is checked in the browser session only to
+   decide what to show; the page of the link checks it again (ADR-0019). *@
+<AdminAuthorizeView Permission="@Permission">
+  <ChildContent>
+    <MudLink Href="@Href" Class="adminkit-entity-ref-link">@Shown</MudLink>
+  </ChildContent>
+  <NotAuthorized>
+    <code class="adminkit-id-text adminkit-entity-ref-hidden" title="@Id">@AdminId.Short(Id)</code>
+  </NotAuthorized>
+</AdminAuthorizeView>
+
+@code {
+    /// <summary>The key of the entity, the one of <c>AddEntity</c>.</summary>
+    [Parameter, EditorRequired]
+    public string EntityKey { get; set; } = string.Empty;
+
+    /// <summary>The key of the row as invariant text.</summary>
+    [Parameter, EditorRequired]
+    public string Id { get; set; } = string.Empty;
+
+    /// <summary>The text of the link, for example the title of the row. Without it the link shows the short ID.</summary>
+    [Parameter]
+    public string? Text { get; set; }
+
+    private string Shown => string.IsNullOrEmpty(Text) ? AdminId.Short(Id) : Text;
+
+    private string Permission => $"entities.{EntityKey}.read";
+
+    private string Href => $"entities/{Uri.EscapeDataString(EntityKey)}/details?id={Uri.EscapeDataString(Id)}";
+}

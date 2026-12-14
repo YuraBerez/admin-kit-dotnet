@@ -125,7 +125,7 @@ internal sealed class EntityTestKit : IAsyncDisposable
 {
     private readonly ServiceProvider _provider;
 
-    public EntityTestKit(Action<AdminKitBuilder> configure, bool registerContext = true)
+    public EntityTestKit(Action<AdminKitBuilder> configure, bool registerContext = true, Action<IServiceCollection>? configureServices = null)
     {
         var services = new ServiceCollection();
         services.AddLogging();
@@ -134,6 +134,7 @@ internal sealed class EntityTestKit : IAsyncDisposable
             services.AddDbContext<ShopDbContext>(o => o.UseNpgsql("Host=localhost"));
         }
 
+        configureServices?.Invoke(services);
         var builder = services.AddAdminKit(o =>
         {
             o.UseNpgsql("Host=localhost");
