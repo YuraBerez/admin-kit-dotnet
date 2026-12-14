@@ -30,6 +30,19 @@ All notable changes are listed here. The format follows
   field labels of a user type, outcome chips with distinct icons, the detail panel takes the focus and
   scrolls into view, the open row is marked (`aria-current`), the JSON boxes scroll, wrap and have a copy
   button. No public API change.
+- Subscription widgets in `AdminKit.StoreBilling` (`docs/store-billing.md`): `billing.active` (subscribers
+  now, by store, with a trend of 14 days), `billing.activity` (new subscriptions, auto-renew turned off,
+  expirations and churn rate for today so far, 7 days and 30 days, each against the period before),
+  `billing.trials` (trial to paid, mature trials only) and `billing.dead-letters` (count and a link to the
+  dead-letter page, with `UseDeadLetters`). They need `billing.read`, count production purchases with a
+  checkbox for sandbox, use `Dashboard.TimeZone` for days, say that the metrics start at the StoreBilling
+  1.1.0 upgrade, and are hidden when the store does not implement `ISubscriptionStatisticsQueries`.
+  **Breaking:** `AdminKit.StoreBilling` now needs `StoreBilling.Entitlements` 1.1.0 or later (the range
+  is `[1.1.0, 2.0.0)`, a manual change under ADR-0008). A host on 0.3.x or 1.0.x must upgrade StoreBilling first.
+- `AdminStatChange`: the change between two values as the stat tile shows it (arrow, percent, text for a screen reader),
+  for a widget that lists several changes. The user widgets and the subscription widgets use it.
+- `IAdminWidgetAvailability`: a module hides one of its dashboard widgets when the host cannot supply its data
+  (the health widget uses it too). A check that throws hides the widget and is logged.
 - Data kit (ADR-0018, `docs/ui-kit.md`): `AdminDataTable<TItem>` with `AdminColumn<TItem>` (one server-paged
   callback with `AdminDataRequest` and `AdminDataPage<TItem>`; search, sort, offset or cursor paging, loading,
   empty and error states, a card layout under 480 px that keeps table semantics), `AdminPager`,

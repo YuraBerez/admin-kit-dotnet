@@ -16,12 +16,14 @@ dotnet add package AdminKit.StoreBilling
 ```
 
 The package references `AdminKit` and `StoreBilling.Entitlements` (version range
-`[0.3.0, 2.0.0)`, tested with 0.3.0 and 1.0.0), which brings the `StoreBilling` core package. It references no store SDK. You
+`[1.1.0, 2.0.0)`, tested with 1.1.0), which brings the `StoreBilling` core package. It references no store SDK. You
 add the store packages that you use (`StoreBilling.AppStore`, `StoreBilling.GooglePlay`,
 `StoreBilling.Stripe`) and an entitlements store yourself.
 
-StoreBilling is 0.x, so a minor version can break its API. A new StoreBilling minor version comes
-with a new AdminKit version.
+**Requirement: StoreBilling 1.1.0 or later.** The dashboard widgets read the statistics queries
+(`ISubscriptionStatisticsQueries`) that StoreBilling 1.1.0 adds. A host on 0.3.x or 1.0.x must upgrade
+StoreBilling first (the package restore shows NU1608 otherwise). A new StoreBilling minor version can
+need a new AdminKit version.
 
 ## EF Core store by StoreBilling version
 
@@ -219,6 +221,38 @@ in this version. Fix the cause, then requeue the notification with your own tool
 
 Without `UseDeadLetters`, the menu has no "Dead letters" item, and the page says that dead letters
 are not set up.
+
+## Dashboard widgets
+
+The module adds four keyed widgets ([dashboard.md](dashboard.md)). They need the permission `billing.read`
+(Admin and Manager have it by default). AdminKit checks it before it reads the cache. All numbers are
+the same for every admin, so the cache is shared (`Dashboard.CacheDuration`).
+
+| Widget ID | Width | Shows |
+|---|---|---|
+| `billing.active` | `TwoThirds` | The subscribers with access now (distinct users), by store, and a line of the subscriptions that were active at the start of each of the last 14 days. |
+| `billing.activity` | `Full` | New subscriptions, auto-renew turned off, expirations and the churn rate. Each has three tiles: today so far against yesterday at the same time, the last 7 days and the last 30 days, each against the period before it. Today also has the same weekday last week and the same day last month, at the same time. |
+| `billing.trials` | `Third` | Free trials that became paid, as a share of the mature trials that started in the last 30 days, against the 30 days before. |
+| `billing.dead-letters` | `Third` | The count of dead letters, and a link to the [dead-letter page](#dead-letters). It exists only with `UseDeadLetters`. |
+
+- **Days and time zone.** A day starts at midnight in `o.Dashboard.TimeZone` (default UTC). The last 7 or 30
+  days are complete days that end before today. "Today so far" and the days it is compared with have the same
+  elapsed time.
+- **Sandbox.** The three statistics widgets count production purchases. A checkbox in each widget adds
+  sandbox purchases. The choice is not saved.
+- **Churn rate** is the subscriptions that were active at the start of the period and lost access in it,
+  divided by the subscriptions that were active at the start. A loss is a hold, an expiry, a refund or a
+  revoke. The tile shows a dash when no subscription was active at the start.
+- **Trial to paid** counts only mature trials: a trial counts when its end plus 3 days (the billing retry
+  window) has passed, so a late payment does not lower the rate.
+- **History starts at the upgrade.** StoreBilling records the events from the time that the host runs 1.1.0.
+  There is no backfill, so the numbers before that are zero. Each statistics widget says so.
+- **Hidden without the queries.** The three statistics widgets show only when the store that the host registered
+  implements `ISubscriptionStatisticsQueries` (the in-memory store and the EF Core stores do; a store of the
+  host may not). AdminKit asks `IAdminWidgetAvailability` ([dashboard.md](dashboard.md)).
+- **Text.** The text is in the module strings (`BillingWidget*` keys), so it follows the
+  request culture. A host can set `o.Dashboard.Widget("billing.active", w => w.Enabled = false)` to hide a widget.
+- **No raw data.** A widget shows counts only. A failed read shows a fixed text and goes to the log.
 
 ## Audit
 

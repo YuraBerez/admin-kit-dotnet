@@ -53,6 +53,84 @@ public sealed class DashboardTests : ShellTestContext
     }
 
     [Fact]
+    public void A_widget_that_its_availability_hides_is_not_rendered_and_the_others_stay()
+    {
+        Grants.Custom(_admin, EvaluatorKit.Read);
+        Services.AddSingleton<IAdminWidgetAvailability>(new FixedAvailability("test.0", false));
+        Services.AddSingleton<IAdminWidgetAvailability>(new FixedAvailability("test.1", true));
+        UseWidgets(b => b
+            .AddDashboardWidget<StockWidget>("Stock", EvaluatorKit.Read, order: 2)
+            .AddDashboardWidget<SalesWidget>("Sales", EvaluatorKit.Read, order: 1));
+
+        var dashboard = Render<Dashboard>();
+
+        Assert.Equal(["test.1"], dashboard.FindAll("[data-adminkit-widget]").Select(w => w.GetAttribute("data-adminkit-widget")));
+        Assert.Equal(0, _instances[typeof(StockWidget)]);
+    }
+
+    [Fact]
+    public void The_availability_is_not_asked_for_a_widget_the_admin_may_not_see()
+    {
+        Grants.Custom(_admin, EvaluatorKit.Read);
+        var secret = new FixedAvailability("test.1", true);
+        Services.AddSingleton<IAdminWidgetAvailability>(secret);
+        UseWidgets(b => b
+            .AddDashboardWidget<StockWidget>("Stock", EvaluatorKit.Read, order: 1)
+            .AddDashboardWidget<SecretWidget>("Secret", EvaluatorKit.Secret, order: 2));
+
+        Render<Dashboard>();
+
+        Assert.Empty(secret.Scopes);
+    }
+
+    [Fact]
+    public void An_availability_that_throws_hides_its_widget_and_the_others_stay()
+    {
+        Grants.Custom(_admin, EvaluatorKit.Read);
+        Services.AddSingleton<IAdminWidgetAvailability>(new FixedAvailability("test.0", true) { Throws = true });
+        UseWidgets(b => b
+            .AddDashboardWidget<StockWidget>("Stock", EvaluatorKit.Read, order: 2)
+            .AddDashboardWidget<SalesWidget>("Sales", EvaluatorKit.Read, order: 1));
+
+        var dashboard = Render<Dashboard>();
+
+        Assert.Equal(["test.1"], dashboard.FindAll("[data-adminkit-widget]").Select(w => w.GetAttribute("data-adminkit-widget")));
+    }
+
+    [Fact]
+    public void All_availability_checks_of_one_load_share_one_scope()
+    {
+        Grants.Custom(_admin, EvaluatorKit.Read);
+        var first = new FixedAvailability("test.0", true);
+        var second = new FixedAvailability("test.1", true);
+        Services.AddSingleton<IAdminWidgetAvailability>(first);
+        Services.AddSingleton<IAdminWidgetAvailability>(second);
+        UseWidgets(b => b
+            .AddDashboardWidget<StockWidget>("Stock", EvaluatorKit.Read, order: 2)
+            .AddDashboardWidget<SalesWidget>("Sales", EvaluatorKit.Read, order: 1));
+
+        Render<Dashboard>();
+
+        Assert.Single(first.Scopes.Concat(second.Scopes).Distinct());
+        Assert.Equal(2, first.Scopes.Count + second.Scopes.Count);
+    }
+
+    private sealed class FixedAvailability(string id, bool available) : IAdminWidgetAvailability
+    {
+        public List<IServiceProvider> Scopes { get; } = [];
+
+        public bool Throws { get; init; }
+
+        public string WidgetId => id;
+
+        public bool IsAvailable(IServiceProvider services)
+        {
+            Scopes.Add(services);
+            return Throws ? throw new InvalidOperationException("broken") : available;
+        }
+    }
+
+    [Fact]
     public void A_sensitive_widget_needs_an_MFA_session()
     {
         Grants.Custom(_admin, EvaluatorKit.Secret);

@@ -1,0 +1,31 @@
+@using Microsoft.AspNetCore.Components
+@using Microsoft.Extensions.Localization
+@namespace AdminKit.Components
+@inject IStringLocalizer<AdminKitStrings> L
+@* The change between a value and an earlier value, as the stat tile shows it: a hidden arrow and percent, the text
+   for a screen reader, and a dash when the earlier value is 0. Rules: docs/dashboard.md. *@
+@if (AdminStatDelta.Compute(Value, Previous) is not { } delta)
+{
+  <span class="adminkit-stat-delta-none"><span aria-hidden="true">—</span><span class="adminkit-sr-only">@L["StatDeltaNone"]</span></span>
+}
+else
+{
+  <span class="adminkit-stat-delta-@AdminStatDelta.Kind(delta)">
+    @if (delta != 0m)
+    {
+      <span class="adminkit-stat-arrow" aria-hidden="true">@AdminStatDelta.Arrow(delta)</span>
+    }
+    <span class="adminkit-sr-only">@AdminStatDelta.Text(L, delta)</span>
+    <span aria-hidden="true">@AdminStatDelta.Percent(delta)</span>
+  </span>
+}
+
+@code {
+    /// <summary>The newer value.</summary>
+    [Parameter]
+    public decimal? Value { get; set; }
+
+    /// <summary>The earlier value to compare with.</summary>
+    [Parameter]
+    public decimal? Previous { get; set; }
+}

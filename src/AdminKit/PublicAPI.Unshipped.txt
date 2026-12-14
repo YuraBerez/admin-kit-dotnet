@@ -84,6 +84,13 @@ AdminKit.AdminWidgetSettings.Order.set -> void
 AdminKit.AdminWidgetSettings.Parameters.get -> System.Collections.Generic.IDictionary<string!, object?>!
 AdminKit.AdminWidgetSettings.Width.get -> AdminKit.AdminWidgetWidth?
 AdminKit.AdminWidgetSettings.Width.set -> void
+AdminKit.Components.AdminStatChange
+AdminKit.Components.AdminStatChange.AdminStatChange() -> void
+AdminKit.Components.AdminStatChange.Previous.get -> decimal?
+AdminKit.Components.AdminStatChange.Previous.set -> void
+AdminKit.Components.AdminStatChange.Value.get -> decimal?
+AdminKit.Components.AdminStatChange.Value.set -> void
+~override AdminKit.Components.AdminStatChange.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
 AdminKit.Components.AdminStatTile
 AdminKit.Components.AdminStatTile.AdminStatTile() -> void
 AdminKit.Components.AdminStatTile.Format.get -> string?
@@ -234,6 +241,9 @@ AdminKit.Shell.SystemHealthWidget.Dispose() -> void
 AdminKit.Shell.SystemHealthWidget.SystemHealthWidget() -> void
 override AdminKit.Shell.SystemHealthWidget.OnAfterRenderAsync(bool firstRender) -> System.Threading.Tasks.Task!
 ~override AdminKit.Shell.SystemHealthWidget.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+AdminKit.IAdminWidgetAvailability
+AdminKit.IAdminWidgetAvailability.IsAvailable(System.IServiceProvider! services) -> bool
+AdminKit.IAdminWidgetAvailability.WidgetId.get -> string!
 AdminKit.AdminActorRef
 AdminKit.AdminActorRef.<Clone>$() -> AdminKit.AdminActorRef!
 AdminKit.AdminActorRef.AdminActorRef(string! Id, string? UserType = null) -> void
