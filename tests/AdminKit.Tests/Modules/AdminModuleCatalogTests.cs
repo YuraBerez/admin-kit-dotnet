@@ -76,6 +76,40 @@ public sealed class AdminModuleCatalogTests
         AssertError(ModuleKit.Build(new LambdaModule(id)), $"the module ID '{id}' is reserved by AdminKit");
     }
 
+    [Theory]
+    [InlineData("adminkit")]
+    [InlineData("adminkit_reports")]
+    public void V4_a_host_module_in_the_reserved_prefix(string id)
+    {
+        var catalog = ModuleKit.Build(new LambdaModule(id));
+
+        AssertError(catalog, $"the module ID '{id}' is reserved by AdminKit");
+        AssertError(catalog, "Rename the module");
+        AssertError(catalog, "reserved prefix 'adminkit_'");
+    }
+
+    [Theory]
+    [InlineData("adminkits")]
+    [InlineData("adminkitx_a")]
+    [InlineData("my_adminkit")]
+    [InlineData("support")]
+    public void V4_an_ID_next_to_the_reserved_prefix_is_allowed(string id)
+    {
+        Assert.False(AdminReservedIds.IsReserved(id));
+        Assert.DoesNotContain(ModuleKit.Build(new LambdaModule(id)).Errors, e => e.Contains("reserved", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void V4_a_host_permission_and_a_widget_under_a_reserved_module_ID_are_refused_with_the_module()
+    {
+        // The permission segment and the widget ID follow the module ID, so the module check covers both.
+        var catalog = ModuleKit.Build(new LambdaModule("adminkit_x", b => b
+            .AddPermission("adminkit_x.read", "Read", AdminBuiltInRoles.None)
+            .AddKeyedDashboardWidget<ShopPart>("w", "Widget", "adminkit_x.read")));
+
+        AssertError(catalog, "the module ID 'adminkit_x' is reserved by AdminKit");
+    }
+
     [Fact]
     public void V4_a_host_module_group_with_a_reserved_ID()
     {

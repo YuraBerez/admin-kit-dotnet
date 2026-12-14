@@ -6,6 +6,16 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Breaking
+
+- Reserved prefix `adminkit` (ADR-0020). A host module ID or menu group ID that is exactly `adminkit` or
+  starts with `adminkit_` now stops the start. These IDs worked in 0.6.0; no other ID changes. Rename the
+  module (and its permissions, menu groups and routes, which start with the module ID). Permissions and
+  widget IDs follow the module ID, so they are covered. The reserved list (`roles`, `admins`, `settings`,
+  `audit`, `users`, `entities`, `system`, `admin`, `auth`, `setup`, `login`, `logout`, `invite`, `profile`,
+  `dashboard`) is fixed in 1.0.0; built-in IDs such as `system` keep working. The start error now says
+  which ID is reserved, why and how to rename it.
+
 ### Added
 
 - Entity picker and link (ADR-0019, `docs/ui-kit.md`): `AdminEntityPicker` (a search select over one callback

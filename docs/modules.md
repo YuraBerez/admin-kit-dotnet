@@ -92,12 +92,29 @@ is [`samples/AdminKit.Sample`](../samples/AdminKit.Sample).
 - `AddMenuGroup(id, title, icon, order)` creates a group;
   `AddMenuItem<TPage>(title, group, icon, order)` adds a page to it. A title is a resource key (see `UseStrings`) or a plain text.
 
+## Reserved IDs
+
+Module IDs, permission names and widget IDs are public API ([ADR-0020](adr/0020-1x-compatibility-policy.md)).
+The start of the host fails with a message that names the ID, the reason and the fix when a host
+module uses a reserved ID.
+
+- **The list.** The module IDs and menu group IDs `roles`, `admins`, `settings`, `audit`, `users`,
+  `entities`, `system`, `admin`, `auth`, `setup`, `login`, `logout`, `invite`, `profile` and
+  `dashboard` belong to AdminKit. The list is fixed in 1.0.0 and does not grow in 1.x.
+- **The prefix.** An ID that is `adminkit` or starts with `adminkit_` is reserved for built-in
+  modules that a later version adds. `adminkits` and `my_adminkit` are not reserved.
+- **Permissions and widgets.** The first segment of a permission name is the module ID, and a
+  widget ID is `<module>.<key>`. So a host module cannot declare a permission or a widget in a
+  reserved ID: its module ID is refused first.
+- **Stable IDs.** An ID that AdminKit ships (module, permission, widget) is never renamed in 1.x.
+- **To fix an error,** rename the module, and with it the permissions, menu groups and routes
+  that start with the old ID. Permission names are stored in roles, so move the stored names too.
+
 ## Rules
 
 1. **ID.** Lowercase, `^[a-z][a-z0-9_]*$`, at most 50 characters, unique. It is the first
    segment of every permission and menu group of the module, and the first segment of every
-   route. These IDs are reserved: `roles`, `admins`, `settings`, `audit`, `users`, `admin`,
-   `auth`, `setup`, `login`, `logout`, `invite`, `profile`, `dashboard`.
+   route. See [Reserved IDs](#reserved-ids).
 2. **Configure runs once,** in `AddModule`, before the container exists. Do not resolve
    services in it. Add services to `builder.Services`; use `TryAdd*` for a service that two
    modules can share. Do not keep the builder: a call after `Configure` returned throws.
