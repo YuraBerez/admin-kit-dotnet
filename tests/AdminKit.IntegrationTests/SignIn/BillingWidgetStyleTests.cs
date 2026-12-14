@@ -107,7 +107,7 @@ public sealed class BillingWidgetStyleTests(PostgresFixture postgres) : IClassFi
                 Check(probe.TileBorder > 0 || (probe.TileFill != "rgba(0, 0, 0, 0)" && probe.TileFill != "transparent"), $"{where}: the tile has no border and no fill", problems);
                 Check(probe.Tiles.All(t => t is { Width: > 100 } && t.Left >= 0 && t.Right <= probe.Viewport), $"{where}: a tile is missing or outside the viewport", problems);
                 Check(probe.Active == "2", $"{where}: active subscribers are '{probe.Active}', expected 2", problems);
-                Check(probe.Stores.SequenceEqual(["AppStore 1", "GooglePlay 1"]), $"{where}: stores are '{string.Join("|", probe.Stores)}'", problems);
+                Check(probe.Stores.SequenceEqual(["App Store 1", "Google Play 1"]), $"{where}: stores are '{string.Join("|", probe.Stores)}'", problems);
                 Check(probe.HasChart, $"{where}: the trend chart has no line", problems);
                 Check(probe.Metrics == 4, $"{where}: {probe.Metrics} metric groups, expected 4", problems);
                 Check(probe.DeadLetters == "2", $"{where}: dead letters are '{probe.DeadLetters}', expected 2", problems);

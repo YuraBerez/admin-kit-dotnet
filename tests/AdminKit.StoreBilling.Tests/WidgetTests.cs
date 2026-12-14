@@ -99,6 +99,19 @@ public sealed class WidgetTests : BunitContext
     }
 
     [Fact]
+    public void The_active_tile_compares_with_the_active_subscribers_7_days_ago()
+    {
+        _stats.Active = new(new Dictionary<Store, int> { [Store.AppStore] = 5 }, 10);
+        _stats.Period = q => FakeStatistics.Stats(activeAtStart: q.From.Day == 28 ? 5 : 1);
+
+        var widget = RenderWidget<ActiveSubscriptionsWidget>("billing.active");
+
+        widget.WaitForAssertion(() => Assert.Contains("100%", widget.Find(".adminkit-stat-delta").TextContent, StringComparison.Ordinal));
+        Assert.Contains("▲", widget.Find(".adminkit-stat-delta").TextContent, StringComparison.Ordinal);
+        Assert.Contains("7 days ago", widget.Find(".adminkit-stat-delta").TextContent, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void The_sandbox_checkbox_adds_the_sandbox_environment_and_the_default_is_production_only()
     {
         var widget = RenderWidget<ActiveSubscriptionsWidget>("billing.active");
