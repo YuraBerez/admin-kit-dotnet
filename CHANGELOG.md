@@ -42,6 +42,8 @@ All notable changes are listed here. The format follows
   the exact UTC time shows as a tooltip in the audit log. **The audit `from` and `to` filters now read
   and show the admin time zone** (they were UTC): an old bookmarked URL with a time of day shifts by the
   zone offset.
+- CI and `scripts/check.sh` check the merged line coverage (`scripts/check-coverage.sh`): at least 90 %, and not more than 0.5 pp under `.quality/coverage-baseline`.
+
 
 ## [0.6.0] - 2026-12-14
 
