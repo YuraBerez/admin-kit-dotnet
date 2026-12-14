@@ -14,6 +14,8 @@ namespace AdminKit.IntegrationTests.SignIn;
 /// the selection shows its count, the edit form says why Save is off and asks before it saves, and the audit
 /// detail takes the focus when it opens. The store of the users sees the acting admin and the request IP from the circuit.
 /// </summary>
+// One at a time: the two heaviest browser tests starve each other of CPU on a small runner and time out.
+[Collection("browser-kit")]
 public sealed class ShellUsersAuditStyleTests(PostgresFixture postgres) : IClassFixture<PostgresFixture>
 {
     private static readonly Lazy<int> Install = new(() => Microsoft.Playwright.Program.Main(["install", "chromium"]));

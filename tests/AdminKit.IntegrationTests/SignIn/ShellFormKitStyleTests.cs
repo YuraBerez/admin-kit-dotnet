@@ -13,6 +13,8 @@ namespace AdminKit.IntegrationTests.SignIn;
 /// its reason with aria-describedby, the zone opens the file dialog with Enter and Space and shows a focus ring,
 /// the sticky bar stays in view and under the drawer, and a selection reaches the page.
 /// </summary>
+// One at a time: the two heaviest browser tests starve each other of CPU on a small runner and time out.
+[Collection("browser-kit")]
 public sealed class ShellFormKitStyleTests(PostgresFixture postgres) : IClassFixture<PostgresFixture>
 {
     private static readonly Lazy<int> Install = new(() => Microsoft.Playwright.Program.Main(["install", "chromium"]));
