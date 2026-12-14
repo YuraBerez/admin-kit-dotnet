@@ -6,6 +6,37 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-14
+
+This release adds the dashboard widget platform, the built-in user, health and subscription widgets, the
+personal dashboard layout and the UI kit (shell, navigation, form kit, data kit). See
+[docs/dashboard.md](docs/dashboard.md) and [docs/ui-kit.md](docs/ui-kit.md).
+
+### Breaking
+
+- `IAdminModuleBuilder` has a new member, `AddKeyedDashboardWidget`. A class that implements the interface
+  (for example a test double) must add it. AdminKit is the only implementation in the packages.
+- The module ID `system` is reserved for the built-in module (health widget). A host module with that ID
+  stops the start. Rename the module.
+- `AdminKit.StoreBilling` needs `StoreBilling.Entitlements` 1.1.0 or later (the range is `[1.1.0, 2.0.0)`).
+  A host on 0.3.x or 1.0.x must upgrade StoreBilling first.
+- SQLite hosts with the user widgets: the date columns that AdminKit reads (`CreatedAt`, `LastSignInAt`,
+  `LockoutEnd`) need a `DateTimeOffset` value converter. It changes the column type from TEXT to INTEGER,
+  so convert the existing rows first. Details: [docs/identity.md](docs/identity.md).
+
+### Upgrade from 0.5
+
+1. Update all AdminKit packages to 0.6.0 (they have the same version).
+2. Apply the migrations (`admin-kit migrate`, or `ApplyMigrationsOnStart`). 0.6.0 adds the table
+   `dashboard_layout` (one migration for each provider package; no code in the host). A host that grants
+   the runtime role by hand must grant the new table (`admin-kit migrate --grant-to` does it).
+3. Hosts that use `AdminKit.StoreBilling`: upgrade `StoreBilling.Entitlements` to 1.1.0 or later first, then
+   add and apply the migration of your own `DbContext` that StoreBilling 1.1.0 needs for its statistics
+   (`dotnet ef migrations add <Name>`). See [docs/store-billing.md](docs/store-billing.md). The subscription
+   widgets count events from the time that the host runs 1.1.0.
+4. Update any test double of `IAdminModuleBuilder`, and rename a module that uses the ID `system`.
+5. SQLite hosts: read the converter note above before you use the user widgets.
+
 ### Added
 
 - Users and audit log pages on the data kit (ADR-0018, UX audit findings of both pages). **User list:**
@@ -811,7 +842,8 @@ for ASP.NET Core Identity. Getting started: [docs/getting-started.md](docs/getti
   navigations (GET or HEAD, `navigate`, `document`). So a same-site page on another origin, which
   gets the `SameSite=Strict` cookie, cannot use an admin session in the background.
 
-[Unreleased]: https://github.com/YuraBerez/admin-kit-dotnet/compare/v0.5.2...HEAD
+[Unreleased]: https://github.com/YuraBerez/admin-kit-dotnet/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/YuraBerez/admin-kit-dotnet/compare/v0.5.2...v0.6.0
 [0.5.2]: https://github.com/YuraBerez/admin-kit-dotnet/compare/v0.5.1...v0.5.2
 [0.5.1]: https://github.com/YuraBerez/admin-kit-dotnet/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/YuraBerez/admin-kit-dotnet/compare/v0.4.0...v0.5.0

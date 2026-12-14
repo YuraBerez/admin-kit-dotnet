@@ -336,3 +336,443 @@ AdminKit.AdminEntityOptions<TEntity>.ExportTimeout.set -> void
 AdminKit.AdminEntityOptions<TEntity>.UseHandler<THandler>() -> AdminKit.AdminEntityOptions<TEntity!>!
 AdminKit.AdminEntityField<TEntity, TValue>.Reference<TTarget>(System.Linq.Expressions.Expression<System.Func<TTarget!, string?>!>! display, System.Linq.Expressions.Expression<System.Func<TTarget!, string?>!>? search = null) -> AdminKit.AdminEntityField<TEntity!, TValue>!
 AdminKit.AdminEntityField<TEntity, TValue>.Editable() -> AdminKit.AdminEntityField<TEntity!, TValue>!
+AdminKit.Components.AdminButton
+AdminKit.Components.AdminButton.AdminButton() -> void
+AdminKit.Components.AdminButton.ChildContent.get -> Microsoft.AspNetCore.Components.RenderFragment?
+AdminKit.Components.AdminButton.ChildContent.set -> void
+AdminKit.Components.AdminButton.Disabled.get -> bool
+AdminKit.Components.AdminButton.Disabled.set -> void
+AdminKit.Components.AdminButton.Href.get -> string?
+AdminKit.Components.AdminButton.Href.set -> void
+AdminKit.Components.AdminButton.Icon.get -> string?
+AdminKit.Components.AdminButton.Icon.set -> void
+AdminKit.Components.AdminButton.Kind.get -> AdminKit.Components.AdminButtonKind
+AdminKit.Components.AdminButton.Kind.set -> void
+AdminKit.Components.AdminButton.OnClick.get -> Microsoft.AspNetCore.Components.EventCallback<Microsoft.AspNetCore.Components.Web.MouseEventArgs!>
+AdminKit.Components.AdminButton.OnClick.set -> void
+AdminKit.Components.AdminButtonKind
+AdminKit.Components.AdminButtonKind.Danger = 2 -> AdminKit.Components.AdminButtonKind
+AdminKit.Components.AdminButtonKind.Primary = 0 -> AdminKit.Components.AdminButtonKind
+AdminKit.Components.AdminButtonKind.Quiet = 3 -> AdminKit.Components.AdminButtonKind
+AdminKit.Components.AdminButtonKind.Secondary = 1 -> AdminKit.Components.AdminButtonKind
+AdminKit.Components.AdminConfirmDialog
+AdminKit.Components.AdminConfirmDialog.ConfirmAsync(string! title, string! message, string! confirmText, bool destructive = false, string? cancelText = null, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
+AdminKit.Components.AdminPage.BackHref.get -> string?
+AdminKit.Components.AdminPage.BackHref.set -> void
+AdminKit.Components.AdminPage.BackLabel.get -> string?
+AdminKit.Components.AdminPage.BackLabel.set -> void
+AdminKit.Components.AdminStateView
+AdminKit.Components.AdminStateView.AdminStateView() -> void
+AdminKit.Components.AdminStateView.ChildContent.get -> Microsoft.AspNetCore.Components.RenderFragment?
+AdminKit.Components.AdminStateView.ChildContent.set -> void
+AdminKit.Components.AdminStateView.EmptyAction.get -> string?
+AdminKit.Components.AdminStateView.EmptyAction.set -> void
+AdminKit.Components.AdminStateView.EmptyHref.get -> string?
+AdminKit.Components.AdminStateView.EmptyHref.set -> void
+AdminKit.Components.AdminStateView.EmptyText.get -> string?
+AdminKit.Components.AdminStateView.EmptyText.set -> void
+AdminKit.Components.AdminStateView.ErrorText.get -> string?
+AdminKit.Components.AdminStateView.ErrorText.set -> void
+AdminKit.Components.AdminStateView.OnRetry.get -> Microsoft.AspNetCore.Components.EventCallback
+AdminKit.Components.AdminStateView.OnRetry.set -> void
+AdminKit.Components.AdminStateView.Reference.get -> string?
+AdminKit.Components.AdminStateView.Reference.set -> void
+AdminKit.Components.AdminStateView.State.get -> AdminKit.Components.AdminViewState
+AdminKit.Components.AdminStateView.State.set -> void
+AdminKit.Components.AdminToast
+AdminKit.Components.AdminToast.Error(string! message, string? reference = null) -> void
+AdminKit.Components.AdminToast.Info(string! message) -> void
+AdminKit.Components.AdminToast.Success(string! message) -> void
+AdminKit.Components.AdminToast.Warning(string! message) -> void
+AdminKit.Components.AdminViewState
+AdminKit.Components.AdminViewState.Empty = 2 -> AdminKit.Components.AdminViewState
+AdminKit.Components.AdminViewState.Error = 3 -> AdminKit.Components.AdminViewState
+AdminKit.Components.AdminViewState.Loading = 1 -> AdminKit.Components.AdminViewState
+AdminKit.Components.AdminViewState.Ready = 0 -> AdminKit.Components.AdminViewState
+~override AdminKit.Components.AdminButton.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+~override AdminKit.Components.AdminStateView.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+AdminKit.AdminDashboardOptions
+AdminKit.AdminDashboardOptions.AdminDashboardOptions() -> void
+AdminKit.AdminDashboardOptions.CacheDuration.get -> System.TimeSpan
+AdminKit.AdminDashboardOptions.CacheDuration.set -> void
+AdminKit.AdminDashboardOptions.TimeZone.get -> string!
+AdminKit.AdminDashboardOptions.TimeZone.set -> void
+AdminKit.AdminDashboardOptions.Widget(string! id, System.Action<AdminKit.AdminWidgetSettings!>! configure) -> AdminKit.AdminDashboardOptions!
+AdminKit.AdminDashboardTimeZone
+AdminKit.AdminDashboardTimeZone.AdminDashboardTimeZone(Microsoft.Extensions.Options.IOptions<AdminKit.AdminKitOptions!>! options, System.TimeProvider! time) -> void
+AdminKit.AdminDashboardTimeZone.StartOfDay(System.DateOnly date) -> System.DateTimeOffset
+AdminKit.AdminDashboardTimeZone.Today.get -> System.DateOnly
+AdminKit.AdminDashboardTimeZone.Zone.get -> System.TimeZoneInfo!
+AdminKit.AdminKitOptions.Dashboard.get -> AdminKit.AdminDashboardOptions!
+AdminKit.AdminWidgetCache
+AdminKit.AdminWidgetCache.AdminWidgetCache(Microsoft.Extensions.Caching.Memory.IMemoryCache! cache, Microsoft.Extensions.Options.IOptions<AdminKit.AdminKitOptions!>! options) -> void
+AdminKit.AdminWidgetCache.GetOrAddAsync<T>(string! widgetId, string! key, System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<T>!>! load, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<T>!
+AdminKit.AdminWidgetContext
+AdminKit.AdminWidgetContext.AdminWidgetContext(string! id, System.TimeZoneInfo! timeZone, System.Collections.Generic.IReadOnlyDictionary<string!, object?>! parameters) -> void
+AdminKit.AdminWidgetContext.Id.get -> string!
+AdminKit.AdminWidgetContext.Parameters.get -> System.Collections.Generic.IReadOnlyDictionary<string!, object?>!
+AdminKit.AdminWidgetContext.TimeZone.get -> System.TimeZoneInfo!
+AdminKit.AdminWidgetSettings
+AdminKit.AdminWidgetSettings.AdminWidgetSettings() -> void
+AdminKit.AdminWidgetSettings.Enabled.get -> bool
+AdminKit.AdminWidgetSettings.Enabled.set -> void
+AdminKit.AdminWidgetSettings.Order.get -> int?
+AdminKit.AdminWidgetSettings.Order.set -> void
+AdminKit.AdminWidgetSettings.Parameters.get -> System.Collections.Generic.IDictionary<string!, object?>!
+AdminKit.AdminWidgetSettings.Width.get -> AdminKit.AdminWidgetWidth?
+AdminKit.AdminWidgetSettings.Width.set -> void
+AdminKit.Components.AdminStatChange
+AdminKit.Components.AdminStatChange.AdminStatChange() -> void
+AdminKit.Components.AdminStatChange.Previous.get -> decimal?
+AdminKit.Components.AdminStatChange.Previous.set -> void
+AdminKit.Components.AdminStatChange.Value.get -> decimal?
+AdminKit.Components.AdminStatChange.Value.set -> void
+~override AdminKit.Components.AdminStatChange.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+AdminKit.Components.AdminStatTile
+AdminKit.Components.AdminStatTile.AdminStatTile() -> void
+AdminKit.Components.AdminStatTile.Format.get -> string?
+AdminKit.Components.AdminStatTile.Format.set -> void
+AdminKit.Components.AdminStatTile.Label.get -> string!
+AdminKit.Components.AdminStatTile.Label.set -> void
+AdminKit.Components.AdminStatTile.PeriodLabel.get -> string?
+AdminKit.Components.AdminStatTile.PeriodLabel.set -> void
+AdminKit.Components.AdminStatTile.Previous.get -> decimal?
+AdminKit.Components.AdminStatTile.Previous.set -> void
+AdminKit.Components.AdminStatTile.Trend.get -> System.Collections.Generic.IReadOnlyList<decimal>?
+AdminKit.Components.AdminStatTile.Trend.set -> void
+AdminKit.Components.AdminStatTile.Value.get -> decimal?
+AdminKit.Components.AdminStatTile.Value.set -> void
+AdminKit.Components.AdminTrendChart
+AdminKit.Components.AdminTrendChart.AdminTrendChart() -> void
+AdminKit.Components.AdminTrendChart.Height.get -> int
+AdminKit.Components.AdminTrendChart.Height.set -> void
+AdminKit.Components.AdminTrendChart.Label.get -> string!
+AdminKit.Components.AdminTrendChart.Label.set -> void
+AdminKit.Components.AdminTrendChart.Points.get -> System.Collections.Generic.IReadOnlyList<AdminKit.Components.AdminTrendPoint!>?
+AdminKit.Components.AdminTrendChart.Points.set -> void
+AdminKit.Components.AdminTrendPoint
+AdminKit.Components.AdminTrendPoint.AdminTrendPoint(System.DateOnly date, decimal value) -> void
+AdminKit.Components.AdminTrendPoint.Date.get -> System.DateOnly
+AdminKit.Components.AdminTrendPoint.Value.get -> decimal
+~override AdminKit.Components.AdminStatTile.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+~override AdminKit.Components.AdminTrendChart.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+override AdminKit.Components.AdminTrendChart.OnParametersSet() -> void
+override AdminKit.Shell.Dashboard.OnAfterRenderAsync(bool firstRender) -> System.Threading.Tasks.Task!
+AdminKit.Components.AdminButton.AdditionalAttributes.get -> System.Collections.Generic.IReadOnlyDictionary<string!, object!>?
+AdminKit.Components.AdminButton.AdditionalAttributes.set -> void
+AdminKit.Components.AdminDateField
+AdminKit.Components.AdminDateField.AdminDateField() -> void
+AdminKit.Components.AdminDateField.Disabled.get -> bool
+AdminKit.Components.AdminDateField.Disabled.set -> void
+AdminKit.Components.AdminDateField.HelperText.get -> string?
+AdminKit.Components.AdminDateField.HelperText.set -> void
+AdminKit.Components.AdminDateField.Label.get -> string!
+AdminKit.Components.AdminDateField.Label.set -> void
+AdminKit.Components.AdminDateField.Max.get -> System.DateOnly?
+AdminKit.Components.AdminDateField.Max.set -> void
+AdminKit.Components.AdminDateField.Min.get -> System.DateOnly?
+AdminKit.Components.AdminDateField.Min.set -> void
+AdminKit.Components.AdminDateField.Required.get -> bool
+AdminKit.Components.AdminDateField.Required.set -> void
+AdminKit.Components.AdminDateField.Value.get -> System.DateOnly?
+AdminKit.Components.AdminDateField.Value.set -> void
+AdminKit.Components.AdminDateField.ValueChanged.get -> Microsoft.AspNetCore.Components.EventCallback<System.DateOnly?>
+AdminKit.Components.AdminDateField.ValueChanged.set -> void
+AdminKit.Components.AdminFileInput
+AdminKit.Components.AdminFileInput.Accept.get -> string?
+AdminKit.Components.AdminFileInput.Accept.set -> void
+AdminKit.Components.AdminFileInput.AdminFileInput() -> void
+AdminKit.Components.AdminFileInput.Disabled.get -> bool
+AdminKit.Components.AdminFileInput.Disabled.set -> void
+AdminKit.Components.AdminFileInput.DropText.get -> string?
+AdminKit.Components.AdminFileInput.DropText.set -> void
+AdminKit.Components.AdminFileInput.HintText.get -> string?
+AdminKit.Components.AdminFileInput.HintText.set -> void
+AdminKit.Components.AdminFileInput.MaxFileSize.get -> long
+AdminKit.Components.AdminFileInput.MaxFileSize.set -> void
+AdminKit.Components.AdminFileInput.MaxFiles.get -> int
+AdminKit.Components.AdminFileInput.MaxFiles.set -> void
+AdminKit.Components.AdminFileInput.Multiple.get -> bool
+AdminKit.Components.AdminFileInput.Multiple.set -> void
+AdminKit.Components.AdminFileInput.OnFiles.get -> Microsoft.AspNetCore.Components.EventCallback<System.Collections.Generic.IReadOnlyList<AdminKit.Components.AdminSelectedFile!>!>
+AdminKit.Components.AdminFileInput.OnFiles.set -> void
+AdminKit.Components.AdminFileInput.OnRejected.get -> Microsoft.AspNetCore.Components.EventCallback<System.Collections.Generic.IReadOnlyList<AdminKit.Components.AdminFileRejection!>!>
+AdminKit.Components.AdminFileInput.OnRejected.set -> void
+AdminKit.Components.AdminFileInput.Reset() -> void
+AdminKit.Components.AdminFileInput.ShowResult.get -> bool
+AdminKit.Components.AdminFileInput.ShowResult.set -> void
+AdminKit.Components.AdminFileRejection
+AdminKit.Components.AdminFileRejection.Name.get -> string!
+AdminKit.Components.AdminFileRejection.Reason.get -> AdminKit.Components.AdminFileRejectionReason
+AdminKit.Components.AdminFileRejectionReason
+AdminKit.Components.AdminFileRejectionReason.TooLarge = 0 -> AdminKit.Components.AdminFileRejectionReason
+AdminKit.Components.AdminFileRejectionReason.TooMany = 2 -> AdminKit.Components.AdminFileRejectionReason
+AdminKit.Components.AdminFileRejectionReason.WrongType = 1 -> AdminKit.Components.AdminFileRejectionReason
+AdminKit.Components.AdminFormActions
+AdminKit.Components.AdminFormActions.AdminFormActions() -> void
+AdminKit.Components.AdminFormActions.Busy.get -> bool
+AdminKit.Components.AdminFormActions.Busy.set -> void
+AdminKit.Components.AdminFormActions.CancelHref.get -> string?
+AdminKit.Components.AdminFormActions.CancelHref.set -> void
+AdminKit.Components.AdminFormActions.CancelText.get -> string?
+AdminKit.Components.AdminFormActions.CancelText.set -> void
+AdminKit.Components.AdminFormActions.DisabledReason.get -> string?
+AdminKit.Components.AdminFormActions.DisabledReason.set -> void
+AdminKit.Components.AdminFormActions.OnCancel.get -> Microsoft.AspNetCore.Components.EventCallback<Microsoft.AspNetCore.Components.Web.MouseEventArgs!>
+AdminKit.Components.AdminFormActions.OnCancel.set -> void
+AdminKit.Components.AdminFormActions.OnPrimary.get -> Microsoft.AspNetCore.Components.EventCallback<Microsoft.AspNetCore.Components.Web.MouseEventArgs!>
+AdminKit.Components.AdminFormActions.OnPrimary.set -> void
+AdminKit.Components.AdminFormActions.PrimaryKind.get -> AdminKit.Components.AdminButtonKind
+AdminKit.Components.AdminFormActions.PrimaryKind.set -> void
+AdminKit.Components.AdminFormActions.PrimaryText.get -> string?
+AdminKit.Components.AdminFormActions.PrimaryText.set -> void
+AdminKit.Components.AdminFormActions.Sticky.get -> bool
+AdminKit.Components.AdminFormActions.Sticky.set -> void
+AdminKit.Components.AdminFormSection
+AdminKit.Components.AdminFormSection.AdminFormSection() -> void
+AdminKit.Components.AdminFormSection.ChildContent.get -> Microsoft.AspNetCore.Components.RenderFragment?
+AdminKit.Components.AdminFormSection.ChildContent.set -> void
+AdminKit.Components.AdminFormSection.Columns.get -> int
+AdminKit.Components.AdminFormSection.Columns.set -> void
+AdminKit.Components.AdminFormSection.Footer.get -> Microsoft.AspNetCore.Components.RenderFragment?
+AdminKit.Components.AdminFormSection.Footer.set -> void
+AdminKit.Components.AdminFormSection.Help.get -> string?
+AdminKit.Components.AdminFormSection.Help.set -> void
+AdminKit.Components.AdminFormSection.Title.get -> string!
+AdminKit.Components.AdminFormSection.Title.set -> void
+AdminKit.Components.AdminImagePicker
+AdminKit.Components.AdminImagePicker.Accept.get -> string!
+AdminKit.Components.AdminImagePicker.Accept.set -> void
+AdminKit.Components.AdminImagePicker.AdminImagePicker() -> void
+AdminKit.Components.AdminImagePicker.Disabled.get -> bool
+AdminKit.Components.AdminImagePicker.Disabled.set -> void
+AdminKit.Components.AdminImagePicker.DropText.get -> string?
+AdminKit.Components.AdminImagePicker.DropText.set -> void
+AdminKit.Components.AdminImagePicker.HintText.get -> string?
+AdminKit.Components.AdminImagePicker.HintText.set -> void
+AdminKit.Components.AdminImagePicker.MaxFileSize.get -> long
+AdminKit.Components.AdminImagePicker.MaxFileSize.set -> void
+AdminKit.Components.AdminImagePicker.OnRejected.get -> Microsoft.AspNetCore.Components.EventCallback<System.Collections.Generic.IReadOnlyList<AdminKit.Components.AdminFileRejection!>!>
+AdminKit.Components.AdminImagePicker.OnRejected.set -> void
+AdminKit.Components.AdminImagePicker.PreviewMaxBytes.get -> long
+AdminKit.Components.AdminImagePicker.PreviewMaxBytes.set -> void
+AdminKit.Components.AdminImagePicker.Value.get -> AdminKit.Components.AdminSelectedFile?
+AdminKit.Components.AdminImagePicker.Value.set -> void
+AdminKit.Components.AdminImagePicker.ValueChanged.get -> Microsoft.AspNetCore.Components.EventCallback<AdminKit.Components.AdminSelectedFile?>
+AdminKit.Components.AdminImagePicker.ValueChanged.set -> void
+AdminKit.Components.AdminSelectedFile
+AdminKit.Components.AdminSelectedFile.ContentType.get -> string!
+AdminKit.Components.AdminSelectedFile.Name.get -> string!
+AdminKit.Components.AdminSelectedFile.OpenAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.IO.Stream!>!
+AdminKit.Components.AdminSelectedFile.Size.get -> long
+override AdminKit.Components.AdminImagePicker.OnParametersSet() -> void
+~override AdminKit.Components.AdminDateField.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+~override AdminKit.Components.AdminFileInput.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+~override AdminKit.Components.AdminFormActions.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+~override AdminKit.Components.AdminFormSection.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+~override AdminKit.Components.AdminImagePicker.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+AdminKit.Shell.SystemHealthWidget
+AdminKit.Shell.SystemHealthWidget.Context.get -> AdminKit.AdminWidgetContext?
+AdminKit.Shell.SystemHealthWidget.Context.set -> void
+AdminKit.Shell.SystemHealthWidget.Dispose() -> void
+AdminKit.Shell.SystemHealthWidget.SystemHealthWidget() -> void
+override AdminKit.Shell.SystemHealthWidget.OnAfterRenderAsync(bool firstRender) -> System.Threading.Tasks.Task!
+~override AdminKit.Shell.SystemHealthWidget.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+AdminKit.IAdminWidgetAvailability
+AdminKit.IAdminWidgetAvailability.IsAvailable(System.IServiceProvider! services) -> bool
+AdminKit.IAdminWidgetAvailability.WidgetId.get -> string!
+AdminKit.AdminActorRef
+AdminKit.AdminActorRef.<Clone>$() -> AdminKit.AdminActorRef!
+AdminKit.AdminActorRef.AdminActorRef(string! Id, string? UserType = null) -> void
+AdminKit.AdminActorRef.Deconstruct(out string! Id, out string? UserType) -> void
+AdminKit.AdminActorRef.Equals(AdminKit.AdminActorRef? other) -> bool
+AdminKit.AdminActorRef.Id.get -> string!
+AdminKit.AdminActorRef.Id.init -> void
+AdminKit.AdminActorRef.UserType.get -> string?
+AdminKit.AdminActorRef.UserType.init -> void
+AdminKit.AdminActorScope
+AdminKit.AdminActorScope.<Clone>$() -> AdminKit.AdminActorScope!
+AdminKit.AdminActorScope.AdminActorScope() -> void
+AdminKit.AdminActorScope.Equals(AdminKit.AdminActorScope? other) -> bool
+AdminKit.AdminActorScope.Permissions.get -> System.Collections.Generic.IReadOnlySet<string!>!
+AdminKit.AdminActorScope.Permissions.init -> void
+AdminKit.Components.AdminActorName
+AdminKit.Components.AdminActorName.ActorId.get -> string!
+AdminKit.Components.AdminActorName.ActorId.set -> void
+AdminKit.Components.AdminActorName.AdminActorName() -> void
+AdminKit.Components.AdminActorName.Dispose() -> void
+AdminKit.Components.AdminActorName.Name.get -> string?
+AdminKit.Components.AdminActorName.Name.set -> void
+AdminKit.Components.AdminActorName.UserType.get -> string?
+AdminKit.Components.AdminActorName.UserType.set -> void
+AdminKit.Components.AdminColumn<TItem>
+AdminKit.Components.AdminColumn<TItem>.AdminColumn() -> void
+AdminKit.Components.AdminColumn<TItem>.Cell.get -> Microsoft.AspNetCore.Components.RenderFragment<TItem>?
+AdminKit.Components.AdminColumn<TItem>.Cell.set -> void
+AdminKit.Components.AdminColumn<TItem>.Dispose() -> void
+AdminKit.Components.AdminColumn<TItem>.Key.get -> string?
+AdminKit.Components.AdminColumn<TItem>.Key.set -> void
+AdminKit.Components.AdminColumn<TItem>.Priority.get -> AdminKit.Components.AdminColumnPriority
+AdminKit.Components.AdminColumn<TItem>.Priority.set -> void
+AdminKit.Components.AdminColumn<TItem>.RowHeader.get -> bool
+AdminKit.Components.AdminColumn<TItem>.RowHeader.set -> void
+AdminKit.Components.AdminColumn<TItem>.Title.get -> string!
+AdminKit.Components.AdminColumn<TItem>.Title.set -> void
+AdminKit.Components.AdminColumn<TItem>.Truncate.get -> int
+AdminKit.Components.AdminColumn<TItem>.Truncate.set -> void
+AdminKit.Components.AdminColumn<TItem>.Value.get -> System.Func<TItem, string?>?
+AdminKit.Components.AdminColumn<TItem>.Value.set -> void
+AdminKit.Components.AdminColumnPriority
+AdminKit.Components.AdminColumnPriority.High = 0 -> AdminKit.Components.AdminColumnPriority
+AdminKit.Components.AdminColumnPriority.Low = 2 -> AdminKit.Components.AdminColumnPriority
+AdminKit.Components.AdminColumnPriority.Normal = 1 -> AdminKit.Components.AdminColumnPriority
+AdminKit.Components.AdminDataPage<TItem>
+AdminKit.Components.AdminDataPage<TItem>.<Clone>$() -> AdminKit.Components.AdminDataPage<TItem>!
+AdminKit.Components.AdminDataPage<TItem>.AdminDataPage() -> void
+AdminKit.Components.AdminDataPage<TItem>.Equals(AdminKit.Components.AdminDataPage<TItem>? other) -> bool
+AdminKit.Components.AdminDataPage<TItem>.HasNext.get -> bool
+AdminKit.Components.AdminDataPage<TItem>.HasNext.init -> void
+AdminKit.Components.AdminDataPage<TItem>.Items.get -> System.Collections.Generic.IReadOnlyList<TItem>!
+AdminKit.Components.AdminDataPage<TItem>.Items.init -> void
+AdminKit.Components.AdminDataPage<TItem>.NextCursor.get -> string?
+AdminKit.Components.AdminDataPage<TItem>.NextCursor.init -> void
+AdminKit.Components.AdminDataPage<TItem>.PreviousCursor.get -> string?
+AdminKit.Components.AdminDataPage<TItem>.PreviousCursor.init -> void
+AdminKit.Components.AdminDataPage<TItem>.TotalCount.get -> long?
+AdminKit.Components.AdminDataPage<TItem>.TotalCount.init -> void
+AdminKit.Components.AdminDataRequest
+AdminKit.Components.AdminDataRequest.<Clone>$() -> AdminKit.Components.AdminDataRequest!
+AdminKit.Components.AdminDataRequest.AdminDataRequest() -> void
+AdminKit.Components.AdminDataRequest.Cursor.get -> string?
+AdminKit.Components.AdminDataRequest.Cursor.init -> void
+AdminKit.Components.AdminDataRequest.Descending.get -> bool
+AdminKit.Components.AdminDataRequest.Descending.init -> void
+AdminKit.Components.AdminDataRequest.Equals(AdminKit.Components.AdminDataRequest? other) -> bool
+AdminKit.Components.AdminDataRequest.Page.get -> int
+AdminKit.Components.AdminDataRequest.Page.init -> void
+AdminKit.Components.AdminDataRequest.PageSize.get -> int
+AdminKit.Components.AdminDataRequest.PageSize.init -> void
+AdminKit.Components.AdminDataRequest.Search.get -> string?
+AdminKit.Components.AdminDataRequest.Search.init -> void
+AdminKit.Components.AdminDataRequest.SortKey.get -> string?
+AdminKit.Components.AdminDataRequest.SortKey.init -> void
+AdminKit.Components.AdminDataTable<TItem>
+AdminKit.Components.AdminDataTable<TItem>.AdditionalAttributes.get -> System.Collections.Generic.IReadOnlyDictionary<string!, object!>?
+AdminKit.Components.AdminDataTable<TItem>.AdditionalAttributes.set -> void
+AdminKit.Components.AdminDataTable<TItem>.AdminDataTable() -> void
+AdminKit.Components.AdminDataTable<TItem>.Caption.get -> string!
+AdminKit.Components.AdminDataTable<TItem>.Caption.set -> void
+AdminKit.Components.AdminDataTable<TItem>.Columns.get -> Microsoft.AspNetCore.Components.RenderFragment?
+AdminKit.Components.AdminDataTable<TItem>.Columns.set -> void
+AdminKit.Components.AdminDataTable<TItem>.Dispose() -> void
+AdminKit.Components.AdminDataTable<TItem>.EmptyText.get -> string?
+AdminKit.Components.AdminDataTable<TItem>.EmptyText.set -> void
+AdminKit.Components.AdminDataTable<TItem>.Load.get -> System.Func<AdminKit.Components.AdminDataRequest!, System.Threading.CancellationToken, System.Threading.Tasks.Task<AdminKit.Components.AdminDataPage<TItem>!>!>!
+AdminKit.Components.AdminDataTable<TItem>.Load.set -> void
+AdminKit.Components.AdminDataTable<TItem>.PageSize.get -> int?
+AdminKit.Components.AdminDataTable<TItem>.PageSize.set -> void
+AdminKit.Components.AdminDataTable<TItem>.PageSizes.get -> System.Collections.Generic.IReadOnlyList<int>!
+AdminKit.Components.AdminDataTable<TItem>.PageSizes.set -> void
+AdminKit.Components.AdminDataTable<TItem>.Reload() -> System.Threading.Tasks.Task!
+AdminKit.Components.AdminDataTable<TItem>.RowActions.get -> Microsoft.AspNetCore.Components.RenderFragment<TItem>?
+AdminKit.Components.AdminDataTable<TItem>.RowActions.set -> void
+AdminKit.Components.AdminDataTable<TItem>.RowKey.get -> System.Func<TItem, string!>!
+AdminKit.Components.AdminDataTable<TItem>.RowKey.set -> void
+AdminKit.Components.AdminDataTable<TItem>.Searchable.get -> bool
+AdminKit.Components.AdminDataTable<TItem>.Searchable.set -> void
+AdminKit.Components.AdminFormat
+static AdminKit.Components.AdminFormat.Bytes(long bytes) -> string!
+AdminKit.Components.AdminFormat.Date(System.DateTimeOffset value) -> string!
+AdminKit.Components.AdminFormat.DateTime(System.DateTimeOffset value) -> string!
+static AdminKit.Components.AdminFormat.Number(decimal value, int decimals) -> string!
+static AdminKit.Components.AdminFormat.Number(long value) -> string!
+AdminKit.Components.AdminFormat.Offset(System.DateTimeOffset value) -> string!
+AdminKit.Components.AdminId
+AdminKit.Components.AdminId.AdminId() -> void
+AdminKit.Components.AdminId.Value.get -> string!
+AdminKit.Components.AdminId.Value.set -> void
+AdminKit.Components.AdminPager
+AdminKit.Components.AdminPager.AdminPager() -> void
+AdminKit.Components.AdminPager.HasNext.get -> bool
+AdminKit.Components.AdminPager.HasNext.set -> void
+AdminKit.Components.AdminPager.HasPrevious.get -> bool
+AdminKit.Components.AdminPager.HasPrevious.set -> void
+AdminKit.Components.AdminPager.Mode.get -> AdminKit.Components.AdminPagerMode
+AdminKit.Components.AdminPager.Mode.set -> void
+AdminKit.Components.AdminPager.OnNext.get -> Microsoft.AspNetCore.Components.EventCallback
+AdminKit.Components.AdminPager.OnNext.set -> void
+AdminKit.Components.AdminPager.OnPrevious.get -> Microsoft.AspNetCore.Components.EventCallback
+AdminKit.Components.AdminPager.OnPrevious.set -> void
+AdminKit.Components.AdminPager.Page.get -> int
+AdminKit.Components.AdminPager.Page.set -> void
+AdminKit.Components.AdminPager.PageChanged.get -> Microsoft.AspNetCore.Components.EventCallback<int>
+AdminKit.Components.AdminPager.PageChanged.set -> void
+AdminKit.Components.AdminPager.PageSize.get -> int
+AdminKit.Components.AdminPager.PageSize.set -> void
+AdminKit.Components.AdminPager.PageSizeChanged.get -> Microsoft.AspNetCore.Components.EventCallback<int>
+AdminKit.Components.AdminPager.PageSizeChanged.set -> void
+AdminKit.Components.AdminPager.PageSizes.get -> System.Collections.Generic.IReadOnlyList<int>!
+AdminKit.Components.AdminPager.PageSizes.set -> void
+AdminKit.Components.AdminPager.RowCount.get -> int
+AdminKit.Components.AdminPager.RowCount.set -> void
+AdminKit.Components.AdminPager.TotalCount.get -> long?
+AdminKit.Components.AdminPager.TotalCount.set -> void
+AdminKit.Components.AdminPagerMode
+AdminKit.Components.AdminPagerMode.Cursor = 1 -> AdminKit.Components.AdminPagerMode
+AdminKit.Components.AdminPagerMode.Offset = 0 -> AdminKit.Components.AdminPagerMode
+AdminKit.Components.AdminStatusChip
+AdminKit.Components.AdminStatusChip.AdminStatusChip() -> void
+AdminKit.Components.AdminStatusChip.Icon.get -> string?
+AdminKit.Components.AdminStatusChip.Icon.set -> void
+AdminKit.Components.AdminStatusChip.Text.get -> string!
+AdminKit.Components.AdminStatusChip.Text.set -> void
+AdminKit.Components.AdminStatusChip.Tone.get -> AdminKit.Components.AdminStatusTone
+AdminKit.Components.AdminStatusChip.Tone.set -> void
+AdminKit.Components.AdminStatusTone
+AdminKit.Components.AdminStatusTone.Error = 3 -> AdminKit.Components.AdminStatusTone
+AdminKit.Components.AdminStatusTone.Neutral = 0 -> AdminKit.Components.AdminStatusTone
+AdminKit.Components.AdminStatusTone.Success = 1 -> AdminKit.Components.AdminStatusTone
+AdminKit.Components.AdminStatusTone.Warning = 2 -> AdminKit.Components.AdminStatusTone
+AdminKit.IAdminActorResolver
+AdminKit.IAdminActorResolver.ResolveAsync(System.Collections.Generic.IReadOnlyCollection<AdminKit.AdminActorRef!>! actors, AdminKit.AdminActorScope! caller, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyDictionary<AdminKit.AdminActorRef!, string!>!>!
+const AdminKit.Components.AdminDataTable<TItem>.MaxPageSize = 100 -> int
+const AdminKit.Components.AdminDataTable<TItem>.MaxSearchLength = 200 -> int
+override AdminKit.AdminActorRef.Equals(object? obj) -> bool
+override AdminKit.AdminActorRef.GetHashCode() -> int
+override AdminKit.AdminActorRef.ToString() -> string!
+override AdminKit.AdminActorScope.Equals(object? obj) -> bool
+override AdminKit.AdminActorScope.GetHashCode() -> int
+override AdminKit.AdminActorScope.ToString() -> string!
+override AdminKit.Components.AdminActorName.OnAfterRenderAsync(bool firstRender) -> System.Threading.Tasks.Task!
+override AdminKit.Components.AdminActorName.OnInitialized() -> void
+override AdminKit.Components.AdminColumn<TItem>.OnInitialized() -> void
+override AdminKit.Components.AdminColumn<TItem>.OnParametersSet() -> void
+override AdminKit.Components.AdminDataPage<TItem>.Equals(object? obj) -> bool
+override AdminKit.Components.AdminDataPage<TItem>.GetHashCode() -> int
+override AdminKit.Components.AdminDataPage<TItem>.ToString() -> string!
+override AdminKit.Components.AdminDataRequest.Equals(object? obj) -> bool
+override AdminKit.Components.AdminDataRequest.GetHashCode() -> int
+override AdminKit.Components.AdminDataRequest.ToString() -> string!
+static AdminKit.AdminActorRef.operator !=(AdminKit.AdminActorRef? left, AdminKit.AdminActorRef? right) -> bool
+static AdminKit.AdminActorRef.operator ==(AdminKit.AdminActorRef? left, AdminKit.AdminActorRef? right) -> bool
+static AdminKit.AdminActorScope.operator !=(AdminKit.AdminActorScope? left, AdminKit.AdminActorScope? right) -> bool
+static AdminKit.AdminActorScope.operator ==(AdminKit.AdminActorScope? left, AdminKit.AdminActorScope? right) -> bool
+static AdminKit.Components.AdminDataPage<TItem>.operator !=(AdminKit.Components.AdminDataPage<TItem>? left, AdminKit.Components.AdminDataPage<TItem>? right) -> bool
+static AdminKit.Components.AdminDataPage<TItem>.operator ==(AdminKit.Components.AdminDataPage<TItem>? left, AdminKit.Components.AdminDataPage<TItem>? right) -> bool
+static AdminKit.Components.AdminDataRequest.operator !=(AdminKit.Components.AdminDataRequest? left, AdminKit.Components.AdminDataRequest? right) -> bool
+static AdminKit.Components.AdminDataRequest.operator ==(AdminKit.Components.AdminDataRequest? left, AdminKit.Components.AdminDataRequest? right) -> bool
+~override AdminKit.Components.AdminActorName.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+~override AdminKit.Components.AdminColumn<TItem>.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+~override AdminKit.Components.AdminId.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+~override AdminKit.Components.AdminPager.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+~override AdminKit.Components.AdminStatusChip.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+AdminKit.Users.UserStatsWidget
+AdminKit.Users.UserStatsWidget.Context.get -> AdminKit.AdminWidgetContext?
+AdminKit.Users.UserStatsWidget.Context.set -> void
+AdminKit.Users.UserStatsWidget.Kind.get -> string!
+AdminKit.Users.UserStatsWidget.Kind.set -> void
+AdminKit.Users.UserStatsWidget.UserStatsWidget() -> void
+AdminKit.Users.UserStatsWidget.UserType.get -> string!
+AdminKit.Users.UserStatsWidget.UserType.set -> void
+override AdminKit.Users.UserStatsWidget.OnAfterRenderAsync(bool firstRender) -> System.Threading.Tasks.Task!
+~override AdminKit.Users.UserStatsWidget.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
