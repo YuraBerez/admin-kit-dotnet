@@ -40,6 +40,10 @@
       @if (_canExport)
       {
         <MudButton Variant="Variant.Outlined" OnClick="ExportAsync" Disabled="_exporting" Class="adminkit-entity-export">@L["EntitiesExport"]</MudButton>
+        @if (_entity.Columns.Any(c => c.Kind == AdminEntityKind.DateTime && !c.LocalTimestamp))
+        {
+          <span class="adminkit-entity-export-note">@L["EntitiesExportUtc"]</span>
+        }
       }
       @if (_canCreate)
       {
@@ -59,10 +63,10 @@
         @if (column.FilterKind == AdminFilterKind.Range)
         {
           <MudItem xs="6" sm="3" md="2">
-            <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" T="string" Value="@Draft(column.Key + MinSuffix)" ValueChanged="@(v => UrlFilterChangedAsync(column, column.Key + MinSuffix, v))" DebounceInterval="500" Clearable="true" Label="@L["EntitiesFrom", Label(column)]" Placeholder="@Hint(column)" Error="@Invalid(column, Draft(column.Key + MinSuffix))" ErrorText="@L["EntitiesInvalid"]" Class="adminkit-entity-filter" data-filter="@(column.Key + MinSuffix)" />
+            <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" T="string" Value="@Draft(column.Key + MinSuffix)" ValueChanged="@(v => UrlFilterChangedAsync(column, column.Key + MinSuffix, v))" DebounceInterval="500" Clearable="true" Label="@L["EntitiesFrom", FilterLabel(column)]" Placeholder="@Hint(column)" Error="@Invalid(column, Draft(column.Key + MinSuffix))" ErrorText="@L["EntitiesInvalid"]" Class="adminkit-entity-filter" data-filter="@(column.Key + MinSuffix)" />
           </MudItem>
           <MudItem xs="6" sm="3" md="2">
-            <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" T="string" Value="@Draft(column.Key + MaxSuffix)" ValueChanged="@(v => UrlFilterChangedAsync(column, column.Key + MaxSuffix, v))" DebounceInterval="500" Clearable="true" Label="@L["EntitiesTo", Label(column)]" Placeholder="@Hint(column)" Error="@Invalid(column, Draft(column.Key + MaxSuffix))" ErrorText="@L["EntitiesInvalid"]" Class="adminkit-entity-filter" data-filter="@(column.Key + MaxSuffix)" />
+            <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" T="string" Value="@Draft(column.Key + MaxSuffix)" ValueChanged="@(v => UrlFilterChangedAsync(column, column.Key + MaxSuffix, v))" DebounceInterval="500" Clearable="true" Label="@L["EntitiesTo", FilterLabel(column)]" Placeholder="@Hint(column)" Error="@Invalid(column, Draft(column.Key + MaxSuffix))" ErrorText="@L["EntitiesInvalid"]" Class="adminkit-entity-filter" data-filter="@(column.Key + MaxSuffix)" />
           </MudItem>
         }
         else if (column.Kind is AdminEntityKind.Choice or AdminEntityKind.Boolean)
@@ -88,7 +92,7 @@
         else if (InUrl(column))
         {
           <MudItem xs="12" sm="6" md="2">
-            <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" T="string" Value="@Draft(column.Key)" ValueChanged="@(v => UrlFilterChangedAsync(column, column.Key, v))" DebounceInterval="500" Clearable="true" Label="@Label(column)" Error="@Invalid(column, Draft(column.Key))" ErrorText="@L["EntitiesInvalid"]" Class="adminkit-entity-filter" data-filter="@column.Key" />
+            <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" T="string" Value="@Draft(column.Key)" ValueChanged="@(v => UrlFilterChangedAsync(column, column.Key, v))" DebounceInterval="500" Clearable="true" Label="@FilterLabel(column)" Error="@Invalid(column, Draft(column.Key))" ErrorText="@L["EntitiesInvalid"]" Class="adminkit-entity-filter" data-filter="@column.Key" />
           </MudItem>
         }
         else
@@ -160,7 +164,7 @@
               }
               @foreach (var cell in Cells(row))
               {
-                <td data-column="@cell.Column.Key">
+                <td data-column="@cell.Column.Key" title="@cell.Zone">
                   @if (cell.First && !_view.Deleted)
                   {
                     <MudLink Href="@DetailHref(_entity, row.Id)" Class="adminkit-entity-link">@cell.Text</MudLink>
@@ -247,8 +251,16 @@
 
     private string Label(AdminEntityMember column) => Values.Label(_entity!, column.Label);
 
-    private IEnumerable<(AdminEntityMember Column, string Text, bool First, AdminEntityDisplay? Reference)> Cells(AdminEntityRow row) =>
-        _entity!.Columns.Select((c, i) => (c, Values.Format(_entity, c, row.Values[i], list: true, Zone.Zone), i == 0, row.Values[i] as AdminEntityDisplay));
+    // The filters read a date and time as UTC (the list shows the admin zone), so the label says so.
+    private string FilterLabel(AdminEntityMember column) =>
+        column.Kind == AdminEntityKind.DateTime && !column.LocalTimestamp ? L["EntityFieldUtc", Label(column)].Value : Label(column);
+
+    // The title of a column, with the zone of a date and time column.
+    private string HeaderTitle(AdminEntityMember column) =>
+        AdminEntityValues.ZoneName(column, Zone.Zone) is { } zone ? L["EntityFieldZone", Label(column), zone].Value : Label(column);
+
+    private IEnumerable<(AdminEntityMember Column, string Text, bool First, AdminEntityDisplay? Reference, string? Zone)> Cells(AdminEntityRow row) =>
+        _entity!.Columns.Select((c, i) => (c, Values.Format(_entity, c, row.Values[i], list: true, Zone.Zone), i == 0, row.Values[i] as AdminEntityDisplay, AdminEntityValues.ZoneOffsetText(c, Zone.Zone, row.Values[i])));
 
     /// <summary>The entity key from the route.</summary>
     [Parameter]
@@ -574,7 +586,7 @@
 
     private RenderFragment Header(AdminEntityMember column)
     {
-        var title = Values.Label(_entity!, column.Label);
+        var title = HeaderTitle(column);
         if (!column.Sortable)
         {
             return builder => builder.AddContent(0, title);

@@ -2005,6 +2005,10 @@
     <value>A GUID, for example 00000000-0000-0000-0000-000000000000.</value>
     <comment>Help text of an ID field of a new row.</comment>
   </data>
+  <data name="EntitiesExportUtc" xml:space="preserve">
+    <value>The CSV file and the date filters use UTC.</value>
+    <comment>Note next to the export button of an entity list that has a date and time column. The list shows the admin time zone.</comment>
+  </data>
   <data name="EntityFieldZone" xml:space="preserve">
     <value>{0} ({1})</value>
     <comment>Label of a date and time field; {0} is the field label and {1} the time zone, for example UTC+02:00.</comment>

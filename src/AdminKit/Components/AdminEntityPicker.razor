@@ -336,7 +336,9 @@
                 _active = -1;
             }
 
-            _items.AddRange(page.Items.Take(AdminPickerRequest.MaxTake));
+            // A row that moved between two pages (offset paging) must not show twice: @key needs unique ids.
+            var known = _items.Select(i => i.Id).ToHashSet(StringComparer.Ordinal);
+            _items.AddRange(page.Items.Take(AdminPickerRequest.MaxTake).Where(i => known.Add(i.Id)));
             _hasMore = page.HasMore && page.Items.Count > 0;
             _status = _items.Count == 0 ? L["PickerNoResults"] : L["PickerResults", _items.Count];
         }

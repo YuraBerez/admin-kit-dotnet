@@ -91,6 +91,53 @@ internal sealed class AdminEntityValues(AdminModuleStrings text, IStringLocalize
     private static TimeZoneInfo? InZone(AdminEntityMember member, TimeZoneInfo? zone) =>
         zone is null || member.LocalTimestamp || zone.BaseUtcOffset == TimeSpan.Zero && !zone.SupportsDaylightSavingTime ? null : zone;
 
+    /// <summary>
+    /// The time zone text of a date and time value as the list and the detail page show it: <c>UTC</c>, or
+    /// the offset of that value in the admin zone (<c>UTC+03:00</c>, correct for the date of the value). Null
+    /// for another kind, a local timestamp column or an empty value.
+    /// </summary>
+    /// <param name="member">The member.</param>
+    /// <param name="zone">The admin time zone.</param>
+    /// <param name="value">The value of the member.</param>
+    /// <returns>The text, or null.</returns>
+    public static string? ZoneOffsetText(AdminEntityMember member, TimeZoneInfo? zone, object? value)
+    {
+        ArgumentNullException.ThrowIfNull(member);
+        if (member.Kind != AdminEntityKind.DateTime || member.LocalTimestamp || value is not (DateTime or DateTimeOffset))
+        {
+            return null;
+        }
+
+        if (InZone(member, zone) is not { } local)
+        {
+            return "UTC";
+        }
+
+        var utc = value is DateTimeOffset o ? o : new DateTimeOffset(((DateTime)value).Kind == DateTimeKind.Local ? ((DateTime)value).ToUniversalTime() : DateTime.SpecifyKind((DateTime)value, DateTimeKind.Utc));
+        return OffsetText(local.GetUtcOffset(utc));
+    }
+
+    /// <summary>The header text of a date and time column: <c>UTC</c>, or the zone ID. Null when the column shows no zone.</summary>
+    /// <param name="member">The member.</param>
+    /// <param name="zone">The admin time zone.</param>
+    /// <returns>The text, or null.</returns>
+    public static string? ZoneName(AdminEntityMember member, TimeZoneInfo? zone)
+    {
+        ArgumentNullException.ThrowIfNull(member);
+        if (member.Kind != AdminEntityKind.DateTime || member.LocalTimestamp)
+        {
+            return null;
+        }
+
+        return InZone(member, zone)?.Id ?? "UTC";
+    }
+
+    /// <summary>The text <c>UTC+hh:mm</c> of an offset.</summary>
+    /// <param name="offset">The offset.</param>
+    /// <returns>The text.</returns>
+    public static string OffsetText(TimeSpan offset) =>
+        "UTC" + (offset < TimeSpan.Zero ? "-" : "+") + offset.Duration().ToString(@"hh\:mm", CultureInfo.InvariantCulture);
+
     private static string ZoneText(string utcText, TimeZoneInfo zone) =>
         DateTime.TryParseExact(utcText, "yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out var utc)
             ? TimeZoneInfo.ConvertTimeFromUtc(utc, zone).ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)

@@ -15,6 +15,7 @@
 @inject NavigationManager Navigation
 @inject IAdminAuthorization Authorization
 @inject AdminDashboardTimeZone Zone
+@inject TimeProvider Time
 @inject IStringLocalizer<AdminKitStrings> L
 @* The form of one host entity: a new row (Id null) or the edit of a row. Only the pages
    EntityNew and EntityEdit render it; the route view of the page checked
@@ -214,7 +215,7 @@
         DateOnly.TryParseExact(text, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date) ? date : null;
 
     /// <summary>The label of a date and time field with the time zone of the admin (UTC by default).</summary>
-    private string ZoneLabel(string name)
+    private string ZoneLabel(string name, string? text)
     {
         var zone = Zone.Zone;
         if (zone.BaseUtcOffset == TimeSpan.Zero && !zone.SupportsDaylightSavingTime)
@@ -222,9 +223,11 @@
             return L["EntityFieldUtc", name].Value;
         }
 
-        var offset = zone.GetUtcOffset(DateTimeOffset.UtcNow);
-        var text = "UTC" + (offset < TimeSpan.Zero ? "-" : "+") + offset.Duration().ToString(@"hh\:mm", CultureInfo.InvariantCulture);
-        return L["EntityFieldZone", name, text].Value;
+        // The offset of the date that the admin edits (a clock change moves it); today when there is no date yet.
+        var typed = DateTime.TryParseExact(text, "yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out var at)
+            || DateTime.TryParseExact(text, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out at);
+        var offset = typed ? zone.GetUtcOffset(at) : zone.GetUtcOffset(Time.GetUtcNow());
+        return L["EntityFieldZone", name, AdminEntityValues.OffsetText(offset)].Value;
     }
 
     private int IndexOf(AdminEntityMember field) => _entity!.Fields.ToList().IndexOf(field);
@@ -392,7 +395,7 @@
     private RenderFragment Input(AdminEntityMember field) => __builder =>
     {
         var name = Values.Label(_entity!, field.Label);
-        var label = field.Kind == AdminEntityKind.DateTime ? ZoneLabel(name) : name;
+        var label = field.Kind == AdminEntityKind.DateTime ? ZoneLabel(name, _form.GetValueOrDefault(field.Key)) : name;
         var css = "adminkit-entity-input adminkit-entity-input-" + field.Key;
         if (!field.CanWrite(Create) && field.Kind == AdminEntityKind.Id && _record is not null && _record.Values[IndexOf(field)] is { } idValue && !ReferenceEquals(idValue, AdminEntityValues.Masked))
         {

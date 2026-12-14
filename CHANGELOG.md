@@ -16,7 +16,10 @@ All notable changes are listed here. The format follows
   a date and a time, the short ID with a copy button for a key that the form cannot change, and asks
   "Leave without saving?" before a link click leaves a changed form (the browser asks before a tab close).
   A date and time in the form, the list and the detail page uses `Dashboard.TimeZone`; filters and the CSV
-  export stay UTC. A reference whose target row is not found shows "(deleted) <short key>".
+  export stay UTC. A reference whose target row is not found shows "(deleted) <short key>". Each place says which
+  zone it uses: a date column header and a detail label show the zone ID, a cell shows the offset of its own date
+  in a tooltip, and a filter label and the export note say UTC. The form label shows the offset of the edited date
+  (correct across a clock change). The list scrolls the active picker option into view on arrow keys.
 
 ### Changed
 

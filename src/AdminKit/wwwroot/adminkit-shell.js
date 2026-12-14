@@ -19,3 +19,13 @@ document.addEventListener('click', (event) => {
     main.focus();
   }
 });
+
+// A picker option that gets the active class by an arrow key scrolls into view in its list.
+new MutationObserver((records) => {
+  for (const record of records) {
+    const target = record.target;
+    if (target instanceof Element && target.classList.contains('adminkit-picker-active')) {
+      target.scrollIntoView({ block: 'nearest' });
+    }
+  }
+}).observe(document.documentElement, { subtree: true, attributes: true, attributeFilter: ['class'] });

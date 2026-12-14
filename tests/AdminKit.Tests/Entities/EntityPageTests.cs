@@ -102,7 +102,7 @@ public abstract class EntityShellContext : ShellTestContext
 {
     protected EntityShellContext()
     {
-        var options = new AdminEntityOptions<ShopItem> { DisplayName = "Items" };
+        var options = new AdminEntityOptions<ShopItem> { DisplayName = "Items", Operations = AdminEntityOperations.Read | AdminEntityOperations.Export };
         options.Column(p => p.Name).Search().Sort();
         options.Column(p => p.Status).Filter();
         options.Column(p => p.Price).Sort().Filter(AdminFilterKind.Range);
@@ -136,10 +136,29 @@ public sealed class EntityListTests : EntityShellContext
         var page = Render();
 
         Assert.Equal("Items", page.Find("h1").TextContent.Trim());
-        Assert.Equal(["Name", "Status", "Price", "Updated at", "Secret", "City"], page.FindAll(".adminkit-entities thead th").Select(th => th.TextContent.Trim()));
+        Assert.Equal(["Name", "Status", "Price", "Updated at (UTC)", "Secret", "City"], page.FindAll(".adminkit-entities thead th").Select(th => th.TextContent.Trim()));
         Assert.Equal(["Lamp", "Active", "12.5", "—", "***", "Berlin"], page.FindAll("tr.adminkit-entity-row td").Select(td => td.TextContent.Trim()));
         Assert.Equal("entities/item/details?id=7", page.Find("a.adminkit-entity-link").GetAttribute("href"));
         Assert.Contains("Page 1 of 1 (1 rows)", page.Markup, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_date_and_time_column_names_its_zone_and_the_filters_and_the_export_say_UTC()
+    {
+        Services.AddSingleton(Microsoft.Extensions.Options.Options.Create(new AdminKitOptions { TotpIssuer = "Example Admin", Dashboard = { TimeZone = "Europe/Kyiv" } }));
+        var access = new AdminKit.Tests.Users.FakeAuthorization();
+        access.Allowed.UnionWith(["entities.item.read", "entities.item.export"]);
+        Services.AddScoped<IAdminAuthorization>(_ => access);
+        Service.Page = _ => new AdminEntityPage([new AdminEntityRow("7", ["Lamp", ShopStatus.Active, 12.5m, new DateTimeOffset(2026, 7, 1, 10, 0, 0, TimeSpan.Zero), AdminEntityValues.Masked, "Berlin"])], 1, false);
+
+        var page = Render();
+
+        Assert.Contains("Updated at (Europe/Kyiv)", page.FindAll(".adminkit-entities thead th").Select(th => th.TextContent.Trim()));
+        var cell = page.Find("tr.adminkit-entity-row td[data-column=updated_at]");
+        Assert.Equal("2026-07-01 13:00", cell.TextContent.Trim());
+        Assert.Equal("UTC+03:00", cell.GetAttribute("title"));
+        Assert.Contains("Updated at (UTC)", page.Markup, StringComparison.Ordinal);
+        Assert.Equal("The CSV file and the date filters use UTC.", page.Find(".adminkit-entity-export-note").TextContent);
     }
 
     [Fact]

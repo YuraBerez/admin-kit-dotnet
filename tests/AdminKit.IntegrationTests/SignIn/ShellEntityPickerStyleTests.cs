@@ -124,12 +124,46 @@ public sealed class ShellEntityPickerStyleTests(PostgresFixture postgres) : ICla
         }
 
         await CheckOverflowAsync(page, problems, where + " (list open)");
+        await CheckActiveVisibleAsync(page, problems, where);
         await page.Keyboard.PressAsync("Enter");
         await page.WaitForFunctionAsync("(before) => document.querySelector('.adminkit-picker-input').value !== before", before, new PageWaitForFunctionOptions { Timeout = 10000 });
         if (await page.Locator("ul[role=listbox]").CountAsync() != 0)
         {
             problems.Add($"{where}: the list stays open after Enter");
         }
+    }
+
+    // Many ArrowDown presses move the active option below the 16rem list: it must scroll into view (the last row is "Show more").
+    private static async Task CheckActiveVisibleAsync(IPage page, List<string> problems, string where)
+    {
+        const string activeIndex = "() => [...document.querySelectorAll('ul[role=listbox] li[role=option]')].findIndex(o => o.classList.contains('adminkit-picker-active'))";
+        for (var step = 0; step < 9; step++)
+        {
+            await page.Keyboard.PressAsync("ArrowDown");
+        }
+
+        // The two earlier presses made the active option the third; nine more make it the eleventh, "Show more".
+        try
+        {
+            await page.WaitForFunctionAsync("() => [...document.querySelectorAll('ul[role=listbox] li[role=option]')].findIndex(o => o.classList.contains('adminkit-picker-active')) === 10", null, new PageWaitForFunctionOptions { Timeout = 10000 });
+        }
+        catch (TimeoutException)
+        {
+            problems.Add($"{where}: the active option is {await page.EvaluateAsync<int>(activeIndex)} after eleven ArrowDown presses, expected 10");
+            return;
+        }
+
+        // The scroll runs in the browser after the class change: give it a frame.
+        await page.WaitForTimeoutAsync(200);
+        var visible = await page.EvaluateAsync<bool>("() => { const o = document.querySelector('.adminkit-picker-active').getBoundingClientRect(); const l = document.querySelector('ul[role=listbox]').getBoundingClientRect(); return o.top >= l.top - 1 && o.bottom <= l.bottom + 1; }");
+        if (!visible)
+        {
+            problems.Add($"{where}: the active option is outside the visible part of the list");
+        }
+
+        // Back to a real option, so that Enter selects a row and does not ask for the next page.
+        await page.Keyboard.PressAsync("ArrowUp");
+        await page.WaitForFunctionAsync("() => [...document.querySelectorAll('ul[role=listbox] li[role=option]')].findIndex(o => o.classList.contains('adminkit-picker-active')) === 9", null, new PageWaitForFunctionOptions { Timeout = 10000 });
     }
 
     private static async Task CheckGuardAsync(IPage page, string origin, List<string> problems)

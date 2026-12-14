@@ -144,6 +144,20 @@ public sealed class EntityFormEditorTests : ShellTestContext
     }
 
     [Fact]
+    public async Task The_zone_label_uses_the_offset_of_the_date_in_the_field_not_of_today()
+    {
+        Zone("Europe/Kyiv");
+        Access.Allowed.Add("entities.tag.read");
+        var page = Edit();
+        Assert.Contains("Starts (UTC+03:00)", page.Find(".adminkit-entity-datetime").TextContent, StringComparison.Ordinal);
+
+        var dateField = page.FindComponents<AdminDateField>().First(f => f.Instance.Label.StartsWith("Starts", StringComparison.Ordinal));
+        await page.InvokeAsync(() => dateField.Instance.ValueChanged.InvokeAsync(new DateOnly(2026, 1, 15)));
+
+        Assert.Contains("Starts (UTC+02:00)", page.Find(".adminkit-entity-datetime").TextContent, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task A_date_and_time_in_UTC_keeps_the_UTC_label_and_a_time_that_a_clock_change_skips_is_not_sent()
     {
         Access.Allowed.Add("entities.tag.read");

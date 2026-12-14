@@ -132,6 +132,19 @@ public sealed class AdminEntityPickerTests : ShellTestContext
     }
 
     [Fact]
+    public async Task A_row_that_a_second_page_repeats_shows_once()
+    {
+        // With offset paging a row can move to the next page: the same ID must not give two options (the key is the ID).
+        var picker = Picker((request, _) => Task.FromResult(request.Skip == 0 ? Page("A", 10, more: true) : new AdminPickerPage([new AdminPickerItem("A10", "A 10"), new AdminPickerItem("B1", "B 1"), new AdminPickerItem("B1", "B 1")], false)));
+        await Open(picker);
+
+        await picker.Find(".adminkit-picker-more").ClickAsync(new());
+
+        Assert.Equal(11, picker.FindAll("li[role=option]").Count);
+        Assert.Equal(1, picker.FindAll("li[role=option]").Count(o => o.TextContent == "B 1"));
+    }
+
+    [Fact]
     public async Task Show_more_asks_for_the_next_page_after_the_rows_that_it_has()
     {
         var picker = Picker((request, _) =>
