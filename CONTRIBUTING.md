@@ -34,6 +34,23 @@ re-run. A flaky test is a bug: fix it or open an issue; do not rely on the re-ru
 scripts/test-retry.sh ./test-results AdminKit.slnx -c Release
 ```
 
+## Coverage
+
+CI and `scripts/check.sh` merge the line coverage of all test projects (unit and integration; a
+re-run of a flaky test counts as a union, never twice) with `scripts/check-coverage.sh`. It counts
+the packages under `src/`. It skips test projects, test hosts, samples, tools and the generated
+migrations. The check fails when:
+
+- the coverage is below the minimum (90 %, `MIN_COVERAGE` in the script), or
+- the coverage is more than 0.5 percentage points below `.quality/coverage-baseline`
+  (96.17 % when the check was added), even above the minimum.
+
+When your change raises the coverage, raise the baseline in the same pull request: run the tests
+with `--collect:"XPlat Code Coverage"` into one folder, then
+`scripts/check-coverage.sh <folder> --update-baseline` and commit `.quality/coverage-baseline`.
+The option only raises the number. Lowering the baseline or the minimum needs the maintainer's
+agreement in the pull request.
+
 ## Local PostgreSQL
 
 `docker compose up -d` starts PostgreSQL on port 5432 (set `ADMINKIT_PG_PORT` for another
