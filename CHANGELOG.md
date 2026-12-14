@@ -6,6 +6,11 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Docs
+
+- [ADR-0020](docs/adr/0020-1x-compatibility-policy.md): the compatibility policy of 1.x for the public API, the schema,
+  dependency ranges, deprecation and reserved IDs.
+
 ## [0.6.0] - 2026-12-14
 
 This release adds the dashboard widget platform, the built-in user, health and subscription widgets, the
