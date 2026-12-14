@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using AdminKit.Authorization;
 using AdminKit.Modules;
 using AdminKit.Shell;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace AdminKit.Tests.Modules;
 
@@ -108,6 +109,75 @@ public sealed class AdminModuleCatalogTests
             .AddKeyedDashboardWidget<ShopPart>("w", "Widget", "adminkit_x.read")));
 
         AssertError(catalog, "the module ID 'adminkit_x' is reserved by AdminKit");
+    }
+
+    [Theory]
+    [InlineData("files", "AdminKit.Files")]
+    [InlineData("flags", "AdminKit.FeatureFlags")]
+    [InlineData("billing", "AdminKit.StoreBilling")]
+    public void V4_a_host_module_with_the_ID_of_an_AdminKit_package(string id, string package)
+    {
+        var catalog = ModuleKit.Build(new LambdaModule(id));
+
+        AssertError(catalog, $"the module ID '{id}' belongs to the AdminKit package {package}");
+        AssertError(catalog, "Rename the module");
+    }
+
+    [Fact]
+    public void V4_a_host_group_with_the_ID_of_an_AdminKit_package()
+    {
+        AssertError(ModuleKit.Build(new LambdaModule("shop", b => b.AddMenuGroup("files", "Mine"))), "the menu group ID 'files' belongs to the AdminKit package AdminKit.Files");
+    }
+
+    [Theory]
+    [InlineData("adminkit")]
+    [InlineData("adminkit_reports")]
+    public void V4_a_host_group_in_the_reserved_prefix(string id)
+    {
+        AssertError(ModuleKit.Build(new LambdaModule("shop", b => b.AddMenuGroup(id, "Mine"))), $"the menu group ID '{id}' is reserved by AdminKit");
+    }
+
+    [Fact]
+    public void V4_the_AdminKit_Files_module_keeps_its_own_ID_and_group()
+    {
+        var catalog = BuildWithFiles(null);
+
+        Assert.DoesNotContain(catalog.Errors, e => e.Contains("reserved", StringComparison.Ordinal) || e.Contains("belongs to", StringComparison.Ordinal));
+        Assert.Contains(catalog.Modules, m => m.Id == "files" && !m.IsBuiltIn);
+    }
+
+    [Fact]
+    public void V4_a_host_module_files_next_to_the_AdminKit_Files_package_gets_the_package_message_and_the_duplicate_error()
+    {
+        var catalog = BuildWithFiles(new LambdaModule("files"));
+
+        AssertError(catalog, "the module ID 'files' belongs to the AdminKit package AdminKit.Files");
+        AssertError(catalog, "the module ID 'files' is already used by");
+    }
+
+    [Fact]
+    public void The_package_module_IDs_are_reserved_and_the_owner_assemblies_match_the_real_ones()
+    {
+        Assert.All(["files", "flags", "billing"], id => Assert.True(AdminReservedIds.All.Contains(id), id));
+        Assert.True(AdminReservedIds.IsOwnPackageId(typeof(AdminKitBuilderFilesExtensions), "files"));
+        Assert.True(AdminReservedIds.IsOwnPackageId(typeof(AdminKitBuilderFeatureFlagsExtensions), "flags"));
+        Assert.True(AdminReservedIds.IsOwnPackageId(typeof(AdminKitBuilderStoreBillingExtensions), "billing"));
+        Assert.False(AdminReservedIds.IsOwnPackageId(typeof(LambdaModule), "files"));
+        Assert.False(AdminReservedIds.IsOwnPackageId(typeof(AdminKitBuilderFilesExtensions), "flags"));
+    }
+
+    private static AdminModuleCatalog BuildWithFiles(IAdminModule? host)
+    {
+        var services = new Microsoft.Extensions.DependencyInjection.ServiceCollection();
+        services.AddSingleton(typeof(Microsoft.Extensions.Logging.ILogger<>), typeof(Microsoft.Extensions.Logging.Abstractions.NullLogger<>));
+        var builder = services.AddAdminKit(o => o.UseNpgsql("Host=localhost"));
+        builder.AddAdminFiles(o => o.PublicBaseUrl = "https://files.example.com");
+        if (host is not null)
+        {
+            builder.AddModule(host);
+        }
+
+        return services.BuildServiceProvider().GetRequiredService<AdminModuleCatalog>();
     }
 
     [Fact]

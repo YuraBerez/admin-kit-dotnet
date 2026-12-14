@@ -99,8 +99,11 @@ The start of the host fails with a message that names the ID, the reason and the
 module uses a reserved ID.
 
 - **The list.** The module IDs and menu group IDs `roles`, `admins`, `settings`, `audit`, `users`,
-  `entities`, `system`, `admin`, `auth`, `setup`, `login`, `logout`, `invite`, `profile` and
-  `dashboard` belong to AdminKit. The list is fixed in 1.0.0 and does not grow in 1.x.
+  `entities`, `system`, `admin`, `auth`, `setup`, `login`, `logout`, `invite`, `profile`,
+  `dashboard`, `files`, `flags` and `billing` belong to AdminKit. The last three are the module IDs of
+  the packages AdminKit.Files, AdminKit.FeatureFlags and AdminKit.StoreBilling. The module of such a
+  package keeps its ID (the check reads the assembly of the module type); a host module with it gets
+  an error that names the package, also when the host does not add the package. The list is fixed in 1.0.0 and does not grow in 1.x.
 - **The prefix.** An ID that is `adminkit` or starts with `adminkit_` is reserved for built-in
   modules that a later version adds. `adminkits` and `my_adminkit` are not reserved.
 - **Permissions and widgets.** The first segment of a permission name is the module ID, and a

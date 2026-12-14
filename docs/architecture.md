@@ -1076,7 +1076,9 @@ public sealed class AdminKitBuilder   // returned by AddAdminKit
 - **Reserved IDs.** A host module cannot use these as its module ID or menu group ID: the
   built-in module IDs (`roles`, `admins`, `settings`, `audit`, `users`), the core group `admin`,
   the audit prefixes `auth` and `setup`, and the first route segment of every `AdminKit` page that
-  the ID rule can match (`login`, `logout`, `invite`, `profile`, `dashboard`). A unit test
+  the ID rule can match (`login`, `logout`, `invite`, `profile`, `dashboard`), and the module IDs of the optional packages
+  (`files`, `flags`, `billing`). A package module is exempt when the assembly of its type is that
+  package (simple name and public key token); a host cannot set this. A unit test
   compares the list with the `AdminKit` routes. The prefix `adminkit` (`adminkit` or
   `adminkit_*`) is reserved for built-in modules of later versions. The list is fixed in 1.0.0
   (ADR-0020); see [modules.md](modules.md#reserved-ids).

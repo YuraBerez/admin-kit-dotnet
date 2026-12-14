@@ -227,7 +227,7 @@ internal sealed partial class AdminModuleCatalog
                 errors.Add($"{module.Name}: DisplayName is empty.");
             }
 
-            if (!module.IsBuiltIn && AdminReservedIds.IsReserved(module.Id))
+            if (!module.IsBuiltIn && AdminReservedIds.IsReserved(module.Id) && !AdminReservedIds.IsOwnPackageId(module.Type, module.Id))
             {
                 errors.Add(AdminReservedIds.Message(module.Name, "module ID", module.Id));
             }
@@ -243,7 +243,7 @@ internal sealed partial class AdminModuleCatalog
             foreach (var group in module.MenuGroups)
             {
                 var count = errors.Count;
-                if (!module.IsBuiltIn && AdminReservedIds.IsReserved(group.Id))
+                if (!module.IsBuiltIn && AdminReservedIds.IsReserved(group.Id) && !AdminReservedIds.IsOwnPackageId(module.Type, group.Id))
                 {
                     errors.Add(AdminReservedIds.Message(module.Name, "menu group ID", group.Id));
                 }
