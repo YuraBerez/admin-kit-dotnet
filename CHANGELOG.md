@@ -6,6 +6,10 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- CI and `scripts/check.sh` check the merged line coverage (`scripts/check-coverage.sh`): at least 90 %, and not more than 0.5 pp under `.quality/coverage-baseline`.
+
 ### Docs
 
 - [ADR-0020](docs/adr/0020-1x-compatibility-policy.md): the compatibility policy of 1.x for the public API, the schema,
