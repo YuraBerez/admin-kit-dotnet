@@ -6,6 +6,11 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Tests
+
+- An upgrade test on PostgreSQL, SQL Server and SQLite: the schema of 0.3.0 (PostgreSQL) and 0.5.2 gets rows in every
+  table, the current migrations apply, and the current services read the rows back.
+
 ## [0.6.0] - 2026-12-14
 
 This release adds the dashboard widget platform, the built-in user, health and subscription widgets, the

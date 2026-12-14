@@ -74,6 +74,12 @@ without a migration, when a migration is public, or when the PostgreSQL migratio
 the script of 0.4.0 (`tests/AdminKit.Tests/Data/PostgreSqlMigrations-0.4.0.sql`; the test generates
 the script only up to the last 0.4.0 migration, so a new migration does not change that file).
 
+The upgrade test (`tests/AdminKit.Database.Shared/UpgradeSuite.cs`, on PostgreSQL, SQL Server and
+SQLite) applies the migrations up to the last one of a release (0.3.0, 0.5.2), writes rows into every
+table that exists there, applies the rest and reads the rows back through the current services. A
+new migration needs no change in it, unless it changes an old table: then write the rows of that
+table with SQL for the old columns. Add a line for each new release that ships a migration.
+
 ## Rules
 
 - Never commit secrets, real user data or production connection strings. Test data must be
