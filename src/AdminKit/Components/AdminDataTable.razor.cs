@@ -47,6 +47,11 @@ public sealed partial class AdminDataTable<TItem> : ComponentBase, IDisposable
     private bool _started;
     private bool _flushActors;
     private bool _pageSizeSet;
+    private bool _busyHeld;
+    private bool _columnsDirty;
+    private int _failedPage;
+    private RenderFragment? _lastColumns;
+    private IReadOnlyList<int> _pageSizes = [25, 50, 100];
 
     /// <summary>
     /// The callback that gives one page. It gets the request (page, size, sort, search, cursor) and a token that
@@ -113,6 +118,34 @@ public sealed partial class AdminDataTable<TItem> : ComponentBase, IDisposable
     /// <returns>A task that ends when the load ends.</returns>
     public Task Reload() => LoadAsync();
 
+    internal void ColumnChanged()
+    {
+        // The columns draw after the table built its rows: one more render shows a new Cell or Title.
+        if (_columnsDirty)
+        {
+            _columnsDirty = false;
+            _columnsChanged = true;
+        }
+    }
+
+    private void BusyBegin()
+    {
+        if (!_busyHeld && _directory is not null)
+        {
+            _busyHeld = true;
+            _directory.TableBusyBegin();
+        }
+    }
+
+    private void BusyEnd()
+    {
+        if (_busyHeld)
+        {
+            _busyHeld = false;
+            _directory?.TableBusyEnd();
+        }
+    }
+
     internal void AddColumn(AdminColumn<TItem> column)
     {
         _columns.Add(column);
@@ -135,17 +168,29 @@ public sealed partial class AdminDataTable<TItem> : ComponentBase, IDisposable
         _time = timing?.Time ?? TimeProvider.System;
         _logger = (Services.GetService(typeof(ILoggerFactory)) as ILoggerFactory)?.CreateLogger("AdminKit.DataTable");
         _directory = Services.GetService(typeof(AdminActorDirectory)) as AdminActorDirectory;
-        _directory?.TableOpened();
     }
 
     /// <inheritdoc />
     protected override void OnParametersSet()
     {
+        _pageSizes = [.. (PageSizes ?? []).Where(s => s >= 1 && s <= MaxPageSize).Distinct()];
+        if (_pageSizes.Count == 0)
+        {
+            _pageSizes = [25, 50, 100];
+        }
+
         if (!_pageSizeSet)
         {
             _pageSizeSet = true;
-            _pageSize = Math.Clamp(PageSize ?? (PageSizes.Count > 0 ? PageSizes[0] : 25), 1, MaxPageSize);
+            _pageSize = Math.Clamp(PageSize ?? _pageSizes[0], 1, MaxPageSize);
         }
+
+        if (_started && !ReferenceEquals(_lastColumns, Columns))
+        {
+            _columnsDirty = true;
+        }
+
+        _lastColumns = Columns;
     }
 
     /// <inheritdoc />
@@ -174,7 +219,14 @@ public sealed partial class AdminDataTable<TItem> : ComponentBase, IDisposable
         if (flush && _directory is not null)
         {
             _flushActors = false;
-            await _directory.FlushAsync(CancellationToken.None).ConfigureAwait(true);
+            try
+            {
+                await _directory.FlushAsync(CancellationToken.None).ConfigureAwait(true);
+            }
+            finally
+            {
+                BusyEnd();
+            }
         }
     }
 
@@ -215,6 +267,7 @@ public sealed partial class AdminDataTable<TItem> : ComponentBase, IDisposable
 
         var id = ++_requestId;
         var request = BuildRequest();
+        BusyBegin();
         _loading = true;
         _error = null;
         StateHasChangedIfAlive();
@@ -255,6 +308,7 @@ public sealed partial class AdminDataTable<TItem> : ComponentBase, IDisposable
                 return;
             }
 
+            _failedPage = _page;
             _error = Activity.Current?.TraceId.ToString()[..8] ?? Guid.NewGuid().ToString("N")[..8];
             _errorOnCursor = request.Cursor is not null;
             _page = _okPage;
@@ -268,6 +322,10 @@ public sealed partial class AdminDataTable<TItem> : ComponentBase, IDisposable
         if (id == _requestId)
         {
             _loading = false;
+            if (_error is not null)
+            {
+                BusyEnd();
+            }
         }
 
         StateHasChangedIfAlive();
@@ -298,6 +356,11 @@ public sealed partial class AdminDataTable<TItem> : ComponentBase, IDisposable
         {
             // A cursor that the host rejected (an expired token) starts again from the first page.
             ResetPaging();
+        }
+        else if (_failedPage > 0)
+        {
+            // A failed page change tries the requested page again.
+            _page = _failedPage;
         }
 
         return LoadAsync();
@@ -447,6 +510,6 @@ public sealed partial class AdminDataTable<TItem> : ComponentBase, IDisposable
         }
 
         _cts?.Dispose();
-        _directory?.TableClosed();
+        BusyEnd();
     }
 }
