@@ -6,6 +6,43 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Users and audit log pages on the data kit (ADR-0018, UX audit findings of both pages). **User list:**
+  `AdminDataTable` with offset paging (or a page cursor when the store has no total), `AdminPager` (range,
+  `nav` landmark, wraps at 360 px), `aria-sort` and a sort hint on each sortable header, `AdminStatusChip`
+  for the status (Active shows a success icon), dates by `AdminFormat` in the admin time zone with the
+  offset as a tooltip, a user name that falls back to the email or the ID, the row checkbox named after
+  the user, "Select all on this page" with a count, a hint instead of disabled bulk buttons, "Clear
+  filters" with the number of active filters and a "no user matches" empty state, a search icon with a
+  helper text, URL values as `MudLink`, wrapping row actions. **User page:** the profile Save asks first
+  (`AdminConfirmDialog` with the changed fields), the email change asks first with the old and the new
+  address, Save shows why it is off (`AdminFormActions`), leaving with unsaved changes asks first
+  (`NavigationLock`), success shows an `AdminToast` and an error an alert with `role="alert"`, "Never"
+  for no sign-in, the user ID with a copy button (`AdminId`), `scope="row"` on the row headers, an
+  "Email confirmed" chip, a not-found state with a link back to the list, date and time inputs in the admin
+  time zone (the label shows the offset), the Back button with an icon. **Audit log:** `AdminDataTable` in
+  cursor mode with Previous and Next that stay in place (disabled), the page size from the pager, an error
+  state with a reference and "Try again" for the list and for the detail, filters in a form (Enter applies;
+  the less used ones in "More filters"), a bad filter value stays in its field with an error, times and time
+  filters in the admin time zone (the helper text names the offset), the actor as `AdminActorName`, IDs as
+  `AdminId` (short ID with copy), the target of a user type links to the user page, changed keys show the
+  field labels of a user type, outcome chips with distinct icons, the detail panel takes the focus and
+  scrolls into view, the open row is marked (`aria-current`), the JSON boxes scroll, wrap and have a copy
+  button. No public API change.
+
+### Changed
+
+- **User list and audit log URLs:** the sort, the page and the page size of the user list are held by the
+  table, not by the URL (`sort`, `dir`, `page`, `size` are ignored; the status and the Boolean and Choice
+  filters stay in the URL). The audit log no longer reads `size`, `before` or `after`: the pager and the
+  table hold the page size and the cursors; the filters and `entry` stay in the URL. The user list and the
+  audit table load their first page after the first render, so a prerender shows the loading state and
+  calls no store. Dates on both pages use `AdminFormat` (`yyyy-MM-dd HH:mm`, no seconds, no `UTC` suffix);
+  the exact UTC time shows as a tooltip in the audit log. **The audit `from` and `to` filters now read
+  and show the admin time zone** (they were UTC): an old bookmarked URL with a time of day shifts by the
+  zone offset.
+
 ## [0.6.0] - 2026-12-14
 
 This release adds the dashboard widget platform, the built-in user, health and subscription widgets, the
@@ -39,28 +76,6 @@ personal dashboard layout and the UI kit (shell, navigation, form kit, data kit)
 
 ### Added
 
-- Users and audit log pages on the data kit (ADR-0018, UX audit findings of both pages). **User list:**
-  `AdminDataTable` with offset paging (or a page cursor when the store has no total), `AdminPager` (range,
-  `nav` landmark, wraps at 360 px), `aria-sort` and a sort hint on each sortable header, `AdminStatusChip`
-  for the status (Active shows a success icon), dates by `AdminFormat` in the admin time zone with the
-  offset as a tooltip, a user name that falls back to the email or the ID, the row checkbox named after
-  the user, "Select all on this page" with a count, a hint instead of disabled bulk buttons, "Clear
-  filters" with the number of active filters and a "no user matches" empty state, a search icon with a
-  helper text, URL values as `MudLink`, wrapping row actions. **User page:** the profile Save asks first
-  (`AdminConfirmDialog` with the changed fields), the email change asks first with the old and the new
-  address, Save shows why it is off (`AdminFormActions`), leaving with unsaved changes asks first
-  (`NavigationLock`), success shows an `AdminToast` and an error an alert with `role="alert"`, "Never"
-  for no sign-in, the user ID with a copy button (`AdminId`), `scope="row"` on the row headers, an
-  "Email confirmed" chip, a not-found state with a link back to the list, date and time inputs in the admin
-  time zone (the label shows the offset), the Back button with an icon. **Audit log:** `AdminDataTable` in
-  cursor mode with Previous and Next that stay in place (disabled), the page size from the pager, an error
-  state with a reference and "Try again" for the list and for the detail, filters in a form (Enter applies;
-  the less used ones in "More filters"), a bad filter value stays in its field with an error, times and time
-  filters in the admin time zone (the helper text names the offset), the actor as `AdminActorName`, IDs as
-  `AdminId` (short ID with copy), the target of a user type links to the user page, changed keys show the
-  field labels of a user type, outcome chips with distinct icons, the detail panel takes the focus and
-  scrolls into view, the open row is marked (`aria-current`), the JSON boxes scroll, wrap and have a copy
-  button. No public API change.
 - Subscription widgets in `AdminKit.StoreBilling` (`docs/store-billing.md`): `billing.active` (subscribers
   now, by store, with a trend of 14 days), `billing.activity` (new subscriptions, auto-renew turned off,
   expirations and churn rate for today so far, 7 days and 30 days, each against the period before),
@@ -137,15 +152,6 @@ personal dashboard layout and the UI kit (shell, navigation, form kit, data kit)
 
 ### Changed
 
-- **User list and audit log URLs:** the sort, the page and the page size of the user list are held by the
-  table, not by the URL (`sort`, `dir`, `page`, `size` are ignored; the status and the Boolean and Choice
-  filters stay in the URL). The audit log no longer reads `size`, `before` or `after`: the pager and the
-  table hold the page size and the cursors; the filters and `entry` stay in the URL. The user list and the
-  audit table load their first page after the first render, so a prerender shows the loading state and
-  calls no store. Dates on both pages use `AdminFormat` (`yyyy-MM-dd HH:mm`, no seconds, no `UTC` suffix);
-  the exact UTC time shows as a tooltip in the audit log. **The audit `from` and `to` filters now read
-  and show the admin time zone** (they were UTC): an old bookmarked URL with a time of day shifts by the
-  zone offset.
 - CI: a failed test is re-run once (`scripts/test-retry.sh`, xUnit on VSTest). A test that passes on
   the re-run is reported as flaky in the job summary and does not fail the job; a test that fails
   again fails the job. Only the failed tests are re-run. Test artifacts are kept for 7 days.
