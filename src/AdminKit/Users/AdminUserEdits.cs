@@ -40,10 +40,10 @@ internal static class AdminUserEdits
 
     /// <summary>
     /// The text of a value in the edit form: invariant numbers, <c>yyyy-MM-dd</c> dates, UTC times
-    /// as <c>yyyy-MM-ddTHH:mm</c>, <c>true</c>/<c>false</c>, empty for null. A value of the wrong type
+    /// as <c>yyyy-MM-ddTHH:mm</c> (in <c>zone</c> when it is set), <c>true</c>/<c>false</c>, empty for null. A value of the wrong type
     /// gives its invariant text.
     /// </summary>
-    public static string ToText(AdminUserField field, object? value)
+    public static string ToText(AdminUserField field, object? value, TimeZoneInfo? zone = null)
     {
         ArgumentNullException.ThrowIfNull(field);
         return value switch
@@ -52,7 +52,7 @@ internal static class AdminUserEdits
             string s => s,
             bool b => b ? "true" : "false",
             DateOnly d => d.ToString(DateFormat, CultureInfo.InvariantCulture),
-            DateTimeOffset t => t.UtcDateTime.ToString(DateTimeFormats[0], CultureInfo.InvariantCulture),
+            DateTimeOffset t => (zone is null ? t.UtcDateTime : TimeZoneInfo.ConvertTime(t, zone).DateTime).ToString(DateTimeFormats[0], CultureInfo.InvariantCulture),
             IFormattable f => f.ToString(null, CultureInfo.InvariantCulture),
             _ => value.ToString() ?? string.Empty,
         };
@@ -62,7 +62,7 @@ internal static class AdminUserEdits
     /// Parses the form text of a field into the value type of its kind. Empty (or white space)
     /// gives null; single-line text is trimmed. False when the text does not parse.
     /// </summary>
-    public static bool TryParse(AdminUserField field, string? text, out object? value)
+    public static bool TryParse(AdminUserField field, string? text, out object? value, TimeZoneInfo? zone = null)
     {
         ArgumentNullException.ThrowIfNull(field);
         value = null;
@@ -93,7 +93,7 @@ internal static class AdminUserEdits
                 value = date;
                 return true;
             case AdminUserFieldKind.DateTime when DateTime.TryParseExact(trimmed, DateTimeFormats, CultureInfo.InvariantCulture, DateTimeStyles.None, out var time):
-                value = new DateTimeOffset(DateTime.SpecifyKind(time, DateTimeKind.Unspecified), TimeSpan.Zero);
+                value = new DateTimeOffset(DateTime.SpecifyKind(time, DateTimeKind.Unspecified), zone?.GetUtcOffset(time) ?? TimeSpan.Zero);
                 return true;
             default:
                 return false;

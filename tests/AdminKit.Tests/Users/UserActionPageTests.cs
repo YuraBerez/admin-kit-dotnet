@@ -33,11 +33,17 @@ public sealed class UserActionPageTests : UserShellContext
 
         var page = RenderList("customer");
 
-        Assert.Equal(["Block", "Unblock"], Buttons(page.Find(".adminkit-users-bulk")));
-        Assert.All(page.FindAll(".adminkit-users-bulk .adminkit-action"), b => Assert.True(b.HasAttribute("disabled")));
+        // Without a selection the bulk bar is hidden and a hint says what to do; a checked user shows the count and the bar.
+        Assert.Empty(page.FindAll(".adminkit-users-bulk .adminkit-action"));
+        Assert.Equal("Select users to run an action on them.", page.Find(".adminkit-users-selected").TextContent.Trim());
         Assert.Equal(3, page.FindAll(".adminkit-user-select").Count);
-        Assert.Equal("Actions", page.FindAll(".adminkit-users thead th")[^1].TextContent.Trim());
-        Assert.All(page.FindAll("td.adminkit-user-actions"), td => Assert.Equal(["Block", "Unblock", "Send password reset"], Buttons(td)));
+        Assert.Equal(["Select One", "Select Two", "Select Three"], page.FindAll(".adminkit-user-select input").Select(i => i.GetAttribute("aria-label") ?? i.ParentElement?.GetAttribute("aria-label")));
+        Assert.Equal("Actions", page.FindAll("[data-users=list] thead th")[^1].TextContent.Trim());
+        Assert.All(page.FindAll("td.adminkit-col-actions"), td => Assert.Equal(["Block", "Unblock", "Send password reset"], Buttons(td)));
+
+        Check(page, 0);
+        Assert.Equal("1 selected on this page", page.Find(".adminkit-users-selected").TextContent.Trim());
+        Assert.Equal(["Block", "Unblock"], Buttons(page.Find(".adminkit-users-bulk")));
     }
 
     [Fact]
@@ -49,7 +55,7 @@ public sealed class UserActionPageTests : UserShellContext
 
         Assert.Empty(page.FindAll(".adminkit-users-bulk"));
         Assert.Empty(page.FindAll(".adminkit-user-select"));
-        Assert.All(page.FindAll("td.adminkit-user-actions"), td => Assert.Equal(["Send password reset"], Buttons(td)));
+        Assert.All(page.FindAll("td.adminkit-col-actions"), td => Assert.Equal(["Send password reset"], Buttons(td)));
     }
 
     [Fact]
@@ -59,8 +65,8 @@ public sealed class UserActionPageTests : UserShellContext
 
         var page = RenderList("customer");
 
-        Assert.Empty(page.FindAll(".adminkit-user-actions"));
-        Assert.DoesNotContain("Actions", page.Find(".adminkit-users thead").TextContent, StringComparison.Ordinal);
+        Assert.Empty(page.FindAll(".adminkit-col-actions"));
+        Assert.DoesNotContain("Actions", page.Find("[data-users=list] thead").TextContent, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -100,6 +106,7 @@ public sealed class UserActionPageTests : UserShellContext
         var page = RenderList("customer");
 
         page.Find(".adminkit-users-select-all input").Change(true);
+        Assert.Equal("3 selected on this page", page.Find(".adminkit-users-selected").TextContent.Trim());
         page.Find(".adminkit-users-bulk [data-adminkit-action='users.customer.unblock']").Click();
 
         Assert.Contains("3", page.Find(".adminkit-action-confirm").TextContent, StringComparison.Ordinal);
@@ -118,7 +125,7 @@ public sealed class UserActionPageTests : UserShellContext
 
         page.WaitForAssertion(() => Assert.Equal(2, UserService.Searches.Count));
         Assert.Equal([("customer", "c-3", "reset_password", "asked")], UserService.ActionWrites);
-        var result = page.Find("tr[data-user='c-3'] .adminkit-action-result");
+        var result = page.FindAll("td.adminkit-col-actions")[2].QuerySelector(".adminkit-action-result")!;
         Assert.Equal("The user is already in this state, or the change conflicts with the current data.", result.TextContent.Trim());
     }
 
