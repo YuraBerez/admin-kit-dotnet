@@ -1,0 +1,75 @@
+@using System.ComponentModel
+@using System.Globalization
+@using AdminKit.Components
+@using AdminKit.StoreBilling
+@using Microsoft.AspNetCore.Components
+@using Microsoft.AspNetCore.Components.Web
+@using Microsoft.Extensions.Localization
+@using global::StoreBilling
+@namespace AdminKit.StoreBilling.Widgets
+@attribute [EditorBrowsable(EditorBrowsableState.Never)]
+@implements IDisposable
+@inject BillingService Billing
+@inject AdminWidgetCache Cache
+@inject AdminDashboardTimeZone Zone
+@inject IStringLocalizer<BillingStrings> L
+@* The widget "billing.dead-letters": how many store notifications the host moved to its dead-letter queue, with a link
+   to the dead-letter page. It exists only when the host set a dead-letter store. Not a contract. *@
+<AdminStateView State="_state" ErrorText="@L["BillingWidgetError"]" OnRetry="LoadAsync">
+  @if (_count is { } count)
+  {
+    <AdminStatTile Label="@L["BillingWidgetDeadLetters"]" Value="count.Count" Format="@Format(count)" />
+    <p class="adminkit-billing-link"><AdminButton Kind="AdminButtonKind.Secondary" Href="billing/dead-letters">@L["BillingDeadLettersOpen"]</AdminButton></p>
+  }
+</AdminStateView>
+
+@code {
+    private readonly CancellationTokenSource _disposed = new();
+    private AdminViewState _state = AdminViewState.Loading;
+    private BillingDeadLetterCount? _count;
+
+    // A count that is only a lower bound shows a plus sign (the host store does not count).
+    private static string Format(BillingDeadLetterCount count) => count.Exact ? "#,##0" : "#,##0\"+\"";
+
+    [CascadingParameter]
+    public AdminWidgetContext? Context { get; set; }
+
+    /// <inheritdoc />
+    public void Dispose() => _disposed.Cancel();
+
+    /// <inheritdoc />
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await LoadAsync();
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        _state = AdminViewState.Loading;
+        StateHasChanged();
+        try
+        {
+            await Billing.EnsureReadAsync(_disposed.Token);
+            _count = await Cache.GetOrAddAsync(Context?.Id ?? "billing.dead-letters", "count", ct => Billing.GetDeadLetterCountAsync(ct), _disposed.Token);
+            _state = _count is null ? AdminViewState.Empty : AdminViewState.Ready;
+        }
+        catch (AdminForbiddenException)
+        {
+            throw;
+        }
+        catch (OperationCanceledException) when (_disposed.IsCancellationRequested)
+        {
+            return;
+        }
+        catch (Exception)
+        {
+            // The service logged the cause; the widget shows a fixed text only.
+            _state = AdminViewState.Error;
+        }
+
+        StateHasChanged();
+    }
+}

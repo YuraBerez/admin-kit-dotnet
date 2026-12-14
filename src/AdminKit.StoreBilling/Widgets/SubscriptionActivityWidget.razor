@@ -1,0 +1,110 @@
+@using System.ComponentModel
+@using System.Globalization
+@using AdminKit.Components
+@using AdminKit.StoreBilling
+@using Microsoft.AspNetCore.Components
+@using Microsoft.AspNetCore.Components.Web
+@using Microsoft.Extensions.Localization
+@using global::StoreBilling
+@namespace AdminKit.StoreBilling.Widgets
+@attribute [EditorBrowsable(EditorBrowsableState.Never)]
+@implements IDisposable
+@inject BillingService Billing
+@inject AdminWidgetCache Cache
+@inject AdminDashboardTimeZone Zone
+@inject IStringLocalizer<BillingStrings> L
+@using global::StoreBilling.Entitlements
+@* The widget "billing.activity": new subscriptions, auto-renew turned off, expirations and churn for today so far
+   (against the same elapsed time of earlier days), the last 7 days and the last 30 days (against the days before).
+   Not a contract. *@
+<AdminStateView State="_state" ErrorText="@L["BillingWidgetError"]" OnRetry="LoadAsync">
+  @if (_stats is { } stats)
+  {
+    foreach (var metric in Metrics)
+    {
+      <section class="adminkit-billing-metric" data-adminkit-billing-metric="@metric.Key">
+        <h3 class="adminkit-billing-metric-title">@L[metric.Title]</h3>
+        <div class="adminkit-stat-grid">
+          <AdminStatTile Label="@L["BillingPeriodToday"]" Value="metric.Of(stats.Today)" Previous="metric.Of(stats.Yesterday)" Format="@metric.Format" PeriodLabel="@L["BillingVsYesterday"]" />
+          <AdminStatTile Label="@L["BillingPeriod7"]" Value="metric.Of(stats.Last7)" Previous="metric.Of(stats.Previous7)" Format="@metric.Format" PeriodLabel="@L["BillingVsPrevious"]" />
+          <AdminStatTile Label="@L["BillingPeriod30"]" Value="metric.Of(stats.Last30)" Previous="metric.Of(stats.Previous30)" Format="@metric.Format" PeriodLabel="@L["BillingVsPrevious"]" />
+        </div>
+        <ul class="adminkit-stat-compare">
+          <li><span>@L["BillingCompareWeek"]</span> <strong>@Text(metric, stats.SameWeekday)</strong> <span><AdminStatChange Value="metric.Of(stats.Today)" Previous="metric.Of(stats.SameWeekday)" /></span></li>
+          <li><span>@L["BillingCompareMonth"]</span> <strong>@Text(metric, stats.SameDayLastMonth)</strong> <span><AdminStatChange Value="metric.Of(stats.Today)" Previous="metric.Of(stats.SameDayLastMonth)" /></span></li>
+        </ul>
+      </section>
+    }
+  }
+</AdminStateView>
+<label class="adminkit-billing-sandbox"><input type="checkbox" checked="@_sandbox" @onchange="SandboxChangedAsync" /> @L["BillingWidgetSandbox"]</label>
+<p class="adminkit-billing-note">@L["BillingWidgetNote"] @L["BillingActivityNote"]</p>
+
+@code {
+    private sealed record Metric(string Key, string Title, Func<SubscriptionPeriodStatistics, decimal?> Of, string Format = "#,##0");
+
+    private static readonly Metric[] Metrics =
+    [
+        new("new", "BillingMetricNew", p => p.Started),
+        new("auto-renew-off", "BillingMetricAutoRenewOff", p => p.AutoRenewDisabled),
+        new("expired", "BillingMetricExpired", p => p.Expired),
+        new("churn", "BillingMetricChurn", p => p.ActiveAtStart == 0 ? null : (decimal)p.Churned / p.ActiveAtStart, "0.#%"),
+    ];
+
+    private readonly CancellationTokenSource _disposed = new();
+    private AdminViewState _state = AdminViewState.Loading;
+    private BillingMovementStats? _stats;
+    private bool _sandbox;
+
+    [CascadingParameter]
+    public AdminWidgetContext? Context { get; set; }
+
+    /// <inheritdoc />
+    public void Dispose() => _disposed.Cancel();
+
+    /// <inheritdoc />
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await LoadAsync();
+        }
+    }
+
+    private async Task SandboxChangedAsync(ChangeEventArgs e)
+    {
+        _sandbox = e.Value is true;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _state = AdminViewState.Loading;
+        StateHasChanged();
+        try
+        {
+            await Billing.EnsureReadAsync(_disposed.Token);
+            var sandbox = _sandbox;
+            _stats = await Cache.GetOrAddAsync(Context?.Id ?? "billing.activity", $"{sandbox}:{Zone.Today:yyyy-MM-dd}", ct => Billing.GetMovementStatsAsync(Zone, sandbox, ct), _disposed.Token);
+            _state = AdminViewState.Ready;
+        }
+        catch (AdminForbiddenException)
+        {
+            throw;
+        }
+        catch (OperationCanceledException) when (_disposed.IsCancellationRequested)
+        {
+            return;
+        }
+        catch (Exception)
+        {
+            // The service logged the cause; the widget shows a fixed text only.
+            _state = AdminViewState.Error;
+        }
+
+        StateHasChanged();
+    }
+
+    private static string Text(Metric metric, SubscriptionPeriodStatistics period) =>
+        metric.Of(period) is { } value ? value.ToString(metric.Format, CultureInfo.CurrentCulture) : "—";
+}

@@ -14,15 +14,15 @@
 <AdminStateView State="_state" ErrorText="@L["WidgetUsersError"]" EmptyText="@L["WidgetUsersEmpty"]" OnRetry="LoadAsync">
   @if (Kind == AdminUserStatsKinds.New && _new is { } created)
   {
-    <div class="adminkit-user-stats">
+    <div class="adminkit-stat-grid">
       <AdminStatTile Label="@L["UsersStatToday"]" Value="created.Today" Previous="created.Yesterday" PeriodLabel="@L["UsersStatVsYesterday"]" />
       <AdminStatTile Label="@L["UsersStatLast7"]" Value="created.Last7Days" Previous="created.Previous7Days" PeriodLabel="@L["UsersStatVsPrevious"]" />
       <AdminStatTile Label="@L["UsersStatLast30"]" Value="created.Last30Days" Previous="created.Previous30Days" PeriodLabel="@L["UsersStatVsPrevious"]" />
       <AdminStatTile Label="@L["UsersStatAllTime"]" Value="created.AllTime" />
     </div>
-    <ul class="adminkit-user-compare" aria-label="@L["UsersCompareTitle"]">
-      <li><span>@L["UsersCompareWeek"]</span> <strong>@Number(created.SameWeekdayLastWeek)</strong> @Change(created.Today, created.SameWeekdayLastWeek)</li>
-      <li><span>@L["UsersCompareMonth"]</span> <strong>@Number(created.SameDayLastMonth)</strong> @Change(created.Today, created.SameDayLastMonth)</li>
+    <ul class="adminkit-stat-compare" aria-label="@L["UsersCompareTitle"]">
+      <li><span>@L["UsersCompareWeek"]</span> <strong>@Number(created.SameWeekdayLastWeek)</strong> <AdminStatChange Value="created.Today" Previous="created.SameWeekdayLastWeek" /></li>
+      <li><span>@L["UsersCompareMonth"]</span> <strong>@Number(created.SameDayLastMonth)</strong> <AdminStatChange Value="created.Today" Previous="created.SameDayLastMonth" /></li>
     </ul>
     <div class="mt-4">
       <AdminTrendChart Label="@L["UsersTrendLabel"]" Points="_points" Height="140" />
@@ -30,13 +30,13 @@
   }
   else if (Kind == AdminUserStatsKinds.Active && _active is { } active)
   {
-    <div class="adminkit-user-stats">
+    <div class="adminkit-stat-grid">
       <AdminStatTile Label="@L["UsersActive1"]" Value="active.Day" />
       <AdminStatTile Label="@L["UsersActive7"]" Value="active.Week" />
       <AdminStatTile Label="@L["UsersActive30"]" Value="active.Month" />
       <AdminStatTile Label="@L["UsersStickiness"]" Value="Stickiness(active)" Format="0.#%" />
     </div>
-    <p class="adminkit-user-note">@L["UsersActiveNote"]</p>
+    <p class="adminkit-stat-note">@L["UsersActiveNote"]</p>
   }
   else if (Kind == AdminUserStatsKinds.Blocked)
   {
@@ -157,45 +157,4 @@
     private string When(DateTimeOffset at) => TimeZoneInfo.ConvertTime(at, Zone.Zone).ToString("g", CultureInfo.CurrentCulture);
 
     private static string Number(long value) => value.ToString("#,##0", CultureInfo.CurrentCulture);
-
-    // The change as the stat tile shows it: a hidden arrow and percent, and the text for a screen reader; a dash when the earlier value is 0.
-    private RenderFragment Change(long value, long previous) => builder =>
-    {
-        if (AdminStatDelta.Compute(value, previous) is not { } delta)
-        {
-            builder.OpenElement(0, "span");
-            builder.AddAttribute(1, "class", "adminkit-stat-delta-none");
-            builder.OpenElement(2, "span");
-            builder.AddAttribute(3, "aria-hidden", "true");
-            builder.AddContent(4, "—");
-            builder.CloseElement();
-            builder.OpenElement(5, "span");
-            builder.AddAttribute(6, "class", "adminkit-sr-only");
-            builder.AddContent(7, L["StatDeltaNone"].Value);
-            builder.CloseElement();
-            builder.CloseElement();
-            return;
-        }
-
-        builder.OpenElement(0, "span");
-        builder.AddAttribute(1, "class", "adminkit-stat-delta-" + AdminStatDelta.Kind(delta));
-        if (delta != 0m)
-        {
-            builder.OpenElement(2, "span");
-            builder.AddAttribute(3, "class", "adminkit-stat-arrow");
-            builder.AddAttribute(4, "aria-hidden", "true");
-            builder.AddContent(5, AdminStatDelta.Arrow(delta));
-            builder.CloseElement();
-        }
-
-        builder.OpenElement(6, "span");
-        builder.AddAttribute(7, "class", "adminkit-sr-only");
-        builder.AddContent(8, AdminStatDelta.Text(L, delta));
-        builder.CloseElement();
-        builder.OpenElement(9, "span");
-        builder.AddAttribute(10, "aria-hidden", "true");
-        builder.AddContent(11, AdminStatDelta.Percent(delta));
-        builder.CloseElement();
-        builder.CloseElement();
-    };
 }
