@@ -1093,6 +1093,60 @@
   }
 }
 
+/* Billing dashboard widgets (AdminKit.StoreBilling). */
+.adminkit-billing-widget {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: 0.75rem;
+  align-items: start;
+}
+
+.adminkit-billing-stores {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--mud-palette-text-secondary);
+  font-size: 0.875rem;
+}
+
+.adminkit-billing-stores li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.adminkit-billing-metric + .adminkit-billing-metric {
+  margin-top: 1rem;
+}
+
+.adminkit-billing-metric-title {
+  margin: 0 0 0.5rem;
+  font-size: 1rem;
+  font-weight: 500;
+}
+
+.adminkit-billing-sandbox {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+  font-size: 0.875rem;
+}
+
+.adminkit-billing-note {
+  margin: 0.5rem 0 0;
+  color: var(--mud-palette-text-secondary);
+  font-size: 0.75rem;
+  overflow-wrap: anywhere;
+}
+
+.adminkit-billing-link {
+  margin: 0.75rem 0 0;
+}
+
 /* Form kit: spacing tokens, layout classes, form section, form actions, drop zone. Logical properties only. */
 :root {
   --adminkit-space-1: 0.25rem;
@@ -1354,13 +1408,13 @@
 }
 
 /* Built-in user widgets. */
-.adminkit-user-stats {
+.adminkit-stat-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
   gap: 0.75rem;
 }
 
-.adminkit-user-compare {
+.adminkit-stat-compare {
   display: flex;
   flex-direction: column;
   gap: 0.25rem;
@@ -1371,13 +1425,13 @@
   font-size: 0.875rem;
 }
 
-.adminkit-user-compare li {
+.adminkit-stat-compare li {
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
 }
 
-.adminkit-user-note {
+.adminkit-stat-note {
   margin: 0.75rem 0 0;
   color: var(--mud-palette-text-secondary);
   font-size: 0.875rem;

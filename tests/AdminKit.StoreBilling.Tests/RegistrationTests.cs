@@ -44,7 +44,7 @@ public sealed class RegistrationTests
     }
 
     [Fact]
-    public void The_module_adds_the_subscriptions_tab_for_the_mapped_user_type_and_no_widget_or_action()
+    public void The_module_adds_the_subscriptions_tab_for_the_mapped_user_type_and_no_action()
     {
         var builder = Configure();
 

@@ -86,7 +86,7 @@ public sealed class UserStatsWidgetTests : UserShellContext
         Assert.Equal(["Today", "Last 7 days", "Last 30 days", "All time"], Texts(cut, ".adminkit-stat-label"));
         Assert.Equal(["1", "4", "4", "6"], Texts(cut, ".adminkit-stat-value"));
         Assert.Contains("vs yesterday, same time", cut.Markup, StringComparison.Ordinal);
-        var rows = cut.FindAll(".adminkit-user-compare li");
+        var rows = cut.FindAll(".adminkit-stat-compare li");
         Assert.Equal(2, rows.Count);
         Assert.Contains("Same weekday last week", rows[0].TextContent, StringComparison.Ordinal);
         Assert.Contains("Same day last month", rows[1].TextContent, StringComparison.Ordinal);
@@ -105,7 +105,7 @@ public sealed class UserStatsWidgetTests : UserShellContext
         Assert.Contains("—", today.QuerySelector(".adminkit-stat-delta")!.TextContent, StringComparison.Ordinal);
         Assert.DoesNotContain("∞", cut.Markup, StringComparison.Ordinal);
         Assert.DoesNotContain("Infinity", cut.Markup, StringComparison.Ordinal);
-        Assert.All(cut.FindAll(".adminkit-user-compare li"), li =>
+        Assert.All(cut.FindAll(".adminkit-stat-compare li"), li =>
         {
             Assert.Equal("—", li.QuerySelector("[aria-hidden=true]")!.TextContent);
             Assert.Equal("No value to compare with", li.QuerySelector(".adminkit-sr-only")!.TextContent);
@@ -120,7 +120,7 @@ public sealed class UserStatsWidgetTests : UserShellContext
 
         var cut = Widget(AdminUserStatsKinds.New);
 
-        var rows = cut.FindAll(".adminkit-user-compare li");
+        var rows = cut.FindAll(".adminkit-stat-compare li");
         Assert.Equal(["▼", "50%"], rows[0].QuerySelectorAll("[aria-hidden=true]").Select(e => e.TextContent));
         Assert.Equal(["▲", "100%"], rows[1].QuerySelectorAll("[aria-hidden=true]").Select(e => e.TextContent));
         Assert.Equal("Down 50%", rows[0].QuerySelector(".adminkit-sr-only")!.TextContent);
@@ -136,7 +136,7 @@ public sealed class UserStatsWidgetTests : UserShellContext
 
         Assert.Equal(["Last 24 hours", "Last 7 days", "Last 30 days", "Stickiness (24 hours / 30 days)"], Texts(cut, ".adminkit-stat-label"));
         Assert.Equal(["1", "2", "4", "25%"], Texts(cut, ".adminkit-stat-value"));
-        Assert.Contains("A snapshot from the last sign-in of each user. It has no history.", cut.Find(".adminkit-user-note").TextContent, StringComparison.Ordinal);
+        Assert.Contains("A snapshot from the last sign-in of each user. It has no history.", cut.Find(".adminkit-stat-note").TextContent, StringComparison.Ordinal);
     }
 
     [Fact]

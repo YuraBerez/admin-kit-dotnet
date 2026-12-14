@@ -32,7 +32,7 @@ public sealed class UserWidgetStyleTests(PostgresFixture postgres) : IClassFixtu
               tileFill: s ? s.backgroundColor : '',
               links: w ? w.querySelectorAll('.adminkit-user-latest a').length : 0,
               chart: w?.querySelector('.adminkit-trend-svg') ? box(w.querySelector('.adminkit-trend-svg')) : null,
-              note: w?.querySelector('.adminkit-user-note')?.textContent ?? '',
+              note: w?.querySelector('.adminkit-stat-note')?.textContent ?? '',
             };
           });
           return {

@@ -84,6 +84,7 @@ the host left enabled.
 | ID | Permission | Shows |
 |---|---|---|
 | `system.health` | `system.health` (granted to Admin, sensitive: an MFA session) | The health checks of the host and the AdminKit version. |
+| `billing.active`, `billing.activity`, `billing.trials`, `billing.dead-letters` | `billing.read` (Admin, Manager) | The subscriptions of `AdminKit.StoreBilling`: [store-billing.md](store-billing.md#dashboard-widgets). |
 
 Each built-in widget is a keyed widget, so a host configures it with `o.Dashboard.Widget(id, ...)`
 like its own widgets, for example `w.Enabled = false` or `w.Width = AdminWidgetWidth.Full`.
@@ -119,6 +120,26 @@ services.AddAdminKit(o => o.UseNpgsql(connectionString));
 // Optional: change the widget.
 o.Dashboard.Widget("system.health", w => { w.Width = AdminWidgetWidth.Full; w.Order = 100; });
 ```
+
+## Hide a widget when its data is missing: `IAdminWidgetAvailability`
+
+A module registers an `IAdminWidgetAvailability` (a singleton) to hide one of its widgets when the host
+cannot supply the data, for example when a service that the widget needs is not registered. The dashboard
+asks it after the permission check, each time it builds the list of widgets, so it must be fast and must
+not read a database. It gets one scope for the whole load, so a scoped service is built once. A check that
+throws hides the widget and the dashboard logs the error. `system.health` uses the same mechanism:
+
+```csharp
+builder.Services.AddSingleton<IAdminWidgetAvailability>(new MyAvailability("orders.open-orders"));
+
+internal sealed class MyAvailability(string widgetId) : IAdminWidgetAvailability
+{
+    public string WidgetId => widgetId;                                     // <module id>.<key>
+    public bool IsAvailable(IServiceProvider services) => services.GetService<OrderService>() is not null;
+}
+```
+
+A widget with no availability is always shown. AdminKit registers one for `system.health` (hidden without `HealthCheckService`). A hidden widget is not created.
 
 ### User widgets
 
@@ -300,6 +321,15 @@ var rows = await Cache.GetOrAddAsync(context.Id, $"per-day:{userType}", ct => Or
 The change is `(Value - Previous) / |Previous|`. A rise shows `▲` and a fall shows `▼`, with the
 percent. `Previous` of 0 or `null` shows a dash instead of a change, never infinity. The change
 has a text for assistive technology ("Up 20%"); the arrow and the sparkline are hidden from it.
+
+### `AdminStatChange`
+
+```razor
+<AdminStatChange Value="@_today" Previous="@_sameWeekday" />
+```
+
+The change alone, with the same rule and the same text for assistive technology as the tile. Use it in a
+list of comparisons. `Value` and `Previous` are `decimal?`. A dash shows when `Previous` is 0 or `null`.
 
 ### `AdminTrendChart`
 

@@ -26,6 +26,8 @@ internal sealed class RecordingModuleBuilder(string moduleId) : IAdminModuleBuil
 
     public List<(Type Component, string Title, string Permission, string? UserType)> UserTabs { get; } = [];
 
+    public List<(Type Component, string Key, string Title, string Permission, int Order, AdminWidgetWidth Width)> Widgets { get; } = [];
+
     public int Others { get; private set; }
 
     public IAdminModuleBuilder UseStrings<TResources>()
@@ -76,7 +78,7 @@ internal sealed class RecordingModuleBuilder(string moduleId) : IAdminModuleBuil
     public IAdminModuleBuilder AddKeyedDashboardWidget<TComponent>(string key, string title, string permission, int order = 0, AdminWidgetWidth width = AdminWidgetWidth.TwoThirds)
         where TComponent : IComponent
     {
-        Others++;
+        Widgets.Add((typeof(TComponent), key, title, permission, order, width));
         return this;
     }
 

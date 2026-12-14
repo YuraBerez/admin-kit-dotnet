@@ -113,6 +113,7 @@ internal static class AdminBuiltInModules
             module.UseStrings<AdminKitStrings>();
             module.AddPermission(AdminKitPermissions.SystemHealth, "PermissionSystemHealth", AdminBuiltInRoles.Admin, sensitive: true);
             module.AddKeyedDashboardWidget<SystemHealthWidget>("health", "WidgetSystemHealth", AdminKitPermissions.SystemHealth, order: 1000, width: AdminWidgetWidth.TwoThirds);
+            module.Services.AddSingleton<IAdminWidgetAvailability>(new AdminHealthAvailability($"{Id}.health"));
         }
     }
 

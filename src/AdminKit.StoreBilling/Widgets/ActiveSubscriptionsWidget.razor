@@ -1,0 +1,104 @@
+@using System.ComponentModel
+@using System.Globalization
+@using AdminKit.Components
+@using AdminKit.StoreBilling
+@using Microsoft.AspNetCore.Components
+@using Microsoft.AspNetCore.Components.Web
+@using Microsoft.Extensions.Localization
+@using global::StoreBilling
+@namespace AdminKit.StoreBilling.Widgets
+@attribute [EditorBrowsable(EditorBrowsableState.Never)]
+@implements IDisposable
+@inject BillingService Billing
+@inject AdminWidgetCache Cache
+@inject AdminDashboardTimeZone Zone
+@inject IStringLocalizer<BillingStrings> L
+@* The widget "billing.active": the subscribers who have access now, by store, and the trend of the last days.
+   It loads after the first render. The permission is checked before the cache; the result is the same for every
+   admin. Public only because a widget is a component; not a contract. *@
+<AdminStateView State="_state" ErrorText="@L["BillingWidgetError"]" OnRetry="LoadAsync">
+  @if (_stats is { } stats)
+  {
+    <div class="adminkit-billing-widget">
+      <AdminStatTile Label="@L["BillingActiveTotal"]" Value="stats.Subjects" Previous="WeekAgo(stats)" PeriodLabel="@L["BillingVsWeekAgo"]" />
+      <ul class="adminkit-billing-stores" aria-label="@L["BillingActiveByStore"]">
+        @foreach (var (store, count) in stats.ByStore.OrderBy(s => s.Key))
+        {
+          <li data-adminkit-billing-store="@store"><span>@StoreName(store)</span> <strong>@count.ToString("#,##0", CultureInfo.CurrentCulture)</strong></li>
+        }
+      </ul>
+    </div>
+    <div class="mt-4">
+      <AdminTrendChart Label="@L["BillingActiveTrend"]" Points="stats.Trend" Height="140" />
+    </div>
+  }
+</AdminStateView>
+<label class="adminkit-billing-sandbox"><input type="checkbox" checked="@_sandbox" @onchange="SandboxChangedAsync" /> @L["BillingWidgetSandbox"]</label>
+<p class="adminkit-billing-note">@L["BillingWidgetNote"]</p>
+
+@code {
+    private readonly CancellationTokenSource _disposed = new();
+    private AdminViewState _state = AdminViewState.Loading;
+    private BillingActiveStats? _stats;
+    private bool _sandbox;
+
+    [CascadingParameter]
+    public AdminWidgetContext? Context { get; set; }
+
+    /// <inheritdoc />
+    public void Dispose() => _disposed.Cancel();
+
+    // The active subscribers at the start of the day 7 days ago, from the daily series; null when the series is shorter.
+    private static decimal? WeekAgo(BillingActiveStats stats) => stats.Trend.Count > 7 ? stats.Trend[^8].Value : null;
+
+    private string StoreName(Store store) => store switch
+    {
+        Store.AppStore => L["BillingStoreAppStore"],
+        Store.GooglePlay => L["BillingStoreGooglePlay"],
+        Store.Stripe => L["BillingStoreStripe"],
+        _ => store.ToString(),
+    };
+
+    /// <inheritdoc />
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await LoadAsync();
+        }
+    }
+
+    private async Task SandboxChangedAsync(ChangeEventArgs e)
+    {
+        _sandbox = e.Value is true;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _state = AdminViewState.Loading;
+        StateHasChanged();
+        try
+        {
+            await Billing.EnsureReadAsync(_disposed.Token);
+            var sandbox = _sandbox;
+            _stats = await Cache.GetOrAddAsync(Context?.Id ?? "billing.active", $"{sandbox}:{Zone.Today:yyyy-MM-dd}", ct => Billing.GetActiveStatsAsync(Zone, sandbox, ct), _disposed.Token);
+            _state = AdminViewState.Ready;
+        }
+        catch (AdminForbiddenException)
+        {
+            throw;
+        }
+        catch (OperationCanceledException) when (_disposed.IsCancellationRequested)
+        {
+            return;
+        }
+        catch (Exception)
+        {
+            // The service logged the cause; the widget shows a fixed text only.
+            _state = AdminViewState.Error;
+        }
+
+        StateHasChanged();
+    }
+}
