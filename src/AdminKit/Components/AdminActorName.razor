@@ -38,7 +38,7 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (firstRender && _directory is { InTable: false } && NeedsName)
+        if (firstRender && _directory is { TableBusy: false } && NeedsName)
         {
             await _directory.FlushAsync(CancellationToken.None);
         }
