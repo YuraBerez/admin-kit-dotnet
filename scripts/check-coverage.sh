@@ -24,7 +24,7 @@ update=false
 [[ "${2:-}" == "--update-baseline" ]] && update=true
 
 rg=(reportgenerator)
-command -v reportgenerator >/dev/null || rg=(dnx -y dotnet-reportgenerator-globaltool)
+command -v reportgenerator >/dev/null || rg=(dnx -y dotnet-reportgenerator-globaltool@5.6.3)
 
 out="$(mktemp -d)"
 trap 'rm -rf "$out"' EXIT

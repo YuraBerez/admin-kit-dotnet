@@ -54,7 +54,7 @@ jobs:
       # union): at least the minimum and at most 0.5 pp under .quality/coverage-baseline.
       - name: Coverage gate
         run: |
-          dotnet tool install dotnet-reportgenerator-globaltool --tool-path "$RUNNER_TEMP/tools"
+          dotnet tool install dotnet-reportgenerator-globaltool --version 5.6.3 --tool-path "$RUNNER_TEMP/tools"
           PATH="$RUNNER_TEMP/tools:$PATH" scripts/check-coverage.sh ./coverage
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
