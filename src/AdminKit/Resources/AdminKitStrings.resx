@@ -470,12 +470,12 @@
     <comment>Title of the audit page and its menu entry.</comment>
   </data>
   <data name="AuditFrom" xml:space="preserve">
-    <value>From (UTC)</value>
-    <comment>Audit filter: start of the time range, in UTC.</comment>
+    <value>From</value>
+    <comment>Audit filter: start of the time range, in the admin time zone.</comment>
   </data>
   <data name="AuditTo" xml:space="preserve">
-    <value>To (UTC)</value>
-    <comment>Audit filter: end of the time range, in UTC. A minute or a day includes the whole minute or day.</comment>
+    <value>To</value>
+    <comment>Audit filter: end of the time range, in the admin time zone. A minute or a day includes the whole minute or day.</comment>
   </data>
   <data name="AuditActorKind" xml:space="preserve">
     <value>Actor kind</value>
@@ -528,18 +528,6 @@
   <data name="AuditClear" xml:space="preserve">
     <value>Clear</value>
     <comment>Audit filter button: removes all filters.</comment>
-  </data>
-  <data name="AuditPageSize" xml:space="preserve">
-    <value>Rows per page</value>
-    <comment>Audit list: number of rows on one page.</comment>
-  </data>
-  <data name="AuditNewer" xml:space="preserve">
-    <value>Newer</value>
-    <comment>Audit list: link to the page of newer entries.</comment>
-  </data>
-  <data name="AuditOlder" xml:space="preserve">
-    <value>Older</value>
-    <comment>Audit list: link to the page of older entries.</comment>
   </data>
   <data name="AuditEmpty" xml:space="preserve">
     <value>No entries match the filters.</value>
@@ -1113,37 +1101,9 @@
     <value>No users match.</value>
     <comment>The user list has no rows.</comment>
   </data>
-  <data name="UsersRetry" xml:space="preserve">
-    <value>Try again</value>
-    <comment>Button that loads the user list again after an error.</comment>
-  </data>
   <data name="UsersTimeout" xml:space="preserve">
     <value>The user store did not answer in time.</value>
     <comment>The store call of the user list timed out.</comment>
-  </data>
-  <data name="UsersFailed" xml:space="preserve">
-    <value>The users could not be loaded. The error is in the server log.</value>
-    <comment>The store call of the user list failed.</comment>
-  </data>
-  <data name="UsersPrevious" xml:space="preserve">
-    <value>Previous</value>
-    <comment>Paging button.</comment>
-  </data>
-  <data name="UsersNext" xml:space="preserve">
-    <value>Next</value>
-    <comment>Paging button.</comment>
-  </data>
-  <data name="UsersPageSize" xml:space="preserve">
-    <value>Per page</value>
-    <comment>Page size of the user list.</comment>
-  </data>
-  <data name="UsersPageOf" xml:space="preserve">
-    <value>Page {0} of {1} ({2} users)</value>
-    <comment>Paging text with a total; {0} page, {1} pages, {2} users.</comment>
-  </data>
-  <data name="UsersPageN" xml:space="preserve">
-    <value>Page {0}</value>
-    <comment>Paging text without a total; {0} page.</comment>
   </data>
   <data name="UsersBack" xml:space="preserve">
     <value>Back to the list</value>
@@ -1332,10 +1292,6 @@
   <data name="UserReload" xml:space="preserve">
     <value>Reload</value>
     <comment>Button that loads the user again.</comment>
-  </data>
-  <data name="UserFieldUtc" xml:space="preserve">
-    <value>{0} (UTC)</value>
-    <comment>Label of a date and time field in the profile edit form; {0} is the field label. The value is in UTC.</comment>
   </data>
   <data name="DashboardSubtitle" xml:space="preserve">
     <value>An overview of the modules that you can see.</value>
@@ -2040,5 +1996,105 @@
   <data name="GuardStay" xml:space="preserve">
     <value>Stay</value>
     <comment>Cancel button of the unsaved-changes dialog.</comment>
+  </data>
+  <data name="UsersSelectUser" xml:space="preserve">
+    <value>Select {0}</value>
+    <comment>Checkbox label of one row of the user list; {0} is the name or email of the user.</comment>
+  </data>
+  <data name="UsersSelectHint" xml:space="preserve">
+    <value>Select users to run an action on them.</value>
+    <comment>Hint above the user list when no user is selected.</comment>
+  </data>
+  <data name="UsersSelected" xml:space="preserve">
+    <value>{0} selected on this page</value>
+    <comment>Count of the checked users of the page in the user list.</comment>
+  </data>
+  <data name="UsersClearFilters" xml:space="preserve">
+    <value>Clear filters</value>
+    <comment>Button of the user list that removes the search, the status and the field filters.</comment>
+  </data>
+  <data name="UsersFiltersActive" xml:space="preserve">
+    <value>Active filters: {0}</value>
+    <comment>Count of the active filters of the user list.</comment>
+  </data>
+  <data name="UsersNoMatch" xml:space="preserve">
+    <value>No user matches the filters. Clear the filters to see all users.</value>
+    <comment>Empty state of the user list when a filter is active.</comment>
+  </data>
+  <data name="UsersSearchHelp" xml:space="preserve">
+    <value>Searches the name and the email</value>
+    <comment>Helper text of the search box of the user list.</comment>
+  </data>
+  <data name="UserNever" xml:space="preserve">
+    <value>Never</value>
+    <comment>Value of the last sign-in of a user who never signed in.</comment>
+  </data>
+  <data name="UserId" xml:space="preserve">
+    <value>ID</value>
+    <comment>Row label of the user ID on the user page.</comment>
+  </data>
+  <data name="UserSaveNoChanges" xml:space="preserve">
+    <value>No changes yet.</value>
+    <comment>Reason shown under the disabled Save button of the profile form.</comment>
+  </data>
+  <data name="UserSaveConfirmTitle" xml:space="preserve">
+    <value>Save the profile?</value>
+    <comment>Title of the confirm dialog of the profile save.</comment>
+  </data>
+  <data name="UserSaveConfirmText" xml:space="preserve">
+    <value>These fields change: {0}.</value>
+    <comment>Text of the confirm dialog of the profile save; {0} is the list of field labels.</comment>
+  </data>
+  <data name="UserEmailConfirmTitle" xml:space="preserve">
+    <value>Change the email?</value>
+    <comment>Title of the confirm dialog of the email change.</comment>
+  </data>
+  <data name="UserEmailConfirmText" xml:space="preserve">
+    <value>The email of this user changes from {0} to {1} after the user confirms the new address.</value>
+    <comment>Text of the confirm dialog of the email change; {0} is the old address, {1} the new one.</comment>
+  </data>
+  <data name="UserLeaveTitle" xml:space="preserve">
+    <value>Leave this page?</value>
+    <comment>Title of the dialog that warns about unsaved changes.</comment>
+  </data>
+  <data name="UserLeaveText" xml:space="preserve">
+    <value>The changes of the profile are not saved. If you leave, they are lost.</value>
+    <comment>Text of the dialog that warns about unsaved changes.</comment>
+  </data>
+  <data name="UserLeaveRun" xml:space="preserve">
+    <value>Leave</value>
+    <comment>Confirm button of the dialog that warns about unsaved changes.</comment>
+  </data>
+  <data name="UserFieldZone" xml:space="preserve">
+    <value>{0} ({1})</value>
+    <comment>Label of a date and time field in the profile edit form; {0} is the field label, {1} the time zone offset, for example UTC+02:00.</comment>
+  </data>
+  <data name="AuditZoneHelp" xml:space="preserve">
+    <value>Times use {0}.</value>
+    <comment>Helper text of the time filters of the audit log; {0} is the time zone offset, for example UTC+02:00.</comment>
+  </data>
+  <data name="AuditMoreFilters" xml:space="preserve">
+    <value>More filters</value>
+    <comment>Heading of the optional filters of the audit log.</comment>
+  </data>
+  <data name="AuditInvalidValue" xml:space="preserve">
+    <value>This value is not valid and is not applied.</value>
+    <comment>Error text of an audit filter field with a bad value.</comment>
+  </data>
+  <data name="AuditCopy" xml:space="preserve">
+    <value>Copy</value>
+    <comment>Button that copies the JSON of an audit entry.</comment>
+  </data>
+  <data name="AuditPageRange" xml:space="preserve">
+    <value>Entries from {0} to {1}</value>
+    <comment>Text under the audit table: the time range of the page; {0} is the oldest time, {1} the newest.</comment>
+  </data>
+  <data name="AuditOpenEntry" xml:space="preserve">
+    <value>Open the entry of {0}</value>
+    <comment>Accessible name of the link of an audit row; {0} is the time.</comment>
+  </data>
+  <data name="AuditOpenTarget" xml:space="preserve">
+    <value>Open the user</value>
+    <comment>Link of the audit detail to the page of a user target.</comment>
   </data>
 </root>

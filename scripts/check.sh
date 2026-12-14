@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # The full local gate, the same steps as CI: restore, build (Release, warnings are errors),
-# format check, unit and integration tests, pack, and the content check when
+# format check, unit and integration tests, the coverage gate (minimum and baseline,
+# scripts/check-coverage.sh), pack, and the content check when
 # FORBIDDEN_PATTERNS is set. Output is quiet; a failed step prints the tail of its log.
 #
 # Usage: scripts/check.sh [--verbose]
@@ -23,6 +24,7 @@ fi
 export DOTNET_NOLOGO=true DOTNET_CLI_TELEMETRY_OPTOUT=true
 solution=AdminKit.slnx
 log_dir="$(mktemp -d)"
+cov_dir="$log_dir/coverage"
 trap 'rm -rf "$log_dir"' EXIT
 
 step() {
@@ -46,17 +48,18 @@ step() {
 step "restore" dotnet restore "$solution"
 step "build" dotnet build "$solution" --no-restore -c Release
 step "format" dotnet format "$solution" --no-restore --verify-no-changes --severity warn
-step "unit tests" dotnet test tests/AdminKit.Tests --no-build -c Release
-step "billing tests" dotnet test tests/AdminKit.StoreBilling.Tests --no-build -c Release
-step "files tests" dotnet test tests/AdminKit.Files.Tests --no-build -c Release
-step "feature flags tests" dotnet test tests/AdminKit.FeatureFlags.Tests --no-build -c Release
-step "azure blob tests" dotnet test tests/AdminKit.Files.AzureBlob.Tests --no-build -c Release
-step "s3 tests" dotnet test tests/AdminKit.Files.S3.Tests --no-build -c Release
-step "integration tests" dotnet test tests/AdminKit.IntegrationTests --no-build -c Release
-step "sql server tests" dotnet test tests/AdminKit.SqlServer.IntegrationTests --no-build -c Release
-step "sqlite tests" dotnet test tests/AdminKit.Sqlite.IntegrationTests --no-build -c Release
-step "identity tests" dotnet test tests/AdminKit.Identity.Tests --no-build -c Release
-step "package tests" dotnet test tests/AdminKit.PackageTests --no-build -c Release
+step "unit tests" dotnet test tests/AdminKit.Tests --no-build -c Release --collect:"XPlat Code Coverage" --results-directory "$cov_dir/AdminKit.Tests"
+step "billing tests" dotnet test tests/AdminKit.StoreBilling.Tests --no-build -c Release --collect:"XPlat Code Coverage" --results-directory "$cov_dir/AdminKit.StoreBilling.Tests"
+step "files tests" dotnet test tests/AdminKit.Files.Tests --no-build -c Release --collect:"XPlat Code Coverage" --results-directory "$cov_dir/AdminKit.Files.Tests"
+step "feature flags tests" dotnet test tests/AdminKit.FeatureFlags.Tests --no-build -c Release --collect:"XPlat Code Coverage" --results-directory "$cov_dir/AdminKit.FeatureFlags.Tests"
+step "azure blob tests" dotnet test tests/AdminKit.Files.AzureBlob.Tests --no-build -c Release --collect:"XPlat Code Coverage" --results-directory "$cov_dir/AdminKit.Files.AzureBlob.Tests"
+step "s3 tests" dotnet test tests/AdminKit.Files.S3.Tests --no-build -c Release --collect:"XPlat Code Coverage" --results-directory "$cov_dir/AdminKit.Files.S3.Tests"
+step "integration tests" dotnet test tests/AdminKit.IntegrationTests --no-build -c Release --collect:"XPlat Code Coverage" --results-directory "$cov_dir/AdminKit.IntegrationTests"
+step "sql server tests" dotnet test tests/AdminKit.SqlServer.IntegrationTests --no-build -c Release --collect:"XPlat Code Coverage" --results-directory "$cov_dir/AdminKit.SqlServer.IntegrationTests"
+step "sqlite tests" dotnet test tests/AdminKit.Sqlite.IntegrationTests --no-build -c Release --collect:"XPlat Code Coverage" --results-directory "$cov_dir/AdminKit.Sqlite.IntegrationTests"
+step "identity tests" dotnet test tests/AdminKit.Identity.Tests --no-build -c Release --collect:"XPlat Code Coverage" --results-directory "$cov_dir/AdminKit.Identity.Tests"
+step "package tests" dotnet test tests/AdminKit.PackageTests --no-build -c Release --collect:"XPlat Code Coverage" --results-directory "$cov_dir/AdminKit.PackageTests"
+step "coverage" scripts/check-coverage.sh "$cov_dir"
 step "pack" dotnet pack "$solution" --no-build -c Release -o "$log_dir/artifacts"
 
 if [[ -n "${FORBIDDEN_PATTERNS:-}" ]]; then

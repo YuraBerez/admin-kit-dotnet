@@ -3,9 +3,12 @@
 @using System.Globalization
 @using AdminKit.Audit
 @using AdminKit.Components
+@using AdminKit.Modules
+@using AdminKit.Users
 @using Microsoft.AspNetCore.Components
 @using Microsoft.AspNetCore.Components.Web
 @using Microsoft.Extensions.Localization
+@using Microsoft.JSInterop
 @using MudBlazor
 @namespace AdminKit.Shell
 @attribute [EditorBrowsable(EditorBrowsableState.Never)]
@@ -13,191 +16,178 @@
 @inject IAdminAuditReader Reader
 @inject NavigationManager Navigation
 @inject IStringLocalizer<AdminKitStrings> L
-@* The audit log, read-only. The filters live in the query string, so a link can open a filtered
-   view. Paging is a keyset on (time, ID) with "Newer" and "Older" links; there is no total count.
-   ?entry=<id> opens the detail panel. Every value is text with Razor encoding (no MarkupString):
-   names and values come from app users. The reader checks audit.read again. Reading is not
-   audited. Not a contract. *@
+@inject AdminFormat Format
+@inject AdminDashboardTimeZone Zone
+@inject TimeProvider Clock
+@inject IJSRuntime Js
+@inject IServiceProvider Services
+@inject AdminToast Toast
+@inject IAdminAuthorization Access
+@* The audit log, read-only, in an AdminDataTable with keyset (cursor) paging (ADR-0018). The filters live
+   in the query string, so a link can open a filtered view; a change of the filters gives the table a new key,
+   so it starts at the newest page. The table holds the cursors and the page size. Paging is Newer and Older
+   by the time and ID of an entry; there is no total count. ?entry=<id> opens the detail panel. Times show
+   in the admin time zone (AdminFormat) and the time filters use the same zone. Every value is text with
+   Razor encoding (no MarkupString): names and values come from app users. The reader checks audit.read
+   again. Reading is not audited. Not a contract. *@
 <AdminPage Title="@L["AuditTitle"]" Subtitle="@L["AuditSubtitle"]">
-  <MudGrid Spacing="2" Class="adminkit-audit-filters">
-    <MudItem xs="12" sm="6" md="3">
-      <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" T="string" @bind-Value="_form.From" Label="@L["AuditFrom"]" InputType="InputType.DateTimeLocal" Class="adminkit-audit-from" />
-    </MudItem>
-    <MudItem xs="12" sm="6" md="3">
-      <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" T="string" @bind-Value="_form.To" Label="@L["AuditTo"]" InputType="InputType.DateTimeLocal" Class="adminkit-audit-to" />
-    </MudItem>
-    <MudItem xs="12" sm="6" md="3">
-      <MudSelect Variant="Variant.Outlined" Margin="Margin.Dense" T="string" @bind-Value="_form.ActorKind" Label="@L["AuditActorKind"]" Class="adminkit-audit-actor-kind">
-        <MudSelectItem T="string" Value="@string.Empty">@L["AuditAny"]</MudSelectItem>
-        @foreach (var kind in ActorKinds)
-        {
-          <MudSelectItem T="string" Value="@kind">@L[ActorKindKey(kind)]</MudSelectItem>
-        }
-      </MudSelect>
-    </MudItem>
-    <MudItem xs="12" sm="6" md="3">
-      <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" T="string" @bind-Value="_form.ActorId" Label="@L["AuditActorId"]" Class="adminkit-audit-actor-id" />
-    </MudItem>
-    <MudItem xs="12" sm="6" md="3">
-      <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" T="string" @bind-Value="_form.Module" Label="@L["AuditModule"]" Class="adminkit-audit-module" />
-    </MudItem>
-    <MudItem xs="12" sm="6" md="3">
-      <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" T="string" @bind-Value="_form.Action" Label="@L["AuditAction"]" Class="adminkit-audit-action" />
-    </MudItem>
-    <MudItem xs="12" sm="6" md="3">
-      <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" T="string" @bind-Value="_form.TargetType" Label="@L["AuditTargetType"]" Class="adminkit-audit-target-type" />
-    </MudItem>
-    <MudItem xs="12" sm="6" md="3">
-      <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" T="string" @bind-Value="_form.TargetId" Label="@L["AuditTargetId"]" Class="adminkit-audit-target-id" />
-    </MudItem>
-    <MudItem xs="12" sm="6" md="3">
-      <MudSelect Variant="Variant.Outlined" Margin="Margin.Dense" T="string" @bind-Value="_form.Outcome" Label="@L["AuditOutcome"]" Class="adminkit-audit-outcome">
+  <form class="adminkit-audit-filters adminkit-stack" @onsubmit="Apply">
+    <div class="adminkit-grid-2 adminkit-audit-main">
+      <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" T="string" @bind-Value="_form.From" Immediate="true" Label="@L["AuditFrom"]" HelperText="@ZoneHelp" InputType="InputType.DateTimeLocal" Error="@Bad("AuditFrom")" ErrorText="@L["AuditInvalidValue"]" Class="adminkit-audit-from" />
+      <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" T="string" @bind-Value="_form.To" Immediate="true" Label="@L["AuditTo"]" HelperText="@ZoneHelp" InputType="InputType.DateTimeLocal" Error="@Bad("AuditTo")" ErrorText="@L["AuditInvalidValue"]" Class="adminkit-audit-to" />
+      <MudSelect Variant="Variant.Outlined" Margin="Margin.Dense" T="string" @bind-Value="_form.Outcome" Label="@L["AuditOutcome"]" Error="@Bad("AuditOutcome")" ErrorText="@L["AuditInvalidValue"]" Class="adminkit-audit-outcome">
         <MudSelectItem T="string" Value="@string.Empty">@L["AuditAny"]</MudSelectItem>
         @foreach (var outcome in AdminAuditStates.Filters)
         {
           <MudSelectItem T="string" Value="@outcome">@L[StateKey(outcome)]</MudSelectItem>
         }
       </MudSelect>
-    </MudItem>
-    <MudItem xs="12" sm="6" md="3">
-      <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" T="string" @bind-Value="_form.CorrelationId" Label="@L["AuditCorrelationId"]" Class="adminkit-audit-correlation-id" />
-    </MudItem>
-    <MudItem xs="12" sm="6" md="3">
-      <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" T="string" @bind-Value="_form.Ip" Label="@L["AuditIp"]" Class="adminkit-audit-ip" />
-    </MudItem>
-    <MudItem xs="12" sm="6" md="3">
-      <MudSelect Variant="Variant.Outlined" Margin="Margin.Dense" T="int" @bind-Value="_form.Size" Label="@L["AuditPageSize"]" Class="adminkit-audit-size">
-        @foreach (var size in Sizes)
+      <MudSelect Variant="Variant.Outlined" Margin="Margin.Dense" T="string" @bind-Value="_form.ActorKind" Label="@L["AuditActorKind"]" Error="@Bad("AuditActorKind")" ErrorText="@L["AuditInvalidValue"]" Class="adminkit-audit-actor-kind">
+        <MudSelectItem T="string" Value="@string.Empty">@L["AuditAny"]</MudSelectItem>
+        @foreach (var kind in ActorKinds)
         {
-          <MudSelectItem T="int" Value="@size">@size</MudSelectItem>
+          <MudSelectItem T="string" Value="@kind">@L[ActorKindKey(kind)]</MudSelectItem>
         }
       </MudSelect>
-    </MudItem>
-    <MudItem xs="12" Class="d-flex gap-2">
-      <MudButton OnClick="Apply" Variant="Variant.Filled" Color="Color.Primary" Class="adminkit-audit-apply">@L["AuditApply"]</MudButton>
-      <MudButton Href="audit" Variant="Variant.Outlined" Class="adminkit-audit-clear">@L["AuditClear"]</MudButton>
-    </MudItem>
-  </MudGrid>
+    </div>
+    <details class="adminkit-audit-more" open="@MoreOpen">
+      <summary>@L["AuditMoreFilters"]</summary>
+      <div class="adminkit-grid-2">
+        <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" T="string" @bind-Value="_form.ActorId" Immediate="true" Label="@L["AuditActorId"]" Class="adminkit-audit-actor-id" />
+        <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" T="string" @bind-Value="_form.Module" Immediate="true" Label="@L["AuditModule"]" Class="adminkit-audit-module" />
+        <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" T="string" @bind-Value="_form.Action" Immediate="true" Label="@L["AuditAction"]" Class="adminkit-audit-action" />
+        <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" T="string" @bind-Value="_form.TargetType" Immediate="true" Label="@L["AuditTargetType"]" Class="adminkit-audit-target-type" />
+        <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" T="string" @bind-Value="_form.TargetId" Immediate="true" Label="@L["AuditTargetId"]" Class="adminkit-audit-target-id" />
+        <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" T="string" @bind-Value="_form.CorrelationId" Immediate="true" Label="@L["AuditCorrelationId"]" Class="adminkit-audit-correlation-id" />
+        <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" T="string" @bind-Value="_form.Ip" Immediate="true" Label="@L["AuditIp"]" Error="@Bad("AuditIp")" ErrorText="@L["AuditInvalidValue"]" Class="adminkit-audit-ip" />
+      </div>
+    </details>
+    <div class="adminkit-row">
+      <MudButton ButtonType="ButtonType.Submit" Variant="Variant.Filled" Color="Color.Primary" Class="adminkit-button adminkit-button-primary adminkit-audit-apply">@L["AuditApply"]</MudButton>
+      <AdminButton Kind="AdminButtonKind.Secondary" Href="@ClearHref" data-audit="clear">@L["AuditClear"]</AdminButton>
+    </div>
+  </form>
 
   @if (_invalid.Count > 0)
   {
-    <MudAlert Severity="Severity.Warning" Class="adminkit-audit-invalid">@InvalidText</MudAlert>
+    <MudAlert Severity="Severity.Warning" role="alert" Class="adminkit-audit-invalid">@InvalidText</MudAlert>
   }
 
   @if (_entry is not null)
   {
-    <MudPaper Outlined="true" Class="pa-4 my-4 adminkit-audit-detail">
-      <div class="d-flex justify-space-between align-center">
-        <MudText Typo="Typo.h6" HtmlTag="h2">@L["AuditDetailTitle", _entry.Value]</MudText>
-        <MudButton Href="@Link(entry: null)" Variant="Variant.Outlined" Class="adminkit-audit-close">@L["AuditClose"]</MudButton>
+    @Focus(DetailBody)  }
+
+  <AdminDataTable @key="_filterKey" TItem="AdminAuditListItem" Load="LoadPageAsync" RowKey="@(e => e.Id.ToString(CultureInfo.InvariantCulture))" Caption="@L["AuditTitle"]" EmptyText="@L["AuditEmpty"]" PageSize="50" data-audit="table">
+    <Columns>
+      <AdminColumn TItem="AdminAuditListItem" Title="@L["AuditTime"]" RowHeader="true" Cell="@TimeCell" />
+      <AdminColumn TItem="AdminAuditListItem" Title="@L["AuditActor"]" Cell="@ActorCell" />
+      <AdminColumn TItem="AdminAuditListItem" Title="@L["AuditAction"]" Cell="@ActionCell" />
+      <AdminColumn TItem="AdminAuditListItem" Title="@L["AuditTarget"]" Cell="@Target" />
+      <AdminColumn TItem="AdminAuditListItem" Title="@L["AuditOutcome"]" Cell="@(e => StateBadge(e.State))" />
+      <AdminColumn TItem="AdminAuditListItem" Title="@L["AuditIpColumn"]" Priority="AdminColumnPriority.Low" Value="@(e => e.Ip?.ToString())" />
+    </Columns>
+  </AdminDataTable>
+  @if (_range is not null)
+  {
+    <p class="adminkit-audit-range" aria-live="polite">@_range</p>
+  }
+</AdminPage>
+
+@code {
+    // AdminFocusRegion is internal, so it is not a markup tag. It focuses the panel when an entry opens.
+    private RenderFragment Focus(RenderFragment content) => builder =>
+    {
+        builder.OpenComponent<AdminFocusRegion>(0);
+        builder.SetKey(_entry);
+        builder.AddComponentParameter(1, nameof(AdminFocusRegion.Class), "adminkit-card adminkit-audit-detail");
+        builder.AddComponentParameter(2, nameof(AdminFocusRegion.Label), L["AuditDetailTitle", _entry!.Value].Value);
+        builder.AddComponentParameter(3, nameof(AdminFocusRegion.ChildContent), content);
+        builder.CloseComponent();
+    };
+
+    private RenderFragment DetailBody =>
+        @<text>
+      <div class="adminkit-audit-detail-head">
+        <h2 class="adminkit-form-section-title">@L["AuditDetailTitle", _entry!.Value]</h2>
+        <AdminButton Kind="AdminButtonKind.Secondary" Href="@Link(entry: null)" Icon="@Icons.Material.Filled.Close" data-audit="close">@L["AuditClose"]</AdminButton>
       </div>
-      @if (_detail is null)
+      @if (_detailFailed)
       {
-        <MudText Typo="Typo.body2" Class="adminkit-audit-not-found">@L["AuditNotFound"]</MudText>
+        <div class="adminkit-audit-detail-error"><AdminStateView State="AdminViewState.Error" OnRetry="ReloadDetailAsync" /></div>
+      }
+      else if (_detail is null)
+      {
+        <p class="adminkit-audit-not-found">@L["AuditNotFound"]</p>
       }
       else
       {
         <MudSimpleTable Dense="true" Class="adminkit-audit-fields">
           <tbody>
-            <tr><th>@L["AuditTime"]</th><td>@Time(_detail.Entry.OccurredAt)</td></tr>
-            <tr><th>@L["AuditActor"]</th><td>@_detail.Entry.ActorName (@_detail.Entry.ActorId)</td></tr>
-            <tr><th>@L["AuditModule"]</th><td>@_detail.Module</td></tr>
-            <tr><th>@L["AuditAction"]</th><td>@_detail.Entry.Action</td></tr>
-            <tr><th>@L["AuditTarget"]</th><td>@Target(_detail.Entry)</td></tr>
-            <tr><th>@L["AuditOutcome"]</th><td>@StateBadge(_detail.Entry.State)</td></tr>
-            <tr><th>@L["AuditIpColumn"]</th><td>@_detail.Entry.Ip</td></tr>
-            <tr><th>@L["AuditCorrelationId"]</th><td class="adminkit-audit-correlation">@_detail.CorrelationId</td></tr>
-            <tr><th>@L["AuditReason"]</th><td class="adminkit-audit-reason">@(_detail.Reason ?? L["AuditNone"])</td></tr>
+            <tr><th scope="row">@L["AuditTime"]</th><td><time datetime="@_detail.Entry.OccurredAt.UtcDateTime.ToString("O", CultureInfo.InvariantCulture)" title="@_detail.Entry.OccurredAt.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss 'UTC'", CultureInfo.InvariantCulture)">@Format.DateTime(_detail.Entry.OccurredAt)</time></td></tr>
+            <tr><th scope="row">@L["AuditActor"]</th><td>@ActorCell(_detail.Entry)</td></tr>
+            <tr><th scope="row">@L["AuditModule"]</th><td><code>@_detail.Module</code></td></tr>
+            <tr><th scope="row">@L["AuditAction"]</th><td><code>@_detail.Entry.Action</code></td></tr>
+            <tr><th scope="row">@L["AuditTarget"]</th><td>@Target(_detail.Entry)</td></tr>
+            <tr><th scope="row">@L["AuditOutcome"]</th><td>@StateBadge(_detail.Entry.State)</td></tr>
+            <tr><th scope="row">@L["AuditIpColumn"]</th><td>@_detail.Entry.Ip</td></tr>
+            <tr><th scope="row">@L["AuditCorrelationId"]</th><td class="adminkit-audit-correlation"><AdminId Value="@_detail.CorrelationId" /></td></tr>
+            <tr><th scope="row">@L["AuditReason"]</th><td class="adminkit-audit-reason">@(_detail.Reason ?? L["AuditNone"])</td></tr>
           </tbody>
         </MudSimpleTable>
         @if (_detail.Entry.State == AdminAuditStates.Unknown)
         {
-          <MudAlert Severity="Severity.Warning" Dense="true" Class="my-2 adminkit-audit-unknown-help">@L["AuditUnknownHelp"]</MudAlert>
+          <MudAlert Severity="Severity.Warning" Dense="true" Class="adminkit-audit-unknown-help">@L["AuditUnknownHelp"]</MudAlert>
         }
-        @if (_detail.AttemptId is { } attempt)
+        @if (_detail.AttemptId is not null || _detail.ResultId is not null)
         {
-          <MudLink Href="@Link(entry: attempt)" Class="adminkit-audit-attempt-link">@L["AuditAttempt"] #@attempt</MudLink>
-        }
-        @if (_detail.ResultId is { } result)
-        {
-          <MudLink Href="@Link(entry: result)" Class="adminkit-audit-result-link">@L["AuditResult"] #@result</MudLink>
-        }
-        @if (_detail.ChangedKeys.Count > 0)
-        {
-          <div class="my-2 adminkit-audit-changed">
-            <MudText Typo="Typo.subtitle2">@L["AuditChangedKeys"]</MudText>
-            @foreach (var key in _detail.ChangedKeys)
+          <div class="adminkit-row adminkit-audit-links">
+            @if (_detail.AttemptId is { } attempt)
             {
-              <MudChip T="string" Size="Size.Small" Class="adminkit-audit-changed-key">@key</MudChip>
+              <AdminButton Kind="AdminButtonKind.Secondary" Href="@Link(entry: attempt)" Icon="@Icons.Material.Filled.Link" data-audit="attempt">@L["AuditAttempt"] #@attempt</AdminButton>
+            }
+            @if (_detail.ResultId is { } result)
+            {
+              <AdminButton Kind="AdminButtonKind.Secondary" Href="@Link(entry: result)" Icon="@Icons.Material.Filled.Link" data-audit="result">@L["AuditResult"] #@result</AdminButton>
             }
           </div>
         }
-        <MudGrid Spacing="2">
-          <MudItem xs="12" md="6">
-            <MudText Typo="Typo.subtitle2">@L["AuditBefore"]</MudText>
-            <pre class="adminkit-audit-json adminkit-audit-before">@(_detail.Before ?? L["AuditNone"])</pre>
-          </MudItem>
-          <MudItem xs="12" md="6">
-            <MudText Typo="Typo.subtitle2">@L["AuditAfter"]</MudText>
-            <pre class="adminkit-audit-json adminkit-audit-after">@(_detail.After ?? L["AuditNone"])</pre>
-          </MudItem>
-        </MudGrid>
-      }
-    </MudPaper>
-  }
-
-  @if (_page is null)
-  {
-    <MudProgressLinear Indeterminate="true" />
-  }
-  else if (_page.Items.Count == 0)
-  {
-    <MudText Typo="Typo.body1" Class="my-4 adminkit-audit-empty">@L["AuditEmpty"]</MudText>
-  }
-  else
-  {
-    <MudSimpleTable Dense="true" Hover="true" Class="adminkit-audit">
-      <thead>
-        <tr>
-          <th>@L["AuditTime"]</th>
-          <th>@L["AuditActor"]</th>
-          <th>@L["AuditAction"]</th>
-          <th>@L["AuditTarget"]</th>
-          <th>@L["AuditOutcome"]</th>
-          <th>@L["AuditIpColumn"]</th>
-        </tr>
-      </thead>
-      <tbody>
-        @foreach (var e in _page.Items)
+        @if (_detail.ChangedKeys.Count > 0)
         {
-          <tr class="adminkit-audit-row" data-id="@e.Id">
-            <td><MudLink Href="@Link(entry: e.Id)">@Time(e.OccurredAt)</MudLink></td>
-            <td>@e.ActorName <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Class="adminkit-audit-actor">@L[ActorKindKey(e.ActorKind)]</MudChip></td>
-            <td>@e.Action</td>
-            <td>@Target(e)</td>
-            <td>@StateBadge(e.State)</td>
-            <td>@e.Ip</td>
-          </tr>
+          <div class="adminkit-audit-changed">
+            <h3 class="adminkit-audit-subtitle">@L["AuditChangedKeys"]</h3>
+            <div class="adminkit-row">
+              @foreach (var key in _detail.ChangedKeys)
+              {
+                <span class="adminkit-audit-changed-key">@KeyLabel(_detail.Entry, key)</span>
+              }
+            </div>
+          </div>
         }
-      </tbody>
-    </MudSimpleTable>
-  }
-  @if (_page is not null && (_page.Newer is not null || _page.Older is not null))
-  {
-    <div class="d-flex gap-2 my-4 adminkit-audit-paging">
-      @if (_page.Newer is { } newer)
-      {
-        <MudButton Href="@Link(entry: null, after: newer)" Variant="Variant.Outlined" Class="adminkit-audit-newer">@L["AuditNewer"]</MudButton>
+        <div class="adminkit-grid-2">
+          <div class="adminkit-audit-json-box">
+            <div class="adminkit-audit-json-head">
+              <h3 class="adminkit-audit-subtitle">@L["AuditBefore"]</h3>
+              @if (_detail.Before is not null)
+              {
+                <MudIconButton Icon="@Icons.Material.Filled.ContentCopy" Size="Size.Small" OnClick="@(() => CopyAsync(_detail.Before))" Class="adminkit-audit-copy-before" aria-label="@(L["AuditCopy"] + " " + L["AuditBefore"])" />
+              }
+            </div>
+            <pre class="adminkit-audit-json adminkit-audit-before" tabindex="0">@(_detail.Before ?? L["AuditNone"])</pre>
+          </div>
+          <div class="adminkit-audit-json-box">
+            <div class="adminkit-audit-json-head">
+              <h3 class="adminkit-audit-subtitle">@L["AuditAfter"]</h3>
+              @if (_detail.After is not null)
+              {
+                <MudIconButton Icon="@Icons.Material.Filled.ContentCopy" Size="Size.Small" OnClick="@(() => CopyAsync(_detail.After))" Class="adminkit-audit-copy-after" aria-label="@(L["AuditCopy"] + " " + L["AuditAfter"])" />
+              }
+            </div>
+            <pre class="adminkit-audit-json adminkit-audit-after" tabindex="0">@(_detail.After ?? L["AuditNone"])</pre>
+          </div>
+        </div>
       }
-      @if (_page.Older is { } older)
-      {
-        <MudButton Href="@Link(entry: null, before: older)" Variant="Variant.Outlined" Class="adminkit-audit-older">@L["AuditOlder"]</MudButton>
-      }
-    </div>
-  }
-</AdminPage>
+</text>;
 
-@code {
     // A typed time stands for its whole unit: "to" ends at the next day, minute or second (exclusive).
     private static readonly (string Format, TimeSpan Unit)[] TimeFormats =
     [
@@ -206,15 +196,17 @@
         ("yyyy-MM-dd", TimeSpan.FromDays(1)),
     ];
 
-    private static readonly int[] Sizes = [25, 50, 100];
-
     private static readonly string[] ActorKinds = [AdminAuditValues.ActorAdmin, AdminAuditValues.ActorSystem, AdminAuditValues.ActorAnonymous];
 
     private readonly FormModel _form = new();
     private readonly List<string> _invalid = [];
+    private AdminAuditFilter _filter = new();
+    private string _filterKey = string.Empty;
+    private string? _range;
     private long? _entry;
-    private AdminAuditPage? _page;
     private AdminAuditDetail? _detail;
+    private bool _detailFailed;
+    private HashSet<string> _readableTypes = new(StringComparer.Ordinal);
 
     [SupplyParameterFromQuery(Name = "from")]
     private string? From { get; set; }
@@ -249,24 +241,26 @@
     [SupplyParameterFromQuery(Name = "ip")]
     private string? Ip { get; set; }
 
-    // Size and entry are read as text: a value that is not a number is a warning, not an exception.
-    [SupplyParameterFromQuery(Name = "size")]
-    private string? PageSize { get; set; }
-
-    [SupplyParameterFromQuery(Name = "before")]
-    private string? Before { get; set; }
-
-    [SupplyParameterFromQuery(Name = "after")]
-    private string? After { get; set; }
-
+    // The entry is read as text: a value that is not a number is a warning, not an exception.
     [SupplyParameterFromQuery(Name = "entry")]
     private string? EntryText { get; set; }
+
+    private string ZoneHelp => L["AuditZoneHelp", Format.Offset(Clock.GetUtcNow())].Value;
+
+    // The optional filters show open when one of them has a value.
+    private bool MoreOpen => !string.IsNullOrWhiteSpace(_form.ActorId) || !string.IsNullOrWhiteSpace(_form.Module) || !string.IsNullOrWhiteSpace(_form.Action)
+        || !string.IsNullOrWhiteSpace(_form.TargetType) || !string.IsNullOrWhiteSpace(_form.TargetId) || !string.IsNullOrWhiteSpace(_form.CorrelationId) || !string.IsNullOrWhiteSpace(_form.Ip);
+
+    // The list URL without the filters: an absolute path, so the link does not depend on the base of the page.
+    private string ClearHref => new Uri(Navigation.Uri).GetLeftPart(UriPartial.Path);
+
+    private bool Bad(string key) => _invalid.Contains(key);
 
     /// <inheritdoc />
     protected override async Task OnParametersSetAsync()
     {
         _invalid.Clear();
-        var filter = new AdminAuditFilter
+        _filter = new AdminAuditFilter
         {
             From = ParseTime(From, "AuditFrom", end: false),
             To = ParseTime(To, "AuditTo", end: true),
@@ -280,18 +274,6 @@
             CorrelationId = Text(CorrelationId),
             Ip = ParseIp(Ip),
         };
-        var size = 50;
-        if (Text(PageSize) is { } sizeText)
-        {
-            if (int.TryParse(sizeText, NumberStyles.None, CultureInfo.InvariantCulture, out var s) && Sizes.Contains(s))
-            {
-                size = s;
-            }
-            else
-            {
-                _invalid.Add("AuditPageSize");
-            }
-        }
 
         _entry = null;
         if (Text(EntryText) is { } entryText)
@@ -306,25 +288,86 @@
             }
         }
 
-        // The form keeps the typed text, so Apply does not change its unit (a day stays a day).
-        _form.From = filter.From is null ? null : Text(From);
-        _form.To = filter.To is null ? null : Text(To);
-        _form.ActorKind = filter.ActorKind ?? string.Empty;
-        _form.ActorId = filter.ActorId;
-        _form.Module = filter.Module;
-        _form.Action = filter.Action;
-        _form.TargetType = filter.TargetType;
-        _form.TargetId = filter.TargetId;
-        _form.Outcome = filter.Outcome ?? string.Empty;
-        _form.CorrelationId = filter.CorrelationId;
-        _form.Ip = filter.Ip is null ? null : Ip?.Trim();
-        _form.Size = size;
+        // Opening a row changes only the entry: the form then keeps text that the admin typed and did not apply.
+        var filterKey = string.Join('\n', From, To, ActorKind, ActorId, Module, ActionName, TargetType, TargetId, Outcome, CorrelationId, Ip);
+        if (filterKey != _filterKey)
+        {
+            // The form keeps the typed text, also a bad one, so the field shows it with its error and Apply does not change its unit (a day stays a day).
+            _form.From = Text(From);
+            _form.To = Text(To);
+            _form.ActorKind = _filter.ActorKind ?? string.Empty;
+            _form.ActorId = Text(ActorId);
+            _form.Module = Text(Module);
+            _form.Action = Text(ActionName);
+            _form.TargetType = Text(TargetType);
+            _form.TargetId = Text(TargetId);
+            _form.Outcome = _filter.Outcome ?? string.Empty;
+            _form.CorrelationId = Text(CorrelationId);
+            _form.Ip = Text(Ip);
+        }
 
-        var request = AdminAuditCursor.Parse(After) is { } after
-            ? new AdminAuditPageRequest(filter, size, after, AdminAuditDirection.Newer)
-            : new AdminAuditPageRequest(filter, size, AdminAuditCursor.Parse(Before));
-        _page = await Reader.ListAsync(request);
-        _detail = _entry is { } id ? await Reader.GetAsync(id) : null;
+        // A new key restarts the table at the newest page; the entry is not part of it.
+        _filterKey = filterKey;
+        await LoadReadableTypesAsync();
+        await LoadDetailAsync();
+    }
+
+    // A target links to the user page only for an admin who may read that user type.
+    private async Task LoadReadableTypesAsync()
+    {
+        _readableTypes = new(StringComparer.Ordinal);
+        if (Services.GetService(typeof(AdminUserTypeCatalog)) is not AdminUserTypeCatalog catalog)
+        {
+            return;
+        }
+
+        foreach (var type in catalog.Types)
+        {
+            if (await Access.HasPermissionAsync(type.Permission(AdminUserVerbs.Read)))
+            {
+                _readableTypes.Add(type.Key);
+            }
+        }
+    }
+
+    private async Task LoadDetailAsync()
+    {
+        _detail = null;
+        _detailFailed = false;
+        if (_entry is not { } id)
+        {
+            return;
+        }
+
+        try
+        {
+            _detail = await Reader.GetAsync(id);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
+        {
+            _detailFailed = true;
+        }
+    }
+
+    private async Task ReloadDetailAsync()
+    {
+        await LoadDetailAsync();
+        StateHasChanged();
+    }
+
+    private async Task<AdminDataPage<AdminAuditListItem>> LoadPageAsync(AdminDataRequest request, CancellationToken token)
+    {
+        var page = await Reader.ListAsync(new AdminAuditPageRequest(_filter, request.PageSize, AdminAuditCursor.Parse(request.Cursor)), token);
+        _range = page.Items.Count == 0
+            ? null
+            : L["AuditPageRange", Format.DateTime(page.Items[^1].OccurredAt), Format.DateTime(page.Items[0].OccurredAt)].Value;
+        _ = InvokeAsync(StateHasChanged);
+        return new AdminDataPage<AdminAuditListItem>
+        {
+            Items = page.Items,
+            HasNext = page.Older is not null,
+            NextCursor = page.Older?.Format(),
+        };
     }
 
     private void Apply()
@@ -342,7 +385,7 @@
             ["outcome"] = Text(_form.Outcome),
             ["correlationId"] = Text(_form.CorrelationId),
             ["ip"] = Text(_form.Ip),
-            ["size"] = _form.Size == 50 ? null : _form.Size,
+            ["size"] = null,
             ["before"] = null,
             ["after"] = null,
             ["entry"] = null,
@@ -350,19 +393,23 @@
         Navigation.NavigateTo(Navigation.GetUriWithQueryParameters(query));
     }
 
-    /// <summary>The current URL with another detail entry or page cursor; the filters stay.</summary>
-    private string Link(long? entry, AdminAuditCursor? before = null, AdminAuditCursor? after = null)
-    {
-        var query = new Dictionary<string, object?>(StringComparer.Ordinal) { ["entry"] = entry };
-        if (before is not null || after is not null)
-        {
-            query["before"] = before?.Format();
-            query["after"] = after?.Format();
-        }
+    /// <summary>The current URL with another detail entry; the filters stay.</summary>
+    private string Link(long? entry) => Navigation.GetUriWithQueryParameters(new Dictionary<string, object?>(StringComparer.Ordinal) { ["entry"] = entry });
 
-        return Navigation.GetUriWithQueryParameters(query);
+    private async Task CopyAsync(string text)
+    {
+        try
+        {
+            await Js.InvokeVoidAsync("navigator.clipboard.writeText", text);
+            Toast.Success(L["IdCopied"]);
+        }
+        catch (Exception ex) when (ex is JSException or InvalidOperationException or TaskCanceledException)
+        {
+            Toast.Warning(L["IdCopyFailed"]);
+        }
     }
 
+    // A typed time is a time of the admin time zone.
     private DateTimeOffset? ParseTime(string? text, string key, bool end)
     {
         if (Text(text) is not { } value)
@@ -372,10 +419,18 @@
 
         foreach (var (format, unit) in TimeFormats)
         {
-            if (DateTime.TryParseExact(value, format, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var time)
+            if (DateTime.TryParseExact(value, format, CultureInfo.InvariantCulture, DateTimeStyles.None, out var time)
                 && (!end || time <= DateTime.MaxValue - unit))
             {
-                return new DateTimeOffset(end ? time + unit : time, TimeSpan.Zero);
+                var local = end ? time + unit : time;
+                try
+                {
+                    return new DateTimeOffset(DateTime.SpecifyKind(local, DateTimeKind.Unspecified), Zone.Zone.GetUtcOffset(local));
+                }
+                catch (ArgumentOutOfRangeException)
+                {
+                    break;
+                }
             }
         }
 
@@ -419,19 +474,83 @@
 
     private static string? Text(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
 
-    private static string Time(DateTimeOffset time) => time.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
-
-    private static string Target(AdminAuditListItem e) => e.TargetId is null ? e.TargetType : e.TargetType + ": " + e.TargetId;
-
-    private RenderFragment StateBadge(string state) =>
-        @<MudChip T="string" Size="Size.Small" Color="@StateColor(state)" Class="@("adminkit-audit-state adminkit-audit-state-" + state)">@L[StateKey(state)]</MudChip>;
-
-    private static Color StateColor(string state) => state switch
+    private RenderFragment TimeCell(AdminAuditListItem e) => __builder =>
     {
-        AdminAuditStates.Succeeded => Color.Success,
-        AdminAuditStates.Failed => Color.Error,
-        AdminAuditStates.Unknown => Color.Warning,
-        _ => Color.Default,
+        var text = Format.DateTime(e.OccurredAt);
+        <MudLink Href="@Link(entry: e.Id)" Class="@("adminkit-audit-link" + (_entry == e.Id ? " adminkit-audit-active" : string.Empty))" aria-current="@(_entry == e.Id ? "true" : null)" aria-label="@L["AuditOpenEntry", text]" title="@e.OccurredAt.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss 'UTC'", CultureInfo.InvariantCulture)" data-id="@e.Id">@text</MudLink>
+    };
+
+    private RenderFragment ActorCell(AdminAuditListItem e) => __builder =>
+    {
+        <span class="adminkit-audit-actor">
+          @if (e.ActorId.Length > 0)
+          {
+            <AdminActorName ActorId="@e.ActorId" Name="@e.ActorName" />
+          }
+          else
+          {
+            @e.ActorName
+          }
+          <span class="adminkit-audit-actor-kind-text">@L[ActorKindKey(e.ActorKind)]</span>
+        </span>
+    };
+
+    private RenderFragment ActionCell(AdminAuditListItem e) => __builder =>
+    {
+        <code class="adminkit-audit-action-key">@e.Action</code>
+    };
+
+    // The target type, a link to the user page when the type is a user type, and the ID as a short ID with a copy button.
+    private RenderFragment Target(AdminAuditListItem e) => __builder =>
+    {
+        <span class="adminkit-audit-target">
+          @if (e.TargetId is not null && UserType(e.TargetType) is { } type && _readableTypes.Contains(type.Key))
+          {
+            <MudLink Href="@(AdminUserTypeCatalog.ModuleId + "/" + type.Key + "/details?id=" + Uri.EscapeDataString(e.TargetId))" Class="adminkit-audit-target-link" title="@L["AuditOpenTarget"]">@e.TargetType</MudLink>
+          }
+          else
+          {
+            @e.TargetType
+          }
+          @if (e.TargetId is not null)
+          {
+            <AdminId Value="@e.TargetId" />
+          }
+        </span>
+    };
+
+    private AdminUserType? UserType(string targetType) => (Services.GetService(typeof(AdminUserTypeCatalog)) as AdminUserTypeCatalog)?.Find(targetType);
+
+    // A changed key of a user profile shows with the label of its field; any other key shows as it is.
+    private string KeyLabel(AdminAuditListItem entry, string key)
+    {
+        if (UserType(entry.TargetType) is { } type && type.Field(key) is { } field && Services.GetService(typeof(AdminUserValues)) is AdminUserValues values)
+        {
+            return values.Label(type, field.Label);
+        }
+
+        return key;
+    }
+
+    private RenderFragment StateBadge(string state) => __builder =>
+    {
+        <span class="@("adminkit-audit-state adminkit-audit-state-" + state)"><AdminStatusChip Text="@L[StateKey(state)]" Tone="@StateTone(state)" Icon="@StateIcon(state)" /></span>
+    };
+
+    private static AdminStatusTone StateTone(string state) => state switch
+    {
+        AdminAuditStates.Succeeded => AdminStatusTone.Success,
+        AdminAuditStates.Failed => AdminStatusTone.Error,
+        AdminAuditStates.Unknown => AdminStatusTone.Warning,
+        _ => AdminStatusTone.Neutral,
+    };
+
+    // Pending and attempted are neutral but have their own icon, so the two do not look alike.
+    private static string? StateIcon(string state) => state switch
+    {
+        AdminAuditStates.Pending => Icons.Material.Filled.HourglassEmpty,
+        AdminAuditStates.Attempted => Icons.Material.Filled.PlayArrow,
+        _ => null,
     };
 
     /// <summary>The resource key of a state.</summary>
@@ -475,7 +594,5 @@
         public string? CorrelationId { get; set; }
 
         public string? Ip { get; set; }
-
-        public int Size { get; set; } = 50;
     }
 }

@@ -13,6 +13,7 @@ public sealed class UserDetailTests : UserShellContext
 {
     private readonly Guid _admin = Guid.NewGuid();
     private bool _popovers;
+    private IRenderedComponent<MudDialogProvider>? _dialogs;
 
     private static readonly AdminUserDetails Ada = new()
     {
@@ -46,13 +47,18 @@ public sealed class UserDetailTests : UserShellContext
         Assert.Equal("Pending: ada.new@example.com", page.Find(".adminkit-user-pending").TextContent.Trim());
         Assert.Equal("Yes", page.Find(".adminkit-user-confirmed").TextContent.Trim());
         Assert.NotNull(page.Find(".adminkit-user-active"));
-        Assert.Contains("2026-02-03 04:05 UTC", page.Find(".adminkit-user-header").TextContent, StringComparison.Ordinal);
+        Assert.Contains("2026-02-03 04:05", page.Find(".adminkit-user-header").TextContent, StringComparison.Ordinal);
+        Assert.DoesNotContain("UTC", page.Find(".adminkit-user-header").TextContent, StringComparison.Ordinal);
+        Assert.Equal("UTC+00:00", page.Find(".adminkit-user-header span[title]").GetAttribute("title"));
+        Assert.Equal("c/1+x", page.Find(".adminkit-user-header .adminkit-id-text").GetAttribute("title"));
+        Assert.All(page.FindAll(".adminkit-user-header th, .adminkit-user-profile th"), th => Assert.Equal("row", th.GetAttribute("scope")));
+        Assert.NotNull(page.Find(".adminkit-user-confirmed .adminkit-status-success svg"));
         Assert.Equal(
-            ["Plan:Pro", "Verified:Yes", "Website:javascript:alert(1)", "Note:old note", "Score:12", "Renews:2026-05-06 07:08 UTC"],
+            ["Plan:Pro", "Verified:Yes", "Website:javascript:alert(1)", "Note:old note", "Score:12", "Renews:2026-05-06 07:08"],
             page.FindAll(".adminkit-user-profile tr").Select(tr => tr.QuerySelector("th")!.TextContent.Trim() + ":" + tr.QuerySelector("td")!.TextContent.Trim()));
         Assert.Empty(page.FindAll(".adminkit-user-profile a"));
         Assert.Equal("OrdersTab customer/c/1+x", page.Find("p.slot").TextContent);
-        Assert.Equal("users/customer", page.Find(".adminkit-user-back").GetAttribute("href"));
+        Assert.Equal("users/customer", page.Find("a[data-user-button=back]").GetAttribute("href"));
     }
 
     [Fact]
@@ -63,10 +69,11 @@ public sealed class UserDetailTests : UserShellContext
         var page = Render("customer", "p-1");
 
         Assert.NotNull(page.Find(".adminkit-user-not-found"));
+        Assert.Equal("users/customer", page.Find(".adminkit-user-not-found a").GetAttribute("href"));
         Assert.Empty(page.FindAll("p.slot"));
         Assert.Empty(page.FindAll(".adminkit-user-header"));
-        Assert.Empty(page.FindAll(".adminkit-user-edit"));
-        Assert.Empty(page.FindAll(".adminkit-user-change-email"));
+        Assert.Empty(page.FindAll("[data-user-button=edit]"));
+        Assert.Empty(page.FindAll("[data-user-button=change-email]"));
     }
 
     [Fact]
@@ -91,7 +98,7 @@ public sealed class UserDetailTests : UserShellContext
 
         Assert.Contains("did not answer in time", page.Find(".adminkit-user-error").TextContent, StringComparison.Ordinal);
         UserService.FindThrows = null;
-        page.Find(".adminkit-user-retry").Click();
+        page.Find(".adminkit-user-error button").Click();
 
         page.WaitForAssertion(() => Assert.Equal("Ada Customer", page.Find("h1").TextContent.Trim()));
         Assert.Equal(2, UserService.Finds.Count);
@@ -102,8 +109,8 @@ public sealed class UserDetailTests : UserShellContext
     {
         var reader = Render("customer", Ada.Id);
 
-        Assert.Empty(reader.FindAll(".adminkit-user-edit"));
-        Assert.Empty(reader.FindAll(".adminkit-user-change-email"));
+        Assert.Empty(reader.FindAll("[data-user-button=edit]"));
+        Assert.Empty(reader.FindAll("[data-user-button=change-email]"));
     }
 
     [Fact]
@@ -113,8 +120,8 @@ public sealed class UserDetailTests : UserShellContext
 
         var editor = Render("customer", Ada.Id);
 
-        Assert.NotNull(editor.Find(".adminkit-user-edit"));
-        Assert.NotNull(editor.Find(".adminkit-user-change-email"));
+        Assert.NotNull(editor.Find("[data-user-button=edit]"));
+        Assert.NotNull(editor.Find("[data-user-button=change-email]"));
     }
 
     [Fact]
@@ -127,8 +134,8 @@ public sealed class UserDetailTests : UserShellContext
 
         Assert.Equal("Pat Partner", page.Find("h1").TextContent.Trim());
         Assert.NotNull(page.Find(".adminkit-user-no-fields"));
-        Assert.Empty(page.FindAll(".adminkit-user-edit"));
-        Assert.Empty(page.FindAll(".adminkit-user-change-email"));
+        Assert.Empty(page.FindAll("[data-user-button=edit]"));
+        Assert.Empty(page.FindAll("[data-user-button=change-email]"));
     }
 
     [Fact]
@@ -136,23 +143,25 @@ public sealed class UserDetailTests : UserShellContext
     {
         SignIn(mfa: false, "users.customer.read", "users.customer.edit");
         var page = Render("customer", Ada.Id);
-        page.Find(".adminkit-user-edit").Click();
+        page.Find("[data-user-button=edit]").Click();
 
         Assert.Equal(["plan", "website", "note", "score", "renews_at"], page.FindAll(".adminkit-user-input").Select(e => Classes(e.ClassName!)));
-        Assert.Contains("Renews (UTC)", page.Find(".adminkit-user-input-renews_at").TextContent, StringComparison.Ordinal);
+        Assert.Contains("Renews (UTC+00:00)", page.Find(".adminkit-user-input-renews_at").TextContent, StringComparison.Ordinal);
         Assert.Equal("2026-05-06T07:08", page.Find(".adminkit-user-input-renews_at input").GetAttribute("value"));
-        Assert.True(page.Find(".adminkit-user-save").HasAttribute("disabled"));
+        Assert.True(page.Find(".adminkit-user-edit-form .adminkit-button-primary").HasAttribute("disabled"));
+        Assert.Equal("No changes yet.", page.Find(".adminkit-form-actions-reason").TextContent.Trim());
 
         page.Find(".adminkit-user-input-score input").Input(" 42 ");
         await page.InvokeAsync(() => Select(page, "plan").ValueChanged.InvokeAsync("free"));
         page.Find(".adminkit-user-edit-reason input").Input("ticket 9");
-        page.Find(".adminkit-user-save").Click();
+        Save(page);
 
         var (user, changes, reason) = Assert.Single(UserService.ProfileChanges);
         Assert.Same(Ada, user);
         Assert.Equal(new Dictionary<string, object?> { ["plan"] = "free", ["score"] = 42L }, changes);
         Assert.Equal("ticket 9", reason);
-        page.WaitForAssertion(() => Assert.Equal("The profile is saved.", page.Find(".adminkit-user-message").TextContent.Trim()));
+        page.WaitForAssertion(() => Assert.Contains(Services.GetRequiredService<ISnackbar>().ShownSnackbars, x => x.Message == "The profile is saved."));
+        Assert.Empty(page.FindAll(".adminkit-user-message"));
         Assert.Empty(page.FindAll(".adminkit-user-edit-form"));
         Assert.Equal(2, UserService.Finds.Count);
     }
@@ -162,13 +171,13 @@ public sealed class UserDetailTests : UserShellContext
     {
         SignIn(mfa: false, "users.customer.read", "users.customer.edit");
         var page = Render("customer", Ada.Id);
-        page.Find(".adminkit-user-edit").Click();
+        page.Find("[data-user-button=edit]").Click();
 
         page.Find(".adminkit-user-input-score input").Input("101");
         page.Find(".adminkit-user-input-note input").Input("Has Capitals");
         page.Find(".adminkit-user-input-website input").Input("javascript:alert(2)");
         await page.InvokeAsync(() => Select(page, "plan").ValueChanged.InvokeAsync(string.Empty));
-        page.Find(".adminkit-user-save").Click();
+        Save(page);
 
         Assert.Empty(UserService.ProfileChanges);
         var errors = page.FindAll(".mud-input-helper-text").Select(e => e.TextContent.Trim()).Where(t => t.Length > 0).ToList();
@@ -179,7 +188,7 @@ public sealed class UserDetailTests : UserShellContext
 
         page.Find(".adminkit-user-input-score input").Input("1.5");
         page.Find(".adminkit-user-input-note input").Input(new string('a', 21));
-        page.Find(".adminkit-user-save").Click();
+        Save(page);
         errors = page.FindAll(".mud-input-helper-text").Select(e => e.TextContent.Trim()).ToList();
         Assert.Contains("The value is not valid.", errors);
         Assert.Contains("Use at most 20 characters.", errors);
@@ -192,10 +201,10 @@ public sealed class UserDetailTests : UserShellContext
         SignIn(mfa: false, "users.customer.read", "users.customer.edit");
         UserService.WriteResult = AdminUserResult.Invalid(new Dictionary<string, string> { ["note"] = "Taken by another user", ["other"] = "Not shown" }, "Fix the note");
         var page = Render("customer", Ada.Id);
-        page.Find(".adminkit-user-edit").Click();
+        page.Find("[data-user-button=edit]").Click();
 
         page.Find(".adminkit-user-input-note input").Input("new note");
-        page.Find(".adminkit-user-save").Click();
+        Save(page);
 
         page.WaitForAssertion(() => Assert.Equal("Fix the note", page.Find(".adminkit-user-message").TextContent.Trim()));
         Assert.Contains("Taken by another user", page.Find(".adminkit-user-input-note").ParentElement!.TextContent, StringComparison.Ordinal);
@@ -229,12 +238,12 @@ public sealed class UserDetailTests : UserShellContext
         }
 
         var page = Render("customer", Ada.Id);
-        page.Find(".adminkit-user-edit").Click();
+        page.Find("[data-user-button=edit]").Click();
         page.Find(".adminkit-user-input-score input").Input("5");
-        page.Find(".adminkit-user-save").Click();
+        Save(page);
 
         page.WaitForAssertion(() => Assert.StartsWith(text, page.Find(".adminkit-user-message").TextContent.Trim(), StringComparison.Ordinal));
-        Assert.Equal(reload, page.FindAll(".adminkit-user-reload").Count == 1);
+        Assert.Equal(reload, page.FindAll("[data-user-button=reload]").Count == 1);
     }
 
     [Fact]
@@ -242,28 +251,111 @@ public sealed class UserDetailTests : UserShellContext
     {
         SignIn(mfa: true, "users.customer.read", "users.customer.change_email");
         var page = Render("customer", Ada.Id);
-        page.Find(".adminkit-user-change-email").Click();
+        page.Find("[data-user-button=change-email]").Click();
 
-        Assert.Contains("The email changes after the user confirms it.", page.Find(".adminkit-user-email-text").TextContent, StringComparison.Ordinal);
+        Assert.Contains("The email changes after the user confirms it.", page.Find(".adminkit-form-section-help").TextContent, StringComparison.Ordinal);
         Assert.Equal("The current address is not told about this change.", page.Find(".adminkit-user-email-old").TextContent.Trim());
 
         page.Find(".adminkit-user-new-email input").Input("ADA@example.com");
-        page.Find(".adminkit-user-email-run").Click();
+        EmailRun(page);
         Assert.Contains("The new email is the current email.", page.Markup, StringComparison.Ordinal);
         Assert.Contains("Enter a reason.", page.Markup, StringComparison.Ordinal);
 
         page.Find(".adminkit-user-new-email input").Input("not an email");
         page.Find(".adminkit-user-email-reason input").Input("ticket 3");
-        page.Find(".adminkit-user-email-run").Click();
+        EmailRun(page);
         Assert.Contains("Enter a valid email address.", page.Markup, StringComparison.Ordinal);
         Assert.Empty(UserService.EmailChanges);
 
         page.Find(".adminkit-user-new-email input").Input("  ada.2@example.com ");
-        page.Find(".adminkit-user-email-run").Click();
+        EmailRun(page);
 
         Assert.Equal(("ada.2@example.com", "ticket 3"), (UserService.EmailChanges.Single().NewEmail, UserService.EmailChanges.Single().Reason));
-        page.WaitForAssertion(() => Assert.Equal("The confirmation message is sent. The email changes after the user confirms it.", page.Find(".adminkit-user-message").TextContent.Trim()));
+        page.WaitForAssertion(() => Assert.Contains(Services.GetRequiredService<ISnackbar>().ShownSnackbars, x => x.Message == "The confirmation message is sent. The email changes after the user confirms it."));
         Assert.Empty(page.FindAll(".adminkit-user-email-form"));
+    }
+
+    [Fact]
+    public async Task The_save_asks_first_with_the_changed_fields_and_a_cancel_sends_nothing()
+    {
+        SignIn(mfa: false, "users.customer.read", "users.customer.edit");
+        var page = Render("customer", Ada.Id);
+        page.Find("[data-user-button=edit]").Click();
+        page.Find(".adminkit-user-input-score input").Input("42");
+        await page.InvokeAsync(() => Select(page, "plan").ValueChanged.InvokeAsync("free"));
+
+        page.Find(".adminkit-user-edit-form .adminkit-button-primary").Click();
+
+        Assert.Equal("These fields change: Plan, Score.", _dialogs!.Find(".adminkit-confirm-message").TextContent.Trim());
+        _dialogs!.Find(".adminkit-button-quiet").Click();
+        Assert.Empty(UserService.ProfileChanges);
+        Assert.NotNull(page.Find(".adminkit-user-edit-form"));
+    }
+
+    [Fact]
+    public void The_email_change_asks_first_with_the_old_and_the_new_address_and_a_cancel_sends_nothing()
+    {
+        SignIn(mfa: true, "users.customer.read", "users.customer.change_email");
+        var page = Render("customer", Ada.Id);
+        page.Find("[data-user-button=change-email]").Click();
+        page.Find(".adminkit-user-new-email input").Input("ada.2@example.com");
+        page.Find(".adminkit-user-email-reason input").Input("ticket 3");
+
+        page.Find(".adminkit-user-email-form .adminkit-button-primary").Click();
+
+        var text = _dialogs!.Find(".adminkit-confirm-message").TextContent;
+        Assert.Contains("ada@example.com", text, StringComparison.Ordinal);
+        Assert.Contains("ada.2@example.com", text, StringComparison.Ordinal);
+        _dialogs!.Find(".adminkit-button-quiet").Click();
+        Assert.Empty(UserService.EmailChanges);
+    }
+
+    [Fact]
+    public void Leaving_with_unsaved_changes_asks_first_and_a_cancel_stays_on_the_page()
+    {
+        SignIn(mfa: false, "users.customer.read", "users.customer.edit");
+        var page = Render("customer", Ada.Id);
+        var navigation = Services.GetRequiredService<NavigationManager>();
+        var here = navigation.Uri;
+        page.Find("[data-user-button=edit]").Click();
+
+        page.Find(".adminkit-user-input-score input").Input("42");
+        navigation.NavigateTo("users/customer");
+
+        Assert.Equal("The changes of the profile are not saved. If you leave, they are lost.", _dialogs!.Find(".adminkit-confirm-message").TextContent.Trim());
+        _dialogs!.Find(".adminkit-button-quiet").Click();
+        Assert.Equal(here, navigation.Uri);
+    }
+
+    [Fact]
+    public void Leaving_with_a_typed_new_email_asks_first()
+    {
+        SignIn(mfa: true, "users.customer.read", "users.customer.change_email");
+        var page = Render("customer", Ada.Id);
+        var navigation = Services.GetRequiredService<NavigationManager>();
+        var here = navigation.Uri;
+        page.Find("[data-user-button=change-email]").Click();
+
+        // An open form with no text does not ask; a typed address does.
+        navigation.NavigateTo("users/customer");
+        Assert.Empty(_dialogs!.FindAll(".adminkit-confirm-message"));
+        navigation.NavigateTo(here);
+        page = Render("customer", Ada.Id);
+        page.Find("[data-user-button=change-email]").Click();
+        page.Find(".adminkit-user-new-email input").Input("ada.2@example.com");
+        navigation.NavigateTo("users/customer");
+
+        Assert.Equal("The changes of the profile are not saved. If you leave, they are lost.", _dialogs!.Find(".adminkit-confirm-message").TextContent.Trim());
+    }
+
+    [Fact]
+    public void A_user_who_never_signed_in_shows_never()
+    {
+        UserService.Find = (_, _) => new AdminUserDetails { Id = "c-9", DisplayName = "New", Email = "new@example.com" };
+
+        var page = Render("customer", "c-9");
+
+        Assert.Equal("Never", page.FindAll(".adminkit-user-header tr").Single(tr => tr.QuerySelector("th")!.TextContent.Trim() == "Last sign-in").QuerySelector("td")!.TextContent.Trim());
     }
 
     [Fact]
@@ -273,12 +365,12 @@ public sealed class UserDetailTests : UserShellContext
         UserService.WriteThrows = new AdminForbiddenException("users.customer.change_email", AdminForbiddenReason.MfaRequired);
         var page = Render("customer", Ada.Id);
 
-        page.Find(".adminkit-user-change-email").Click();
+        page.Find("[data-user-button=change-email]").Click();
         page.Find(".adminkit-user-new-email input").Input("ada.2@example.com");
         page.Find(".adminkit-user-email-reason input").Input("ticket 3");
 
         // Not caught by the page: the layout's error boundary sends the browser to the step-up page.
-        var ex = Assert.Throws<AdminForbiddenException>(() => page.Find(".adminkit-user-email-run").Click());
+        var ex = Assert.Throws<AdminForbiddenException>(() => EmailRun(page));
         Assert.Equal(AdminForbiddenReason.MfaRequired, ex.Reason);
     }
 
@@ -296,10 +388,32 @@ public sealed class UserDetailTests : UserShellContext
         if (!_popovers)
         {
             Render<MudPopoverProvider>();
+            _dialogs = Render<MudDialogProvider>();
             _popovers = true;
         }
 
         return Render<UserDetail>(p => p.Add(c => c.Type, type));
+    }
+
+    // The save and the email change ask first: the click opens the confirm dialog and this confirms it.
+    private void Save(IRenderedComponent<UserDetail> page)
+    {
+        page.Find(".adminkit-user-edit-form .adminkit-button-primary").Click();
+        ConfirmIfAsked();
+    }
+
+    private void EmailRun(IRenderedComponent<UserDetail> page)
+    {
+        page.Find(".adminkit-user-email-form .adminkit-button-primary").Click();
+        ConfirmIfAsked();
+    }
+
+    private void ConfirmIfAsked()
+    {
+        if (_dialogs!.FindAll(".adminkit-confirm-message").Count > 0)
+        {
+            _dialogs!.Find(".adminkit-button-primary").Click();
+        }
     }
 
     private static MudSelect<string> Select(IRenderedComponent<UserDetail> page, string field) =>

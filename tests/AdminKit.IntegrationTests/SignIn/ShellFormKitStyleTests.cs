@@ -13,6 +13,8 @@ namespace AdminKit.IntegrationTests.SignIn;
 /// its reason with aria-describedby, the zone opens the file dialog with Enter and Space and shows a focus ring,
 /// the sticky bar stays in view and under the drawer, and a selection reaches the page.
 /// </summary>
+// One at a time: the two heaviest browser tests starve each other of CPU on a small runner and time out.
+[Collection("browser-kit")]
 public sealed class ShellFormKitStyleTests(PostgresFixture postgres) : IClassFixture<PostgresFixture>
 {
     private static readonly Lazy<int> Install = new(() => Microsoft.Playwright.Program.Main(["install", "chromium"]));
@@ -120,16 +122,19 @@ public sealed class ShellFormKitStyleTests(PostgresFixture postgres) : IClassFix
     private static async Task CheckKeyboardAsync(IPage page, List<string> problems, string where)
     {
         var input = page.Locator(".adminkit-dropzone-input").Nth(1);
+        await input.WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Attached });
+        await page.Locator(".adminkit-dropzone").Nth(1).ScrollIntoViewIfNeededAsync();
         foreach (var key in new[] { "Enter", "Space" })
         {
             await input.FocusAsync();
+            await page.WaitForFunctionAsync("() => document.activeElement && document.activeElement.classList.contains('adminkit-dropzone-input')");
             var ring = await page.Locator(".adminkit-dropzone").Nth(1).EvaluateAsync<string>("el => { const s = getComputedStyle(el); return s.outlineStyle + ' ' + s.outlineWidth; }");
             if (ring.StartsWith("none", StringComparison.Ordinal) || ring.EndsWith(" 0px", StringComparison.Ordinal))
             {
                 problems.Add($"{where}: the focused drop zone has no focus ring ({ring})");
             }
 
-            var chooser = await page.RunAndWaitForFileChooserAsync(() => page.Keyboard.PressAsync(key), new PageRunAndWaitForFileChooserOptions { Timeout = 5000 });
+            var chooser = await page.RunAndWaitForFileChooserAsync(() => page.Keyboard.PressAsync(key), new PageRunAndWaitForFileChooserOptions { Timeout = 20000 });
             if (!chooser.IsMultiple)
             {
                 problems.Add($"{where}: {key} opened a single-file dialog for the multiple input");
