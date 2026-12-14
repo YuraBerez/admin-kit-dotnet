@@ -1,4 +1,6 @@
 #nullable enable
+*REMOVED*AdminKit.IAdminWidgetAvailability.IsAvailable(System.IServiceProvider! services) -> bool
+AdminKit.IAdminWidgetAvailability.IsAvailableAsync(System.IServiceProvider! services, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<bool>
 AdminKit.AdminEntityField<TEntity, TValue>.NoReference() -> AdminKit.AdminEntityField<TEntity!, TValue>!
 AdminKit.Components.AdminEntityLink
 AdminKit.Components.AdminEntityLink.AdminEntityLink() -> void

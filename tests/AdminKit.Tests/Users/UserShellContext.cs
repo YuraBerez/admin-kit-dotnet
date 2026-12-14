@@ -126,7 +126,8 @@ public abstract class UserShellContext : ShellTestContext
     /// <summary>Uses a module catalog with the built-in actions of the user types (customer: block, unblock, reset password; partner: none).</summary>
     internal AdminModuleCatalog UseUserActions()
     {
-        var set = new AdminModuleSet(new ServiceCollection());
+        var registered = new ServiceCollection();
+        var set = new AdminModuleSet(registered);
         foreach (var module in AdminBuiltInModules.Create())
         {
             set.Add(module, isBuiltIn: true);
@@ -140,6 +141,12 @@ public abstract class UserShellContext : ShellTestContext
         var catalog = AdminModuleCatalog.Build(set.Freeze(), null);
         Assert.Empty(catalog.Errors);
         Services.AddSingleton(catalog);
+        // The availability checks of the user widgets, as the real registration adds them.
+        foreach (var check in registered.Where(d => d.ImplementationInstance is AdminUserStatsAvailability))
+        {
+            Services.Add(check);
+        }
+
         return catalog;
     }
 

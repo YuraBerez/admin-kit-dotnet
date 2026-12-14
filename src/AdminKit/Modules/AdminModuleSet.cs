@@ -126,6 +126,9 @@ internal sealed class AdminModuleSet(IServiceCollection services)
                     $"{type.Key}.{kind}",
                     width,
                     new AdminUserStatsWidget(type, kind, needs)));
+                // A user widget needs the stats parts of its store: no part, no widget.
+                services.AddSingleton<IAdminWidgetAvailability>(
+                    new Users.AdminUserStatsAvailability($"{users.Id}.{type.Key}.{kind}", new AdminUserStatsWidget(type, kind, needs)));
             }
         }
 

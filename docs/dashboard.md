@@ -125,9 +125,18 @@ o.Dashboard.Widget("system.health", w => { w.Width = AdminWidgetWidth.Full; w.Or
 
 A module registers an `IAdminWidgetAvailability` (a singleton) to hide one of its widgets when the host
 cannot supply the data, for example when a service that the widget needs is not registered. The dashboard
-asks it after the permission check, each time it builds the list of widgets, so it must be fast and must
-not read a database. It gets one scope for the whole load, so a scoped service is built once. A check that
-throws hides the widget and the dashboard logs the error. `system.health` uses the same mechanism:
+asks it after the permission check, each time it builds the list of widgets. The check is async and gets a
+`CancellationToken`, so it may await a store. It gets one scope for the whole load, so a scoped service is
+built once. The checks run one after the other, because one scope is not safe for parallel use.
+
+- **Time limit.** Each check has 2 seconds. When the limit ends, the dashboard cancels the token, stops
+  waiting for the check (also when the check ignores the token), hides the widget and logs an error with the
+  widget ID. A check must honor its token. A check that ignores it keeps running in the background until it ends.
+- **Failure.** A check that throws hides the widget and the dashboard logs the error with the widget ID. The
+  other widgets still show.
+- **Page closed.** When the admin leaves the page, the token is canceled and the load ends. This is not logged.
+
+`system.health` and the user widgets use the same mechanism:
 
 ```csharp
 builder.Services.AddSingleton<IAdminWidgetAvailability>(new MyAvailability("orders.open-orders"));
@@ -135,11 +144,16 @@ builder.Services.AddSingleton<IAdminWidgetAvailability>(new MyAvailability("orde
 internal sealed class MyAvailability(string widgetId) : IAdminWidgetAvailability
 {
     public string WidgetId => widgetId;                                     // <module id>.<key>
-    public bool IsAvailable(IServiceProvider services) => services.GetService<OrderService>() is not null;
+    public ValueTask<bool> IsAvailableAsync(IServiceProvider services, CancellationToken cancellationToken) =>
+        ValueTask.FromResult(services.GetService<OrderService>() is not null);
 }
 ```
 
-A widget with no availability is always shown. AdminKit registers one for `system.health` (hidden without `HealthCheckService`). A hidden widget is not created.
+**Migrate from 0.6.0.** The interface had `bool IsAvailable(IServiceProvider services)`. Replace it with
+`public ValueTask<bool> IsAvailableAsync(IServiceProvider services, CancellationToken cancellationToken) => ValueTask.FromResult(<the same expression>);`.
+The registration does not change.
+
+A widget with no availability is always shown. AdminKit registers one for `system.health` (hidden without `HealthCheckService`) and one for each user widget (hidden when the store lacks a stats part). A hidden widget is not created.
 
 ### User widgets
 
