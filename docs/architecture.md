@@ -1076,8 +1076,12 @@ public sealed class AdminKitBuilder   // returned by AddAdminKit
 - **Reserved IDs.** A host module cannot use these as its module ID or menu group ID: the
   built-in module IDs (`roles`, `admins`, `settings`, `audit`, `users`), the core group `admin`,
   the audit prefixes `auth` and `setup`, and the first route segment of every `AdminKit` page that
-  the ID rule can match (`login`, `logout`, `invite`, `profile`, `dashboard`). A unit test
-  compares the list with the `AdminKit` routes.
+  the ID rule can match (`login`, `logout`, `invite`, `profile`, `dashboard`), and the module IDs of the optional packages
+  (`files`, `flags`, `billing`). A package module is exempt when the assembly of its type is that
+  package (simple name and public key token); a host cannot set this. A unit test
+  compares the list with the `AdminKit` routes. The prefix `adminkit` (`adminkit` or
+  `adminkit_*`) is reserved for built-in modules of later versions. The list is fixed in 1.0.0
+  (ADR-0020); see [modules.md](modules.md#reserved-ids).
 - **No overrides.** A module cannot replace a definition of another module: the same route,
   permission or group ID is a start error, never "last wins". A module may use a permission or a
   menu group of another registered module by name.
@@ -1123,7 +1127,7 @@ each line, together with the permission and page errors:
 | V1 | Module ID matches `^[a-z][a-z0-9_]*$`, at most 50 characters |
 | V2 | Module IDs are unique (also the same type twice) |
 | V3 | `DisplayName` is not empty |
-| V4 | A host module ID or menu group ID is not a reserved ID |
+| V4 | A host module ID or menu group ID is not a reserved ID or in the prefix `adminkit` |
 | V5 | `AddPages` is not called with the `AdminKit` assembly or the host application assembly |
 | V6 | A page assembly is added once |
 | V7 | A page assembly has a routable component |
