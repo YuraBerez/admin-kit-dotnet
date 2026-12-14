@@ -6,6 +6,10 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- CI and `scripts/check.sh` check the merged line coverage (`scripts/check-coverage.sh`): at least 90 %, and not more than 0.5 pp under `.quality/coverage-baseline`.
+
 ## [0.6.0] - 2026-12-14
 
 This release adds the dashboard widget platform, the built-in user, health and subscription widgets, the

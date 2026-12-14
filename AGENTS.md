@@ -86,6 +86,7 @@ docs/                            architecture, ADRs (docs/adr/)
 scripts/check.sh                 the full local gate
 scripts/add-migration.sh         adds a migration for each database provider
 scripts/check-content.sh         forbidden-content check used by CI
+scripts/check-coverage.sh       coverage gate: minimum and baseline (.quality/coverage-baseline)
 scripts/test-retry.sh            runs dotnet test, re-runs failed tests once (flaky-test policy)
 docker-compose.yml               local PostgreSQL for the sample host
 ```
@@ -100,7 +101,7 @@ metadata, XML docs and the public API analyzers.
 
 `.github/workflows/ci.yml` runs on GitHub-hosted Linux runners: `lint` (build with warnings as
 errors, `dotnet format`, pack with package validation), `test` (unit and integration tests with
-coverage), `content-check` and `security` (gitleaks secret scan and vulnerable NuGet packages).
+coverage; a minimum of 90 % and a 0.5 pp regression check against `.quality/coverage-baseline`, see [CONTRIBUTING](CONTRIBUTING.md#coverage)), `content-check` and `security` (gitleaks secret scan and vulnerable NuGet packages).
 All four are required on `main`. Tests run through `scripts/test-retry.sh`: a failed test is re-run once, and a test that passes on the re-run is reported as flaky (job summary), not failed ([CONTRIBUTING](CONTRIBUTING.md#flaky-tests)). A `v*` tag runs `release.yml`, which publishes to NuGet; only a
 maintainer tags. All actions are pinned to a commit SHA.
 
