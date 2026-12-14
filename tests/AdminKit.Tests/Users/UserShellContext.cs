@@ -16,11 +16,19 @@ internal sealed class FakeUserService : IAdminUserService
 
     public Func<AdminUserType, AdminUserQuery, AdminUserList> List { get; set; } = (_, _) => new AdminUserList { Items = [], TotalCount = 0 };
 
+    /// <summary>When set, a search waits for it (a slow store); it gets the cancellation token and does not honor it.</summary>
+    public Func<AdminUserQuery, Task<AdminUserList>>? ListAsync { get; set; }
+
     public Exception? Throw { get; set; }
 
     public Task<AdminUserList> SearchAsync(AdminUserType type, AdminUserQuery query, CancellationToken cancellationToken = default)
     {
         Searches.Add((type.Key, query));
+        if (ListAsync is { } slow)
+        {
+            return slow(query);
+        }
+
         return Throw is { } exception ? Task.FromException<AdminUserList>(exception) : Task.FromResult(List(type, query));
     }
 

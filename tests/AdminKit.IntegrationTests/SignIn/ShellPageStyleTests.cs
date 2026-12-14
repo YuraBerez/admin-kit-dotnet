@@ -127,7 +127,7 @@ public sealed class ShellPageStyleTests(PostgresFixture postgres) : IClassFixtur
         await CheckAsync(page, "role-editor");
         await OpenAsync(page, origin, "audit", ".adminkit-audit-filters");
         await CheckAsync(page, "audit");
-        await OpenAsync(page, origin, "users/customer", ".adminkit-users");
+        await OpenAsync(page, origin, "users/customer", "[data-users=list] tbody tr");
         await CheckAsync(page, "users");
         await page.ClickAsync(".adminkit-user-link");
         await page.Locator(".adminkit-user-header").First.WaitForAsync();

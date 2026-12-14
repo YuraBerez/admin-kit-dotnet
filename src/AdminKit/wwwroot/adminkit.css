@@ -1519,3 +1519,145 @@
 .adminkit-actor {
   overflow-wrap: anywhere;
 }
+
+/* Users and audit log pages on the data kit. Logical properties only. */
+.adminkit-datatable-box {
+  overflow-x: auto;
+}
+
+.adminkit-users-active-filters,
+.adminkit-users-bulk {
+  margin-block: var(--adminkit-space-3);
+}
+
+.adminkit-users-selected,
+.adminkit-users-filter-count,
+.adminkit-audit-range {
+  margin: 0;
+  color: var(--mud-palette-text-secondary);
+  font-size: 0.875rem;
+}
+
+.adminkit-user-email,
+.adminkit-user-pending,
+.adminkit-user-url,
+.adminkit-user-link {
+  overflow-wrap: anywhere;
+}
+
+.adminkit-user-pending {
+  display: block;
+  color: var(--mud-palette-text-secondary);
+}
+
+.adminkit-user-header th {
+  inline-size: 10rem;
+  text-align: start;
+}
+
+/* The row actions and their confirm form wrap in a narrow cell. */
+.adminkit-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--adminkit-space-2);
+  align-items: flex-start;
+  white-space: normal;
+}
+
+.adminkit-actions .adminkit-action,
+.adminkit-actions .adminkit-action-run,
+.adminkit-actions .adminkit-action-cancel {
+  margin: 0;
+}
+
+.adminkit-actions .adminkit-action-confirm,
+.adminkit-actions .adminkit-action-result {
+  flex: 1 1 100%;
+  text-align: start;
+}
+
+.adminkit-user-edit-form,
+.adminkit-user-email-form {
+  inline-size: 100%;
+  max-inline-size: 40rem;
+}
+
+/* Audit log. */
+.adminkit-audit-more > summary {
+  cursor: pointer;
+  padding-block: var(--adminkit-space-2);
+  font-weight: 600;
+}
+
+.adminkit-audit-more > summary:focus-visible {
+  outline: 2px solid var(--mud-palette-primary);
+  outline-offset: 2px;
+}
+
+.adminkit-audit-detail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--adminkit-space-3);
+  margin-block: var(--adminkit-space-4);
+}
+
+.adminkit-audit-detail:focus-visible {
+  outline: 2px solid var(--mud-palette-primary);
+  outline-offset: 2px;
+}
+
+.adminkit-audit-detail-head,
+.adminkit-audit-json-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--adminkit-space-2);
+}
+
+.adminkit-audit-subtitle {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.adminkit-audit-json {
+  margin: 0;
+  max-block-size: 20rem;
+  overflow: auto;
+  padding: var(--adminkit-space-2);
+  border: 1px solid var(--mud-palette-lines-default);
+  border-radius: 4px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.8125rem;
+}
+
+.adminkit-audit-reason,
+.adminkit-audit-target,
+.adminkit-audit-actor,
+.adminkit-audit-fields td {
+  overflow-wrap: anywhere;
+}
+
+.adminkit-audit-actor-kind-text {
+  color: var(--mud-palette-text-secondary);
+  font-size: 0.8125rem;
+}
+
+.adminkit-audit-action-key {
+  overflow-wrap: anywhere;
+}
+
+.adminkit-audit-active {
+  font-weight: 700;
+  text-decoration: underline;
+}
+
+.adminkit-audit-changed-key {
+  padding: 0 var(--adminkit-space-2);
+  border: 1px solid var(--mud-palette-lines-default);
+  border-radius: 4px;
+  font-size: 0.8125rem;
+}

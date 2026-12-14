@@ -21,13 +21,14 @@ public sealed class UserListTests : UserShellContext
         var page = Render("customer");
 
         Assert.Equal("Customers", page.Find("h1").TextContent.Trim());
-        Assert.Equal(["Display name", "Email", "Status", "Created", "Plan", "Verified", "Website"], page.FindAll(".adminkit-users thead th").Select(th => th.TextContent.Trim()));
-        Assert.Equal(["Pro", "Yes"], page.FindAll("tr.adminkit-user-row")[0].QuerySelectorAll("td[data-field]").Take(2).Select(td => td.TextContent.Trim()));
-        Assert.Equal(2, page.FindAll("tr.adminkit-user-row").Count);
+        Assert.Equal(["Display name", "Email", "Status", "Created", "Plan", "Verified", "Website"], page.FindAll("[data-users=list] thead th").Select(th => HeaderText(th.TextContent)));
+        Assert.Equal(["Pro", "Yes"], page.FindAll("[data-users=list] tbody tr")[0].QuerySelectorAll("td").Skip(3).Take(2).Select(td => td.TextContent.Trim()));
+        Assert.Equal(2, page.FindAll("[data-users=list] tbody tr").Count);
+        Assert.Equal("th", page.FindAll("[data-users=list] tbody tr")[0].Children[0].LocalName);
     }
 
     [Fact]
-    public void The_query_string_gives_the_status_the_boolean_and_choice_filters_the_sort_and_the_page()
+    public void The_query_string_gives_the_status_and_the_boolean_and_choice_filters_and_the_table_gives_the_rest()
     {
         Navigation.NavigateTo("users/customer?status=blocked&f.plan=pro&f.verified=false&sort=plan&dir=desc&page=3&size=50");
 
@@ -37,39 +38,37 @@ public sealed class UserListTests : UserShellContext
         Assert.True(query.Blocked);
         Assert.Equal("pro", query.Filters["plan"]);
         Assert.Equal(false, query.Filters["verified"]);
-        Assert.Equal("plan", query.SortBy);
-        Assert.True(query.SortDescending);
-        Assert.Equal(2, query.PageIndex);
-        Assert.Equal(50, query.PageSize);
-        Assert.Null(query.Search);
-    }
 
-    [Fact]
-    public void Query_string_values_that_do_not_fit_the_type_are_ignored_and_text_filters_never_come_from_the_url()
-    {
-        Navigation.NavigateTo("users/customer?status=gone&f.plan=gold&f.note=ada&f.website=x&f.verified=1&sort=website&dir=desc&page=-2&size=7&search=ada");
-
-        Render("customer");
-
-        var query = LastQuery;
-        Assert.Null(query.Blocked);
-        Assert.Empty(query.Filters);
+        // The sort, the page and the page size belong to the table (ADR-0018), not to the URL.
         Assert.Null(query.SortBy);
-        Assert.False(query.SortDescending);
         Assert.Equal(0, query.PageIndex);
         Assert.Equal(25, query.PageSize);
         Assert.Null(query.Search);
     }
 
     [Fact]
+    public void Query_string_values_that_do_not_fit_the_type_are_ignored_and_text_filters_never_come_from_the_url()
+    {
+        Navigation.NavigateTo("users/customer?status=gone&f.plan=gold&f.note=ada&f.website=x&f.verified=1&search=ada");
+
+        Render("customer");
+
+        var query = LastQuery;
+        Assert.Null(query.Blocked);
+        Assert.Empty(query.Filters);
+        Assert.Null(query.Search);
+    }
+
+    [Fact]
     public void The_search_waits_for_the_debounce_goes_to_the_store_trimmed_and_never_into_the_url()
     {
-        Navigation.NavigateTo("users/customer?status=active&page=2");
+        Navigation.NavigateTo("users/customer?status=active");
         var page = Render("customer");
+        var searches = UserService.Searches.Count;
 
         page.Find(".adminkit-users-search input").Input("  ada@example.com ");
         Time.Advance(TimeSpan.FromMilliseconds(299));
-        Assert.Single(UserService.Searches);
+        Assert.Equal(searches, UserService.Searches.Count);
 
         Time.Advance(TimeSpan.FromMilliseconds(1));
         page.WaitForAssertion(() => Assert.Equal("ada@example.com", LastQuery.Search));
@@ -77,6 +76,15 @@ public sealed class UserListTests : UserShellContext
         Assert.False(LastQuery.Blocked);
         Assert.Equal("http://localhost/users/customer?status=active", Navigation.Uri);
         Assert.DoesNotContain("ada", Navigation.Uri, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void The_search_has_an_icon_and_says_what_it_searches()
+    {
+        var page = Render("customer");
+
+        Assert.Equal("Searches the name and the email", page.Find(".adminkit-users-search .mud-input-helper-text").TextContent.Trim());
+        Assert.NotEmpty(page.FindAll(".adminkit-users-search svg"));
     }
 
     [Fact]
@@ -92,92 +100,123 @@ public sealed class UserListTests : UserShellContext
     }
 
     [Fact]
-    public async Task A_choice_filter_and_the_status_go_into_the_url_and_reset_the_page()
+    public async Task A_choice_filter_and_the_status_go_into_the_url_and_start_again_on_the_first_page()
     {
-        Navigation.NavigateTo("users/customer?page=4");
         var page = Render("customer");
 
         await page.InvokeAsync(() => Select(page, "adminkit-users-filter").ValueChanged.InvokeAsync("pro"));
         await page.InvokeAsync(() => Select(page, "adminkit-users-status").ValueChanged.InvokeAsync("blocked"));
 
         Assert.Equal("http://localhost/users/customer?status=blocked&f.plan=pro", Navigation.Uri);
-        Assert.Equal("pro", LastQuery.Filters["plan"]);
-        Assert.True(LastQuery.Blocked);
-        Assert.Equal(0, LastQuery.PageIndex);
+        page.WaitForAssertion(() =>
+        {
+            Assert.Equal("pro", LastQuery.Filters["plan"]);
+            Assert.True(LastQuery.Blocked);
+            Assert.Equal(0, LastQuery.PageIndex);
+        });
     }
 
     [Fact]
-    public void A_click_on_a_sortable_column_sorts_and_a_second_click_reverses()
+    public void The_filter_count_and_clear_filters_show_only_with_a_filter_and_clear_resets_everything()
+    {
+        Navigation.NavigateTo("users/customer?status=blocked&f.plan=pro");
+        var page = Render("customer");
+        page.Find(".adminkit-users-search input").Input("ada");
+        Time.Advance(TimeSpan.FromMilliseconds(300));
+
+        page.WaitForAssertion(() => Assert.Equal("Active filters: 3", page.Find(".adminkit-users-filter-count").TextContent.Trim()));
+
+        // MudButton runs the click handler after Click returns (the first click is not lost): wait for the URL, no second click.
+        page.Find("[data-users-clear]").Click();
+        page.WaitForAssertion(() => Assert.Equal("http://localhost/users/customer", Navigation.Uri));
+        page.WaitForAssertion(() =>
+        {
+            Assert.Null(LastQuery.Search);
+            Assert.Null(LastQuery.Blocked);
+            Assert.Empty(LastQuery.Filters);
+        });
+        Assert.Empty(page.FindAll(".adminkit-users-active-filters"));
+    }
+
+    [Fact]
+    public void A_click_on_a_sortable_header_sorts_a_second_click_reverses_and_a_third_clears()
     {
         UserService.List = (_, _) => Page(1);
         var page = Render("customer");
 
-        page.Find(".adminkit-users-sort[data-sort=created_at]").Click();
-        Assert.Equal("http://localhost/users/customer?sort=created_at", Navigation.Uri);
-        Assert.Equal("created_at", LastQuery.SortBy);
+        Assert.Equal(["Display name", "Email", "Created", "Plan"], SortHeaders(page));
+        page.FindAll("[data-users=list] .adminkit-sort")[2].Click();
+        page.WaitForAssertion(() => Assert.Equal("created_at", LastQuery.SortBy));
+        Assert.Equal("ascending", page.FindAll("[data-users=list] thead th")[3].GetAttribute("aria-sort"));
 
-        page.Find(".adminkit-users-sort[data-sort=created_at]").Click();
-        Assert.Equal("http://localhost/users/customer?sort=created_at&dir=desc", Navigation.Uri);
-        Assert.True(LastQuery.SortDescending);
+        page.FindAll("[data-users=list] .adminkit-sort")[2].Click();
+        page.WaitForAssertion(() => Assert.True(LastQuery.SortDescending));
+        Assert.Equal("descending", page.FindAll("[data-users=list] thead th")[3].GetAttribute("aria-sort"));
 
-        Assert.Single(page.FindAll(".adminkit-users-sort[data-sort=plan]"));
-        Assert.Empty(page.FindAll(".adminkit-users-sort[data-sort=verified]"));
+        page.FindAll("[data-users=list] .adminkit-sort")[2].Click();
+        page.WaitForAssertion(() => Assert.Null(LastQuery.SortBy));
     }
 
     [Fact]
-    public void With_a_total_the_page_shows_page_numbers_and_next_goes_to_the_next_page()
+    public void With_a_total_the_pager_shows_the_range_and_next_goes_to_the_next_page()
     {
         UserService.List = (_, q) => Page(25, total: 60);
         var page = Render("customer");
 
-        Assert.Equal("Page 1 of 3 (60 users)", page.Find(".adminkit-users-page").TextContent.Trim());
-        Assert.True(page.Find(".adminkit-users-previous").HasAttribute("disabled"));
+        Assert.Equal("1-25 of 60", page.Find(".adminkit-pager-range").TextContent.Trim());
+        Assert.True(page.Find(".adminkit-pager-previous").HasAttribute("disabled"));
+        Assert.NotNull(page.Find("nav.adminkit-pager[aria-label]"));
 
-        page.Find(".adminkit-users-next").Click();
+        page.Find(".adminkit-pager-next").Click();
 
-        Assert.Equal("http://localhost/users/customer?page=2", Navigation.Uri);
-        Assert.Equal(1, LastQuery.PageIndex);
-        Assert.False(page.Find(".adminkit-users-previous").HasAttribute("disabled"));
+        page.WaitForAssertion(() => Assert.Equal(1, LastQuery.PageIndex));
+        Assert.False(page.Find(".adminkit-pager-previous").HasAttribute("disabled"));
     }
 
     [Fact]
-    public void Without_a_total_the_page_uses_has_more()
+    public void Without_a_total_the_pager_uses_has_more_and_keeps_the_old_rows_while_the_next_page_loads()
     {
         UserService.List = (_, q) => new AdminUserList { Items = Page(25).Items, HasMore = q.PageIndex == 0 };
         var page = Render("customer");
 
-        Assert.Equal("Page 1", page.Find(".adminkit-users-page").TextContent.Trim());
-        page.Find(".adminkit-users-next").Click();
+        Assert.Equal("25 rows", page.Find(".adminkit-pager-range").TextContent.Trim());
+        page.Find(".adminkit-pager-next").Click();
 
-        Assert.Equal("Page 2", page.Find(".adminkit-users-page").TextContent.Trim());
-        Assert.True(page.Find(".adminkit-users-next").HasAttribute("disabled"));
+        page.WaitForAssertion(() => Assert.Equal(1, LastQuery.PageIndex));
+        Assert.True(page.Find(".adminkit-pager-next").HasAttribute("disabled"));
+        Assert.Equal(25, page.FindAll("[data-users=list] tbody tr").Count);
     }
 
     [Fact]
-    public void A_list_without_users_says_so()
+    public void A_list_without_users_says_so_and_a_filtered_list_says_that_no_user_matches()
     {
         var page = Render("customer");
 
-        Assert.Equal("No users match.", page.Find(".adminkit-users-empty").TextContent.Trim());
-        Assert.Empty(page.FindAll(".adminkit-users"));
+        Assert.Equal("No users match.", page.Find(".adminkit-state-empty").TextContent.Trim());
+        Assert.Empty(page.FindAll("[data-users=list] table"));
+
+        Navigation.NavigateTo("users/customer?status=blocked");
+        page.WaitForAssertion(() => Assert.StartsWith("No user matches the filters.", page.Find(".adminkit-state-empty").TextContent.Trim(), StringComparison.Ordinal));
     }
 
     [Theory]
-    [InlineData(true, "The user store did not answer in time.")]
-    [InlineData(false, "The users could not be loaded. The error is in the server log.")]
-    public void A_store_error_shows_a_text_and_retry_loads_again(bool timedOut, string text)
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_store_error_shows_the_error_state_with_a_reference_and_retry_loads_again(bool timedOut)
     {
         UserService.Throw = new AdminUserStoreException("customer", "search", timedOut);
         var page = Render("customer");
 
-        Assert.StartsWith(text, page.Find(".adminkit-users-error").TextContent.Trim(), StringComparison.Ordinal);
+        var error = page.Find(".adminkit-state-error");
+        Assert.NotNull(error.QuerySelector(".adminkit-state-reference"));
+        Assert.DoesNotContain("customer", error.TextContent, StringComparison.Ordinal);
 
         UserService.Throw = null;
         UserService.List = (_, _) => Page(1);
-        page.Find(".adminkit-users-retry").Click();
+        page.Find(".adminkit-state-error button").Click();
 
-        Assert.Single(page.FindAll("tr.adminkit-user-row"));
-        Assert.Empty(page.FindAll(".adminkit-users-error"));
+        page.WaitForAssertion(() => Assert.Single(page.FindAll("[data-users=list] tbody tr")));
+        Assert.Empty(page.FindAll(".adminkit-state-error"));
     }
 
     [Fact]
@@ -198,12 +237,51 @@ public sealed class UserListTests : UserShellContext
 
         var link = Assert.Single(page.FindAll("a.adminkit-user-url"));
         Assert.Equal("https://example.com/ada", link.GetAttribute("href"));
+        Assert.Equal("_blank", link.GetAttribute("target"));
         Assert.Equal("noopener noreferrer nofollow", link.GetAttribute("rel"));
-        Assert.Equal("javascript:alert(1)", page.FindAll("tr.adminkit-user-row")[1].QuerySelector("td[data-field=website]")!.TextContent.Trim());
+        Assert.Equal("javascript:alert(1)", page.FindAll("[data-users=list] tbody tr")[1].QuerySelector("td[data-label=Website]")!.TextContent.Trim());
         Assert.DoesNotContain("<script>", page.Markup, StringComparison.Ordinal);
         Assert.Equal(
             ["users/customer/details?id=c-1", "users/customer/details?id=c%2F2%2Bx", "users/customer/details?id=c%203"],
             page.FindAll("a.adminkit-user-link").Select(a => a.GetAttribute("href")));
+    }
+
+    [Fact]
+    public void A_user_without_a_name_shows_the_email_or_the_id_as_the_link_text()
+    {
+        UserService.List = (_, _) => new AdminUserList
+        {
+            Items = [new() { Id = "c-1", DisplayName = " ", Email = "ada@example.com" }, new() { Id = "c-2", DisplayName = string.Empty }],
+            TotalCount = 2,
+        };
+
+        var page = Render("customer");
+
+        Assert.Equal(["ada@example.com", "c-2"], page.FindAll("a.adminkit-user-link").Select(a => a.TextContent.Trim()));
+    }
+
+    [Fact]
+    public void The_status_has_an_icon_and_a_text_and_the_created_time_follows_the_admin_format_with_the_offset_in_a_tooltip()
+    {
+        UserService.List = (_, _) => new AdminUserList
+        {
+            Items =
+            [
+                new() { Id = "c-1", DisplayName = "Ada", CreatedAt = new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.Zero) },
+                new() { Id = "c-2", DisplayName = "Bob", IsBlocked = true },
+            ],
+            TotalCount = 2,
+        };
+
+        var page = Render("customer");
+
+        var rows = page.FindAll("[data-users=list] tbody tr");
+        Assert.NotNull(rows[0].QuerySelector(".adminkit-user-active .adminkit-status-success svg"));
+        Assert.Equal("Active", rows[0].QuerySelector(".adminkit-user-active")!.TextContent.Trim());
+        Assert.NotNull(rows[1].QuerySelector(".adminkit-user-blocked .adminkit-status-error svg"));
+        Assert.Equal("2026-01-02 03:04", rows[0].QuerySelector("td[data-label=Created]")!.TextContent.Trim());
+        Assert.Equal("UTC+00:00", rows[0].QuerySelector("td[data-label=Created] span")!.GetAttribute("title"));
+        Assert.Equal("—", rows[1].QuerySelector("td[data-label=Created]")!.TextContent.Trim());
     }
 
     [Fact]
@@ -247,6 +325,11 @@ public sealed class UserListTests : UserShellContext
         Render<MudPopoverProvider>();
         return Render<UserList>(p => p.Add(c => c.Type, type));
     }
+
+    private static string HeaderText(string text) => text.Replace("↕", string.Empty, StringComparison.Ordinal).Replace("↑", string.Empty, StringComparison.Ordinal).Replace("↓", string.Empty, StringComparison.Ordinal).Trim();
+
+    private static List<string> SortHeaders(IRenderedComponent<UserList> page) =>
+        [.. page.FindAll("[data-users=list] thead th").Where(th => th.QuerySelector(".adminkit-sort") is not null).Select(th => HeaderText(th.TextContent))];
 
     private static MudSelect<string> Select(IRenderedComponent<UserList> page, string cssClass) =>
         page.FindComponents<MudSelect<string>>().First(s => s.Instance.Class == cssClass).Instance;
