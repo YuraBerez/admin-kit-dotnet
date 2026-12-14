@@ -105,6 +105,11 @@ the script only up to the last 0.4.0 migration, so a new migration does not chan
   generated `~override ...BuildRenderTree` lines. Do not add `_Imports.razor`; start every
   `.razor` file with its own `@using` lines (C# global usings do not resolve component tags). See
   [ADR-0010](docs/adr/0010-razor-components-public-api.md).
+- Follow the 1.x compatibility policy ([ADR-0020](docs/adr/0020-1x-compatibility-policy.md)): new
+  capabilities are optional interfaces or default interface methods, never new required members;
+  schema changes only add; a lower bound of a dependency rises only in a minor release; a member
+  is `[Obsolete]` for one minor release before the next major release removes it. State the rule
+  in the pull request description.
 - Never suppress a security analyzer rule to make the build pass. Fix the code.
 - Add a `CHANGELOG.md` entry under `[Unreleased]`.
 

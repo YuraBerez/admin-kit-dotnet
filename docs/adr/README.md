@@ -24,3 +24,4 @@ One file per decision: `NNNN-short-title.md`, numbered in order. Copy
 | [0017](0017-dashboard-admin-layout.md) | Dashboard layout of one admin | ACCEPTED |
 | [0018](0018-data-kit.md) | Data kit: server-paged table, pager and display parts | ACCEPTED |
 | [0019](0019-entity-picker.md) | Entity picker, entity link, implicit references and the unsaved-changes guard | ACCEPTED |
+| [0020](0020-1x-compatibility-policy.md) | Compatibility policy of 1.x | ACCEPTED |
