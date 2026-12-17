@@ -39,3 +39,9 @@ public sealed class PostgresSearchTests(PostgresDatabase database) : SearchSuite
 public sealed class PostgresFeatureFlagTests(PostgresDatabase database) : FeatureFlagSuite(database), IClassFixture<PostgresDatabase>;
 
 public sealed class PostgresDashboardLayoutTests(PostgresDatabase database) : DashboardLayoutSuite(database), IClassFixture<PostgresDatabase>;
+
+public sealed class PostgresUpgradeTests(PostgresDatabase database) : UpgradeSuite(database), IClassFixture<PostgresDatabase>
+{
+    [Fact]
+    public Task Rows_of_the_0_3_0_schema_survive_the_upgrade_and_the_services_read_them() => UpgradeAsync("0.3.0", "Audit");
+}

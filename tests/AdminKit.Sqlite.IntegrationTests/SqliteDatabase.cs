@@ -46,3 +46,11 @@ public sealed class SqliteSearchTests(SqliteDatabase database) : SearchSuite(dat
 public sealed class SqliteFeatureFlagTests(SqliteDatabase database) : FeatureFlagSuite(database), IClassFixture<SqliteDatabase>;
 
 public sealed class SqliteDashboardLayoutTests(SqliteDatabase database) : DashboardLayoutSuite(database), IClassFixture<SqliteDatabase>;
+
+public sealed class SqliteUpgradeTests(SqliteDatabase database) : UpgradeSuite(database), IClassFixture<SqliteDatabase>
+{
+    [Fact(Skip = "0.3.0 shipped PostgreSQL only: this provider has no 0.3.0 schema.")]
+    public void Rows_of_the_0_3_0_schema_survive_the_upgrade_and_the_services_read_them()
+    {
+    }
+}

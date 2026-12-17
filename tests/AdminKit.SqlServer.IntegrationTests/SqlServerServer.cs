@@ -111,3 +111,12 @@ public sealed class SqlServerFeatureFlagTests(SqlServerServer server) : FeatureF
 
 [Collection(SqlServerTestGroup.Name)]
 public sealed class SqlServerDashboardLayoutTests(SqlServerServer server) : DashboardLayoutSuite(server.Snapshot);
+
+[Collection(SqlServerTestGroup.Name)]
+public sealed class SqlServerUpgradeTests(SqlServerServer server) : UpgradeSuite(server.Snapshot)
+{
+    [Fact(Skip = "0.3.0 shipped PostgreSQL only: this provider has no 0.3.0 schema.")]
+    public void Rows_of_the_0_3_0_schema_survive_the_upgrade_and_the_services_read_them()
+    {
+    }
+}
