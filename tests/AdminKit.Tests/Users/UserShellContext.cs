@@ -16,11 +16,19 @@ internal sealed class FakeUserService : IAdminUserService
 
     public Func<AdminUserType, AdminUserQuery, AdminUserList> List { get; set; } = (_, _) => new AdminUserList { Items = [], TotalCount = 0 };
 
+    /// <summary>When set, a search waits for it (a slow store); it gets the cancellation token and does not honor it.</summary>
+    public Func<AdminUserQuery, Task<AdminUserList>>? ListAsync { get; set; }
+
     public Exception? Throw { get; set; }
 
     public Task<AdminUserList> SearchAsync(AdminUserType type, AdminUserQuery query, CancellationToken cancellationToken = default)
     {
         Searches.Add((type.Key, query));
+        if (ListAsync is { } slow)
+        {
+            return slow(query);
+        }
+
         return Throw is { } exception ? Task.FromException<AdminUserList>(exception) : Task.FromResult(List(type, query));
     }
 
@@ -118,7 +126,8 @@ public abstract class UserShellContext : ShellTestContext
     /// <summary>Uses a module catalog with the built-in actions of the user types (customer: block, unblock, reset password; partner: none).</summary>
     internal AdminModuleCatalog UseUserActions()
     {
-        var set = new AdminModuleSet(new ServiceCollection());
+        var registered = new ServiceCollection();
+        var set = new AdminModuleSet(registered);
         foreach (var module in AdminBuiltInModules.Create())
         {
             set.Add(module, isBuiltIn: true);
@@ -132,6 +141,12 @@ public abstract class UserShellContext : ShellTestContext
         var catalog = AdminModuleCatalog.Build(set.Freeze(), null);
         Assert.Empty(catalog.Errors);
         Services.AddSingleton(catalog);
+        // The availability checks of the user widgets, as the real registration adds them.
+        foreach (var check in registered.Where(d => d.ImplementationInstance is AdminUserStatsAvailability))
+        {
+            Services.Add(check);
+        }
+
         return catalog;
     }
 

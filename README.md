@@ -97,7 +97,7 @@ A library that was compiled against 0.4 and calls `UseNpgsql` must be compiled a
 
 ## Documentation
 
-Start with the [getting-started guide](docs/getting-started.md). The dashboard and its widgets: [docs/dashboard.md](docs/dashboard.md). Shared UI for module pages (buttons, forms, data table): [docs/ui-kit.md](docs/ui-kit.md). All documents: [docs/](docs/README.md).
+Start with the [getting-started guide](docs/getting-started.md). The dashboard and its widgets: [docs/dashboard.md](docs/dashboard.md). Shared UI for module pages (buttons, forms, data table): [docs/ui-kit.md](docs/ui-kit.md). What 1.x promises (API, schema, dependencies, deprecation, reserved IDs): [ADR-0020](docs/adr/0020-1x-compatibility-policy.md). All documents: [docs/](docs/README.md).
 
 ## Development
 

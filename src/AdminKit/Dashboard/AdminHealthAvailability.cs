@@ -5,5 +5,6 @@ internal sealed class AdminHealthAvailability(string widgetId) : IAdminWidgetAva
 {
     public string WidgetId => widgetId;
 
-    public bool IsAvailable(IServiceProvider services) => AdminHealthReader.IsAvailable(services);
+    public ValueTask<bool> IsAvailableAsync(IServiceProvider services, CancellationToken cancellationToken) =>
+        ValueTask.FromResult(AdminHealthReader.IsAvailable(services));
 }

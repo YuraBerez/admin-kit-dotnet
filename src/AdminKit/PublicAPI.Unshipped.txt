@@ -1,1 +1,55 @@
 #nullable enable
+*REMOVED*AdminKit.IAdminWidgetAvailability.IsAvailable(System.IServiceProvider! services) -> bool
+AdminKit.IAdminWidgetAvailability.IsAvailableAsync(System.IServiceProvider! services, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<bool>
+AdminKit.AdminEntityField<TEntity, TValue>.NoReference() -> AdminKit.AdminEntityField<TEntity!, TValue>!
+AdminKit.Components.AdminEntityLink
+AdminKit.Components.AdminEntityLink.AdminEntityLink() -> void
+AdminKit.Components.AdminEntityLink.EntityKey.get -> string!
+AdminKit.Components.AdminEntityLink.EntityKey.set -> void
+AdminKit.Components.AdminEntityLink.Id.get -> string!
+AdminKit.Components.AdminEntityLink.Id.set -> void
+AdminKit.Components.AdminEntityLink.Text.get -> string?
+AdminKit.Components.AdminEntityLink.Text.set -> void
+AdminKit.Components.AdminEntityPicker
+AdminKit.Components.AdminEntityPicker.AdminEntityPicker() -> void
+AdminKit.Components.AdminEntityPicker.Disabled.get -> bool
+AdminKit.Components.AdminEntityPicker.Disabled.set -> void
+AdminKit.Components.AdminEntityPicker.Dispose() -> void
+AdminKit.Components.AdminEntityPicker.Error.get -> string?
+AdminKit.Components.AdminEntityPicker.Error.set -> void
+AdminKit.Components.AdminEntityPicker.HelperText.get -> string?
+AdminKit.Components.AdminEntityPicker.HelperText.set -> void
+AdminKit.Components.AdminEntityPicker.Label.get -> string!
+AdminKit.Components.AdminEntityPicker.Label.set -> void
+AdminKit.Components.AdminEntityPicker.Required.get -> bool
+AdminKit.Components.AdminEntityPicker.Required.set -> void
+AdminKit.Components.AdminEntityPicker.Search.get -> System.Func<AdminKit.Components.AdminPickerRequest!, System.Threading.CancellationToken, System.Threading.Tasks.Task<AdminKit.Components.AdminPickerPage!>!>!
+AdminKit.Components.AdminEntityPicker.Search.set -> void
+AdminKit.Components.AdminEntityPicker.SelectedText.get -> string?
+AdminKit.Components.AdminEntityPicker.SelectedText.set -> void
+AdminKit.Components.AdminEntityPicker.Value.get -> string?
+AdminKit.Components.AdminEntityPicker.Value.set -> void
+AdminKit.Components.AdminEntityPicker.ValueChanged.get -> Microsoft.AspNetCore.Components.EventCallback<string?>
+AdminKit.Components.AdminEntityPicker.ValueChanged.set -> void
+AdminKit.Components.AdminPickerItem
+AdminKit.Components.AdminPickerItem.AdminPickerItem(string! id, string! text, string? description = null) -> void
+AdminKit.Components.AdminPickerItem.Description.get -> string?
+AdminKit.Components.AdminPickerItem.Id.get -> string!
+AdminKit.Components.AdminPickerItem.Text.get -> string!
+AdminKit.Components.AdminPickerPage
+AdminKit.Components.AdminPickerPage.AdminPickerPage(System.Collections.Generic.IReadOnlyList<AdminKit.Components.AdminPickerItem!>! items, bool hasMore) -> void
+AdminKit.Components.AdminPickerPage.HasMore.get -> bool
+AdminKit.Components.AdminPickerPage.Items.get -> System.Collections.Generic.IReadOnlyList<AdminKit.Components.AdminPickerItem!>!
+AdminKit.Components.AdminPickerRequest
+AdminKit.Components.AdminPickerRequest.AdminPickerRequest() -> void
+AdminKit.Components.AdminPickerRequest.Skip.get -> int
+AdminKit.Components.AdminPickerRequest.Skip.init -> void
+AdminKit.Components.AdminPickerRequest.Take.get -> int
+AdminKit.Components.AdminPickerRequest.Take.init -> void
+AdminKit.Components.AdminPickerRequest.Text.get -> string?
+AdminKit.Components.AdminPickerRequest.Text.init -> void
+const AdminKit.Components.AdminPickerRequest.MaxTake = 25 -> int
+const AdminKit.Components.AdminPickerRequest.MaxTextLength = 200 -> int
+override AdminKit.Components.AdminEntityPicker.OnParametersSet() -> void
+~override AdminKit.Components.AdminEntityLink.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+~override AdminKit.Components.AdminEntityPicker.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void

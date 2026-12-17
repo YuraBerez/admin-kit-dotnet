@@ -119,6 +119,9 @@ internal sealed class AdminEntityMember
     /// <summary>The target of a foreign key field (<c>.Reference&lt;TTarget&gt;(display, search)</c>), or null. A column shares the reference of the field with its key.</summary>
     public AdminEntityReference? Reference { get; set; }
 
+    /// <summary><c>.NoReference()</c>: the member stays a plain key, also when it is a foreign key to a registered entity.</summary>
+    public bool NoReference { get; set; }
+
     /// <summary>The DataAnnotations of the member property (none for a computed field).</summary>
     public IReadOnlyList<ValidationAttribute> Attributes { get; }
 

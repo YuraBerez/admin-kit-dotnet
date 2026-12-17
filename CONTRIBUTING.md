@@ -34,6 +34,23 @@ re-run. A flaky test is a bug: fix it or open an issue; do not rely on the re-ru
 scripts/test-retry.sh ./test-results AdminKit.slnx -c Release
 ```
 
+## Coverage
+
+CI and `scripts/check.sh` merge the line coverage of all test projects (unit and integration; a
+re-run of a flaky test counts as a union, never twice) with `scripts/check-coverage.sh`. It counts
+the packages under `src/`. It skips test projects, test hosts, samples, tools and the generated
+migrations. The check fails when:
+
+- the coverage is below the minimum (90 %, `MIN_COVERAGE` in the script), or
+- the coverage is more than 0.5 percentage points below `.quality/coverage-baseline`
+  (96.17 % when the check was added), even above the minimum.
+
+When your change raises the coverage, raise the baseline in the same pull request: run the tests
+with `--collect:"XPlat Code Coverage"` into one folder, then
+`scripts/check-coverage.sh <folder> --update-baseline` and commit `.quality/coverage-baseline`.
+The option only raises the number. Lowering the baseline or the minimum needs the maintainer's
+agreement in the pull request.
+
 ## Local PostgreSQL
 
 `docker compose up -d` starts PostgreSQL on port 5432 (set `ADMINKIT_PG_PORT` for another
@@ -96,6 +113,11 @@ table with SQL for the old columns. Add a line for each new release that ships a
   generated `~override ...BuildRenderTree` lines. Do not add `_Imports.razor`; start every
   `.razor` file with its own `@using` lines (C# global usings do not resolve component tags). See
   [ADR-0010](docs/adr/0010-razor-components-public-api.md).
+- Follow the 1.x compatibility policy ([ADR-0020](docs/adr/0020-1x-compatibility-policy.md)): new
+  capabilities are optional interfaces or default interface methods, never new required members;
+  schema changes only add; a lower bound of a dependency rises only in a minor release; a member
+  is `[Obsolete]` for one minor release before the next major release removes it. State the rule
+  in the pull request description.
 - Never suppress a security analyzer rule to make the build pass. Fix the code.
 - Add a `CHANGELOG.md` entry under `[Unreleased]`.
 

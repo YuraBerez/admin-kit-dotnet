@@ -1,5 +1,7 @@
 @using System.ComponentModel
+@using System.Globalization
 @using AdminKit.Components
+@using AdminKit.Authorization
 @using AdminKit.Entities
 @using Microsoft.AspNetCore.Components
 @using Microsoft.AspNetCore.Components.Web
@@ -11,6 +13,9 @@
 @inject AdminEntityCatalog Catalog
 @inject AdminEntityValues Values
 @inject NavigationManager Navigation
+@inject IAdminAuthorization Authorization
+@inject AdminDashboardTimeZone Zone
+@inject TimeProvider Time
 @inject IStringLocalizer<AdminKitStrings> L
 @* The form of one host entity: a new row (Id null) or the edit of a row. Only the pages
    EntityNew and EntityEdit render it; the route view of the page checked
@@ -23,6 +28,7 @@
    Razor encoding. Not a contract. *@
 @if (_entity is not null)
 {
+  @Guard()
   <AdminPage Title="@PageTitle()" Subtitle="@Values.Label(_entity, _entity.DisplayName)">
     <Actions>
       <MudButton Href="@BackHref()" Variant="Variant.Outlined" Class="adminkit-entity-back">@(Create || Id is null ? L["EntitiesBack"] : L["EntityBackToRow"])</MudButton>
@@ -85,14 +91,25 @@
     private bool _offerReload;
     private string? _reason;
     private string? _reasonError;
+    private AdminUnsavedGuard? _guard;
+
+    // The guard is an internal component, so the markup cannot name it as a tag.
+    private RenderFragment Guard() => builder =>
+    {
+        builder.OpenComponent<AdminUnsavedGuard>(0);
+        builder.AddComponentParameter(1, nameof(AdminUnsavedGuard.Dirty), _loaded && HasChanges());
+        builder.AddComponentReferenceCapture(2, instance => _guard = (AdminUnsavedGuard)instance);
+        builder.CloseComponent();
+    };
 
     // The text of each writable field, the text that the loaded row gave, and the errors by field key.
     private Dictionary<string, string> _form = new(StringComparer.Ordinal);
     private Dictionary<string, string> _original = new(StringComparer.Ordinal);
     private Dictionary<string, string> _fieldErrors = new(StringComparer.Ordinal);
 
-    // The chosen target row of each reference field (its key text is in _form).
-    private Dictionary<string, AdminEntityOption?> _choices = new(StringComparer.Ordinal);
+    // The display text of the target row of each reference field as loaded (its key text is in _form), and the reference fields whose target the admin may not read.
+    private Dictionary<string, string?> _shown = new(StringComparer.Ordinal);
+    private HashSet<string> _hiddenReferences = new(StringComparer.Ordinal);
 
     /// <summary>The entity key from the route of the page.</summary>
     [Parameter]
@@ -156,16 +173,61 @@
         // The record has the values of the detail members: the fields when the entity has fields.
         _original = _entity.WritableFields(Create).ToDictionary(
             f => f.Key,
-            f => _record is null ? Default(f) : AdminEntityValues.ToText(f, _record.Values[IndexOf(f)]),
+            f => _record is null ? Default(f) : AdminEntityValues.ToZoneInput(f, AdminEntityValues.ToText(f, _record.Values[IndexOf(f)]), Zone.Zone),
             StringComparer.Ordinal);
         _form = new Dictionary<string, string>(_original, StringComparer.Ordinal);
-        _choices = _entity.WritableFields(Create).Where(f => f.Reference is not null).ToDictionary(
+        _shown = _entity.WritableFields(Create).Where(f => f.Reference is not null).ToDictionary(
             f => f.Key,
             f => _record?.Values[IndexOf(f)] is { } value && !ReferenceEquals(value, AdminEntityValues.Masked)
-                ? new AdminEntityOption(AdminEntityValues.ToText(f, value), Values.Format(_entity, f, value, list: false))
+                ? Values.Format(_entity, f, value, list: false)
                 : null,
             StringComparer.Ordinal);
+        _hiddenReferences = await HiddenReferencesAsync();
         _loaded = true;
+    }
+
+    /// <summary>The keys of the reference fields whose registered target the admin may not read: they show the short key and no picker.</summary>
+    private async Task<HashSet<string>> HiddenReferencesAsync()
+    {
+        var hidden = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var field in _entity!.WritableFields(Create).Where(f => f.Reference?.Target is not null))
+        {
+            if (!await Authorization.HasPermissionAsync(field.Reference!.Target!.Permission(AdminEntityVerbs.Read)))
+            {
+                hidden.Add(field.Key);
+            }
+        }
+
+        return hidden;
+    }
+
+    private static (string Date, string Time) SplitDateTime(string text)
+    {
+        var parts = text.Split(' ', 2, StringSplitOptions.TrimEntries);
+        return (parts[0], parts.Length > 1 ? parts[1] : string.Empty);
+    }
+
+    // A time without a date stays as the bare time: step 1 then reports it as not valid.
+    private void SetDateTime(string key, string date, string time) =>
+        SetField(key, date.Length == 0 ? time : time.Length == 0 ? date : date + " " + time);
+
+    private static DateOnly? ToDate(string? text) =>
+        DateOnly.TryParseExact(text, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date) ? date : null;
+
+    /// <summary>The label of a date and time field with the time zone of the admin (UTC by default).</summary>
+    private string ZoneLabel(string name, string? text)
+    {
+        var zone = Zone.Zone;
+        if (zone.BaseUtcOffset == TimeSpan.Zero && !zone.SupportsDaylightSavingTime)
+        {
+            return L["EntityFieldUtc", name].Value;
+        }
+
+        // The offset of the date that the admin edits (a clock change moves it); today when there is no date yet.
+        var typed = DateTime.TryParseExact(text, "yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out var at)
+            || DateTime.TryParseExact(text, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out at);
+        var offset = typed ? zone.GetUtcOffset(at) : zone.GetUtcOffset(Time.GetUtcNow());
+        return L["EntityFieldZone", name, AdminEntityValues.OffsetText(offset)].Value;
     }
 
     private int IndexOf(AdminEntityMember field) => _entity!.Fields.ToList().IndexOf(field);
@@ -193,7 +255,7 @@
                 continue;
             }
 
-            if (!AdminEntityValues.TryParseInput(field, text, out var value))
+            if (AdminEntityValues.FromZoneInput(field, text ?? string.Empty, Zone.Zone) is not { } utcText || !AdminEntityValues.TryParseInput(field, utcText, out var value))
             {
                 errors[field.Key] = L["EntityFieldInvalid"];
             }
@@ -253,6 +315,7 @@
             case AdminEntityWriteStatus.Succeeded:
                 // A host handler can create a row without giving its key: the list then opens.
                 var target = result.Id ?? Id;
+                _guard?.Release();
                 Navigation.NavigateTo(target is null ? $"{AdminEntityCatalog.ModuleId}/{entity.Key}" : EntityList.DetailHref(entity, target));
                 break;
             case AdminEntityWriteStatus.NotFound:
@@ -302,26 +365,16 @@
         _fieldErrors.Remove(key);
     }
 
-    private void Choose(string key, AdminEntityOption? choice)
+    /// <summary>One page of choices of a reference field. A failed call shows no choice (the picker keeps the form usable).</summary>
+    private async Task<AdminPickerPage> SearchAsync(AdminEntityMember field, AdminPickerRequest request, CancellationToken token)
     {
-        _choices[key] = choice;
-        SetField(key, choice?.Id);
-    }
-
-    /// <summary>The choices of a reference field for the typed text; a failed search shows no choice (the form stays usable).</summary>
-    private async Task<IEnumerable<AdminEntityOption>> SearchAsync(AdminEntityMember field, string? text, CancellationToken token)
-    {
-        var current = _choices.GetValueOrDefault(field.Key);
-
-        // The text of the chosen row is not a search: the picker then shows the first rows.
-        var search = string.IsNullOrWhiteSpace(text) || string.Equals(text, current?.Display, StringComparison.Ordinal) ? null : text.Trim();
         try
         {
-            return await Rows.SearchReferenceAsync(_entity!, field.Key, search is { Length: > AdminEntityQuery.MaxSearchLength } ? search[..AdminEntityQuery.MaxSearchLength] : search, token);
+            return await Rows.SearchReferenceAsync(_entity!, field.Key, request.Text, request.Skip, request.Take, token);
         }
         catch (AdminEntityException)
         {
-            return [];
+            return new AdminPickerPage([], hasMore: false);
         }
     }
 
@@ -342,8 +395,18 @@
     private RenderFragment Input(AdminEntityMember field) => __builder =>
     {
         var name = Values.Label(_entity!, field.Label);
-        var label = field.Kind == AdminEntityKind.DateTime ? L["EntityFieldUtc", name].Value : name;
+        var label = field.Kind == AdminEntityKind.DateTime ? ZoneLabel(name, _form.GetValueOrDefault(field.Key)) : name;
         var css = "adminkit-entity-input adminkit-entity-input-" + field.Key;
+        if (!field.CanWrite(Create) && field.Kind == AdminEntityKind.Id && _record is not null && _record.Values[IndexOf(field)] is { } idValue && !ReferenceEquals(idValue, AdminEntityValues.Masked))
+        {
+            // A key that the form cannot change: the short form with the copy button.
+            <div class="@(css + " adminkit-entity-input-readonly adminkit-entity-id")">
+              <span class="adminkit-entity-id-label">@label</span>
+              <AdminId Value="@AdminEntityValues.ToText(field, idValue)" />
+            </div>
+            return;
+        }
+
         if (!field.CanWrite(Create))
         {
             var value = _record is null ? null : _record.Values[IndexOf(field)];
@@ -373,17 +436,38 @@
               }
             </MudSelect>
         }
+        else if (field.Reference is not null && _hiddenReferences.Contains(field.Key))
+        {
+            // The admin may not read the target: only the short key, no search.
+            <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" T="string" Value="@AdminId.Short(_form.GetValueOrDefault(field.Key))" ReadOnly="true" Label="@label" HelperText="@L["EntityReferenceHidden"]" Class="@(css + " adminkit-entity-input-readonly adminkit-entity-reference")" />
+        }
         else if (field.Reference is not null)
         {
-            <MudAutocomplete Variant="Variant.Outlined" Margin="Margin.Dense" T="AdminEntityOption" Value="@_choices.GetValueOrDefault(field.Key)" ValueChanged="@(v => Choose(field.Key, v))" SearchFunc="@((text, token) => SearchAsync(field, text, token))" ToStringFunc="@(o => o?.Display)" DebounceInterval="300" MaxItems="AdminEntityReference.MaxResults" Clearable="true" ResetValueOnEmptyText="true" Label="@label" Placeholder="@L["EntityReferenceSearch"]" Required="field.IsRequired" Error="@(error is not null)" ErrorText="@error" Class="@(css + " adminkit-entity-reference")">
-              <NoItemsTemplate><MudText Typo="Typo.body2" Class="px-4 py-2">@L["EntityReferenceNone"]</MudText></NoItemsTemplate>
-            </MudAutocomplete>
+            var current = _form.GetValueOrDefault(field.Key);
+            <AdminEntityPicker Value="@(string.IsNullOrEmpty(current) ? null : current)" ValueChanged="@(v => SetField(field.Key, v))" SelectedText="@_shown.GetValueOrDefault(field.Key)" Search="@((request, token) => SearchAsync(field, request, token))" Label="@label" Required="field.IsRequired" Error="@error" />
+        }
+        else if (field.Kind == AdminEntityKind.Date)
+        {
+            <AdminDateField Value="@ToDate(_form.GetValueOrDefault(field.Key))" ValueChanged="@(v => SetField(field.Key, v?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)))" Label="@label" Required="field.IsRequired" HelperText="@(error ?? AdminEntityValues.InputHint(field))" />
+        }
+        else if (field.Kind == AdminEntityKind.DateTime)
+        {
+            // The date and the time are two inputs; the form text is "yyyy-MM-dd HH:mm" in the admin time zone.
+            var (datePart, timePart) = SplitDateTime(_form.GetValueOrDefault(field.Key, string.Empty));
+            <div class="adminkit-entity-datetime">
+              <AdminDateField Value="@ToDate(datePart)" ValueChanged="@(v => SetDateTime(field.Key, v?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? string.Empty, timePart))" Label="@label" Required="field.IsRequired" HelperText="@(error ?? AdminEntityValues.InputHint(field))" />
+              <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" T="string" InputType="InputType.Time" Value="@timePart" ValueChanged="@(v => SetDateTime(field.Key, datePart, v ?? string.Empty))" Immediate="true" Label="@L["EntityFieldTime"]" Error="@(error is not null)" Class="@(css + " adminkit-entity-time")" />
+            </div>
+        }
+        else if (field.Kind == AdminEntityKind.Time)
+        {
+            <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" T="string" InputType="InputType.Time" Value="@_form.GetValueOrDefault(field.Key, string.Empty)" ValueChanged="@(v => SetField(field.Key, v))" Immediate="true" Label="@label" HelperText="@AdminEntityValues.InputHint(field)" Required="field.IsRequired" Error="@(error is not null)" ErrorText="@error" Class="@css" />
         }
         else if (field.Kind == AdminEntityKind.LatLng)
         {
             <div class="adminkit-entity-pair">
-              <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" T="string" InputType="InputType.Number" Value="@PairPart(field.Key, 0)" ValueChanged="@(v => SetPair(field.Key, 0, v))" Immediate="true" MaxLength="40" Label="@L["EntityFieldLat", name]" HelperText="−90 … 90" Required="field.IsRequired" Error="@(error is not null)" ErrorText="@error" Class="@(css + " adminkit-entity-lat")" />
-              <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" T="string" InputType="InputType.Number" Value="@PairPart(field.Key, 1)" ValueChanged="@(v => SetPair(field.Key, 1, v))" Immediate="true" MaxLength="40" Label="@L["EntityFieldLng", name]" HelperText="−180 … 180" Required="field.IsRequired" Error="@(error is not null)" Class="@(css + " adminkit-entity-lng")" />
+              <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" T="string" InputType="InputType.Number" Value="@PairPart(field.Key, 0)" ValueChanged="@(v => SetPair(field.Key, 0, v))" Immediate="true" MaxLength="40" Label="@L["EntityFieldLat", name]" HelperText="@L["EntityLatRange"]" Required="field.IsRequired" Error="@(error is not null)" ErrorText="@error" Class="@(css + " adminkit-entity-lat")" />
+              <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" T="string" InputType="InputType.Number" Value="@PairPart(field.Key, 1)" ValueChanged="@(v => SetPair(field.Key, 1, v))" Immediate="true" MaxLength="40" Label="@L["EntityFieldLng", name]" HelperText="@L["EntityLngRange"]" Required="field.IsRequired" Error="@(error is not null)" ErrorText="@error" Class="@(css + " adminkit-entity-lng")" />
             </div>
         }
         else
@@ -391,7 +475,7 @@
             var lines = field.Kind == AdminEntityKind.Json ? 8 : field.Multiline ? 4 : 1;
             var max = field.Kind == AdminEntityKind.Json ? AdminEntityValues.MaxJsonBytes : field.MaxLength ?? AdminEntityValues.MaxTextLength;
             var inputCss = field.Kind == AdminEntityKind.Json ? css + " adminkit-entity-json-input" : css;
-            <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" T="string" Value="@_form.GetValueOrDefault(field.Key, string.Empty)" ValueChanged="@(v => SetField(field.Key, v))" Immediate="true" Lines="lines" MaxLength="max" Label="@label" Placeholder="@AdminEntityValues.InputHint(field)" Required="field.IsRequired" Error="@(error is not null)" ErrorText="@error" Class="@inputCss" />
+            <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" T="string" Value="@_form.GetValueOrDefault(field.Key, string.Empty)" ValueChanged="@(v => SetField(field.Key, v))" Immediate="true" Lines="lines" MaxLength="max" Label="@label" Placeholder="@AdminEntityValues.InputHint(field)" HelperText="@(field.Kind == AdminEntityKind.Id ? L["EntityIdHint"].Value : null)" Required="field.IsRequired" Error="@(error is not null)" ErrorText="@error" Class="@inputCss" />
         }
     };
 }

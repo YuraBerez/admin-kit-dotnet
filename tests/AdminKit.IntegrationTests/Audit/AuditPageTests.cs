@@ -262,7 +262,6 @@ public sealed class AuditPageTests(PostgresFixture postgres) : IClassFixture<Pos
         var html = await response.Content.ReadAsStringAsync();
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Contains("adminkit-audit-row", html, StringComparison.Ordinal);
         Assert.Contains("adminkit-audit-detail", html, StringComparison.Ordinal);
         Assert.Contains("&quot;Password&quot;: &quot;***&quot;", html, StringComparison.Ordinal);
         Assert.Contains("&quot;ApiKey&quot;: &quot;***&quot;", html, StringComparison.Ordinal);

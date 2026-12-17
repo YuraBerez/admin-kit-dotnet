@@ -185,12 +185,12 @@ public sealed class SystemHealthWidgetTests : ShellTestContext
     }
 
     [Fact]
-    public void The_health_widget_is_hidden_through_the_availability_mechanism()
+    public async Task The_health_widget_is_hidden_through_the_availability_mechanism()
     {
         var availability = new AdminHealthAvailability("system.health");
 
         Assert.Equal("system.health", availability.WidgetId);
-        Assert.False(availability.IsAvailable(Services));
+        Assert.False(await availability.IsAvailableAsync(Services, CancellationToken.None));
     }
 
     [Fact]

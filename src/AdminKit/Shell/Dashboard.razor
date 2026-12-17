@@ -5,6 +5,7 @@
 @using AdminKit.Data
 @using AdminKit.Modules
 @using AdminKit.Roles
+@using AdminKit.Security
 @using AdminKit.Users
 @using Microsoft.AspNetCore.Components
 @using Microsoft.Extensions.DependencyInjection
@@ -26,6 +27,7 @@
 @inject IAdminDashboardPreferences Preferences
 @inject AdminConfirmDialog Confirm
 @inject IServiceProvider Services
+@inject AdminContext Context
 @inject ILogger<Dashboard> Log
 @* The start page with the widgets of the modules that the admin may see (a widget without its
    permission is not rendered at all), each in its own error boundary. Not a contract. *@
@@ -102,15 +104,29 @@
     private string _announcement = string.Empty;
     private string? _focus;
 
-    /// <summary>Stops the filter after role changes.</summary>
-    public void Dispose() => Changes.Changed -= OnPermissionsChanged;
+    private readonly CancellationTokenSource _disposed = new();
+
+    /// <summary>Stops the filter after role changes and cancels a load that runs.</summary>
+    public void Dispose()
+    {
+        Changes.Changed -= OnPermissionsChanged;
+        // Cancel only: a role event can still read the token after the page closed.
+        _disposed.Cancel();
+    }
 
     /// <inheritdoc />
     protected override async Task OnInitializedAsync()
     {
         Changes.Changed += OnPermissionsChanged;
-        _rows = await Preferences.LoadAsync();
-        await FilterAsync();
+        try
+        {
+            _rows = await Preferences.LoadAsync();
+            await FilterAsync();
+        }
+        catch (OperationCanceledException) when (_disposed.IsCancellationRequested)
+        {
+            // The page closed during the load.
+        }
     }
 
     private static int Columns(AdminWidgetWidth width) => width switch
@@ -146,10 +162,12 @@
 
     private async Task FilterAsync()
     {
+        var token = _disposed.Token;
         var visible = new List<AdminDashboardItem>();
         var availability = Services.GetServices<IAdminWidgetAvailability>().ToList();
-        // One scope for the whole load: a check that needs a scoped service builds it once.
-        using var scope = Services.CreateScope();
+        // One scope for the whole load: a check that needs a scoped service builds it once. A check that ignores its
+        // token and runs past the limit gets its scope kept; the next checks get a new one.
+        await using var scope = new AdminWidgetAvailabilityRunner.Scope(() => AdminWidgetAvailabilityRunner.CreateScope(Services, Context));
         foreach (var item in AdminDashboardLayout.Arrange(Catalog.Widgets, Options.Value.Dashboard))
         {
             // The permission check comes first: the availability of a widget is not asked for an admin who may not see it.
@@ -158,14 +176,8 @@
                 continue;
             }
 
-            if (!IsAvailable(availability, item.Entry.Id, scope.ServiceProvider))
-            {
-                continue;
-            }
-
-            // A user widget needs the stats parts of its store: no part, no widget.
-            if (item.Entry.Widget.UserStats is { } stats
-                && !await Services.GetRequiredService<AdminUserStatsReader>().IsAvailableAsync(stats))
+            token.ThrowIfCancellationRequested();
+            if (!await AdminWidgetAvailabilityRunner.RunAsync(availability, item.Entry.Id, scope, AdminWidgetAvailabilityRunner.CheckLimit, Log, token))
             {
                 continue;
             }
@@ -173,6 +185,7 @@
             visible.Add(item);
         }
 
+        token.ThrowIfCancellationRequested();
         _allowed = visible;
         Apply();
     }
@@ -294,31 +307,16 @@
         }
     }
 
-    /// <summary>A check that throws hides the widget and is logged: one broken widget must not break the dashboard.</summary>
-    private bool IsAvailable(List<IAdminWidgetAvailability> checks, string widgetId, IServiceProvider scope)
-    {
-        foreach (var check in checks.Where(c => string.Equals(c.WidgetId, widgetId, StringComparison.Ordinal)))
-        {
-            try
-            {
-                if (!check.IsAvailable(scope))
-                {
-                    return false;
-                }
-            }
-            catch (Exception error)
-            {
-                Log.LogError(error, "The availability check of the widget {WidgetId} failed. The widget is hidden.", widgetId);
-                return false;
-            }
-        }
-
-        return true;
-    }
-
     private void OnPermissionsChanged(object? sender, AdminRoleEvent change) => _ = InvokeAsync(async () =>
     {
-        await FilterAsync();
-        StateHasChanged();
+        try
+        {
+            await FilterAsync();
+            StateHasChanged();
+        }
+        catch (OperationCanceledException) when (_disposed.IsCancellationRequested)
+        {
+            // The page closed during the load.
+        }
     });
 }

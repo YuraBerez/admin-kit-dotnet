@@ -228,7 +228,9 @@ public sealed class AdminEntityHandlerTests
         var values = kit.Services.GetRequiredService<AdminEntityValues>();
 
         Assert.Equal("Desk lamp", values.Format(entity, field, new AdminEntityDisplay(7, "Desk lamp"), list: true));
-        Assert.Equal("7", values.Format(entity, field, new AdminEntityDisplay(7, null), list: false));
+        Assert.Equal("(deleted) 7", values.Format(entity, field, new AdminEntityDisplay(7, null), list: false));
+        Assert.Equal("(deleted) 1a2b3c4d", values.Format(entity, field, new AdminEntityDisplay("1a2b3c4d-1111-2222-3333-444444444444", null), list: false));
+        Assert.Equal("7", values.Format(entity, field, new AdminEntityDisplay(7, null, Hidden: true), list: false));
         Assert.Equal(new string('a', 200) + "…", values.Format(entity, field, new AdminEntityDisplay(7, new string('a', 300)), list: true));
         Assert.Equal("7", AdminEntityValues.ToText(field, new AdminEntityDisplay(7, "Desk lamp")));
     }

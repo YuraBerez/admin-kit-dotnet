@@ -597,13 +597,15 @@ runs with the database role (modules have full trust, T14).
   correlation ID, IP address or network (`ip <<= cidr`). A typed time stands for its whole unit:
   "to" ends before the next day, minute or second. An IPv4 filter also matches the IPv4-mapped
   IPv6 form (`::ffff:a.b.c.d`) of older rows; the writer stores such a client address as IPv4. A
-  value that is not valid (also a `size` or `entry` that is not a number) is named in a warning
-  and not applied. No free-text search.
+  value that is not valid (also an `entry` that is not a number) is named in a warning, stays in its
+  field with an error, and is not applied. Enter in a field applies the filters. No free-text search.
 - Paging: keyset on (`occurred_at`, `id`), newest first, with a row value comparison
   (`(occurred_at, id) < (@t, @id)`), so a page is one range scan of the index
   `(occurred_at, id)`, also with a time range. Entries of one transaction have the same time; the
-  `id` breaks the tie. 25, 50 or 100 rows; "Newer" and "Older" links carry the edge cursor
-  (`before=` / `after=`); no total count.
+  `id` breaks the tie. The page is an `AdminDataTable` in cursor mode: 25, 50 or 100 rows from the
+  pager (default 50), "Previous" and "Next" by the cursor of the older edge (the table keeps the
+  cursors, not the URL); no total count. A filter change gives the table a new key and starts at
+  the newest page. Times and the time filters use the admin time zone (`AdminFormat`).
 - States: an `attempted` entry with a result entry shows "attempted"; without one it is
   "pending" for 5 minutes, then "unknown" (computed in the query with `NOT EXISTS` on
   `attempt_id`; no row is updated).
@@ -1074,8 +1076,12 @@ public sealed class AdminKitBuilder   // returned by AddAdminKit
 - **Reserved IDs.** A host module cannot use these as its module ID or menu group ID: the
   built-in module IDs (`roles`, `admins`, `settings`, `audit`, `users`), the core group `admin`,
   the audit prefixes `auth` and `setup`, and the first route segment of every `AdminKit` page that
-  the ID rule can match (`login`, `logout`, `invite`, `profile`, `dashboard`). A unit test
-  compares the list with the `AdminKit` routes.
+  the ID rule can match (`login`, `logout`, `invite`, `profile`, `dashboard`), and the module IDs of the optional packages
+  (`files`, `flags`, `billing`). A package module is exempt when the assembly of its type is that
+  package (simple name and public key token); a host cannot set this. A unit test
+  compares the list with the `AdminKit` routes. The prefix `adminkit` (`adminkit` or
+  `adminkit_*`) is reserved for built-in modules of later versions. The list is fixed in 1.0.0
+  (ADR-0020); see [modules.md](modules.md#reserved-ids).
 - **No overrides.** A module cannot replace a definition of another module: the same route,
   permission or group ID is a start error, never "last wins". A module may use a permission or a
   menu group of another registered module by name.
@@ -1121,7 +1127,7 @@ each line, together with the permission and page errors:
 | V1 | Module ID matches `^[a-z][a-z0-9_]*$`, at most 50 characters |
 | V2 | Module IDs are unique (also the same type twice) |
 | V3 | `DisplayName` is not empty |
-| V4 | A host module ID or menu group ID is not a reserved ID |
+| V4 | A host module ID or menu group ID is not a reserved ID or in the prefix `adminkit` |
 | V5 | `AddPages` is not called with the `AdminKit` assembly or the host application assembly |
 | V6 | A page assembly is added once |
 | V7 | A page assembly has a routable component |
@@ -1267,9 +1273,14 @@ builder.Services.AddAdminKit(o => o.UseNpgsql(cs))
   (exact ordinal match of the route value), not from the route text. A type that is not
   registered (also another case, for example `Customer`) shows the not-found content. A check
   without route values denies.
-- **List state.** The query string holds the status, the Boolean and Choice filters
-  (`f.<key>`), the sort and the page. The search text and the Text filters stay in component
-  state: they can hold names and emails, and a GET of the page is in request logs.
+- **List state.** The list is an `AdminDataTable` (ADR-0018): the table holds the sort, the page
+  and the page size, and pages by number when the store gives a total and by a page cursor when it
+  does not. The query string holds the status and the Boolean and Choice filters (`f.<key>`). The
+  search text and the Text filters stay in component state: they can hold names and emails, and a
+  GET of the page is in request logs. A change of a filter or of the search gives the table a new
+  key, so it starts on page 1. The first page loads after the first render, so a prerender calls no
+  store. A list that shows an action bar has a "select all on this page" box, a count and the bulk
+  bar once a user is checked; dates show in the admin time zone (`AdminFormat`).
 - **Store calls.** `AdminUserService` (internal) is the only path from the pages to a store. It
   checks the permission first, then calls the store in a new DI scope with the admin principal,
   the remote IP and the correlation ID of the circuit, and with a token linked to the caller's
