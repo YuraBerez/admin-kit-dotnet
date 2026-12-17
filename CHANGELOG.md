@@ -83,6 +83,17 @@ All notable changes are listed here. The format follows
   zone offset.
 - CI and `scripts/check.sh` check the merged line coverage (`scripts/check-coverage.sh`): at least 90 %, and not more than 0.5 pp under `.quality/coverage-baseline`.
 
+### Tests
+
+- Flaky tests made deterministic (no longer a longer timeout): the form kit browser test checks Enter and Space on a
+  drop zone with a click listener on its file input and sets files with `SetInputFilesAsync`, so it does not wait for
+  the native file chooser event; the browser tests of the sign-in pages and the shell wait until the host answers,
+  map `localhost` to the IPv4 address of the test server and repeat a navigation that fails with
+  `ERR_NETWORK_CHANGED`; the sign-in page style test reads the page until its styles settle; the entity slow-query
+  test runs on a fake clock and has no wall-clock limit; the billing grant timeout test advances the fake clock only
+  after the call hangs; the user list clear-filters test waits for the search request before the click; the feature
+  flag name test waits for the name check; the S3 test fixture waits until MinIO stores an object.
+
 ### Docs
 
 - [ADR-0020](docs/adr/0020-1x-compatibility-policy.md): the compatibility policy of 1.x for the public API, the schema,

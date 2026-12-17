@@ -281,6 +281,10 @@ public sealed class SubscriptionsTabTests : BunitContext, IAsyncLifetime
 
         tab.Find(".adminkit-billing-grant-run").Click();
         Assert.True(tab.Find(".adminkit-billing-grant-run").HasAttribute("disabled"));
+
+        // The timeout timer starts when the call starts, after the permission check and the audit step. Advance
+        // the fake clock only once the call hangs, or the timer would start after the jump and never fire.
+        tab.WaitForState(() => _switch.SlowAddEntered, TimeSpan.FromSeconds(10));
         _time.Advance(TimeSpan.FromSeconds(5));
 
         // The grant happened: the reloaded list shows it before the form allows another submit.
@@ -361,6 +365,8 @@ public sealed class SubscriptionsTabTests : BunitContext, IAsyncLifetime
 
         public TaskCompletionSource? SlowAdd { get; set; }
 
+        public volatile bool SlowAddEntered;
+
         public async Task<IReadOnlyList<StoreGrant>> ListStoreGrantsAsync(EntitlementSubject subject, int skip, int take, CancellationToken ct = default)
         {
             if (Gate is { } gate)
@@ -379,6 +385,7 @@ public sealed class SubscriptionsTabTests : BunitContext, IAsyncLifetime
             await inner.AddManualGrantAsync(grant, CancellationToken.None);
             if (SlowAdd is { } slow)
             {
+                SlowAddEntered = true;
                 await slow.Task;
             }
         }

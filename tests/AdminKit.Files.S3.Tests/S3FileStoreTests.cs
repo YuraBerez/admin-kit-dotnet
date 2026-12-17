@@ -26,7 +26,47 @@ public sealed class MinioFixture : IAsyncLifetime
         var image = Environment.GetEnvironmentVariable("ADMINKIT_TEST_MINIO_IMAGE") is { Length: > 0 } custom ? custom : DefaultImage;
         _container = new MinioBuilder(image).WithUsername(User).WithPassword(Password).Build();
         await _container.StartAsync();
+        await WaitUntilServingAsync();
     }
+
+    // The container is "started" when its health URL answers, which can be before it stores objects: a first
+    // PutObject then fails. Wait on state, not on a fixed delay: a bucket must be created and deleted.
+    private async Task WaitUntilServingAsync()
+    {
+        using var probe = CreateClient();
+        var bucket = "ready-" + Guid.NewGuid().ToString("N")[..16];
+        var deadline = DateTime.UtcNow.AddSeconds(60);
+        while (true)
+        {
+            try
+            {
+                await probe.PutBucketAsync(bucket);
+                break;
+            }
+            catch (Exception e) when (IsNotServingYet(e) && DateTime.UtcNow < deadline)
+            {
+                await Task.Delay(200);
+            }
+        }
+
+        // The bucket exists now: only the object round trip repeats, so a partial success cannot block a retry.
+        while (true)
+        {
+            try
+            {
+                await probe.PutObjectAsync(new PutObjectRequest { BucketName = bucket, Key = "ready", ContentBody = "x" });
+                await probe.DeleteObjectAsync(bucket, "ready");
+                await probe.DeleteBucketAsync(bucket);
+                return;
+            }
+            catch (Exception e) when (IsNotServingYet(e) && DateTime.UtcNow < deadline)
+            {
+                await Task.Delay(200);
+            }
+        }
+    }
+
+    private static bool IsNotServingYet(Exception e) => e is AmazonServiceException or HttpRequestException or IOException;
 
     public async Task DisposeAsync()
     {

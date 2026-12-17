@@ -1,7 +1,4 @@
 using AdminKit.IntegrationTests.Infrastructure;
-using Microsoft.AspNetCore.Hosting.Server;
-using Microsoft.AspNetCore.Hosting.Server.Features;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Playwright;
 
 namespace AdminKit.IntegrationTests.SignIn;
@@ -10,7 +7,7 @@ namespace AdminKit.IntegrationTests.SignIn;
 /// The form kit (section, actions bar, file input, image picker, date field) on the sample page in a real
 /// browser, in light and dark mode at 360 and 1280 pixels: the stylesheet loads, the zone, the date field and
 /// the buttons have a visible border or fill, there is no horizontal scroll, the disabled save button points to
-/// its reason with aria-describedby, the zone opens the file dialog with Enter and Space and shows a focus ring,
+/// its reason with aria-describedby, Enter and Space on the zone click its file input and shows a focus ring,
 /// the sticky bar stays in view and under the drawer, and a selection reaches the page.
 /// </summary>
 // One at a time: the two heaviest browser tests starve each other of CPU on a small runner and time out.
@@ -28,13 +25,12 @@ public sealed class ShellFormKitStyleTests(PostgresFixture postgres) : IClassFix
             extra: new Dictionary<string, string?> { ["AdminKit:SampleModule"] = "true", ["AdminKit:UserStores"] = "true" },
             kestrel: true);
         var secret = await host.EnableTotpAsync(await host.CreateAdminAsync());
-        var address = host.Factory.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.First();
-        var origin = "http://localhost:" + new Uri(address).Port;
+        var origin = await host.Factory.OriginAsync();
         using var playwright = await Playwright.CreateAsync();
-        await using var browser = await playwright.Chromium.LaunchAsync(new BrowserTypeLaunchOptions { Headless = true });
+        await using var browser = await playwright.LaunchAsync();
         var page = await browser.NewPageAsync();
 
-        await page.GotoAsync(origin + "/admin/login");
+        await page.GotoWithRetryAsync(origin + "/admin/login");
         await page.FillAsync("#adminkit-email", "owner@example.com");
         await page.FillAsync("#adminkit-password", SignInHost.Password);
         await page.ClickAsync("button[type=submit]");
@@ -66,7 +62,7 @@ public sealed class ShellFormKitStyleTests(PostgresFixture postgres) : IClassFix
 
     private static async Task OpenAsync(IPage page, string origin)
     {
-        await page.GotoAsync(origin + "/admin/sample/ui-kit");
+        await page.GotoWithRetryAsync(origin + "/admin/sample/ui-kit");
         await page.Locator(".adminkit-form-section").First.WaitForAsync();
 
         // A click while the page is only prerendered does nothing once the circuit takes over: wait for the circuit.
@@ -134,10 +130,22 @@ public sealed class ShellFormKitStyleTests(PostgresFixture postgres) : IClassFix
                 problems.Add($"{where}: the focused drop zone has no focus ring ({ring})");
             }
 
-            var chooser = await page.RunAndWaitForFileChooserAsync(() => page.Keyboard.PressAsync(key), new PageRunAndWaitForFileChooserOptions { Timeout = 20000 });
-            if (!chooser.IsMultiple)
+            // The native file dialog event is not reliable in headless Chromium on a small runner. The key
+            // must give the input a click: a test-only listener records it and cancels it, so no dialog opens.
+            await input.EvaluateAsync("el => { window.__dropzoneClicked = false; el.addEventListener('click', e => { window.__dropzoneClicked = true; e.preventDefault(); }, { once: true }); }");
+            await page.Keyboard.PressAsync(key);
+            try
             {
-                problems.Add($"{where}: {key} opened a single-file dialog for the multiple input");
+                await page.WaitForFunctionAsync("() => window.__dropzoneClicked === true", null, new PageWaitForFunctionOptions { Timeout = 5000 });
+            }
+            catch (TimeoutException)
+            {
+                problems.Add($"{where}: {key} did not click the file input");
+            }
+
+            if (!await input.EvaluateAsync<bool>("el => el.multiple"))
+            {
+                problems.Add($"{where}: the file input is not multiple");
             }
         }
     }
