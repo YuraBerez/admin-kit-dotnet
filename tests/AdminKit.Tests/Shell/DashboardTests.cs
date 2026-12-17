@@ -11,12 +11,14 @@ public sealed class DashboardTests : ShellTestContext
 {
     private readonly Guid _admin = Guid.NewGuid();
     private readonly ListLogger<AdminSlot> _log = new();
+    private readonly ListLogger<Dashboard> _dashboardLog = new();
     private readonly SlotInstances _instances = new();
 
     public DashboardTests()
     {
         AdminState.Set(Principals.Admin(_admin));
         Services.AddSingleton<ILogger<AdminSlot>>(_log);
+        Services.AddSingleton<ILogger<Dashboard>>(_dashboardLog);
         Services.AddSingleton(_instances);
     }
 
@@ -64,7 +66,7 @@ public sealed class DashboardTests : ShellTestContext
 
         var dashboard = Render<Dashboard>();
 
-        Assert.Equal(["test.1"], dashboard.FindAll("[data-adminkit-widget]").Select(w => w.GetAttribute("data-adminkit-widget")));
+        dashboard.WaitForAssertion(() => Assert.Equal(["test.1"], dashboard.FindAll("[data-adminkit-widget]").Select(w => w.GetAttribute("data-adminkit-widget"))));
         Assert.Equal(0, _instances[typeof(StockWidget)]);
     }
 
@@ -94,7 +96,7 @@ public sealed class DashboardTests : ShellTestContext
 
         var dashboard = Render<Dashboard>();
 
-        Assert.Equal(["test.1"], dashboard.FindAll("[data-adminkit-widget]").Select(w => w.GetAttribute("data-adminkit-widget")));
+        dashboard.WaitForAssertion(() => Assert.Equal(["test.1"], dashboard.FindAll("[data-adminkit-widget]").Select(w => w.GetAttribute("data-adminkit-widget"))));
     }
 
     [Fact]
@@ -109,10 +111,149 @@ public sealed class DashboardTests : ShellTestContext
             .AddDashboardWidget<StockWidget>("Stock", EvaluatorKit.Read, order: 2)
             .AddDashboardWidget<SalesWidget>("Sales", EvaluatorKit.Read, order: 1));
 
-        Render<Dashboard>();
+        var dashboard = Render<Dashboard>();
 
+        dashboard.WaitForAssertion(() => Assert.Equal(2, first.Scopes.Count + second.Scopes.Count));
         Assert.Single(first.Scopes.Concat(second.Scopes).Distinct());
-        Assert.Equal(2, first.Scopes.Count + second.Scopes.Count);
+    }
+
+    [Fact]
+    public void A_throwing_availability_is_logged_with_the_widget_id()
+    {
+        Grants.Custom(_admin, EvaluatorKit.Read);
+        Services.AddSingleton<IAdminWidgetAvailability>(new FixedAvailability("test.0", true) { Throws = true });
+        UseWidgets(b => b.AddDashboardWidget<StockWidget>("Stock", EvaluatorKit.Read, order: 1));
+
+        var dashboard = Render<Dashboard>();
+
+        dashboard.WaitForAssertion(() => Assert.Single(_dashboardLog.Entries));
+        var entry = _dashboardLog.Entries[0];
+        Assert.Contains("test.0", entry.Message, StringComparison.Ordinal);
+        Assert.IsType<InvalidOperationException>(entry.Exception);
+    }
+
+    [Fact]
+    public async Task A_check_that_ignores_its_token_cannot_block_past_the_limit_and_is_logged()
+    {
+        var log = new ListLogger<Dashboard>();
+        var slow = new GatedAvailability("w");
+
+        var available = await AdminWidgetAvailabilityRunner.RunAsync([slow], "w", NewScope(), TimeSpan.FromMilliseconds(50), log, CancellationToken.None);
+
+        Assert.False(available);
+        var entry = Assert.Single(log.Entries);
+        Assert.Contains("took longer", entry.Message, StringComparison.Ordinal);
+        Assert.Contains("w", entry.Message, StringComparison.Ordinal);
+        slow.Gate.SetResult(true);
+    }
+
+    [Fact]
+    public async Task The_next_check_after_an_abandoned_one_runs_in_a_new_scope_and_the_old_scope_lives_until_the_abandoned_check_ends()
+    {
+        var log = new ListLogger<Dashboard>();
+        var slow = new GatedAvailability("a");
+        var next = new FixedAvailability("b", true);
+        await using var scope = NewScope();
+        var first = scope.Services;
+
+        Assert.False(await AdminWidgetAvailabilityRunner.RunAsync([slow], "a", scope, TimeSpan.FromMilliseconds(50), log, CancellationToken.None));
+        Assert.True(await AdminWidgetAvailabilityRunner.RunAsync([next], "b", scope, TimeSpan.FromSeconds(5), log, CancellationToken.None));
+
+        Assert.NotSame(first, Assert.Single(next.Scopes));
+        Assert.NotNull(first.GetService<IServiceProvider>());
+        slow.Gate.SetResult(true);
+        await Task.Delay(100);
+        Assert.Throws<ObjectDisposedException>(() => first.GetService<IServiceProvider>());
+    }
+
+    [Fact]
+    public async Task A_timeout_thrown_by_the_check_itself_is_a_failure_with_the_exception()
+    {
+        var log = new ListLogger<Dashboard>();
+        var check = new FixedAvailability("w", true) { Fault = new TimeoutException("store") };
+
+        Assert.False(await AdminWidgetAvailabilityRunner.RunAsync([check], "w", NewScope(), TimeSpan.FromSeconds(5), log, CancellationToken.None));
+
+        var entry = Assert.Single(log.Entries);
+        Assert.DoesNotContain("took longer", entry.Message, StringComparison.Ordinal);
+        Assert.IsType<TimeoutException>(entry.Exception);
+    }
+
+    [Fact]
+    public async Task A_cancellation_thrown_by_the_check_itself_is_a_failure_with_the_exception()
+    {
+        var log = new ListLogger<Dashboard>();
+        var check = new FixedAvailability("w", true) { Fault = new OperationCanceledException() };
+
+        Assert.False(await AdminWidgetAvailabilityRunner.RunAsync([check], "w", NewScope(), TimeSpan.FromSeconds(5), log, CancellationToken.None));
+
+        var entry = Assert.Single(log.Entries);
+        Assert.DoesNotContain("took longer", entry.Message, StringComparison.Ordinal);
+        Assert.IsType<OperationCanceledException>(entry.Exception);
+    }
+
+    private AdminWidgetAvailabilityRunner.Scope NewScope()
+    {
+        var provider = Services.BuildServiceProvider();
+        return new AdminWidgetAvailabilityRunner.Scope(() => provider.CreateAsyncScope());
+    }
+
+    [Fact]
+    public async Task A_check_that_honors_its_token_is_canceled_at_the_limit_and_is_logged()
+    {
+        var log = new ListLogger<Dashboard>();
+
+        var available = await AdminWidgetAvailabilityRunner.RunAsync([new TokenAvailability("w")], "w", NewScope(), TimeSpan.FromMilliseconds(50), log, CancellationToken.None);
+
+        Assert.False(available);
+        Assert.Contains("took longer", Assert.Single(log.Entries).Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_canceled_page_token_ends_the_check_without_a_log()
+    {
+        var log = new ListLogger<Dashboard>();
+        using var page = new CancellationTokenSource();
+        var run = AdminWidgetAvailabilityRunner.RunAsync([new TokenAvailability("w")], "w", NewScope(), TimeSpan.FromSeconds(30), log, page.Token);
+        await page.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run);
+        Assert.Empty(log.Entries);
+    }
+
+    [Fact]
+    public async Task A_page_that_closes_during_a_check_ends_without_a_log()
+    {
+        Grants.Custom(_admin, EvaluatorKit.Read);
+        var gate = new GatedAvailability("test.0");
+        Services.AddSingleton<IAdminWidgetAvailability>(gate);
+        UseWidgets(b => b.AddDashboardWidget<StockWidget>("Stock", EvaluatorKit.Read, order: 1));
+
+        var dashboard = Render<Dashboard>();
+        await dashboard.InvokeAsync(() => dashboard.Instance.Dispose());
+        gate.Gate.SetResult(true);
+
+        Assert.Empty(_dashboardLog.Entries);
+    }
+
+    private sealed class GatedAvailability(string id) : IAdminWidgetAvailability
+    {
+        public TaskCompletionSource<bool> Gate { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public string WidgetId => id;
+
+        public ValueTask<bool> IsAvailableAsync(IServiceProvider services, CancellationToken cancellationToken) => new(Gate.Task);
+    }
+
+    private sealed class TokenAvailability(string id) : IAdminWidgetAvailability
+    {
+        public string WidgetId => id;
+
+        public async ValueTask<bool> IsAvailableAsync(IServiceProvider services, CancellationToken cancellationToken)
+        {
+            await Task.Delay(Timeout.Infinite, cancellationToken);
+            return true;
+        }
     }
 
     private sealed class FixedAvailability(string id, bool available) : IAdminWidgetAvailability
@@ -121,11 +262,19 @@ public sealed class DashboardTests : ShellTestContext
 
         public bool Throws { get; init; }
 
+        public Exception? Fault { get; init; }
+
         public string WidgetId => id;
 
-        public bool IsAvailable(IServiceProvider services)
+        public async ValueTask<bool> IsAvailableAsync(IServiceProvider services, CancellationToken cancellationToken)
         {
             Scopes.Add(services);
+            await Task.Yield();
+            if (Fault is not null)
+            {
+                throw Fault;
+            }
+
             return Throws ? throw new InvalidOperationException("broken") : available;
         }
     }

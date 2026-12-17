@@ -6,6 +6,19 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Breaking
+
+- Reserved prefix `adminkit` (ADR-0020). A host module ID or menu group ID that is exactly `adminkit` or
+  starts with `adminkit_` now stops the start. These IDs worked in 0.6.0; no other ID changes. Rename the
+  module (and its permissions, menu groups and routes, which start with the module ID). Permissions and
+  widget IDs follow the module ID, so they are covered. The reserved list (`roles`, `admins`, `settings`,
+  `audit`, `users`, `entities`, `system`, `admin`, `auth`, `setup`, `login`, `logout`, `invite`, `profile`,
+  `dashboard`) and the module IDs of the optional packages (`files` for AdminKit.Files, `flags` for
+  AdminKit.FeatureFlags, `billing` for AdminKit.StoreBilling) are fixed in 1.0.0; built-in IDs such as
+  `system` keep working, and a package module keeps its own ID (the check reads the assembly of the module
+  type). A host module `files`, `flags` or `billing` now stops the start with a message that names the package. The start error now says
+  which ID is reserved, why and how to rename it.
+
 ### Added
 
 - Entity picker and link (ADR-0019, `docs/ui-kit.md`): `AdminEntityPicker` (a search select over one callback
@@ -42,6 +55,15 @@ All notable changes are listed here. The format follows
   field labels of a user type, outcome chips with distinct icons, the detail panel takes the focus and
   scrolls into view, the open row is marked (`aria-current`), the JSON boxes scroll, wrap and have a copy
   button. No public API change.
+
+### Breaking
+
+- `IAdminWidgetAvailability` is async (0.x, ADR-0020 applies from 1.0). `bool IsAvailable(IServiceProvider)`
+  becomes `ValueTask<bool> IsAvailableAsync(IServiceProvider, CancellationToken)`. **Migration (one line):**
+  `public bool IsAvailable(IServiceProvider s) => X;` becomes
+  `public ValueTask<bool> IsAvailableAsync(IServiceProvider s, CancellationToken ct) => ValueTask.FromResult(X);`.
+  The registration does not change. Each check has a time limit of 2 seconds: past it the widget is hidden
+  and the dashboard logs it. A check must honor its token. Details: [docs/dashboard.md](docs/dashboard.md).
 
 ### Changed
 

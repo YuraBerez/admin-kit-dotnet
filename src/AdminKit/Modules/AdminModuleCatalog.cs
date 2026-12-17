@@ -227,9 +227,9 @@ internal sealed partial class AdminModuleCatalog
                 errors.Add($"{module.Name}: DisplayName is empty.");
             }
 
-            if (!module.IsBuiltIn && AdminReservedIds.All.Contains(module.Id))
+            if (!module.IsBuiltIn && AdminReservedIds.IsReserved(module.Id) && !AdminReservedIds.IsOwnPackageId(module.Type, module.Id))
             {
-                errors.Add($"{module.Name}: the module ID '{module.Id}' is reserved by AdminKit. Use another ID.");
+                errors.Add(AdminReservedIds.Message(module.Name, "module ID", module.Id));
             }
         }
     }
@@ -243,9 +243,9 @@ internal sealed partial class AdminModuleCatalog
             foreach (var group in module.MenuGroups)
             {
                 var count = errors.Count;
-                if (!module.IsBuiltIn && AdminReservedIds.All.Contains(group.Id))
+                if (!module.IsBuiltIn && AdminReservedIds.IsReserved(group.Id) && !AdminReservedIds.IsOwnPackageId(module.Type, group.Id))
                 {
-                    errors.Add($"{module.Name}: the menu group ID '{group.Id}' is reserved by AdminKit.");
+                    errors.Add(AdminReservedIds.Message(module.Name, "menu group ID", group.Id));
                 }
                 else if (!IsGroupIdOf(module.Id, group.Id))
                 {

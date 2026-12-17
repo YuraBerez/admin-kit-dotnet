@@ -271,7 +271,7 @@ public sealed class WidgetTests : BunitContext
     }
 
     [Fact]
-    public void The_module_registers_the_widgets_with_the_read_permission_and_hides_the_statistics_ones_without_the_queries()
+    public async Task The_module_registers_the_widgets_with_the_read_permission_and_hides_the_statistics_ones_without_the_queries()
     {
         var builder = new RecordingModuleBuilder("billing");
         new BillingModule(new AdminStoreBillingOptions().UseDeadLetters<FakeDeadLetterStore>().Build()).Configure(builder);
@@ -280,7 +280,10 @@ public sealed class WidgetTests : BunitContext
         Assert.All(builder.Widgets, w => Assert.Equal("billing.read", w.Permission));
         var hidden = builder.Services.Where(d => d.ServiceType == typeof(IAdminWidgetAvailability)).Select(d => (IAdminWidgetAvailability)d.ImplementationInstance!).ToList();
         Assert.Equal(["billing.active", "billing.activity", "billing.trials"], hidden.Select(h => h.WidgetId));
-        Assert.All(hidden, h => Assert.False(h.IsAvailable(new ServiceCollection().BuildServiceProvider())));
+        foreach (var h in hidden)
+        {
+            Assert.False(await h.IsAvailableAsync(new ServiceCollection().BuildServiceProvider(), CancellationToken.None));
+        }
     }
 
     [Fact]
