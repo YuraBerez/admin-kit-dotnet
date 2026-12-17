@@ -99,6 +99,12 @@ All notable changes are listed here. The format follows
 - [ADR-0020](docs/adr/0020-1x-compatibility-policy.md): the compatibility policy of 1.x for the public API, the schema,
   dependency ranges, deprecation and reserved IDs.
 
+### Tests
+
+- An upgrade test on PostgreSQL, SQL Server and SQLite: the schema of 0.3.0 (PostgreSQL) and 0.5.2 gets rows in every
+  table, the current migrations apply, and the current services read the rows back.
+- A test that pins the SHA-256 of every shipped migration file, so a change to a shipped migration fails CI.
+
 ## [0.6.0] - 2026-12-14
 
 This release adds the dashboard widget platform, the built-in user, health and subscription widgets, the
