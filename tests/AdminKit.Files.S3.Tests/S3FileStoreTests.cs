@@ -41,17 +41,32 @@ public sealed class MinioFixture : IAsyncLifetime
             try
             {
                 await probe.PutBucketAsync(bucket);
+                break;
+            }
+            catch (Exception e) when (IsNotServingYet(e) && DateTime.UtcNow < deadline)
+            {
+                await Task.Delay(200);
+            }
+        }
+
+        // The bucket exists now: only the object round trip repeats, so a partial success cannot block a retry.
+        while (true)
+        {
+            try
+            {
                 await probe.PutObjectAsync(new PutObjectRequest { BucketName = bucket, Key = "ready", ContentBody = "x" });
                 await probe.DeleteObjectAsync(bucket, "ready");
                 await probe.DeleteBucketAsync(bucket);
                 return;
             }
-            catch (Exception e) when (e is AmazonServiceException or HttpRequestException or IOException && DateTime.UtcNow < deadline)
+            catch (Exception e) when (IsNotServingYet(e) && DateTime.UtcNow < deadline)
             {
                 await Task.Delay(200);
             }
         }
     }
+
+    private static bool IsNotServingYet(Exception e) => e is AmazonServiceException or HttpRequestException or IOException;
 
     public async Task DisposeAsync()
     {

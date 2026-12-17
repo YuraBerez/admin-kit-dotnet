@@ -131,21 +131,19 @@ public sealed class SignInPageStyleTests(PostgresFixture postgres) : IClassFixtu
         Assert.True(problems.Count == 0, $"/{name}: {string.Join(" | ", problems)}");
     }
 
-    // A colour or a size can still change for a frame after a media or viewport change (a transition, a late
-    // reflow). Read the page until it has no problem; the last answer is the result when it never settles.
+    // A change of the colour scheme or the viewport starts CSS transitions and can start a font load. Wait for
+    // that state (fonts ready, no running animation or transition, one frame to apply the layout), then read once:
+    // a style defect is a failure, not something to read again until it is gone.
     private static async Task<string[]> SettledProblemsAsync(IPage page, string primary)
     {
-        var deadline = DateTime.UtcNow.AddSeconds(10);
-        while (true)
-        {
-            var found = await page.EvaluateAsync<string[]>(StyleProblems, new object[] { ProductName, primary });
-            if (found.Length == 0 || DateTime.UtcNow >= deadline)
-            {
-                return found;
+        await page.EvaluateAsync("""
+            async () => {
+              await document.fonts.ready;
+              await Promise.all(document.getAnimations().map(a => a.finished.catch(() => { })));
+              await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
             }
-
-            await page.EvaluateAsync("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))");
-        }
+            """);
+        return await page.EvaluateAsync<string[]>(StyleProblems, new object[] { ProductName, primary });
     }
 
     private static AdminTheme Theme { get; } = new(Brand);
