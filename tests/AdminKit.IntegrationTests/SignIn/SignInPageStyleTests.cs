@@ -1,9 +1,6 @@
 using System.Text;
 using AdminKit.IntegrationTests.Infrastructure;
 using AdminKit.Shell;
-using Microsoft.AspNetCore.Hosting.Server;
-using Microsoft.AspNetCore.Hosting.Server.Features;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Playwright;
 
 namespace AdminKit.IntegrationTests.SignIn;
@@ -68,7 +65,7 @@ public sealed class SignInPageStyleTests(PostgresFixture postgres) : IClassFixtu
 
         foreach (var path in new[] { "setup", "invite", "reset-password", "login" })
         {
-            await page.GotoAsync(run.Origin + "/admin/" + path);
+            await page.GotoWithRetryAsync(run.Origin + "/admin/" + path);
             await AssertStylesAsync(page, path);
         }
 
@@ -101,10 +98,10 @@ public sealed class SignInPageStyleTests(PostgresFixture postgres) : IClassFixtu
         await page.WaitForURLAsync("**/admin/login/mfa**");
         await AssertStylesAsync(page, "login/mfa");
 
-        await page.GotoAsync(run.Origin + "/admin/login/recovery");
+        await page.GotoWithRetryAsync(run.Origin + "/admin/login/recovery");
         await AssertStylesAsync(page, "login/recovery");
 
-        await page.GotoAsync(run.Origin + "/admin/login/mfa");
+        await page.GotoWithRetryAsync(run.Origin + "/admin/login/mfa");
         await page.FillAsync("#adminkit-code", run.Host.Code(run.Secret!));
         await page.ClickAsync("button[type=submit]");
         await page.WaitForURLAsync(url => new Uri(url).AbsolutePath == "/admin/");
@@ -112,7 +109,7 @@ public sealed class SignInPageStyleTests(PostgresFixture postgres) : IClassFixtu
         await Assertions.Expect(page.Locator(".adminkit-product").First).ToHaveTextAsync(ProductName);
         await Assertions.Expect(page).ToHaveTitleAsync(new System.Text.RegularExpressions.Regex(" - " + System.Text.RegularExpressions.Regex.Escape(ProductName) + "$"));
 
-        await page.GotoAsync(run.Origin + "/admin/step-up");
+        await page.GotoWithRetryAsync(run.Origin + "/admin/step-up");
         await AssertStylesAsync(page, "step-up");
     }
 
@@ -126,12 +123,29 @@ public sealed class SignInPageStyleTests(PostgresFixture postgres) : IClassFixtu
             foreach (var width in new[] { 360, 1280 })
             {
                 await page.SetViewportSizeAsync(width, 800);
-                var found = await page.EvaluateAsync<string[]>(StyleProblems, new object[] { ProductName, primary });
+                var found = await SettledProblemsAsync(page, primary);
                 problems.AddRange(found.Select(p => $"{scheme} {width}px: {p}"));
             }
         }
 
         Assert.True(problems.Count == 0, $"/{name}: {string.Join(" | ", problems)}");
+    }
+
+    // A colour or a size can still change for a frame after a media or viewport change (a transition, a late
+    // reflow). Read the page until it has no problem; the last answer is the result when it never settles.
+    private static async Task<string[]> SettledProblemsAsync(IPage page, string primary)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(10);
+        while (true)
+        {
+            var found = await page.EvaluateAsync<string[]>(StyleProblems, new object[] { ProductName, primary });
+            if (found.Length == 0 || DateTime.UtcNow >= deadline)
+            {
+                return found;
+            }
+
+            await page.EvaluateAsync("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))");
+        }
     }
 
     private static AdminTheme Theme { get; } = new(Brand);
@@ -141,7 +155,7 @@ public sealed class SignInPageStyleTests(PostgresFixture postgres) : IClassFixtu
 
     private static async Task SubmitPasswordAsync(Run run)
     {
-        await run.Page.GotoAsync(run.Origin + "/admin/login");
+        await run.Page.GotoWithRetryAsync(run.Origin + "/admin/login");
         await run.Page.FillAsync("#adminkit-email", "owner@example.com");
         await run.Page.FillAsync("#adminkit-password", SignInHost.Password);
         await run.Page.ClickAsync("button[type=submit]");
@@ -165,11 +179,11 @@ public sealed class SignInPageStyleTests(PostgresFixture postgres) : IClassFixtu
         }
 
         // "localhost": the __Secure- cookie needs a secure context, and a browser treats http://localhost as one.
-        var address = host.Factory.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.First();
+        var origin = await host.Factory.OriginAsync();
         var playwright = await Playwright.CreateAsync();
-        var browser = await playwright.Chromium.LaunchAsync(new BrowserTypeLaunchOptions { Headless = true });
+        var browser = await playwright.LaunchAsync();
         var page = await browser.NewPageAsync();
-        return new Run(host, playwright, browser, page, "http://localhost:" + new Uri(address).Port, secret);
+        return new Run(host, playwright, browser, page, origin, secret);
     }
 
     private enum AdminSetup

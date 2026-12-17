@@ -4,6 +4,7 @@ using AdminKit.IntegrationTests.Infrastructure;
 using AdminKit.Security;
 using AdminKit.TestHost;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Time.Testing;
 
 namespace AdminKit.IntegrationTests.Entities;
 
@@ -193,20 +194,27 @@ public sealed class EntityPageTests(PostgresFixture postgres) : IClassFixture<Po
     public async Task A_slow_query_stops_at_the_timeout_and_the_list_shows_the_timeout_error()
     {
         var db = await MigratedDatabaseAsync();
+        var time = new FakeTimeProvider(new DateTimeOffset(2026, 12, 4, 12, 0, 0, TimeSpan.Zero));
         await using var host = PipelineHost.Create("plain", connectionString: db, extra: new Dictionary<string, string?>
         {
             ["AdminKit:Entities"] = "true",
-            ["AdminKit:EntityDelaySeconds"] = "10",
+            ["AdminKit:EntityDelaySeconds"] = "600",
             ["AdminKit:EntityTimeoutSeconds"] = "1",
-        });
+        }, services: s => s.AddSingleton<TimeProvider>(time));
         using var client = host.Client();
         var cookie = host.AdminCookie(await RoleRows.AdminWithAsync(db, "entities.ledger_entry.read"), mfa: true);
-        var started = DateTimeOffset.UtcNow;
 
-        var html = await GetAsync(client, "/admin/entities/ledger_entry", cookie);
+        // The query waits for its token. The timeout runs on the fake clock, so no real time decides the result:
+        // move the clock past the timeout until the answer arrives (a jump before the timer starts is harmless).
+        var request = GetAsync(client, "/admin/entities/ledger_entry", cookie);
+        using var guard = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+        while (!request.IsCompleted)
+        {
+            time.Advance(TimeSpan.FromSeconds(2));
+            await Task.WhenAny(request, Task.Delay(20, guard.Token));
+        }
 
-        Assert.Contains("The database did not answer in time.", html, StringComparison.Ordinal);
-        Assert.True(DateTimeOffset.UtcNow - started < TimeSpan.FromSeconds(8));
+        Assert.Contains("The database did not answer in time.", await request, StringComparison.Ordinal);
     }
 
     [Fact]

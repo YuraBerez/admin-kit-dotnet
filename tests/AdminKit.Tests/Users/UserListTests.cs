@@ -126,6 +126,10 @@ public sealed class UserListTests : UserShellContext
 
         page.WaitForAssertion(() => Assert.Equal("Active filters: 3", page.Find(".adminkit-users-filter-count").TextContent.Trim()));
 
+        // The search request must have reached the store before the click: a request that starts after the clear
+        // would be the last query and hide the reset.
+        page.WaitForAssertion(() => Assert.Equal("ada", LastQuery.Search));
+
         // MudButton runs the click handler after Click returns (the first click is not lost): wait for the URL, no second click.
         page.Find("[data-users-clear]").Click();
         page.WaitForAssertion(() => Assert.Equal("http://localhost/users/customer", Navigation.Uri));

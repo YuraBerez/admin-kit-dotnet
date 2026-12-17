@@ -1,9 +1,6 @@
 using System.Text;
 using AdminKit.IntegrationTests.Infrastructure;
 using AdminKit.Shell;
-using Microsoft.AspNetCore.Hosting.Server;
-using Microsoft.AspNetCore.Hosting.Server.Features;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Playwright;
 
 namespace AdminKit.IntegrationTests.SignIn;
@@ -95,13 +92,12 @@ public sealed class ShellPageStyleTests(PostgresFixture postgres) : IClassFixtur
             kestrel: true);
         var secret = await host.EnableTotpAsync(await host.CreateAdminAsync());
         await host.CreateAdminAsync("second@example.com");
-        var address = host.Factory.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.First();
-        var origin = "http://localhost:" + new Uri(address).Port;
+        var origin = await host.Factory.OriginAsync();
         using var playwright = await Playwright.CreateAsync();
-        await using var browser = await playwright.Chromium.LaunchAsync(new BrowserTypeLaunchOptions { Headless = true });
+        await using var browser = await playwright.LaunchAsync();
         var page = await browser.NewPageAsync();
 
-        await page.GotoAsync(origin + "/admin/login");
+        await page.GotoWithRetryAsync(origin + "/admin/login");
         await page.FillAsync("#adminkit-email", "owner@example.com");
         await page.FillAsync("#adminkit-password", SignInHost.Password);
         await page.ClickAsync("button[type=submit]");
@@ -164,7 +160,7 @@ public sealed class ShellPageStyleTests(PostgresFixture postgres) : IClassFixtur
         await CheckAsync(page, "entity-reference-edit");
 
         // The static 404 page has the same theme, without a circuit.
-        await page.GotoAsync(origin + "/admin/no-such-page");
+        await page.GotoWithRetryAsync(origin + "/admin/no-such-page");
         await CheckAsync(page, "not-found");
     }
 
@@ -196,7 +192,7 @@ public sealed class ShellPageStyleTests(PostgresFixture postgres) : IClassFixtur
 
     private static async Task OpenAsync(IPage page, string origin, string path, string ready)
     {
-        await page.GotoAsync(origin + "/admin/" + path);
+        await page.GotoWithRetryAsync(origin + "/admin/" + path);
         await page.Locator(ready).First.WaitForAsync();
     }
 

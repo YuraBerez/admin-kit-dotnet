@@ -281,6 +281,7 @@ public sealed class FlagsPageTypeTests : BunitContext, IAsyncLifetime
         Assert.NotEmpty(page.FindAll(".adminkit-flags-switch"));
     }
 
+    // The name check awaits the permission check: wait for the error, do not read it once.
     [Fact]
     public void The_name_shows_its_error_at_once_and_Save_stays_off()
     {
@@ -290,21 +291,21 @@ public sealed class FlagsPageTypeTests : BunitContext, IAsyncLifetime
         page.Find(".adminkit-flags-text textarea").Input("v");
 
         page.Find(".adminkit-flags-name input").Input("Ai:ApiKey");
-        Assert.Contains("looks like a secret", page.Find(".adminkit-flags-name").TextContent, StringComparison.Ordinal);
-        Assert.True(SaveDisabled(page));
+        page.WaitForAssertion(() => Assert.Contains("looks like a secret", page.Find(".adminkit-flags-name").TextContent, StringComparison.Ordinal));
+        page.WaitForAssertion(() => Assert.True(SaveDisabled(page)));
 
         page.Find(".adminkit-flags-name input").Input("promo");
-        Assert.Contains("A key with this name already exists.", page.Find(".adminkit-flags-name").TextContent, StringComparison.Ordinal);
+        page.WaitForAssertion(() => Assert.Contains("A key with this name already exists.", page.Find(".adminkit-flags-name").TextContent, StringComparison.Ordinal));
 
         page.Find(".adminkit-flags-name input").Input("Promo:Text");
-        Assert.Contains("is a parent or a child of this key", page.Find(".adminkit-flags-name").TextContent, StringComparison.Ordinal);
+        page.WaitForAssertion(() => Assert.Contains("is a parent or a child of this key", page.Find(".adminkit-flags-name").TextContent, StringComparison.Ordinal));
 
         page.Find(".adminkit-flags-name input").Input("Bad name");
-        Assert.Contains("Use 1 to 4 parts", page.Find(".adminkit-flags-name").TextContent, StringComparison.Ordinal);
+        page.WaitForAssertion(() => Assert.Contains("Use 1 to 4 parts", page.Find(".adminkit-flags-name").TextContent, StringComparison.Ordinal));
 
         page.Find(".adminkit-flags-name input").Input("Fresh");
-        Assert.DoesNotContain("mud-input-error", page.Find(".adminkit-flags-name").InnerHtml, StringComparison.Ordinal);
-        Assert.False(SaveDisabled(page));
+        page.WaitForAssertion(() => Assert.DoesNotContain("mud-input-error", page.Find(".adminkit-flags-name").InnerHtml, StringComparison.Ordinal));
+        page.WaitForAssertion(() => Assert.False(SaveDisabled(page)));
     }
 
     [Fact]
