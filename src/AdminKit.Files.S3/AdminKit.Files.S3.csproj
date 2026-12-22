@@ -6,8 +6,6 @@
     <PackageTags>$(PackageTags);files;uploads;s3;aws;r2;minio</PackageTags>
     <!-- The store uses the internal content type table of the core, so it needs the core of the same version. -->
     <ExactProjectReferenceVersions>true</ExactProjectReferenceVersions>
-    <!-- First release: no package validation baseline (Directory.Build.targets). -->
-    <AdminKitFirstRelease>true</AdminKitFirstRelease>
   </PropertyGroup>
 
   <ItemGroup>

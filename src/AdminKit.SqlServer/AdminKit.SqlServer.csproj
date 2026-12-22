@@ -5,8 +5,6 @@
     <RootNamespace>AdminKit</RootNamespace>
     <PackageTags>$(PackageTags);sqlserver;azure-sql</PackageTags>
     <ExactProjectReferenceVersions>true</ExactProjectReferenceVersions>
-    <!-- First release: no package validation baseline (Directory.Build.targets). -->
-    <AdminKitFirstRelease>true</AdminKitFirstRelease>
   </PropertyGroup>
 
   <!-- The core is a Razor class library on ASP.NET Core; the shared framework also prunes its packages from restore. -->

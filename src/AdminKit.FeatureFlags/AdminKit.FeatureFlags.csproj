@@ -5,8 +5,6 @@
     <PackageTags>$(PackageTags);feature-flags;remote-config;configuration</PackageTags>
     <!-- ADR-0014: the package uses internal types of the core, so it needs the core of the same version. -->
     <ExactProjectReferenceVersions>true</ExactProjectReferenceVersions>
-    <!-- No release yet, so no baseline (Directory.Build.targets). Remove the line after its first release. -->
-    <AdminKitFirstRelease>true</AdminKitFirstRelease>
     <!-- ADR-0010: the generated BuildRenderTree of a page is nullable-oblivious; the router needs public pages. -->
     <NoWarn>$(NoWarn);RS0041</NoWarn>
   </PropertyGroup>
