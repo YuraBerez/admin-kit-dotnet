@@ -62,7 +62,7 @@ internal sealed class QuizStore(AdminUnitOfWork unitOfWork, AdminDbContextFactor
             join snapshot in context.QuizSnapshots.AsNoTracking() on new { quiz.Id, Version = quiz.PublishedVersion!.Value } equals new { Id = snapshot.QuizId, snapshot.Version }
             where quiz.Key == key && quiz.State == AdminQuiz.PublishedState
             select new { snapshot.Id, snapshot.Content }).SingleOrDefaultAsync(cancellationToken).ConfigureAwait(false);
-        return row is null ? null : (row.Id, QuizJson.Read<QuizSnapshot>(row.Content));
+        return row is null ? null : (row.Id, QuizJson.ReadSnapshot(row.Content));
     }
 
     /// <summary>The snapshot with <paramref name="snapshotId"/> (a session keeps the one that it answered), or null.</summary>
@@ -70,7 +70,7 @@ internal sealed class QuizStore(AdminUnitOfWork unitOfWork, AdminDbContextFactor
     {
         await using var context = await contexts.CreateAsync(cancellationToken).ConfigureAwait(false);
         var content = await context.QuizSnapshots.AsNoTracking().Where(s => s.Id == snapshotId).Select(s => s.Content).SingleOrDefaultAsync(cancellationToken).ConfigureAwait(false);
-        return content is null ? null : QuizJson.Read<QuizSnapshot>(content);
+        return content is null ? null : QuizJson.ReadSnapshot(content);
     }
 
     /// <summary>Creates an empty draft quiz.</summary>
@@ -188,12 +188,20 @@ internal sealed class QuizStore(AdminUnitOfWork unitOfWork, AdminDbContextFactor
         return result!;
     }
 
-    /// <summary>Deletes the quiz with its steps, snapshots and sessions.</summary>
-    /// <exception cref="QuizException">The quiz is missing or the version changed.</exception>
+    /// <summary>
+    /// Deletes a quiz that was never published, with its draft steps. A quiz that is or ever was published
+    /// keeps its snapshots and sessions, so it cannot be deleted (unpublish it instead).
+    /// </summary>
+    /// <exception cref="QuizException">The quiz is missing, the version changed, or the quiz was published.</exception>
     public Task DeleteAsync(Guid id, int expectedVersion, CancellationToken cancellationToken) =>
         RunAsync(async (context, ct) =>
         {
             var quiz = await LoadAsync(context, id, expectedVersion, ct).ConfigureAwait(false);
+            if (quiz.LastVersion > 0 || quiz.State == AdminQuiz.PublishedState)
+            {
+                throw new QuizException(QuizError.Conflict, ["A quiz that was published cannot be deleted: its snapshots and answers are kept. Unpublish it instead."]);
+            }
+
             context.Quizzes.Remove(quiz);
             await context.SaveChangesAsync(ct).ConfigureAwait(false);
         }, cancellationToken);

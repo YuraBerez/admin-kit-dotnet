@@ -12,7 +12,8 @@ namespace AdminKit.Modules;
 /// takes an ID in the reserved prefix <see cref="Prefix"/> instead. The first segment of a permission
 /// name and the module part of a widget ID equal the module ID, so these rules cover them too.
 /// The module IDs of the optional AdminKit packages (<c>files</c>, <c>flags</c>, <c>billing</c>) are in the
-/// list. A module of such a package keeps its own ID: <see cref="IsOwnPackageId"/> checks the assembly of
+/// list; the package AdminKit.Quiz owns <c>adminkit_quiz</c>, an ID inside the reserved prefix that is not
+/// in the list. A module of such a package keeps its own ID: <see cref="IsOwnPackageId"/> checks the assembly of
 /// the module type, which a host cannot set by a flag.
 /// </summary>
 internal static class AdminReservedIds

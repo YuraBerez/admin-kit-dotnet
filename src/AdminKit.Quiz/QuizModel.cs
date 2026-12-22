@@ -62,4 +62,49 @@ internal static class QuizJson
 
     public static T Read<T>(string json) =>
         JsonSerializer.Deserialize<T>(json, Options) ?? throw new JsonException("The document is empty.");
+
+    /// <summary>
+    /// Reads a stored snapshot and checks its format: a known <c>schemaVersion</c> and the parts that each
+    /// step type needs. A snapshot that fails is reported as invalid, not as a later null reference.
+    /// </summary>
+    /// <exception cref="InvalidDataException">The document is not a snapshot that this version can read.</exception>
+    public static QuizSnapshot ReadSnapshot(string json)
+    {
+        QuizSnapshot snapshot;
+        try
+        {
+            snapshot = Read<QuizSnapshot>(json);
+        }
+        catch (JsonException ex)
+        {
+            throw new InvalidDataException("The quiz snapshot is invalid: " + ex.Message, ex);
+        }
+
+        if (snapshot.SchemaVersion != QuizSnapshot.CurrentSchemaVersion)
+        {
+            throw new InvalidDataException($"The quiz snapshot has schemaVersion {snapshot.SchemaVersion}; this version of AdminKit.Quiz reads {QuizSnapshot.CurrentSchemaVersion}. Update the package.");
+        }
+
+        if (snapshot.Steps is null || snapshot.QuizKey is null || snapshot.Title is null)
+        {
+            throw new InvalidDataException("The quiz snapshot is invalid: key, title and steps are required.");
+        }
+
+        foreach (var step in snapshot.Steps)
+        {
+            var ok = step is not null && step.Type switch
+            {
+                AdminQuizStep.SingleType or AdminQuizStep.MultiType => step.FieldKey is not null && step.Options is { Count: > 0 } && step.Options.All(o => o is { Key: not null }),
+                AdminQuizStep.SliderType => step.FieldKey is not null && step.Slider is { Step: > 0 },
+                AdminQuizStep.InfoType => true,
+                _ => false,
+            };
+            if (!ok)
+            {
+                throw new InvalidDataException("The quiz snapshot is invalid: a step has an unknown type or lacks the parts of its type.");
+            }
+        }
+
+        return snapshot;
+    }
 }

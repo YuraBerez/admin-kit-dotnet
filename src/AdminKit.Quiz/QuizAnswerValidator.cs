@@ -12,7 +12,7 @@ namespace AdminKit.Quiz;
 /// </summary>
 internal static class QuizAnswerValidator
 {
-    /// <summary>The most bytes of the answers document.</summary>
+    /// <summary>The most bytes (UTF-8) of the answers document.</summary>
     public const int MaxBytes = 64 * 1024;
 
     /// <summary>Checks <paramref name="answersJson"/>; an empty list means valid.</summary>
@@ -24,7 +24,7 @@ internal static class QuizAnswerValidator
         ArgumentNullException.ThrowIfNull(snapshot);
         ArgumentNullException.ThrowIfNull(answersJson);
         var problems = new List<string>();
-        if (answersJson.Length > MaxBytes)
+        if (System.Text.Encoding.UTF8.GetByteCount(answersJson) > MaxBytes)
         {
             return ["The answers are too large."];
         }
@@ -34,7 +34,7 @@ internal static class QuizAnswerValidator
         {
             document = JsonDocument.Parse(answersJson);
         }
-        catch (JsonException)
+        catch (Exception ex) when (ex is JsonException or ArgumentException)
         {
             return ["The answers are not valid JSON."];
         }

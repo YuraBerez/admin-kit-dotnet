@@ -62,7 +62,14 @@ admin pages, the delivery endpoint and the answers intake are separate issues of
   client GUID (unique for a quiz), the times and the answers as a JSON object (field key to value).
   The answers are checked against that snapshot by `QuizAnswerValidator` before they are stored. The
   GUID is chosen by the client and proves nothing about who it is; hosts that need an identity use the
-  host port below. Deleting a quiz deletes its sessions.
+  host port below. There is one session for each quiz and client, over all versions. The session row
+  references the snapshot that the client answered. A client that returns after a republish sends its
+  answers again; the intake (a later issue) replaces the answers and sets the session to the new
+  snapshot, so the row always says which version the stored answers belong to. The unique index is
+  fixed for 1.x, so this is the rule.
+- **Delete.** Only a quiz that was never published can be deleted (with its draft steps). A quiz that
+  is or ever was published keeps its snapshots and sessions: the delete is refused with a conflict, and
+  the admin unpublishes it instead.
 - **Host port for answers.** The intake service (a later issue) will hand each stored answer set to a
   host interface (a port the host implements to read or forward the answers, for example into its
   own user profile). The 0.1 storage does not depend on it; the interface is added with the intake.
@@ -77,7 +84,12 @@ admin pages, the delivery endpoint and the answers intake are separate issues of
 
 - Each host gets four more tables in the AdminKit schema, also when it does not use the package
   (the same cost as ADR-0014). Schema changes only add (ADR-0020).
-- The snapshot format has a `schemaVersion`; a later format change must keep reading version 1.
+- The snapshot format has a `schemaVersion`; a later format change must keep reading version 1. A
+  reader refuses a snapshot with an unknown version or a wrong shape with a clear error.
+- The package is not packed yet (`IsPackable` is false) and the release does not publish it. It packs
+  when the quiz epic (#136) completes, so its schema use is proven by the admin pages and the intake
+  before 1.x freezes it. The provider migrations do ship with a release in the meantime; they only add
+  tables, so ADR-0020 holds.
 - Old snapshots and sessions are never removed by the module; a retention rule is a later decision.
 - Without branching, a quiz is simple to edit, validate and analyze; adding branching later needs
   a new step property and a new `schemaVersion`.

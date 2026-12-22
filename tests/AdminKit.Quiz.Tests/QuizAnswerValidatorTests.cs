@@ -32,6 +32,22 @@ public sealed class QuizAnswerValidatorTests
     }
 
     [Fact]
+    public void A_lone_surrogate_is_an_invalid_answer_not_an_exception()
+    {
+        Assert.Equal(["The answers are not valid JSON."], Check("{\"plan\":\"\ud800\"}"));
+    }
+
+    [Fact]
+    public void The_size_limit_counts_UTF8_bytes_not_chars()
+    {
+        // 'я' has 2 bytes in UTF-8: the char count is under the limit, the byte count is over it.
+        var json = "{\"plan\":\"" + new string('я', (QuizAnswerValidator.MaxBytes / 2) - 5) + "\"}";
+        Assert.True(json.Length < QuizAnswerValidator.MaxBytes);
+
+        Assert.Equal(["The answers are too large."], Check(json));
+    }
+
+    [Fact]
     public void A_document_over_the_size_limit_is_refused()
     {
         var json = "{\"plan\":\"" + new string('a', QuizAnswerValidator.MaxBytes) + "\"}";

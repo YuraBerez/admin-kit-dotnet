@@ -241,12 +241,12 @@ public abstract class QuizSuite(IAdminDatabase database)
     }
 
     [Fact]
-    public async Task Deleting_a_quiz_deletes_its_steps_snapshots_and_sessions_and_nothing_else()
+    public async Task Deleting_a_never_published_quiz_deletes_its_steps_and_nothing_else()
     {
         using var host = await QuizHostAsync();
         var store = host.Get<QuizStore>();
         var (keep, keepSnapshot) = await PublishedWithSessionAsync(host, "keep");
-        var (gone, _) = await PublishedWithSessionAsync(host, "gone");
+        var gone = await store.CreateAsync("gone", "Gone", Actor, CancellationToken.None);
         var current = (await store.GetDraftAsync(gone.Id, CancellationToken.None))!.Quiz;
 
         await store.DeleteAsync(gone.Id, current.Version, CancellationToken.None);
@@ -257,6 +257,26 @@ public abstract class QuizSuite(IAdminDatabase database)
         Assert.All(await context.QuizSteps.Select(s => s.QuizId).ToListAsync(), id => Assert.Equal(keep.Id, id));
         Assert.Equal(keep.Id, (await context.QuizSessions.SingleAsync()).QuizId);
         await Assert.ThrowsAsync<QuizException>(() => store.DeleteAsync(gone.Id, 1, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task A_quiz_that_is_or_was_published_cannot_be_deleted()
+    {
+        using var host = await QuizHostAsync();
+        var store = host.Get<QuizStore>();
+        var (live, _) = await PublishedWithSessionAsync(host, "live");
+
+        var live1 = (await store.GetDraftAsync(live.Id, CancellationToken.None))!.Quiz;
+        var error = await Assert.ThrowsAsync<QuizException>(() => store.DeleteAsync(live.Id, live1.Version, CancellationToken.None));
+        Assert.Equal(QuizError.Conflict, error.Kind);
+
+        var unpublished = await store.UnpublishAsync(live.Id, live1.Version, Actor, CancellationToken.None);
+        error = await Assert.ThrowsAsync<QuizException>(() => store.DeleteAsync(live.Id, unpublished.Version, CancellationToken.None));
+        Assert.Equal(QuizError.Conflict, error.Kind);
+
+        await using var context = await host.ContextAsync();
+        Assert.Equal(1, await context.QuizSnapshots.CountAsync());
+        Assert.Equal(1, await context.QuizSessions.CountAsync());
     }
 
     [Fact]
