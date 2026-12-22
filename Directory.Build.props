@@ -23,7 +23,7 @@
 
   <PropertyGroup Condition="'$(IsAdminKitPackage)' == 'true'">
     <!-- A release overrides it from the tag (-p:Version). -->
-    <VersionPrefix>0.6.0</VersionPrefix>
+    <VersionPrefix>1.0.0</VersionPrefix>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <Authors>AdminKit contributors</Authors>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>

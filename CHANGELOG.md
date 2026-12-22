@@ -6,6 +6,15 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-22
+
+This is the first stable release of AdminKit. From 1.0.0 the 1.x compatibility policy applies
+([ADR-0020](docs/adr/0020-1x-compatibility-policy.md)): a minor or patch version only adds, and a breaking
+change needs a new major version. The policy covers the public API, the database schema, dependency ranges,
+deprecation and the reserved module IDs. All packages keep the same version. The two breaking items below are
+the last ones that 0.x rules allow; the reserved IDs are now fixed. The release also adds the entity picker
+and link, and moves the users and audit log pages to the data kit.
+
 ### Breaking
 
 - Reserved prefix `adminkit` (ADR-0020). A host module ID or menu group ID that is exactly `adminkit` or
@@ -18,6 +27,12 @@ All notable changes are listed here. The format follows
   `system` keep working, and a package module keeps its own ID (the check reads the assembly of the module
   type). A host module `files`, `flags` or `billing` now stops the start with a message that names the package. The start error now says
   which ID is reserved, why and how to rename it.
+- `IAdminWidgetAvailability` is async (0.x, ADR-0020 applies from 1.0). `bool IsAvailable(IServiceProvider)`
+  becomes `ValueTask<bool> IsAvailableAsync(IServiceProvider, CancellationToken)`. **Migration (one line):**
+  `public bool IsAvailable(IServiceProvider s) => X;` becomes
+  `public ValueTask<bool> IsAvailableAsync(IServiceProvider s, CancellationToken ct) => ValueTask.FromResult(X);`.
+  The registration does not change. Each check has a time limit of 2 seconds: past it the widget is hidden
+  and the dashboard logs it. A check must honor its token. Details: [docs/dashboard.md](docs/dashboard.md).
 
 ### Added
 
@@ -55,15 +70,6 @@ All notable changes are listed here. The format follows
   field labels of a user type, outcome chips with distinct icons, the detail panel takes the focus and
   scrolls into view, the open row is marked (`aria-current`), the JSON boxes scroll, wrap and have a copy
   button. No public API change.
-
-### Breaking
-
-- `IAdminWidgetAvailability` is async (0.x, ADR-0020 applies from 1.0). `bool IsAvailable(IServiceProvider)`
-  becomes `ValueTask<bool> IsAvailableAsync(IServiceProvider, CancellationToken)`. **Migration (one line):**
-  `public bool IsAvailable(IServiceProvider s) => X;` becomes
-  `public ValueTask<bool> IsAvailableAsync(IServiceProvider s, CancellationToken ct) => ValueTask.FromResult(X);`.
-  The registration does not change. Each check has a time limit of 2 seconds: past it the widget is hidden
-  and the dashboard logs it. A check must honor its token. Details: [docs/dashboard.md](docs/dashboard.md).
 
 ### Changed
 
@@ -910,7 +916,8 @@ for ASP.NET Core Identity. Getting started: [docs/getting-started.md](docs/getti
   navigations (GET or HEAD, `navigate`, `document`). So a same-site page on another origin, which
   gets the `SameSite=Strict` cookie, cannot use an admin session in the background.
 
-[Unreleased]: https://github.com/YuraBerez/admin-kit-dotnet/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/YuraBerez/admin-kit-dotnet/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/YuraBerez/admin-kit-dotnet/compare/v0.6.0...v1.0.0
 [0.6.0]: https://github.com/YuraBerez/admin-kit-dotnet/compare/v0.5.2...v0.6.0
 [0.5.2]: https://github.com/YuraBerez/admin-kit-dotnet/compare/v0.5.1...v0.5.2
 [0.5.1]: https://github.com/YuraBerez/admin-kit-dotnet/compare/v0.5.0...v0.5.1

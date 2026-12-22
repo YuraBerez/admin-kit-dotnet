@@ -5,8 +5,6 @@
     <RootNamespace>AdminKit</RootNamespace>
     <PackageTags>$(PackageTags);files;uploads;azure;blob-storage</PackageTags>
     <ExactProjectReferenceVersions>true</ExactProjectReferenceVersions>
-    <!-- No release yet, so no baseline (Directory.Build.targets). Remove the line after its first release. -->
-    <AdminKitFirstRelease>true</AdminKitFirstRelease>
   </PropertyGroup>
 
   <!-- AdminKit.Files is a Razor class library on ASP.NET Core; the shared framework also prunes its packages from restore. -->
