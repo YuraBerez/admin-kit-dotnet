@@ -52,6 +52,7 @@ step "unit tests" dotnet test tests/AdminKit.Tests --no-build -c Release --colle
 step "billing tests" dotnet test tests/AdminKit.StoreBilling.Tests --no-build -c Release --collect:"XPlat Code Coverage" --results-directory "$cov_dir/AdminKit.StoreBilling.Tests"
 step "files tests" dotnet test tests/AdminKit.Files.Tests --no-build -c Release --collect:"XPlat Code Coverage" --results-directory "$cov_dir/AdminKit.Files.Tests"
 step "feature flags tests" dotnet test tests/AdminKit.FeatureFlags.Tests --no-build -c Release --collect:"XPlat Code Coverage" --results-directory "$cov_dir/AdminKit.FeatureFlags.Tests"
+step "quiz tests" dotnet test tests/AdminKit.Quiz.Tests --no-build -c Release --collect:"XPlat Code Coverage" --results-directory "$cov_dir/AdminKit.Quiz.Tests"
 step "azure blob tests" dotnet test tests/AdminKit.Files.AzureBlob.Tests --no-build -c Release --collect:"XPlat Code Coverage" --results-directory "$cov_dir/AdminKit.Files.AzureBlob.Tests"
 step "s3 tests" dotnet test tests/AdminKit.Files.S3.Tests --no-build -c Release --collect:"XPlat Code Coverage" --results-directory "$cov_dir/AdminKit.Files.S3.Tests"
 step "integration tests" dotnet test tests/AdminKit.IntegrationTests --no-build -c Release --collect:"XPlat Code Coverage" --results-directory "$cov_dir/AdminKit.IntegrationTests"

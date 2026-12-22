@@ -35,6 +35,9 @@ internal static class AdminReservedIds
         ["files"] = "AdminKit.Files",
         ["flags"] = "AdminKit.FeatureFlags",
         ["billing"] = "AdminKit.StoreBilling",
+
+        // A 1.x package takes an ID in the reserved prefix; the list above does not grow (ADR-0020).
+        ["adminkit_quiz"] = "AdminKit.Quiz",
     }.ToFrozenDictionary(StringComparer.Ordinal);
 
     /// <summary>

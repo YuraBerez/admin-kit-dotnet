@@ -1,0 +1,261 @@
+using AdminKit.Data;
+using Microsoft.EntityFrameworkCore;
+
+namespace AdminKit.Quiz;
+
+/// <summary>The kind of a quiz error.</summary>
+internal enum QuizError
+{
+    /// <summary>The input breaks a rule of <see cref="QuizValidator"/>.</summary>
+    Invalid,
+
+    /// <summary>The quiz does not exist.</summary>
+    NotFound,
+
+    /// <summary>Another change came first (the version differs) or the key exists.</summary>
+    Conflict,
+}
+
+/// <summary>A refused change of a quiz.</summary>
+internal sealed class QuizException(QuizError kind, IReadOnlyList<string> problems)
+    : Exception(string.Join(" ", problems))
+{
+    public QuizError Kind { get; } = kind;
+
+    public IReadOnlyList<string> Problems { get; } = problems;
+}
+
+/// <summary>
+/// The storage of the quizzes (ADR-0021): the draft, the publish lifecycle and the snapshots. Each
+/// change runs in one unit of work and checks the version of the quiz that the caller read, so two
+/// admins cannot overwrite each other. The caller writes the audit entry (the admin pages, a later issue).
+/// </summary>
+internal sealed class QuizStore(AdminUnitOfWork unitOfWork, AdminDbContextFactory contexts, TimeProvider time)
+{
+    /// <summary>All quizzes, by title.</summary>
+    public async Task<IReadOnlyList<QuizSummary>> ListAsync(CancellationToken cancellationToken)
+    {
+        await using var context = await contexts.CreateAsync(cancellationToken).ConfigureAwait(false);
+        var rows = await context.Quizzes.AsNoTracking().OrderBy(q => q.Title).ThenBy(q => q.Key).ToListAsync(cancellationToken).ConfigureAwait(false);
+        return [.. rows.Select(Summary)];
+    }
+
+    /// <summary>The quiz with its draft steps, or null.</summary>
+    public async Task<QuizDraft?> GetDraftAsync(Guid id, CancellationToken cancellationToken)
+    {
+        await using var context = await contexts.CreateAsync(cancellationToken).ConfigureAwait(false);
+        var quiz = await context.Quizzes.AsNoTracking().SingleOrDefaultAsync(q => q.Id == id, cancellationToken).ConfigureAwait(false);
+        if (quiz is null)
+        {
+            return null;
+        }
+
+        return new QuizDraft(Summary(quiz), await ReadStepsAsync(context, id, cancellationToken).ConfigureAwait(false));
+    }
+
+    /// <summary>The live snapshot of the quiz with <paramref name="key"/>, or null when it is not published.</summary>
+    public async Task<(Guid SnapshotId, QuizSnapshot Snapshot)?> GetPublishedAsync(string key, CancellationToken cancellationToken)
+    {
+        await using var context = await contexts.CreateAsync(cancellationToken).ConfigureAwait(false);
+        var row = await (
+            from quiz in context.Quizzes.AsNoTracking()
+            join snapshot in context.QuizSnapshots.AsNoTracking() on new { quiz.Id, Version = quiz.PublishedVersion!.Value } equals new { Id = snapshot.QuizId, snapshot.Version }
+            where quiz.Key == key && quiz.State == AdminQuiz.PublishedState
+            select new { snapshot.Id, snapshot.Content }).SingleOrDefaultAsync(cancellationToken).ConfigureAwait(false);
+        return row is null ? null : (row.Id, QuizJson.Read<QuizSnapshot>(row.Content));
+    }
+
+    /// <summary>The snapshot with <paramref name="snapshotId"/> (a session keeps the one that it answered), or null.</summary>
+    public async Task<QuizSnapshot?> GetSnapshotAsync(Guid snapshotId, CancellationToken cancellationToken)
+    {
+        await using var context = await contexts.CreateAsync(cancellationToken).ConfigureAwait(false);
+        var content = await context.QuizSnapshots.AsNoTracking().Where(s => s.Id == snapshotId).Select(s => s.Content).SingleOrDefaultAsync(cancellationToken).ConfigureAwait(false);
+        return content is null ? null : QuizJson.Read<QuizSnapshot>(content);
+    }
+
+    /// <summary>Creates an empty draft quiz.</summary>
+    /// <exception cref="QuizException">The key or title is invalid, or the key exists.</exception>
+    public async Task<QuizSummary> CreateAsync(string key, string title, string actor, CancellationToken cancellationToken)
+    {
+        Throw(QuizValidator.ValidateHeader(key, title, checkKey: true));
+        var now = time.GetUtcNow();
+        var row = new AdminQuiz
+        {
+            Id = Guid.CreateVersion7(),
+            Key = key,
+            Title = title.Trim(),
+            State = AdminQuiz.DraftState,
+            CreatedAt = now,
+            UpdatedAt = now,
+            UpdatedBy = actor,
+            Version = 1,
+        };
+        await RunAsync(async (context, ct) =>
+        {
+            context.Quizzes.Add(row);
+            await context.SaveChangesAsync(ct).ConfigureAwait(false);
+        }, cancellationToken).ConfigureAwait(false);
+        return Summary(row);
+    }
+
+    /// <summary>Replaces the title and the draft steps. A published quiz keeps serving its snapshot.</summary>
+    /// <exception cref="QuizException">Invalid input, a missing quiz or a changed version.</exception>
+    public async Task<QuizSummary> SaveDraftAsync(Guid id, int expectedVersion, string title, IReadOnlyList<QuizStep> steps, string actor, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(steps);
+        var problems = QuizValidator.ValidateHeader(null, title, checkKey: false);
+        problems.AddRange(QuizValidator.ValidateSteps(steps));
+        Throw(problems);
+        QuizSummary? result = null;
+        await RunAsync(async (context, ct) =>
+        {
+            var quiz = await LoadAsync(context, id, expectedVersion, ct).ConfigureAwait(false);
+            await context.QuizSteps.Where(s => s.QuizId == id).ExecuteDeleteAsync(ct).ConfigureAwait(false);
+            context.QuizSteps.AddRange(steps.Select((s, i) => new AdminQuizStep
+            {
+                Id = Guid.CreateVersion7(),
+                QuizId = id,
+                Position = i,
+                Type = s.Type,
+                FieldKey = s.FieldKey,
+                Title = s.Title.Trim(),
+                BackgroundImageUrl = s.BackgroundImageUrl,
+                Payload = QuizJson.Write(new QuizStepPayload(s.Text, s.Options, s.Slider)),
+            }));
+            Touch(quiz, actor);
+            quiz.Title = title.Trim();
+            await context.SaveChangesAsync(ct).ConfigureAwait(false);
+            result = Summary(quiz);
+        }, cancellationToken).ConfigureAwait(false);
+        return result!;
+    }
+
+    /// <summary>
+    /// Makes a snapshot of the draft and makes it the live version (the next version number). The snapshot
+    /// never changes after this call.
+    /// </summary>
+    /// <exception cref="QuizException">The draft is empty or invalid, the quiz is missing, or the version changed.</exception>
+    public async Task<QuizSummary> PublishAsync(Guid id, int expectedVersion, string actor, CancellationToken cancellationToken)
+    {
+        QuizSummary? result = null;
+        await RunAsync(async (context, ct) =>
+        {
+            var quiz = await LoadAsync(context, id, expectedVersion, ct).ConfigureAwait(false);
+            var steps = await ReadStepsAsync(context, id, ct).ConfigureAwait(false);
+            var problems = QuizValidator.ValidateHeader(quiz.Key, quiz.Title, checkKey: true);
+            problems.AddRange(QuizValidator.ValidateSteps(steps));
+            if (steps.Count == 0)
+            {
+                problems.Add("A quiz needs at least one step to be published.");
+            }
+
+            Throw(problems);
+            var version = quiz.LastVersion + 1;
+            var now = time.GetUtcNow();
+            context.QuizSnapshots.Add(new AdminQuizSnapshot
+            {
+                Id = Guid.CreateVersion7(),
+                QuizId = id,
+                Version = version,
+                Content = QuizJson.Write(new QuizSnapshot(QuizSnapshot.CurrentSchemaVersion, quiz.Key, quiz.Title, version, steps)),
+                PublishedAt = now,
+                PublishedBy = actor,
+            });
+            quiz.LastVersion = version;
+            quiz.PublishedVersion = version;
+            quiz.State = AdminQuiz.PublishedState;
+            Touch(quiz, actor);
+            await context.SaveChangesAsync(ct).ConfigureAwait(false);
+            result = Summary(quiz);
+        }, cancellationToken).ConfigureAwait(false);
+        return result!;
+    }
+
+    /// <summary>Stops serving the live snapshot. The snapshots and the sessions stay.</summary>
+    /// <exception cref="QuizException">The quiz is missing or the version changed.</exception>
+    public async Task<QuizSummary> UnpublishAsync(Guid id, int expectedVersion, string actor, CancellationToken cancellationToken)
+    {
+        QuizSummary? result = null;
+        await RunAsync(async (context, ct) =>
+        {
+            var quiz = await LoadAsync(context, id, expectedVersion, ct).ConfigureAwait(false);
+            quiz.State = AdminQuiz.DraftState;
+            quiz.PublishedVersion = null;
+            Touch(quiz, actor);
+            await context.SaveChangesAsync(ct).ConfigureAwait(false);
+            result = Summary(quiz);
+        }, cancellationToken).ConfigureAwait(false);
+        return result!;
+    }
+
+    /// <summary>Deletes the quiz with its steps, snapshots and sessions.</summary>
+    /// <exception cref="QuizException">The quiz is missing or the version changed.</exception>
+    public Task DeleteAsync(Guid id, int expectedVersion, CancellationToken cancellationToken) =>
+        RunAsync(async (context, ct) =>
+        {
+            var quiz = await LoadAsync(context, id, expectedVersion, ct).ConfigureAwait(false);
+            context.Quizzes.Remove(quiz);
+            await context.SaveChangesAsync(ct).ConfigureAwait(false);
+        }, cancellationToken);
+
+    private async Task RunAsync(Func<AdminKitDbContext, CancellationToken, Task> work, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await unitOfWork.ExecuteAsync(async ct =>
+            {
+                var context = await contexts.CreateAsync(ct).ConfigureAwait(false);
+                await using (context.ConfigureAwait(false))
+                {
+                    await work(context, ct).ConfigureAwait(false);
+                }
+
+                return true;
+            }, cancellationToken).ConfigureAwait(false);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            throw new QuizException(QuizError.Conflict, ["The quiz changed. Reload it and try again."]);
+        }
+        catch (DbUpdateException ex) when (AdminDbErrors.Classify(ex) == AdminDbError.Unique)
+        {
+            throw new QuizException(QuizError.Conflict, ["A quiz with this key already exists, or the quiz changed."]);
+        }
+    }
+
+    private static async Task<AdminQuiz> LoadAsync(AdminKitDbContext context, Guid id, int expectedVersion, CancellationToken cancellationToken)
+    {
+        var quiz = await context.Quizzes.SingleOrDefaultAsync(q => q.Id == id, cancellationToken).ConfigureAwait(false)
+            ?? throw new QuizException(QuizError.NotFound, ["The quiz does not exist."]);
+        return quiz.Version == expectedVersion
+            ? quiz
+            : throw new QuizException(QuizError.Conflict, ["The quiz changed. Reload it and try again."]);
+    }
+
+    private static async Task<IReadOnlyList<QuizStep>> ReadStepsAsync(AdminKitDbContext context, Guid id, CancellationToken cancellationToken)
+    {
+        var rows = await context.QuizSteps.AsNoTracking().Where(s => s.QuizId == id).OrderBy(s => s.Position).ToListAsync(cancellationToken).ConfigureAwait(false);
+        return [.. rows.Select(r =>
+        {
+            var payload = QuizJson.Read<QuizStepPayload>(r.Payload);
+            return new QuizStep(r.Type, r.FieldKey, r.Title, payload.Text, r.BackgroundImageUrl, payload.Options, payload.Slider);
+        })];
+    }
+
+    private void Touch(AdminQuiz quiz, string actor)
+    {
+        quiz.UpdatedAt = time.GetUtcNow();
+        quiz.UpdatedBy = actor;
+        quiz.Version++;
+    }
+
+    private static QuizSummary Summary(AdminQuiz q) => new(q.Id, q.Key, q.Title, q.State, q.PublishedVersion, q.Version, q.UpdatedAt);
+
+    private static void Throw(List<string> problems)
+    {
+        if (problems.Count > 0)
+        {
+            throw new QuizException(QuizError.Invalid, problems);
+        }
+    }
+}

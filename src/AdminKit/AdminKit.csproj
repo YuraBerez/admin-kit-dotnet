@@ -42,6 +42,9 @@
     <InternalsVisibleTo Include="AdminKit.Sqlite" />
     <!-- ADR-0014: the feature flags package uses the table, the unit of work and the locks of the core. -->
     <InternalsVisibleTo Include="AdminKit.FeatureFlags" />
+    <!-- ADR-0021: the quiz package uses the tables and the unit of work of the core. -->
+    <InternalsVisibleTo Include="AdminKit.Quiz" />
+    <InternalsVisibleTo Include="AdminKit.Quiz.Tests" />
     <InternalsVisibleTo Include="AdminKit.SqlServer.IntegrationTests" />
     <InternalsVisibleTo Include="AdminKit.Sqlite.IntegrationTests" />
   </ItemGroup>

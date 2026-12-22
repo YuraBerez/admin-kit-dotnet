@@ -6,6 +6,19 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `AdminKit.Quiz`, a new optional package (ADR-0021, #137, epic #136): the domain model and the storage of
+  quizzes. A quiz has ordered steps of four types (info, single choice, multiple choice, slider), a stable
+  field key for each question, and an optional background image URL for each step. A draft is editable; a
+  publish makes an immutable, versioned snapshot (a JSON document) and an unpublish stops serving it. An
+  answer session stores the answers of an anonymous client (a client GUID) as JSON that is checked against
+  the snapshot. New tables `quizzes`, `quiz_steps`, `quiz_snapshots` and `quiz_sessions` in the AdminKit
+  schema, with one migration `QuizTables` in each provider package (schema changes only add, ADR-0020).
+  The public API is `AddQuiz()` (module ID `adminkit_quiz`, permissions `adminkit_quiz.view` and
+  `adminkit_quiz.manage`); the admin pages, the delivery endpoint and the answers intake come in later
+  versions.
+
 ## [1.0.0] - 2026-12-22
 
 This is the first stable release of AdminKit. From 1.0.0 the 1.x compatibility policy applies

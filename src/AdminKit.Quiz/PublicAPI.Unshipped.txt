@@ -1,0 +1,3 @@
+#nullable enable
+AdminKit.AdminKitBuilderQuizExtensions
+static AdminKit.AdminKitBuilderQuizExtensions.AddQuiz(this AdminKit.AdminKitBuilder! builder) -> AdminKit.AdminKitBuilder!

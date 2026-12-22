@@ -26,6 +26,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\AdminKit.FeatureFlags\AdminKit.FeatureFlags.csproj" />
+    <ProjectReference Include="..\..\src\AdminKit.Quiz\AdminKit.Quiz.csproj" />
     <ProjectReference Include="..\..\src\AdminKit.Sqlite\AdminKit.Sqlite.csproj" />
   </ItemGroup>
 

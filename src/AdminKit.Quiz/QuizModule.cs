@@ -1,0 +1,33 @@
+using Microsoft.Extensions.DependencyInjection.Extensions;
+
+namespace AdminKit.Quiz;
+
+/// <summary>The permission names of the quiz module.</summary>
+internal static class QuizPermissions
+{
+    /// <summary>Read quizzes and answers.</summary>
+    public const string View = "adminkit_quiz.view";
+
+    /// <summary>Edit drafts, publish and unpublish.</summary>
+    public const string Manage = "adminkit_quiz.manage";
+}
+
+/// <summary>The module of the quizzes (ID <c>adminkit_quiz</c>, in the reserved prefix of ADR-0020).</summary>
+internal sealed class QuizModule : IAdminModule
+{
+    public const string ModuleId = "adminkit_quiz";
+
+    public string Id => ModuleId;
+
+    public string DisplayName => "Quizzes";
+
+    public void Configure(IAdminModuleBuilder builder)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        builder
+            .AddPermission(QuizPermissions.View, "View quizzes and their answers", AdminBuiltInRoles.Admin)
+            .AddPermission(QuizPermissions.Manage, "Edit, publish and unpublish quizzes", AdminBuiltInRoles.Admin);
+        builder.Services.TryAddSingleton(TimeProvider.System);
+        builder.Services.TryAddScoped<QuizStore>();
+    }
+}

@@ -30,7 +30,7 @@ out="$(mktemp -d)"
 trap 'rm -rf "$out"' EXIT
 "${rg[@]}" -reports:"$dir/**/coverage.cobertura.xml" -targetdir:"$out" \
   -reporttypes:"Cobertura;MarkdownSummaryGithub" -verbosity:Warning \
-  -assemblyfilters:"+AdminKit;+AdminKit.Abstractions;+AdminKit.FeatureFlags;+AdminKit.Files;+AdminKit.Files.AzureBlob;+AdminKit.Files.S3;+AdminKit.Identity;+AdminKit.PostgreSql;+AdminKit.SqlServer;+AdminKit.Sqlite;+AdminKit.StoreBilling" \
+  -assemblyfilters:"+AdminKit;+AdminKit.Abstractions;+AdminKit.FeatureFlags;+AdminKit.Files;+AdminKit.Files.AzureBlob;+AdminKit.Files.S3;+AdminKit.Identity;+AdminKit.PostgreSql;+AdminKit.Quiz;+AdminKit.SqlServer;+AdminKit.Sqlite;+AdminKit.StoreBilling" \
   -classfilters:"-AdminKit.Data.Migrations.*;-*.Migrations.*" \
   -filefilters:"-*.g.cs;-*/obj/*"
 
