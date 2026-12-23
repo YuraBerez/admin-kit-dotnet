@@ -45,7 +45,7 @@
 
     @if (form.IsChoice)
     {
-      <MudText Typo="Typo.subtitle2" HtmlTag="h3" id="quiz-options-title" Class="mb-1">Options</MudText>
+      <h3 id="quiz-options-title" tabindex="-1" @ref="_optionsTitle" class="mud-typography mud-typography-subtitle2 mb-1">Options</h3>
       <MudText Typo="Typo.caption" Class="mb-2">Answers store the option key, never the label, so a label can be corrected later. Keep the key of an option that people already answered.</MudText>
       <ul class="adminkit-quiz-options adminkit-stack" aria-labelledby="quiz-options-title">
         @for (var i = 0; i < form.Options.Count; i++)
@@ -53,15 +53,15 @@
           var option = form.Options[i];
           var number = i + 1;
           <li class="adminkit-quiz-option adminkit-row align-center" data-option-index="@i">
-            <MudTextField T="string" Variant="Variant.Outlined" Margin="Margin.Dense" @bind-Value="option.Key" Immediate="true" Label="@($"Option {number} key")" MaxLength="64" Class="adminkit-quiz-option-key" />
+            <MudTextField T="string" Variant="Variant.Outlined" Margin="Margin.Dense" @bind-Value="option.Key" Immediate="true" Label="@($"Option {number} key")" MaxLength="64" @ref="_keyFields[option]" Class="adminkit-quiz-option-key" />
             <MudTextField T="string" Variant="Variant.Outlined" Margin="Margin.Dense" @bind-Value="option.Label" Immediate="true" Label="@($"Option {number} label")" MaxLength="@QuizValidator.LabelMaxLength" Class="adminkit-quiz-option-label" />
-            <AdminButton Kind="AdminButtonKind.Quiet" Icon="@Icons.Material.Outlined.Close" OnClick="() => form.Options.Remove(option)"
+            <AdminButton Kind="AdminButtonKind.Quiet" Icon="@Icons.Material.Outlined.Close" OnClick="() => RemoveOptionAsync(form, option)"
                          AdditionalAttributes="@Attrs("option-remove", $"Remove option {number}")" />
           </li>
         }
       </ul>
       <AdminButton Kind="AdminButtonKind.Secondary" Icon="@Icons.Material.Outlined.Add" Disabled="@(form.Options.Count >= QuizValidator.MaxOptions)"
-                   OnClick="() => form.AddOption()" AdditionalAttributes="@Attrs("option-add")">Add option</AdminButton>
+                   OnClick="() => AddOptionAsync(form)" AdditionalAttributes="@Attrs("option-add")">Add option</AdminButton>
     }
     else if (form.Type == AdminQuizStep.SliderType)
     {
@@ -86,6 +86,66 @@
 @code {
     [CascadingParameter]
     private StepEditorContext? Context { get; set; }
+
+    private readonly Dictionary<OptionForm, MudTextField<string>> _keyFields = [];
+    private ElementReference _optionsTitle;
+    private OptionForm? _focusOption;
+    private bool _focusTitle;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        var target = _focusOption;
+        var title = _focusTitle;
+        _focusOption = null;
+        _focusTitle = false;
+        try
+        {
+            if (target is not null && _keyFields.TryGetValue(target, out var field))
+            {
+                await field.FocusAsync();
+            }
+            else if (title)
+            {
+                await _optionsTitle.FocusAsync();
+            }
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or Microsoft.JSInterop.JSException or TaskCanceledException)
+        {
+            // No browser (a prerender) or the circuit is gone: the focus stays where it is.
+        }
+    }
+
+    private async Task AddOptionAsync(StepForm form)
+    {
+        var option = form.AddOption();
+        _focusOption = option;
+        if (Context is { } context)
+        {
+            await context.Announce.InvokeAsync($"Option {form.Options.Count} added. {form.Options.Count} options.");
+        }
+    }
+
+    // The removed button is gone, so the focus moves to the key of the previous option (the first one when
+    // the first was removed) or, with no option left, to the heading of the options.
+    private async Task RemoveOptionAsync(StepForm form, OptionForm option)
+    {
+        var index = form.Options.IndexOf(option);
+        form.Options.Remove(option);
+        _keyFields.Remove(option);
+        if (form.Options.Count > 0)
+        {
+            _focusOption = form.Options[Math.Max(0, index - 1)];
+        }
+        else
+        {
+            _focusTitle = true;
+        }
+
+        if (Context is { } context)
+        {
+            await context.Announce.InvokeAsync($"Option {index + 1} removed. {form.Options.Count} options left.");
+        }
+    }
 
     private static Dictionary<string, object> Attrs(string action, string? label = null)
     {

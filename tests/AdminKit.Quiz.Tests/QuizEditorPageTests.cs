@@ -39,6 +39,8 @@ public sealed class QuizEditorPageTests : QuizPageContext
 
     private static void Save(IRenderedComponent<QuizEditorPage> page) => page.Find(".adminkit-form-actions .adminkit-button-primary").Click();
 
+    private int FocusCalls() => JSInterop.Invocations["Blazor._internal.domWrapper.focus"].Count;
+
     private IReadOnlyList<QuizStep> Saved() => Store.GetDraftAsync(_quiz.Id, default).GetAwaiter().GetResult()!.Steps;
 
     [Fact]
@@ -381,18 +383,122 @@ public sealed class QuizEditorPageTests : QuizPageContext
     }
 
     [Fact]
-    public void A_publish_of_a_draft_that_became_invalid_shows_the_problems()
+    public void A_publish_over_a_change_by_another_admin_is_an_error_with_a_reload()
     {
         var page = Open(QuizFixtures.Info());
-        Store.Publish(_quiz);
-        Store.Unpublish(_quiz);
         Store.ChangeUnderneath = true;
 
         Action(page, "publish").Click();
         Answer(confirm: true);
 
         page.WaitForAssertion(() => Assert.Contains("changed", page.Find("[data-quiz='error']").TextContent, StringComparison.Ordinal));
+        Assert.NotEmpty(page.FindAll("[data-action='reload']"));
+        Assert.Empty(Store.Snapshots);
+        Assert.Equal(AdminQuiz.DraftState, Store.All.Single().State);
+    }
+
+    [Fact]
+    public void An_unpublish_over_a_change_by_another_admin_is_an_error_with_a_reload()
+    {
+        var page = Open(QuizFixtures.Info());
+        Action(page, "publish").Click();
+        Answer(confirm: true);
+        page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll("[data-action='unpublish']")));
+        Store.ChangeUnderneath = true;
+
+        Action(page, "unpublish").Click();
+        Answer(confirm: true);
+
+        page.WaitForAssertion(() => Assert.Contains("changed", page.Find("[data-quiz='error']").TextContent, StringComparison.Ordinal));
+        Assert.NotEmpty(page.FindAll("[data-action='reload']"));
         Assert.Single(Store.Snapshots);
+        Assert.Equal(AdminQuiz.PublishedState, Store.All.Single().State);
+    }
+
+    [Fact]
+    public void A_store_failure_is_text_on_the_page_and_the_unsaved_draft_is_kept()
+    {
+        var page = Open(QuizFixtures.Info());
+        Type(page, "adminkit-quiz-title-field", "Mine");
+        Store.FailNext = new InvalidOperationException("database is down");
+
+        Save(page);
+
+        var error = page.Find("[data-quiz='error']");
+        Assert.DoesNotContain("database is down", error.TextContent, StringComparison.Ordinal);
+        Assert.Contains("draft is kept", error.TextContent, StringComparison.Ordinal);
+        Assert.Empty(page.FindAll("[data-action='reload']"));
+        Assert.Equal("Mine", page.Find(".adminkit-quiz-title-field input").GetAttribute("value"));
+        Save(page);
+        page.WaitForAssertion(() => Assert.Empty(page.FindAll("[data-quiz='error']")));
+        Assert.Equal("Mine", Store.All.Single().Title);
+    }
+
+    [Fact]
+    public void Two_options_with_the_same_key_are_listed_as_a_problem_and_the_step_is_not_added()
+    {
+        var page = Open();
+
+        Action(page, "add-single").Click();
+        Type(page, "adminkit-quiz-title", "Pick one");
+        Type(page, "adminkit-quiz-field-key", "plan");
+        page.FindAll(".adminkit-quiz-option-key input")[1].Input("option-1");
+        Apply(page);
+
+        Assert.NotEmpty(page.Find(".adminkit-quiz-step-problems").TextContent);
+        Assert.Contains("option-1", page.Find(".adminkit-quiz-step-problems").TextContent, StringComparison.Ordinal);
+        Assert.NotEmpty(page.FindAll(".adminkit-quiz-step-editor"));
+        Assert.Empty(StepTitles(page));
+    }
+
+    [Fact]
+    public void An_option_key_with_a_bad_shape_is_listed_as_a_problem()
+    {
+        var page = Open();
+
+        Action(page, "add-single").Click();
+        Type(page, "adminkit-quiz-title", "Pick one");
+        Type(page, "adminkit-quiz-field-key", "plan");
+        page.FindAll(".adminkit-quiz-option-key input")[0].Input("Bad Key!");
+        Apply(page);
+
+        Assert.Contains("an option key must be", page.Find(".adminkit-quiz-step-problems").TextContent, StringComparison.Ordinal);
+        Assert.Empty(StepTitles(page));
+    }
+
+    [Fact]
+    public void A_cleared_slider_number_is_named_in_the_problems_and_not_taken_for_zero()
+    {
+        var page = Open();
+
+        Action(page, "add-slider").Click();
+        Type(page, "adminkit-quiz-title", "How much?");
+        Type(page, "adminkit-quiz-field-key", "level");
+        Type(page, "adminkit-quiz-slider-min", string.Empty);
+        Apply(page);
+
+        var problems = page.Find(".adminkit-quiz-step-problems").TextContent;
+        Assert.Contains("Slider min: enter a whole number", problems, StringComparison.Ordinal);
+        Assert.DoesNotContain("below", problems, StringComparison.Ordinal);
+        Assert.Empty(StepTitles(page));
+    }
+
+    [Fact]
+    public void Adding_and_removing_an_option_is_announced_and_the_focus_moves_to_a_key_field()
+    {
+        var page = Open();
+        Action(page, "add-single").Click();
+        var focused = FocusCalls();
+
+        Action(page, "option-add").Click();
+        Assert.Contains("Option 3 added", page.Find("[data-quiz='live']").TextContent, StringComparison.Ordinal);
+        Assert.Equal(3, page.FindAll(".adminkit-quiz-option").Count);
+        Assert.Equal(focused + 1, FocusCalls());
+
+        page.FindAll("[data-action='option-remove']")[2].Click();
+        Assert.Contains("Option 3 removed", page.Find("[data-quiz='live']").TextContent, StringComparison.Ordinal);
+        Assert.Equal(2, page.FindAll(".adminkit-quiz-option").Count);
+        Assert.Equal(focused + 2, FocusCalls());
     }
 
     [Fact]

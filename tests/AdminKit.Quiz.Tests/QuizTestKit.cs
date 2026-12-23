@@ -72,6 +72,9 @@ internal sealed class MemoryQuizStore : IQuizStore
     /// <summary>Another admin changes the quiz before the next call of this admin (the next change sees a newer version).</summary>
     public bool ChangeUnderneath { get; set; }
 
+    /// <summary>The actor of each change that came through the service, as <c>action:actor</c>.</summary>
+    public List<string> Actors { get; } = [];
+
     public Exception? FailNext { get; set; }
 
     public QuizSummary Seed(string key, string title, params QuizStep[] steps)
@@ -104,6 +107,7 @@ internal sealed class MemoryQuizStore : IQuizStore
 
     public Task<QuizSummary> CreateAsync(string key, string title, string actor, CancellationToken cancellationToken)
     {
+        Actors.Add("create:" + actor);
         Fail();
         Throw(QuizValidator.ValidateHeader(key, title, checkKey: true));
         if (_rows.Values.Any(r => r.Key == key))
@@ -116,6 +120,7 @@ internal sealed class MemoryQuizStore : IQuizStore
 
     public Task<QuizSummary> SaveDraftAsync(Guid id, int expectedVersion, string title, IReadOnlyList<QuizStep> steps, string actor, CancellationToken cancellationToken)
     {
+        Actors.Add("save:" + actor);
         Fail();
         var problems = QuizValidator.ValidateHeader(null, title, checkKey: false);
         problems.AddRange(QuizValidator.ValidateSteps(steps));
@@ -129,6 +134,7 @@ internal sealed class MemoryQuizStore : IQuizStore
 
     public Task<QuizSummary> PublishAsync(Guid id, int expectedVersion, string actor, CancellationToken cancellationToken)
     {
+        Actors.Add("publish:" + actor);
         Fail();
         var row = Load(id, expectedVersion);
         var problems = QuizValidator.ValidateSteps(row.Steps);
@@ -147,6 +153,7 @@ internal sealed class MemoryQuizStore : IQuizStore
 
     public Task<QuizSummary> UnpublishAsync(Guid id, int expectedVersion, string actor, CancellationToken cancellationToken)
     {
+        Actors.Add("unpublish:" + actor);
         Fail();
         var row = Load(id, expectedVersion);
         row.PublishedVersion = null;

@@ -69,16 +69,18 @@ public sealed class StepFormTests
     }
 
     [Fact]
-    public void An_empty_slider_number_becomes_zero_so_the_validator_reports_it()
+    public void A_cleared_slider_number_is_reported_by_name_and_not_taken_for_zero()
     {
         var form = StepForm.New(AdminQuizStep.SliderType);
+        form.Min = null;
         form.Step = null;
-        form.Title = "How much";
-        form.FieldKey = "level";
 
-        var step = form.ToStep();
+        var problems = form.InputProblems();
 
-        Assert.Equal(0, step.Slider!.Step);
-        Assert.NotEmpty(QuizValidator.ValidateSteps([step]));
+        Assert.Equal(2, problems.Count);
+        Assert.Contains("Slider min", problems[0], StringComparison.Ordinal);
+        Assert.Contains("Slider step", problems[1], StringComparison.Ordinal);
+        Assert.Empty(StepForm.New(AdminQuizStep.SliderType).InputProblems());
+        Assert.Empty(StepForm.New(AdminQuizStep.InfoType).InputProblems());
     }
 }

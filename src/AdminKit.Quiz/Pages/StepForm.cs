@@ -98,7 +98,24 @@ internal sealed class StepForm
         return option;
     }
 
-    /// <summary>The step for the draft. A part that the type does not use is left out. Values are not validated here.</summary>
+    /// <summary>
+    /// The problems of a slider number that was cleared: the number field holds nothing, which is not the same as 0.
+    /// Empty when the step is not a slider or every number is set.
+    /// </summary>
+    public IReadOnlyList<string> InputProblems()
+    {
+        List<string> problems = [];
+        if (Type == AdminQuizStep.SliderType)
+        {
+            AddIfEmpty(problems, Min, "Slider min");
+            AddIfEmpty(problems, Max, "Slider max");
+            AddIfEmpty(problems, Step, "Slider step");
+        }
+
+        return problems;
+    }
+
+    /// <summary>The step for the draft. A cleared slider number is 0 here: check <see cref="InputProblems"/> first. A part that the type does not use is left out. Values are not validated here.</summary>
     public QuizStep ToStep() => new(
         Type,
         HasFieldKey ? Blank(FieldKey) : null,
@@ -109,6 +126,14 @@ internal sealed class StepForm
         Type == AdminQuizStep.SliderType
             ? new QuizSlider(Min ?? 0, Max ?? 0, Step ?? 0, Blank(MinLabel), Blank(MaxLabel))
             : null);
+
+    private static void AddIfEmpty(List<string> problems, int? value, string name)
+    {
+        if (value is null)
+        {
+            problems.Add($"{name}: enter a whole number.");
+        }
+    }
 
     private static string? Blank(string value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 }

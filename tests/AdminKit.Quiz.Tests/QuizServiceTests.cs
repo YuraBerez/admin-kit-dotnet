@@ -53,6 +53,8 @@ public sealed class QuizServiceTests
             _audit.Entries.Where(e => e.Outcome == AdminAuditOutcome.Attempted).Select(e => e.Entry.Action));
         Assert.All(_audit.Entries.Where(e => e.Entry.Action != "adminkit_quiz.create"), e => Assert.Equal(created.Id.ToString("D"), e.Entry.TargetId));
         Assert.Equal(4, _audit.Entries.Count(e => e.Outcome == AdminAuditOutcome.Succeeded));
+        // The audit entry has no actor field: the real audit log takes it from the admin context. The store gets it from the service.
+        Assert.Equal(["create:admin-1", "save:admin-1", "publish:admin-1", "unpublish:admin-1"], _store.Actors);
     }
 
     [Fact]

@@ -175,8 +175,10 @@ public sealed partial class QuizEditorPage : IDisposable
     {
         var form = _form!;
         var number = _editIndex < 0 ? _steps.Count + 1 : _editIndex + 1;
-        _editorContext = new StepEditorContext(form, _editIndex < 0, number, problems, EventCallback.Factory.Create(this, ApplyStepAsync), EventCallback.Factory.Create(this, CloseEditor));
+        _editorContext = new StepEditorContext(form, _editIndex < 0, number, problems, EventCallback.Factory.Create(this, ApplyStepAsync), EventCallback.Factory.Create(this, CloseEditor), EventCallback.Factory.Create<string>(this, Announce));
     }
+
+    private void Announce(string message) => _announcement = message;
 
     private void CloseEditor()
     {
@@ -187,8 +189,15 @@ public sealed partial class QuizEditorPage : IDisposable
 
     private Task ApplyStepAsync()
     {
+        var inputProblems = _form!.InputProblems();
+        if (inputProblems.Count > 0)
+        {
+            PublishEditor(inputProblems);
+            return Task.CompletedTask;
+        }
+
         var candidate = new List<QuizStep>(_steps);
-        var step = _form!.ToStep();
+        var step = _form.ToStep();
         if (_editIndex < 0)
         {
             candidate.Add(step);
@@ -242,16 +251,13 @@ public sealed partial class QuizEditorPage : IDisposable
 
     private async Task SaveAsync()
     {
-        if (!await RunAsync(async quiz =>
+        await RunAsync(async quiz =>
         {
             _quiz = await Quizzes.SaveDraftAsync(quiz, _title, [.. _steps], _disposed.Token);
             _title = _quiz.Title;
             _dirty = false;
             return "Draft saved.";
-        }))
-        {
-            return;
-        }
+        });
     }
 
     private async Task PublishAsync()
@@ -282,7 +288,7 @@ public sealed partial class QuizEditorPage : IDisposable
         });
     }
 
-    // Runs one change. A refused change (invalid input, a changed version) is text on the page, never a crash.
+    // Runs one change. A refused change (invalid input, a changed version) or a store failure is text on the page, never a crash.
     private async Task<bool> RunAsync(Func<QuizSummary, Task<string>> change)
     {
         if (_quiz is null || _busy)
@@ -305,11 +311,22 @@ public sealed partial class QuizEditorPage : IDisposable
             _stale = ex.Kind is QuizError.Conflict or QuizError.NotFound;
             return false;
         }
+        catch (Exception ex) when (ex is not OperationCanceledException and not AdminForbiddenException and not OutOfMemoryException)
+        {
+            // A store failure (a database error): text on the page, and the draft in memory stays as it is.
+            LogChangeFailed(Logger, ex);
+            _errors = ["The change could not be completed. Your draft is kept; try again."];
+            _stale = false;
+            return false;
+        }
         finally
         {
             _busy = false;
         }
     }
+
+    [LoggerMessage(EventId = 1401, Level = LogLevel.Error, Message = "A change of the quiz failed.")]
+    private static partial void LogChangeFailed(ILogger logger, Exception exception);
 
     [LoggerMessage(EventId = 1400, Level = LogLevel.Warning, Message = "The quiz could not be loaded.")]
     private static partial void LogLoadFailed(ILogger logger, Exception exception);

@@ -11,4 +11,5 @@ AdminKit.Quiz.Pages.QuizListPage.QuizListPage() -> void
 AdminKit.Quiz.Pages.QuizStepEditor
 AdminKit.Quiz.Pages.QuizStepEditor.QuizStepEditor() -> void
 ~override AdminKit.Quiz.Pages.QuizStepEditor.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+override AdminKit.Quiz.Pages.QuizStepEditor.OnAfterRenderAsync(bool firstRender) -> System.Threading.Tasks.Task!
 static AdminKit.AdminKitBuilderQuizExtensions.AddQuiz(this AdminKit.AdminKitBuilder! builder) -> AdminKit.AdminKitBuilder!

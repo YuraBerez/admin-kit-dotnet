@@ -3,7 +3,7 @@ using Microsoft.AspNetCore.Components;
 namespace AdminKit.Quiz.Pages;
 
 /// <summary>What the editor page gives to the step editor: the working copy, the problems and the two exits.</summary>
-internal sealed class StepEditorContext(StepForm form, bool isNew, int number, IReadOnlyList<string> problems, EventCallback apply, EventCallback cancel)
+internal sealed class StepEditorContext(StepForm form, bool isNew, int number, IReadOnlyList<string> problems, EventCallback apply, EventCallback cancel, EventCallback<string> announce)
 {
     public StepForm Form { get; } = form;
 
@@ -17,4 +17,7 @@ internal sealed class StepEditorContext(StepForm form, bool isNew, int number, I
     public EventCallback Apply { get; } = apply;
 
     public EventCallback Cancel { get; } = cancel;
+
+    /// <summary>Tells the live region of the page what changed (an option added or removed).</summary>
+    public EventCallback<string> Announce { get; } = announce;
 }
