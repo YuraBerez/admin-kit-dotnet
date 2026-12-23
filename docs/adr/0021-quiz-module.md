@@ -72,8 +72,9 @@ admin pages, the delivery endpoint and the answers intake are separate issues of
   the admin unpublishes it instead.
 - **Host port for answers.** The intake service (a later issue) will hand each stored answer set to a
   host interface (a port the host implements to read or forward the answers, for example into its
-  own user profile). The 0.1 storage does not depend on it; the interface is added with the intake.
-  Until then, a host reads the sessions through the module.
+  own user profile). The 0.1 storage does not depend on it; the interface is added with the intake
+  (`IQuizAnswersHandler`, see [docs/quiz.md](../quiz.md)), together with `QuizDelivery` (the published
+  read model, the intake and the retention calls) and the opt-in `MapQuizEndpoints`.
 - **Out of scope for 0.1:** branching and skip logic, localization of texts, A/B variants,
   analytics and reports, a step type beyond the four, required/optional per question (all questions
   are required for a complete session), and a file upload by the client.

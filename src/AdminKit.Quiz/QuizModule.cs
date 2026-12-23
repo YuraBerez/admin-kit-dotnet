@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace AdminKit.Quiz;
@@ -11,6 +12,9 @@ internal static class QuizPermissions
     /// <summary>Edit drafts, publish and unpublish.</summary>
     public const string Manage = "adminkit_quiz.manage";
 }
+
+/// <summary>Registered by the quiz module; <c>MapQuizEndpoints</c> checks it without building the delivery graph.</summary>
+internal sealed class QuizModuleMarker;
 
 /// <summary>The module of the quizzes (ID <c>adminkit_quiz</c>, in the reserved prefix of ADR-0020).</summary>
 internal sealed class QuizModule : IAdminModule
@@ -28,6 +32,9 @@ internal sealed class QuizModule : IAdminModule
             .AddPermission(QuizPermissions.View, "View quizzes and their answers", AdminBuiltInRoles.Admin)
             .AddPermission(QuizPermissions.Manage, "Edit, publish and unpublish quizzes", AdminBuiltInRoles.Admin);
         builder.Services.TryAddSingleton(TimeProvider.System);
+        builder.Services.TryAddSingleton<QuizModuleMarker>();
         builder.Services.TryAddScoped<QuizStore>();
+        builder.Services.TryAddScoped<IQuizDeliveryStore>(sp => sp.GetRequiredService<QuizStore>());
+        builder.Services.TryAddScoped(sp => new QuizDelivery(sp.GetRequiredService<IQuizDeliveryStore>(), sp.GetServices<IQuizAnswersHandler>()));
     }
 }
