@@ -30,7 +30,7 @@ internal sealed class QuizException(QuizError kind, IReadOnlyList<string> proble
 /// change runs in one unit of work and checks the version of the quiz that the caller read, so two
 /// admins cannot overwrite each other. The caller writes the audit entry (the admin pages, a later issue).
 /// </summary>
-internal sealed class QuizStore(AdminUnitOfWork unitOfWork, AdminDbContextFactory contexts, TimeProvider time)
+internal sealed class QuizStore(AdminUnitOfWork unitOfWork, AdminDbContextFactory contexts, TimeProvider time) : IQuizDeliveryStore
 {
     /// <summary>All quizzes, by title.</summary>
     public async Task<IReadOnlyList<QuizSummary>> ListAsync(CancellationToken cancellationToken)
@@ -203,6 +203,74 @@ internal sealed class QuizStore(AdminUnitOfWork unitOfWork, AdminDbContextFactor
             }
 
             context.Quizzes.Remove(quiz);
+            await context.SaveChangesAsync(ct).ConfigureAwait(false);
+        }, cancellationToken);
+
+    /// <summary>
+    /// Stores the answers of a client: inserts the session, or replaces the answers of the session of this
+    /// client, sets it to <paramref name="snapshotId"/> and updates the times (ADR-0021: one session for each
+    /// quiz and client, over all versions). A concurrent first send of the same client is retried once as an update.
+    /// </summary>
+    /// <exception cref="QuizException">The quiz does not exist.</exception>
+    public async Task SaveSessionAsync(string quizKey, Guid snapshotId, Guid clientId, string answersJson, bool complete, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await SaveSessionOnceAsync(quizKey, snapshotId, clientId, answersJson, complete, cancellationToken).ConfigureAwait(false);
+        }
+        catch (QuizException ex) when (ex.Kind == QuizError.Conflict)
+        {
+            await SaveSessionOnceAsync(quizKey, snapshotId, clientId, answersJson, complete, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>Deletes the sessions that were last updated before <paramref name="cutoff"/>, of one quiz or of all. Returns the count.</summary>
+    public async Task<int> DeleteSessionsAsync(DateTimeOffset cutoff, string? quizKey, CancellationToken cancellationToken)
+    {
+        var count = 0;
+        await RunAsync(async (context, ct) =>
+        {
+            var sessions = context.QuizSessions.Where(s => s.UpdatedAt < cutoff);
+            if (quizKey is not null)
+            {
+                sessions = sessions.Where(s => context.Quizzes.Any(q => q.Id == s.QuizId && q.Key == quizKey));
+            }
+
+            count = await sessions.ExecuteDeleteAsync(ct).ConfigureAwait(false);
+        }, cancellationToken).ConfigureAwait(false);
+        return count;
+    }
+
+    /// <summary>Deletes the session of one client of a quiz. Returns false when there is none.</summary>
+    public async Task<bool> DeleteSessionAsync(string quizKey, Guid clientId, CancellationToken cancellationToken)
+    {
+        var count = 0;
+        await RunAsync(async (context, ct) =>
+        {
+            count = await context.QuizSessions
+                .Where(s => s.ClientId == clientId && context.Quizzes.Any(q => q.Id == s.QuizId && q.Key == quizKey))
+                .ExecuteDeleteAsync(ct).ConfigureAwait(false);
+        }, cancellationToken).ConfigureAwait(false);
+        return count > 0;
+    }
+
+    private Task SaveSessionOnceAsync(string quizKey, Guid snapshotId, Guid clientId, string answersJson, bool complete, CancellationToken cancellationToken) =>
+        RunAsync(async (context, ct) =>
+        {
+            var quizId = await context.Quizzes.Where(q => q.Key == quizKey).Select(q => (Guid?)q.Id).SingleOrDefaultAsync(ct).ConfigureAwait(false)
+                ?? throw new QuizException(QuizError.NotFound, ["The quiz does not exist."]);
+            var now = time.GetUtcNow();
+            var session = await context.QuizSessions.SingleOrDefaultAsync(s => s.QuizId == quizId && s.ClientId == clientId, ct).ConfigureAwait(false);
+            if (session is null)
+            {
+                session = new AdminQuizSession { Id = Guid.CreateVersion7(), QuizId = quizId, ClientId = clientId, CreatedAt = now, Answers = answersJson };
+                context.QuizSessions.Add(session);
+            }
+
+            session.SnapshotId = snapshotId;
+            session.Answers = answersJson;
+            session.UpdatedAt = now;
+            session.CompletedAt = complete ? now : null;
             await context.SaveChangesAsync(ct).ConfigureAwait(false);
         }, cancellationToken);
 

@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace AdminKit.Quiz;
@@ -29,5 +30,7 @@ internal sealed class QuizModule : IAdminModule
             .AddPermission(QuizPermissions.Manage, "Edit, publish and unpublish quizzes", AdminBuiltInRoles.Admin);
         builder.Services.TryAddSingleton(TimeProvider.System);
         builder.Services.TryAddScoped<QuizStore>();
+        builder.Services.TryAddScoped<IQuizDeliveryStore>(sp => sp.GetRequiredService<QuizStore>());
+        builder.Services.TryAddScoped(sp => new QuizDelivery(sp.GetRequiredService<IQuizDeliveryStore>(), sp.GetServices<IQuizAnswersHandler>()));
     }
 }

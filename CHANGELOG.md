@@ -19,6 +19,13 @@ All notable changes are listed here. The format follows
   `adminkit_quiz.manage`); the admin pages, the delivery endpoint and the answers intake come in later
   versions. The package is not packed until the quiz epic (#136) completes; the three provider
   migrations ship with the next release because they only add tables.
+- `AdminKit.Quiz` delivery side (#139, epic #136): `QuizDelivery` gives the published quiz as the JSON snapshot document
+  (ordered steps, types, background image URLs, field keys, version) and takes the answers of an anonymous client
+  (client GUID and the published version). The answers are checked against the snapshot; a send again replaces the
+  answers and moves the session to the sent version. A result tells nothing published, version conflict or invalid
+  answers. The host registers `IQuizAnswersHandler` to receive each stored, typed answer set, and calls
+  `DeleteSessionsOlderThanAsync` or `DeleteSessionAsync` for the retention. `MapQuizEndpoints` (opt-in, no
+  authorization assumed) maps `GET {prefix}/{quizKey}` and `POST {prefix}/{quizKey}/answers`. Guide: `docs/quiz.md`.
 
 ## [1.0.0] - 2026-12-22
 
