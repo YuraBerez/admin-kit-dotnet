@@ -241,6 +241,86 @@ public abstract class QuizSuite(IAdminDatabase database)
     }
 
     [Fact]
+    public async Task The_save_refuses_a_snapshot_that_is_not_live_any_more()
+    {
+        using var host = await QuizHostAsync();
+        var store = host.Get<QuizStore>();
+        var quiz = await store.CreateAsync("stale", "Stale", Actor, CancellationToken.None);
+        var saved = await store.SaveDraftAsync(quiz.Id, quiz.Version, "Stale", AllTypes, Actor, CancellationToken.None);
+        var published = await store.PublishAsync(quiz.Id, saved.Version, Actor, CancellationToken.None);
+        var (oldSnapshot, _) = (await store.GetPublishedAsync("stale", CancellationToken.None))!.Value;
+        var client = Guid.NewGuid();
+
+        var unpublished = await store.UnpublishAsync(quiz.Id, published.Version, Actor, CancellationToken.None);
+        var whileDraft = await store.SaveSessionAsync("stale", oldSnapshot, client, "{}", false, CancellationToken.None);
+        var republished = await store.PublishAsync(quiz.Id, unpublished.Version, Actor, CancellationToken.None);
+        var afterRepublish = await store.SaveSessionAsync("stale", oldSnapshot, client, "{}", false, CancellationToken.None);
+        var missing = await store.SaveSessionAsync("nope", oldSnapshot, client, "{}", false, CancellationToken.None);
+        var (newSnapshot, _) = (await store.GetPublishedAsync("stale", CancellationToken.None))!.Value;
+        var live = await store.SaveSessionAsync("stale", newSnapshot, client, "{}", false, CancellationToken.None);
+
+        Assert.Equal(2, republished.PublishedVersion);
+        Assert.Equal(
+            (QuizSaveOutcome.NotPublished, QuizSaveOutcome.VersionMismatch, QuizSaveOutcome.NotPublished, QuizSaveOutcome.Saved),
+            (whileDraft, afterRepublish, missing, live));
+        await using var context = await host.ContextAsync();
+        Assert.Equal(newSnapshot, (await context.QuizSessions.AsNoTracking().SingleAsync()).SnapshotId);
+    }
+
+    [Fact]
+    public async Task The_intake_stores_replaces_on_resubmit_follows_a_republish_and_the_retention_deletes()
+    {
+        using var host = await QuizHostAsync();
+        var store = host.Get<QuizStore>();
+        var delivery = host.Get<QuizDelivery>();
+        var quiz = await store.CreateAsync("intake", "Intake", Actor, CancellationToken.None);
+        var saved = await store.SaveDraftAsync(quiz.Id, quiz.Version, "Intake", AllTypes, Actor, CancellationToken.None);
+        var published = await store.PublishAsync(quiz.Id, saved.Version, Actor, CancellationToken.None);
+        var document = await delivery.GetPublishedAsync("intake");
+        var client = Guid.NewGuid();
+        var first = System.Text.Json.JsonDocument.Parse("""{"plan":"free","topics":["a"],"level":0}""").RootElement;
+        var second = System.Text.Json.JsonDocument.Parse("""{"plan":"pro","topics":["b","c"],"level":10}""").RootElement;
+
+        var one = await delivery.SubmitAsync("intake", client, 1, first);
+        var again = await delivery.SubmitAsync("intake", client, 1, second);
+        var wrong = await delivery.SubmitAsync("intake", client, 2, second);
+        var bad = await delivery.SubmitAsync("intake", Guid.NewGuid(), 1, System.Text.Json.JsonDocument.Parse("""{"plan":"gold"}""").RootElement);
+
+        Assert.Equal(1, document!.Version);
+        Assert.Equal(
+            (QuizSubmitStatus.Accepted, QuizSubmitStatus.Accepted, QuizSubmitStatus.VersionMismatch, QuizSubmitStatus.Invalid),
+            (one.Status, again.Status, wrong.Status, bad.Status));
+        await using (var context = await host.ContextAsync())
+        {
+            var row = await context.QuizSessions.AsNoTracking().SingleAsync();
+            Assert.Equal(client, row.ClientId);
+            Assert.Contains("pro", row.Answers, StringComparison.Ordinal);
+            Assert.DoesNotContain("free", row.Answers, StringComparison.Ordinal);
+            Assert.NotNull(row.CompletedAt);
+        }
+
+        var republished = await store.PublishAsync(quiz.Id, published.Version, Actor, CancellationToken.None);
+        var partial = await delivery.SubmitAsync("intake", client, 2, System.Text.Json.JsonDocument.Parse("""{"plan":"free"}""").RootElement, complete: false);
+        var (latestSnapshotId, _) = (await store.GetPublishedAsync("intake", CancellationToken.None))!.Value;
+        Assert.Equal((2, QuizSubmitStatus.Accepted), (republished.PublishedVersion, partial.Status));
+        await using (var context = await host.ContextAsync())
+        {
+            var row = await context.QuizSessions.AsNoTracking().SingleAsync();
+            Assert.Equal(latestSnapshotId, row.SnapshotId);
+            Assert.Null(row.CompletedAt);
+        }
+
+        Assert.Equal(0, await delivery.DeleteSessionsOlderThanAsync(DateTimeOffset.UtcNow.AddDays(-1), "intake"));
+        Assert.Equal(0, await delivery.DeleteSessionsOlderThanAsync(DateTimeOffset.UtcNow.AddDays(1), "other"));
+        Assert.Equal(1, await delivery.DeleteSessionsOlderThanAsync(DateTimeOffset.UtcNow.AddDays(1), "intake"));
+        await delivery.SubmitAsync("intake", client, 2, System.Text.Json.JsonDocument.Parse("""{"plan":"free"}""").RootElement, complete: false);
+        Assert.False(await delivery.DeleteSessionAsync("intake", Guid.NewGuid()));
+        Assert.True(await delivery.DeleteSessionAsync("intake", client));
+        await using var final = await host.ContextAsync();
+        Assert.Empty(await final.QuizSessions.ToListAsync());
+    }
+
+    [Fact]
     public async Task Deleting_a_never_published_quiz_deletes_its_steps_and_nothing_else()
     {
         using var host = await QuizHostAsync();

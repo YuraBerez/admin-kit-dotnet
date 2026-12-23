@@ -1,5 +1,7 @@
 #nullable enable
 AdminKit.AdminKitBuilderQuizExtensions
+AdminKit.Quiz.IQuizAnswersHandler
+AdminKit.Quiz.IQuizAnswersHandler.HandleAsync(AdminKit.Quiz.QuizAnswerSet! answers, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
 AdminKit.Quiz.Pages.QuizEditorPage
 AdminKit.Quiz.Pages.QuizEditorPage.Dispose() -> void
 AdminKit.Quiz.Pages.QuizEditorPage.Id.get -> System.Guid
@@ -10,6 +12,110 @@ AdminKit.Quiz.Pages.QuizListPage.Dispose() -> void
 AdminKit.Quiz.Pages.QuizListPage.QuizListPage() -> void
 AdminKit.Quiz.Pages.QuizStepEditor
 AdminKit.Quiz.Pages.QuizStepEditor.QuizStepEditor() -> void
+AdminKit.Quiz.QuizAnswer
+AdminKit.Quiz.QuizAnswer.<Clone>$() -> AdminKit.Quiz.QuizAnswer!
+AdminKit.Quiz.QuizAnswer.Choices.get -> System.Collections.Generic.IReadOnlyList<string!>!
+AdminKit.Quiz.QuizAnswer.Choices.init -> void
+AdminKit.Quiz.QuizAnswer.Deconstruct(out string! FieldKey, out AdminKit.Quiz.QuizAnswerKind Kind, out System.Collections.Generic.IReadOnlyList<string!>! Choices, out int? Number) -> void
+AdminKit.Quiz.QuizAnswer.Equals(AdminKit.Quiz.QuizAnswer? other) -> bool
+AdminKit.Quiz.QuizAnswer.FieldKey.get -> string!
+AdminKit.Quiz.QuizAnswer.FieldKey.init -> void
+AdminKit.Quiz.QuizAnswer.Kind.get -> AdminKit.Quiz.QuizAnswerKind
+AdminKit.Quiz.QuizAnswer.Kind.init -> void
+AdminKit.Quiz.QuizAnswer.Number.get -> int?
+AdminKit.Quiz.QuizAnswer.Number.init -> void
+AdminKit.Quiz.QuizAnswer.QuizAnswer(string! FieldKey, AdminKit.Quiz.QuizAnswerKind Kind, System.Collections.Generic.IReadOnlyList<string!>! Choices, int? Number) -> void
+AdminKit.Quiz.QuizAnswerKind
+AdminKit.Quiz.QuizAnswerKind.MultiChoice = 1 -> AdminKit.Quiz.QuizAnswerKind
+AdminKit.Quiz.QuizAnswerKind.SingleChoice = 0 -> AdminKit.Quiz.QuizAnswerKind
+AdminKit.Quiz.QuizAnswerKind.Slider = 2 -> AdminKit.Quiz.QuizAnswerKind
+AdminKit.Quiz.QuizAnswerSet
+AdminKit.Quiz.QuizAnswerSet.<Clone>$() -> AdminKit.Quiz.QuizAnswerSet!
+AdminKit.Quiz.QuizAnswerSet.Answers.get -> System.Collections.Generic.IReadOnlyList<AdminKit.Quiz.QuizAnswer!>!
+AdminKit.Quiz.QuizAnswerSet.Answers.init -> void
+AdminKit.Quiz.QuizAnswerSet.ClientId.get -> System.Guid
+AdminKit.Quiz.QuizAnswerSet.ClientId.init -> void
+AdminKit.Quiz.QuizAnswerSet.Complete.get -> bool
+AdminKit.Quiz.QuizAnswerSet.Complete.init -> void
+AdminKit.Quiz.QuizAnswerSet.Deconstruct(out string! QuizKey, out System.Guid ClientId, out int Version, out bool Complete, out System.Collections.Generic.IReadOnlyList<AdminKit.Quiz.QuizAnswer!>! Answers) -> void
+AdminKit.Quiz.QuizAnswerSet.Equals(AdminKit.Quiz.QuizAnswerSet? other) -> bool
+AdminKit.Quiz.QuizAnswerSet.QuizAnswerSet(string! QuizKey, System.Guid ClientId, int Version, bool Complete, System.Collections.Generic.IReadOnlyList<AdminKit.Quiz.QuizAnswer!>! Answers) -> void
+AdminKit.Quiz.QuizAnswerSet.QuizKey.get -> string!
+AdminKit.Quiz.QuizAnswerSet.QuizKey.init -> void
+AdminKit.Quiz.QuizAnswerSet.Version.get -> int
+AdminKit.Quiz.QuizAnswerSet.Version.init -> void
+AdminKit.Quiz.QuizDelivery
+AdminKit.Quiz.QuizDelivery.DeleteSessionAsync(string! quizKey, System.Guid clientId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
+AdminKit.Quiz.QuizDelivery.DeleteSessionsOlderThanAsync(System.DateTimeOffset cutoff, string? quizKey = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<int>!
+AdminKit.Quiz.QuizDelivery.GetPublishedAsync(string! quizKey, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<AdminKit.Quiz.QuizPublishedDocument?>!
+AdminKit.Quiz.QuizDelivery.SubmitAsync(string! quizKey, System.Guid clientId, int version, System.Text.Json.JsonElement answers, bool complete = true, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<AdminKit.Quiz.QuizSubmitResult!>!
+AdminKit.Quiz.QuizPublishedDocument
+AdminKit.Quiz.QuizPublishedDocument.<Clone>$() -> AdminKit.Quiz.QuizPublishedDocument!
+AdminKit.Quiz.QuizPublishedDocument.Deconstruct(out string! QuizKey, out int Version, out string! Json) -> void
+AdminKit.Quiz.QuizPublishedDocument.Equals(AdminKit.Quiz.QuizPublishedDocument? other) -> bool
+AdminKit.Quiz.QuizPublishedDocument.Json.get -> string!
+AdminKit.Quiz.QuizPublishedDocument.Json.init -> void
+AdminKit.Quiz.QuizPublishedDocument.QuizKey.get -> string!
+AdminKit.Quiz.QuizPublishedDocument.QuizKey.init -> void
+AdminKit.Quiz.QuizPublishedDocument.QuizPublishedDocument(string! QuizKey, int Version, string! Json) -> void
+AdminKit.Quiz.QuizPublishedDocument.Version.get -> int
+AdminKit.Quiz.QuizPublishedDocument.Version.init -> void
+AdminKit.Quiz.QuizSubmitResult
+AdminKit.Quiz.QuizSubmitResult.<Clone>$() -> AdminKit.Quiz.QuizSubmitResult!
+AdminKit.Quiz.QuizSubmitResult.Deconstruct(out AdminKit.Quiz.QuizSubmitStatus Status, out int? PublishedVersion, out System.Collections.Generic.IReadOnlyList<string!>! Problems) -> void
+AdminKit.Quiz.QuizSubmitResult.Equals(AdminKit.Quiz.QuizSubmitResult? other) -> bool
+AdminKit.Quiz.QuizSubmitResult.Problems.get -> System.Collections.Generic.IReadOnlyList<string!>!
+AdminKit.Quiz.QuizSubmitResult.Problems.init -> void
+AdminKit.Quiz.QuizSubmitResult.PublishedVersion.get -> int?
+AdminKit.Quiz.QuizSubmitResult.PublishedVersion.init -> void
+AdminKit.Quiz.QuizSubmitResult.QuizSubmitResult(AdminKit.Quiz.QuizSubmitStatus Status, int? PublishedVersion, System.Collections.Generic.IReadOnlyList<string!>! Problems) -> void
+AdminKit.Quiz.QuizSubmitResult.Status.get -> AdminKit.Quiz.QuizSubmitStatus
+AdminKit.Quiz.QuizSubmitResult.Status.init -> void
+AdminKit.Quiz.QuizSubmitStatus
+AdminKit.Quiz.QuizSubmitStatus.Accepted = 0 -> AdminKit.Quiz.QuizSubmitStatus
+AdminKit.Quiz.QuizSubmitStatus.Invalid = 3 -> AdminKit.Quiz.QuizSubmitStatus
+AdminKit.Quiz.QuizSubmitStatus.NotPublished = 1 -> AdminKit.Quiz.QuizSubmitStatus
+AdminKit.Quiz.QuizSubmitStatus.VersionMismatch = 2 -> AdminKit.Quiz.QuizSubmitStatus
+Microsoft.AspNetCore.Builder.QuizAnswersRequest
+Microsoft.AspNetCore.Builder.QuizAnswersRequest.<Clone>$() -> Microsoft.AspNetCore.Builder.QuizAnswersRequest!
+Microsoft.AspNetCore.Builder.QuizAnswersRequest.Answers.get -> System.Text.Json.JsonElement?
+Microsoft.AspNetCore.Builder.QuizAnswersRequest.Answers.init -> void
+Microsoft.AspNetCore.Builder.QuizAnswersRequest.ClientId.get -> System.Guid
+Microsoft.AspNetCore.Builder.QuizAnswersRequest.ClientId.init -> void
+Microsoft.AspNetCore.Builder.QuizAnswersRequest.Complete.get -> bool
+Microsoft.AspNetCore.Builder.QuizAnswersRequest.Complete.init -> void
+Microsoft.AspNetCore.Builder.QuizAnswersRequest.Deconstruct(out System.Guid ClientId, out int Version, out System.Text.Json.JsonElement? Answers, out bool Complete) -> void
+Microsoft.AspNetCore.Builder.QuizAnswersRequest.Equals(Microsoft.AspNetCore.Builder.QuizAnswersRequest? other) -> bool
+Microsoft.AspNetCore.Builder.QuizAnswersRequest.QuizAnswersRequest(System.Guid ClientId, int Version, System.Text.Json.JsonElement? Answers, bool Complete = true) -> void
+Microsoft.AspNetCore.Builder.QuizAnswersRequest.Version.get -> int
+Microsoft.AspNetCore.Builder.QuizAnswersRequest.Version.init -> void
+Microsoft.AspNetCore.Builder.QuizEndpointRouteBuilderExtensions
 ~override AdminKit.Quiz.Pages.QuizStepEditor.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
 override AdminKit.Quiz.Pages.QuizStepEditor.OnAfterRenderAsync(bool firstRender) -> System.Threading.Tasks.Task!
+override AdminKit.Quiz.QuizAnswer.Equals(object? obj) -> bool
+override AdminKit.Quiz.QuizAnswer.GetHashCode() -> int
+override AdminKit.Quiz.QuizAnswer.ToString() -> string!
+override AdminKit.Quiz.QuizAnswerSet.Equals(object? obj) -> bool
+override AdminKit.Quiz.QuizAnswerSet.GetHashCode() -> int
+override AdminKit.Quiz.QuizAnswerSet.ToString() -> string!
+override AdminKit.Quiz.QuizPublishedDocument.Equals(object? obj) -> bool
+override AdminKit.Quiz.QuizPublishedDocument.GetHashCode() -> int
+override AdminKit.Quiz.QuizPublishedDocument.ToString() -> string!
+override AdminKit.Quiz.QuizSubmitResult.Equals(object? obj) -> bool
+override AdminKit.Quiz.QuizSubmitResult.GetHashCode() -> int
+override AdminKit.Quiz.QuizSubmitResult.ToString() -> string!
+override Microsoft.AspNetCore.Builder.QuizAnswersRequest.Equals(object? obj) -> bool
+override Microsoft.AspNetCore.Builder.QuizAnswersRequest.GetHashCode() -> int
+override Microsoft.AspNetCore.Builder.QuizAnswersRequest.ToString() -> string!
 static AdminKit.AdminKitBuilderQuizExtensions.AddQuiz(this AdminKit.AdminKitBuilder! builder) -> AdminKit.AdminKitBuilder!
+static AdminKit.Quiz.QuizAnswer.operator !=(AdminKit.Quiz.QuizAnswer? left, AdminKit.Quiz.QuizAnswer? right) -> bool
+static AdminKit.Quiz.QuizAnswer.operator ==(AdminKit.Quiz.QuizAnswer? left, AdminKit.Quiz.QuizAnswer? right) -> bool
+static AdminKit.Quiz.QuizAnswerSet.operator !=(AdminKit.Quiz.QuizAnswerSet? left, AdminKit.Quiz.QuizAnswerSet? right) -> bool
+static AdminKit.Quiz.QuizAnswerSet.operator ==(AdminKit.Quiz.QuizAnswerSet? left, AdminKit.Quiz.QuizAnswerSet? right) -> bool
+static AdminKit.Quiz.QuizPublishedDocument.operator !=(AdminKit.Quiz.QuizPublishedDocument? left, AdminKit.Quiz.QuizPublishedDocument? right) -> bool
+static AdminKit.Quiz.QuizPublishedDocument.operator ==(AdminKit.Quiz.QuizPublishedDocument? left, AdminKit.Quiz.QuizPublishedDocument? right) -> bool
+static AdminKit.Quiz.QuizSubmitResult.operator !=(AdminKit.Quiz.QuizSubmitResult? left, AdminKit.Quiz.QuizSubmitResult? right) -> bool
+static AdminKit.Quiz.QuizSubmitResult.operator ==(AdminKit.Quiz.QuizSubmitResult? left, AdminKit.Quiz.QuizSubmitResult? right) -> bool
+static Microsoft.AspNetCore.Builder.QuizAnswersRequest.operator !=(Microsoft.AspNetCore.Builder.QuizAnswersRequest? left, Microsoft.AspNetCore.Builder.QuizAnswersRequest? right) -> bool
+static Microsoft.AspNetCore.Builder.QuizAnswersRequest.operator ==(Microsoft.AspNetCore.Builder.QuizAnswersRequest? left, Microsoft.AspNetCore.Builder.QuizAnswersRequest? right) -> bool
+static Microsoft.AspNetCore.Builder.QuizEndpointRouteBuilderExtensions.MapQuizEndpoints(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints, string! prefix = "/quiz") -> Microsoft.AspNetCore.Routing.RouteGroupBuilder!
