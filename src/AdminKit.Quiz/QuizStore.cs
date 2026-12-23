@@ -209,19 +209,63 @@ internal sealed class QuizStore(AdminUnitOfWork unitOfWork, AdminDbContextFactor
     /// <summary>
     /// Stores the answers of a client: inserts the session, or replaces the answers of the session of this
     /// client, sets it to <paramref name="snapshotId"/> and updates the times (ADR-0021: one session for each
-    /// quiz and client, over all versions). A concurrent first send of the same client is retried once as an update.
+    /// quiz and client, over all versions). A partial send (<paramref name="complete"/> false) replaces the answers
+    /// and clears <c>CompletedAt</c>: the session is no longer complete. In the same unit of work the quiz row is
+    /// locked (so a concurrent publish, unpublish or first send of the same client waits) and the quiz is checked to
+    /// be still published with <paramref name="snapshotId"/> as the live snapshot; otherwise nothing is stored.
     /// </summary>
-    /// <exception cref="QuizException">The quiz does not exist.</exception>
-    public async Task SaveSessionAsync(string quizKey, Guid snapshotId, Guid clientId, string answersJson, bool complete, CancellationToken cancellationToken)
+    public async Task<QuizSaveOutcome> SaveSessionAsync(string quizKey, Guid snapshotId, Guid clientId, string answersJson, bool complete, CancellationToken cancellationToken)
     {
+        var outcome = QuizSaveOutcome.Saved;
         try
         {
-            await SaveSessionOnceAsync(quizKey, snapshotId, clientId, answersJson, complete, cancellationToken).ConfigureAwait(false);
+            await RunAsync(async (context, ct) =>
+            {
+                // A write lock on the quiz row serializes the writers of this quiz in the unit of work, so no
+                // unique-index conflict and no stale read of the published state can happen after this line.
+                var locked = await context.Quizzes.Where(q => q.Key == quizKey).ExecuteUpdateAsync(u => u.SetProperty(q => q.Key, q => q.Key), ct).ConfigureAwait(false);
+                if (locked == 0)
+                {
+                    outcome = QuizSaveOutcome.NotPublished;
+                    return;
+                }
+
+                var quiz = await context.Quizzes.AsNoTracking().SingleAsync(q => q.Key == quizKey, ct).ConfigureAwait(false);
+                if (quiz.State != AdminQuiz.PublishedState || quiz.PublishedVersion is not { } published)
+                {
+                    outcome = QuizSaveOutcome.NotPublished;
+                    return;
+                }
+
+                var live = await context.QuizSnapshots.AsNoTracking().Where(s => s.QuizId == quiz.Id && s.Version == published).Select(s => (Guid?)s.Id).SingleOrDefaultAsync(ct).ConfigureAwait(false);
+                if (live != snapshotId)
+                {
+                    outcome = QuizSaveOutcome.VersionMismatch;
+                    return;
+                }
+
+                var now = time.GetUtcNow();
+                var session = await context.QuizSessions.SingleOrDefaultAsync(s => s.QuizId == quiz.Id && s.ClientId == clientId, ct).ConfigureAwait(false);
+                if (session is null)
+                {
+                    session = new AdminQuizSession { Id = Guid.CreateVersion7(), QuizId = quiz.Id, ClientId = clientId, CreatedAt = now, Answers = answersJson };
+                    context.QuizSessions.Add(session);
+                }
+
+                session.SnapshotId = snapshotId;
+                session.Answers = answersJson;
+                session.UpdatedAt = now;
+                session.CompletedAt = complete ? now : null;
+                await context.SaveChangesAsync(ct).ConfigureAwait(false);
+            }, cancellationToken).ConfigureAwait(false);
         }
         catch (QuizException ex) when (ex.Kind == QuizError.Conflict)
         {
-            await SaveSessionOnceAsync(quizKey, snapshotId, clientId, answersJson, complete, cancellationToken).ConfigureAwait(false);
+            // Not expected (the row lock prevents it); the client fetches the quiz again and sends again.
+            return QuizSaveOutcome.VersionMismatch;
         }
+
+        return outcome;
     }
 
     /// <summary>Deletes the sessions that were last updated before <paramref name="cutoff"/>, of one quiz or of all. Returns the count.</summary>
@@ -253,26 +297,6 @@ internal sealed class QuizStore(AdminUnitOfWork unitOfWork, AdminDbContextFactor
         }, cancellationToken).ConfigureAwait(false);
         return count > 0;
     }
-
-    private Task SaveSessionOnceAsync(string quizKey, Guid snapshotId, Guid clientId, string answersJson, bool complete, CancellationToken cancellationToken) =>
-        RunAsync(async (context, ct) =>
-        {
-            var quizId = await context.Quizzes.Where(q => q.Key == quizKey).Select(q => (Guid?)q.Id).SingleOrDefaultAsync(ct).ConfigureAwait(false)
-                ?? throw new QuizException(QuizError.NotFound, ["The quiz does not exist."]);
-            var now = time.GetUtcNow();
-            var session = await context.QuizSessions.SingleOrDefaultAsync(s => s.QuizId == quizId && s.ClientId == clientId, ct).ConfigureAwait(false);
-            if (session is null)
-            {
-                session = new AdminQuizSession { Id = Guid.CreateVersion7(), QuizId = quizId, ClientId = clientId, CreatedAt = now, Answers = answersJson };
-                context.QuizSessions.Add(session);
-            }
-
-            session.SnapshotId = snapshotId;
-            session.Answers = answersJson;
-            session.UpdatedAt = now;
-            session.CompletedAt = complete ? now : null;
-            await context.SaveChangesAsync(ct).ConfigureAwait(false);
-        }, cancellationToken);
 
     private async Task RunAsync(Func<AdminKitDbContext, CancellationToken, Task> work, CancellationToken cancellationToken)
     {

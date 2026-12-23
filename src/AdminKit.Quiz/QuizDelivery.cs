@@ -8,11 +8,24 @@ internal interface IQuizDeliveryStore
 {
     Task<(Guid SnapshotId, QuizSnapshot Snapshot)?> GetPublishedAsync(string key, CancellationToken cancellationToken);
 
-    Task SaveSessionAsync(string quizKey, Guid snapshotId, Guid clientId, string answersJson, bool complete, CancellationToken cancellationToken);
+    Task<QuizSaveOutcome> SaveSessionAsync(string quizKey, Guid snapshotId, Guid clientId, string answersJson, bool complete, CancellationToken cancellationToken);
 
     Task<int> DeleteSessionsAsync(DateTimeOffset cutoff, string? quizKey, CancellationToken cancellationToken);
 
     Task<bool> DeleteSessionAsync(string quizKey, Guid clientId, CancellationToken cancellationToken);
+}
+
+/// <summary>The result of storing a session.</summary>
+internal enum QuizSaveOutcome
+{
+    /// <summary>The session is stored.</summary>
+    Saved,
+
+    /// <summary>The quiz does not exist or is not published (any more).</summary>
+    NotPublished,
+
+    /// <summary>The snapshot that was answered is not the live one (any more).</summary>
+    VersionMismatch,
 }
 
 /// <summary>The published version of a quiz, ready to be served to a client.</summary>
@@ -125,7 +138,7 @@ public sealed class QuizDelivery
     /// Stores the answers of a client. The answers are checked against the published snapshot: an unknown field,
     /// an unknown option, a wrong value or (when <paramref name="complete"/>) a missing question is refused, and
     /// nothing is stored. A client that sends again (same quiz and client id) replaces its answers and is set to
-    /// the version that it sent (ADR-0021). After the storage, every <see cref="IQuizAnswersHandler"/> gets the typed answers.
+    /// the version that it sent (ADR-0021). A partial send after a complete one replaces the answers and clears the completion time (the session is no longer complete). After the storage, every <see cref="IQuizAnswersHandler"/> gets the typed answers.
     /// </summary>
     /// <param name="quizKey">The key of the quiz.</param>
     /// <param name="clientId">The anonymous client GUID; not <see cref="Guid.Empty"/>.</param>
@@ -169,13 +182,15 @@ public sealed class QuizDelivery
             return new QuizSubmitResult(QuizSubmitStatus.Invalid, p.Snapshot.Version, problems);
         }
 
-        try
+        // The store checks again, in the unit of work that stores the session, that the quiz is still published
+        // with this snapshot: an unpublish or a republish since the read above stores nothing.
+        var outcome = await store.SaveSessionAsync(quizKey, p.SnapshotId, clientId, json!, complete, cancellationToken).ConfigureAwait(false);
+        if (outcome != QuizSaveOutcome.Saved)
         {
-            await store.SaveSessionAsync(quizKey, p.SnapshotId, clientId, json!, complete, cancellationToken).ConfigureAwait(false);
-        }
-        catch (QuizException ex) when (ex.Kind == QuizError.NotFound)
-        {
-            return new QuizSubmitResult(QuizSubmitStatus.NotPublished, null, []);
+            var current = outcome == QuizSaveOutcome.NotPublished ? null : await store.GetPublishedAsync(quizKey, cancellationToken).ConfigureAwait(false);
+            return current is { } c
+                ? new QuizSubmitResult(QuizSubmitStatus.VersionMismatch, c.Snapshot.Version, [])
+                : new QuizSubmitResult(QuizSubmitStatus.NotPublished, null, []);
         }
 
         var set = new QuizAnswerSet(p.Snapshot.QuizKey, clientId, p.Snapshot.Version, complete, QuizAnswerReader.Read(p.Snapshot, answers));

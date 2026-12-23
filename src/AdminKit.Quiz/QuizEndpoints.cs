@@ -29,7 +29,7 @@ public static class QuizEndpointRouteBuilderExtensions
     /// <remarks>
     /// This is opt-in and makes no authorization assumption: the endpoints are open until the host adds a policy to the
     /// returned group, for example <c>.RequireAuthorization()</c>, <c>.RequireRateLimiting("quiz")</c> or CORS. Quiz clients are
-    /// often anonymous, so the host should rate limit the answers endpoint. The client GUID proves nothing about identity.
+    /// often anonymous, so the host should rate limit the answers endpoint. The 64 KiB limit of the answers document is checked after the body is bound, so the host should also limit the request size (for example Kestrel <c>MaxRequestBodySize</c>). The client GUID proves nothing about identity.
     /// Register <see cref="IQuizAnswersHandler"/> to receive the answers. Call <c>AddQuiz</c> first.
     /// </remarks>
     /// <param name="endpoints">The endpoint route builder, for example the <c>WebApplication</c>.</param>
@@ -40,12 +40,9 @@ public static class QuizEndpointRouteBuilderExtensions
     {
         ArgumentNullException.ThrowIfNull(endpoints);
         ArgumentException.ThrowIfNullOrWhiteSpace(prefix);
-        using (var scope = endpoints.ServiceProvider.CreateScope())
+        if (endpoints.ServiceProvider.GetService<QuizModuleMarker>() is null)
         {
-            if (scope.ServiceProvider.GetService<QuizDelivery>() is null)
-            {
-                throw new InvalidOperationException("The quiz module is not added. Call AddQuiz before MapQuizEndpoints.");
-            }
+            throw new InvalidOperationException("The quiz module is not added. Call AddQuiz before MapQuizEndpoints.");
         }
 
         var group = endpoints.MapGroup(prefix);

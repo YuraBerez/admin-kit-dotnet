@@ -241,6 +241,33 @@ public abstract class QuizSuite(IAdminDatabase database)
     }
 
     [Fact]
+    public async Task The_save_refuses_a_snapshot_that_is_not_live_any_more()
+    {
+        using var host = await QuizHostAsync();
+        var store = host.Get<QuizStore>();
+        var quiz = await store.CreateAsync("stale", "Stale", Actor, CancellationToken.None);
+        var saved = await store.SaveDraftAsync(quiz.Id, quiz.Version, "Stale", AllTypes, Actor, CancellationToken.None);
+        var published = await store.PublishAsync(quiz.Id, saved.Version, Actor, CancellationToken.None);
+        var (oldSnapshot, _) = (await store.GetPublishedAsync("stale", CancellationToken.None))!.Value;
+        var client = Guid.NewGuid();
+
+        var unpublished = await store.UnpublishAsync(quiz.Id, published.Version, Actor, CancellationToken.None);
+        var whileDraft = await store.SaveSessionAsync("stale", oldSnapshot, client, "{}", false, CancellationToken.None);
+        var republished = await store.PublishAsync(quiz.Id, unpublished.Version, Actor, CancellationToken.None);
+        var afterRepublish = await store.SaveSessionAsync("stale", oldSnapshot, client, "{}", false, CancellationToken.None);
+        var missing = await store.SaveSessionAsync("nope", oldSnapshot, client, "{}", false, CancellationToken.None);
+        var (newSnapshot, _) = (await store.GetPublishedAsync("stale", CancellationToken.None))!.Value;
+        var live = await store.SaveSessionAsync("stale", newSnapshot, client, "{}", false, CancellationToken.None);
+
+        Assert.Equal(2, republished.PublishedVersion);
+        Assert.Equal(
+            (QuizSaveOutcome.NotPublished, QuizSaveOutcome.VersionMismatch, QuizSaveOutcome.NotPublished, QuizSaveOutcome.Saved),
+            (whileDraft, afterRepublish, missing, live));
+        await using var context = await host.ContextAsync();
+        Assert.Equal(newSnapshot, (await context.QuizSessions.AsNoTracking().SingleAsync()).SnapshotId);
+    }
+
+    [Fact]
     public async Task The_intake_stores_replaces_on_resubmit_follows_a_republish_and_the_retention_deletes()
     {
         using var host = await QuizHostAsync();

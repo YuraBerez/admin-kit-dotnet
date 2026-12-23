@@ -67,6 +67,15 @@ that sends again (same quiz and client id) **replaces** its answers; the session
 new send, so the stored answers always belong to one version (ADR-0021). The table keeps one session for each
 quiz and client.
 
+A partial send (`complete: false`) after a complete one also replaces the answers, and it **clears the completion
+time**: by the replace rule the session is no longer complete until the client sends a complete set again. The
+module keeps no history of an earlier completion. If your host must remember that a client once finished, record it
+in your own `IQuizAnswersHandler`.
+
+The store checks, in the same unit of work that writes the session, that the quiz is still published and that the
+answered version is still the live one. An unpublish or a republish between the read and the write stores nothing
+and the result is `NotPublished` or `VersionMismatch`.
+
 ## Receive the answers (host port)
 
 Implement `IQuizAnswersHandler` and register it (`AddScoped`, `AddSingleton`, ...). After the answers are stored,
@@ -85,7 +94,9 @@ sealed class ProfileAnswersHandler(AppDb db) : IQuizAnswersHandler
 ```
 
 The handler runs in the request of the client, after the storage. An exception is not caught, so the request fails
-while the answers stay stored; keep the handler idempotent and fast.
+while the answers stay stored (the endpoint and a direct call commit the storage in its own unit of work first); keep
+the handler idempotent and fast. This changes when the host calls `SubmitAsync` inside its own `AdminUnitOfWork`: the
+storage then joins that unit, and a thrown handler **rolls back the stored answers** with everything else in it.
 
 ## Retention
 
@@ -98,7 +109,9 @@ await delivery.DeleteSessionAsync("onboarding", clientId);                      
 ```
 
 `DeleteSessionsOlderThanAsync` deletes the sessions whose last update is before the cutoff and returns the count.
-Call it from your own scheduled job. Snapshots are not deleted.
+Call it from your own scheduled job. Snapshots are not deleted. The deletion covers the module's sessions only: data
+that a handler copied into the host's own domain (a profile, a CRM record, a log) is not erased, and the host must
+delete it itself, for example on an erasure request.
 
 ## Endpoints
 
@@ -111,6 +124,6 @@ Call it from your own scheduled job. Snapshots are not deleted.
 
 **Authorization is the host's decision.** The endpoints are open (no `RequireAuthorization`) until you add a policy to the
 returned route group: `.RequireAuthorization()`, `.RequireRateLimiting("quiz")`, CORS and so on. Quiz clients are often
-anonymous, so rate limit the answers endpoint. The answers document is limited to 64 KiB. Response caching is yours too
+anonymous, so rate limit the answers endpoint. The answers document is limited to 64 KiB, but that check runs after the body is bound, so also set a request-size limit in the host (for example Kestrel `MaxRequestBodySize`, or `RequestSizeLimit` on the group). Response caching is yours too
 (`Cache-Control`, a CDN); the module sets no header. A host that wants other routes or status codes uses `QuizDelivery`
 directly.

@@ -45,6 +45,33 @@ public sealed class QuizDeliveryTests
     }
 
     [Fact]
+    public async Task A_republish_between_the_read_and_the_save_stores_nothing_and_asks_for_the_new_version()
+    {
+        var (delivery, store, handler) = Create(Published());
+        store.Outcome = QuizSaveOutcome.VersionMismatch;
+        store.Republished = Published() with { Version = 3 };
+
+        var result = await delivery.SubmitAsync("onboarding", Client, 2, Json("""{"plan":"b","topics":["x"],"level":4}"""));
+
+        Assert.Equal((QuizSubmitStatus.VersionMismatch, 3), (result.Status, result.PublishedVersion));
+        Assert.Empty(store.Saved);
+        Assert.Empty(handler.Received);
+    }
+
+    [Fact]
+    public async Task An_unpublish_between_the_read_and_the_save_is_not_published()
+    {
+        var (delivery, store, handler) = Create(Published());
+        store.Outcome = QuizSaveOutcome.NotPublished;
+
+        var result = await delivery.SubmitAsync("onboarding", Client, 2, Json("""{"plan":"b","topics":["x"],"level":4}"""));
+
+        Assert.Equal((QuizSubmitStatus.NotPublished, (int?)null), (result.Status, result.PublishedVersion));
+        Assert.Empty(store.Saved);
+        Assert.Empty(handler.Received);
+    }
+
+    [Fact]
     public async Task The_read_model_is_null_when_nothing_is_published()
     {
         var (delivery, _, _) = Create(null);
@@ -239,17 +266,28 @@ public sealed class QuizDeliveryTests
         public bool HandlersSawStoredAnswers => Saved.Count > 0;
 
         public Task<(Guid SnapshotId, QuizSnapshot Snapshot)?> GetPublishedAsync(string key, CancellationToken cancellationToken) =>
-            Task.FromResult(snapshot is null ? null : ((Guid, QuizSnapshot)?)(Guid.NewGuid(), snapshot));
+            Task.FromResult(snapshot is null ? null : ((Guid, QuizSnapshot)?)(Guid.NewGuid(), ++reads > 1 && Republished is not null ? Republished : snapshot));
 
-        public Task SaveSessionAsync(string quizKey, Guid snapshotId, Guid clientId, string answersJson, bool complete, CancellationToken cancellationToken)
+        public QuizSaveOutcome Outcome { get; set; } = QuizSaveOutcome.Saved;
+
+        /// <summary>The snapshot that a re-read gives after the save refused (a republish between the read and the save).</summary>
+        public QuizSnapshot? Republished { get; set; }
+
+        private int reads;
+
+        public Task<QuizSaveOutcome> SaveSessionAsync(string quizKey, Guid snapshotId, Guid clientId, string answersJson, bool complete, CancellationToken cancellationToken)
         {
             if (Fail is not null)
             {
                 throw Fail;
             }
 
-            Saved.Add((clientId, answersJson, complete));
-            return Task.CompletedTask;
+            if (Outcome == QuizSaveOutcome.Saved)
+            {
+                Saved.Add((clientId, answersJson, complete));
+            }
+
+            return Task.FromResult(Outcome);
         }
 
         public Task<int> DeleteSessionsAsync(DateTimeOffset cutoff, string? quizKey, CancellationToken cancellationToken)
