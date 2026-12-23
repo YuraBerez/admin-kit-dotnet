@@ -44,8 +44,8 @@ internal sealed record QuizSnapshot(int SchemaVersion, string QuizKey, string Ti
     public const int CurrentSchemaVersion = 1;
 }
 
-/// <summary>The row of a quiz as the admin lists it.</summary>
-internal sealed record QuizSummary(Guid Id, string Key, string Title, string State, int? PublishedVersion, int Version, DateTimeOffset UpdatedAt);
+/// <summary>The row of a quiz as the admin lists it. <paramref name="LastVersion"/> is the newest snapshot version (0 when the quiz was never published).</summary>
+internal sealed record QuizSummary(Guid Id, string Key, string Title, string State, int? PublishedVersion, int Version, DateTimeOffset UpdatedAt, int LastVersion = 0);
 
 /// <summary>A quiz with its draft steps.</summary>
 internal sealed record QuizDraft(QuizSummary Quiz, IReadOnlyList<QuizStep> Steps);

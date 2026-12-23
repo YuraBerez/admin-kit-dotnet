@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk.Razor">
 
   <PropertyGroup>
     <Description>Quizzes for AdminKit: ordered steps (info, single choice, multiple choice, slider), a draft and publish lifecycle with immutable snapshots, and anonymous answer sessions.</Description>
@@ -8,6 +8,8 @@
     <IsPackable>false</IsPackable>
     <AdminKitFirstRelease>true</AdminKitFirstRelease>
     <ExactProjectReferenceVersions>true</ExactProjectReferenceVersions>
+    <!-- ADR-0010: the generated BuildRenderTree of a page is nullable-oblivious; the router needs public pages. -->
+    <NoWarn>$(NoWarn);RS0041</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>

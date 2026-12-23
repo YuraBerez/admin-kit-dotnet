@@ -19,6 +19,17 @@ All notable changes are listed here. The format follows
   `adminkit_quiz.manage`); the admin pages, the delivery endpoint and the answers intake come in later
   versions. The package is not packed until the quiz epic (#136) completes; the three provider
   migrations ship with the next release because they only add tables.
+- `AdminKit.Quiz` admin UI (#138, epic #136): the page `/adminkit_quiz` lists the quizzes (search, create a draft,
+  delete a quiz that was never published; the delete button is disabled with the reason for any other quiz) and
+  the page `/adminkit_quiz/{id}` edits one. The editor has the title, the ordered steps (add, edit, delete, move up
+  and down) with an editor for each type (info text, choice options with stable keys, slider min, max, step and
+  labels), the field key, and the background image URL. Editing changes the draft only; "Save draft" stores it,
+  "Publish" (with a confirm) makes the next snapshot, and "Unpublish" stops serving the live one. A change that
+  another admin made first, or that breaks a rule, shows as text on the page. Every change is audited
+  (`adminkit_quiz.create`, `.save`, `.publish`, `.unpublish`, `.delete`). The pages need `adminkit_quiz.view`;
+  the controls need `adminkit_quiz.manage`. The menu entry "Quizzes" is in the module group. The background
+  image is a URL field; a file picker for `AdminKit.Files` is not part of this release. The project is now a
+  Razor project (ADR-0010).
 
 ## [1.0.0] - 2026-12-22
 

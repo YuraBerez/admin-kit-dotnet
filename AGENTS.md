@@ -34,7 +34,7 @@ Architecture and decisions: [docs/](docs/README.md).
   pass either; the one exception is RS0041 in the Razor projects (ADR-0010).
 - **Public `.razor` components are allowed** ([ADR-0010](docs/adr/0010-razor-components-public-api.md)).
   The Razor projects (`src/AdminKit`, `src/AdminKit.StoreBilling`, `src/AdminKit.Files`,
-  `src/AdminKit.FeatureFlags`) set
+  `src/AdminKit.FeatureFlags`, `src/AdminKit.Quiz`) set
   `<NoWarn>$(NoWarn);RS0041</NoWarn>` in their own project files, because the generated
   `BuildRenderTree` is nullable-oblivious. No other project and no other rule is suppressed:
   RS0016 and RS0017 stay on, and the `PublicAPI` files keep the generated

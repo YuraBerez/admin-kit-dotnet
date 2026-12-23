@@ -1,3 +1,14 @@
 #nullable enable
 AdminKit.AdminKitBuilderQuizExtensions
+AdminKit.Quiz.Pages.QuizEditorPage
+AdminKit.Quiz.Pages.QuizEditorPage.Dispose() -> void
+AdminKit.Quiz.Pages.QuizEditorPage.Id.get -> System.Guid
+AdminKit.Quiz.Pages.QuizEditorPage.Id.set -> void
+AdminKit.Quiz.Pages.QuizEditorPage.QuizEditorPage() -> void
+AdminKit.Quiz.Pages.QuizListPage
+AdminKit.Quiz.Pages.QuizListPage.Dispose() -> void
+AdminKit.Quiz.Pages.QuizListPage.QuizListPage() -> void
+AdminKit.Quiz.Pages.QuizStepEditor
+AdminKit.Quiz.Pages.QuizStepEditor.QuizStepEditor() -> void
+~override AdminKit.Quiz.Pages.QuizStepEditor.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
 static AdminKit.AdminKitBuilderQuizExtensions.AddQuiz(this AdminKit.AdminKitBuilder! builder) -> AdminKit.AdminKitBuilder!

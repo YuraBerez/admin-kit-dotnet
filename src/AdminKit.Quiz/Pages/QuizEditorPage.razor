@@ -1,0 +1,126 @@
+@page "/adminkit_quiz/{Id:guid}"
+@using System.ComponentModel
+@using AdminKit.Components
+@using AdminKit.Data
+@using AdminKit.Quiz
+@using Microsoft.AspNetCore.Components
+@using Microsoft.AspNetCore.Components.Routing
+@using Microsoft.AspNetCore.Components.Web
+@using MudBlazor
+@namespace AdminKit.Quiz.Pages
+@attribute [EditorBrowsable(EditorBrowsableState.Never)]
+@attribute [AdminPermission(QuizPermissions.View)]
+@* The editor of one quiz: the title, the ordered steps, publish and unpublish. Every change edits
+   the draft in memory and "Save draft" stores it; the published snapshot never changes until the
+   next publish. The page is public only because the router needs a public type; it is not a contract. *@
+<NavigationLock OnBeforeInternalNavigation="LeavingAsync" ConfirmExternalNavigation="@_dirty" />
+<AdminPage Title="@(_quiz?.Title ?? "Quiz")" Subtitle="@(_quiz is null ? null : "Key: " + _quiz.Key)" BackHref="adminkit_quiz" BackLabel="All quizzes">
+  <div class="adminkit-visually-hidden" role="status" aria-live="polite" data-quiz="live">@_announcement</div>
+  @if (_state != AdminViewState.Ready)
+  {
+    <AdminStateView State="_state" EmptyText="This quiz does not exist." ErrorText="Could not load the quiz." OnRetry="EventCallback.Factory.Create(this, LoadAsync)" />
+  }
+  else if (_quiz is { } quiz)
+  {
+    <MudAlert Severity="@(quiz.State == "published" ? Severity.Success : Severity.Info)" Dense="true" Class="adminkit-quiz-status mb-3" data-quiz="status">
+      @StatusText(quiz)
+    </MudAlert>
+
+    @if (_errors.Count > 0)
+    {
+      <MudAlert Severity="Severity.Error" Dense="true" role="alert" Class="adminkit-quiz-error mb-3" data-quiz="error">
+        <ul class="adminkit-quiz-problems">
+          @foreach (var problem in _errors)
+          {
+            <li class="adminkit-break-word">@problem</li>
+          }
+        </ul>
+        @if (_stale)
+        {
+          <AdminButton Kind="AdminButtonKind.Secondary" OnClick="ReloadAsync" AdditionalAttributes="@Attrs("reload")">Reload the quiz</AdminButton>
+        }
+      </MudAlert>
+    }
+
+    <AdminFormSection Title="Quiz">
+      <ChildContent>
+        <MudTextField T="string" Variant="Variant.Outlined" Value="_title" ValueChanged="TitleChanged" Immediate="true" Label="Title" Required="true" MaxLength="200"
+                      ReadOnly="@(!_canManage)" Class="adminkit-quiz-title-field" />
+      </ChildContent>
+    </AdminFormSection>
+
+    <MudText Typo="Typo.h6" HtmlTag="h2" Class="mt-4 mb-2">Steps</MudText>
+    @if (_steps.Count == 0)
+    {
+      <MudText Typo="Typo.body2" Class="adminkit-quiz-no-steps mb-3">This quiz has no steps yet. Add the first one below.</MudText>
+    }
+    else
+    {
+      <ol class="adminkit-quiz-steps adminkit-stack" aria-label="Steps of the quiz">
+        @for (var i = 0; i < _steps.Count; i++)
+        {
+          var index = i;
+          var step = _steps[index];
+          var name = $"step {index + 1}: {step.Title}";
+          <li class="adminkit-quiz-step adminkit-list-row" data-step-index="@index">
+            <MudPaper Outlined="true" Class="pa-2">
+              <div class="adminkit-row align-center">
+                <MudText Typo="Typo.body1" Class="adminkit-quiz-step-title adminkit-break-word"><strong>@(index + 1).</strong> @step.Title</MudText>
+                <AdminStatusChip Text="@QuizStepEditor.TypeName(step.Type)" />
+                @if (step.FieldKey is not null)
+                {
+                  <MudText Typo="Typo.caption" Class="adminkit-quiz-step-key adminkit-mono adminkit-break-all">@step.FieldKey</MudText>
+                }
+              </div>
+              @if (_canManage)
+              {
+                <div class="adminkit-row adminkit-row-tight mt-1">
+                  <AdminButton Kind="AdminButtonKind.Secondary" Disabled="@_editing" OnClick="() => EditStep(index)" AdditionalAttributes="@Attrs("edit", "Edit " + name)">Edit</AdminButton>
+                  <AdminButton Kind="AdminButtonKind.Secondary" Icon="@Icons.Material.Outlined.ArrowUpward" Disabled="@(_editing || index == 0)" OnClick="() => Move(index, -1)" AdditionalAttributes="@Attrs("up", "Move up " + name)">Up</AdminButton>
+                  <AdminButton Kind="AdminButtonKind.Secondary" Icon="@Icons.Material.Outlined.ArrowDownward" Disabled="@(_editing || index == _steps.Count - 1)" OnClick="() => Move(index, 1)" AdditionalAttributes="@Attrs("down", "Move down " + name)">Down</AdminButton>
+                  <AdminButton Kind="AdminButtonKind.Danger" Disabled="@_editing" OnClick="() => DeleteStep(index)" AdditionalAttributes="@Attrs("delete", "Delete " + name)">Delete</AdminButton>
+                </div>
+              }
+            </MudPaper>
+          </li>
+        }
+      </ol>
+    }
+
+    @if (_canManage)
+    {
+      @if (_editorContext is { } editorContext)
+      {
+        <CascadingValue Value="editorContext">
+          <QuizStepEditor />
+        </CascadingValue>
+      }
+      else
+      {
+        <div class="adminkit-row mb-3" role="group" aria-label="Add a step">
+          @foreach (var type in AdminQuizStep.Types)
+          {
+            var stepType = type;
+            <AdminButton Kind="AdminButtonKind.Secondary" Icon="@Icons.Material.Outlined.Add" Disabled="@(_steps.Count >= QuizValidator.MaxSteps)" OnClick="() => AddStep(stepType)"
+                         AdditionalAttributes="@Attrs("add-" + stepType, "Add " + QuizStepEditor.TypeName(stepType).ToLowerInvariant() + " step")">@QuizStepEditor.TypeName(stepType)</AdminButton>
+          }
+        </div>
+      }
+
+      <AdminFormActions PrimaryText="Save draft" OnPrimary="SaveAsync" Busy="_busy" Sticky="true" CancelText="Reload" OnCancel="ReloadAsync"
+                        DisabledReason="@SaveBlockedReason" />
+      <div class="adminkit-row mt-3">
+        @if (quiz.State == "published")
+        {
+          <AdminButton Kind="AdminButtonKind.Secondary" Disabled="@_busy" OnClick="UnpublishAsync" AdditionalAttributes="@Attrs("unpublish")">Unpublish</AdminButton>
+        }
+        <AdminButton Kind="AdminButtonKind.Primary" Disabled="@(_busy || PublishBlockedReason is not null)" OnClick="PublishAsync"
+                     AdditionalAttributes="@PublishAttrs()">@(quiz.State == "published" ? "Publish a new version" : "Publish")</AdminButton>
+      </div>
+      @if (PublishBlockedReason is { } publishReason)
+      {
+        <MudText Typo="Typo.caption" id="quiz-publish-reason" Class="adminkit-quiz-publish-reason" data-quiz="publish-reason">@publishReason</MudText>
+      }
+    }
+  }
+</AdminPage>

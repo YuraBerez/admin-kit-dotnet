@@ -1,4 +1,7 @@
+using AdminKit.Quiz.Pages;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using MudBlazor;
 
 namespace AdminKit.Quiz;
 
@@ -26,8 +29,13 @@ internal sealed class QuizModule : IAdminModule
         ArgumentNullException.ThrowIfNull(builder);
         builder
             .AddPermission(QuizPermissions.View, "View quizzes and their answers", AdminBuiltInRoles.Admin)
-            .AddPermission(QuizPermissions.Manage, "Edit, publish and unpublish quizzes", AdminBuiltInRoles.Admin);
+            .AddPermission(QuizPermissions.Manage, "Edit, publish and unpublish quizzes", AdminBuiltInRoles.Admin)
+            .AddPages(typeof(QuizModule).Assembly)
+            .AddMenuGroup(ModuleId, "Quizzes", Icons.Material.Outlined.Quiz, 1200)
+            .AddMenuItem<QuizListPage>("Quizzes", ModuleId, order: 1);
         builder.Services.TryAddSingleton(TimeProvider.System);
         builder.Services.TryAddScoped<QuizStore>();
+        builder.Services.TryAddScoped<IQuizStore>(sp => sp.GetRequiredService<QuizStore>());
+        builder.Services.TryAddScoped<QuizService>();
     }
 }
