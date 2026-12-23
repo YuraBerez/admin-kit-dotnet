@@ -4,8 +4,7 @@
     <Description>Quizzes for AdminKit: ordered steps (info, single choice, multiple choice, slider), a draft and publish lifecycle with immutable snapshots, and anonymous answer sessions.</Description>
     <PackageTags>$(PackageTags);quiz;survey;onboarding</PackageTags>
     <!-- ADR-0021: the package uses internal types of the core, so it needs the core of the same version. -->
-    <!-- Packs when the quiz epic (#136) completes: until the admin pages, the endpoint and the intake exist, a tag must not publish it. -->
-    <IsPackable>false</IsPackable>
+    <!-- First released in 1.1.0; it gets a validation baseline from the release after that one. -->
     <AdminKitFirstRelease>true</AdminKitFirstRelease>
     <ExactProjectReferenceVersions>true</ExactProjectReferenceVersions>
     <!-- ADR-0010: the generated BuildRenderTree of a page is nullable-oblivious; the router needs public pages. -->

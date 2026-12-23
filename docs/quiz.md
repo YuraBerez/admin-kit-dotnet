@@ -4,9 +4,9 @@
 answers. An admin builds and publishes the quiz; the host serves the published version to its clients and
 receives their answers. Decision: [ADR-0021](adr/0021-quiz-module.md).
 
-> **Status.** The package is not packed yet (`IsPackable` is false); it packs when the quiz epic (#136) completes.
-> This page covers the storage, the delivery side (read model, answers intake, host port, retention and
-> the endpoint helpers) and the admin pages.
+> **Status.** Released; the first published version is 1.1.0. This page covers the storage, the
+> delivery side (read model, answers intake, host port, retention and the endpoint helpers) and
+> the admin pages.
 
 ## Add the module
 

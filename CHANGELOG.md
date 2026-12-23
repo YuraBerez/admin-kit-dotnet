@@ -6,9 +6,16 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-23
+
+This release adds `AdminKit.Quiz`, a new optional package: an admin builds and publishes a quiz
+(an onboarding questionnaire), the host serves the published version to its clients and receives
+their answers. Guide: [docs/quiz.md](docs/quiz.md). The other packages ship with the quiz tables
+(internal entities in the core, one `QuizTables` migration in each provider) and no public API change.
+
 ### Added
 
-- `AdminKit.Quiz` (not packed yet), a new optional package (ADR-0021, #137, epic #136): the domain model and the storage of
+- `AdminKit.Quiz`, a new optional package (ADR-0021, #137, epic #136): the domain model and the storage of
   quizzes. A quiz has ordered steps of four types (info, single choice, multiple choice, slider), a stable
   field key for each question, and an optional background image URL for each step. A draft is editable; a
   publish makes an immutable, versioned snapshot (a JSON document) and an unpublish stops serving it. An
@@ -16,9 +23,7 @@ All notable changes are listed here. The format follows
   the snapshot. New tables `quizzes`, `quiz_steps`, `quiz_snapshots` and `quiz_sessions` in the AdminKit
   schema, with one migration `QuizTables` in each provider package (schema changes only add, ADR-0020).
   The public API is `AddQuiz()` (module ID `adminkit_quiz`, permissions `adminkit_quiz.view` and
-  `adminkit_quiz.manage`); the admin pages, the delivery endpoint and the answers intake come in later
-  versions. The package is not packed until the quiz epic (#136) completes; the three provider
-  migrations ship with the next release because they only add tables.
+  `adminkit_quiz.manage`).
 - `AdminKit.Quiz` delivery side (#139, epic #136): `QuizDelivery` gives the published quiz as the JSON snapshot document
   (ordered steps, types, background image URLs, field keys, version) and takes the answers of an anonymous client
   (client GUID and the published version). The answers are checked against the snapshot; a send again replaces the
@@ -948,7 +953,8 @@ for ASP.NET Core Identity. Getting started: [docs/getting-started.md](docs/getti
   navigations (GET or HEAD, `navigate`, `document`). So a same-site page on another origin, which
   gets the `SameSite=Strict` cookie, cannot use an admin session in the background.
 
-[Unreleased]: https://github.com/YuraBerez/admin-kit-dotnet/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/YuraBerez/admin-kit-dotnet/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/YuraBerez/admin-kit-dotnet/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/YuraBerez/admin-kit-dotnet/compare/v0.6.0...v1.0.0
 [0.6.0]: https://github.com/YuraBerez/admin-kit-dotnet/compare/v0.5.2...v0.6.0
 [0.5.2]: https://github.com/YuraBerez/admin-kit-dotnet/compare/v0.5.1...v0.5.2
