@@ -440,6 +440,219 @@ namespace AdminKit.Data.Migrations
                     b.ToTable("admin_invitations", "admin");
                 });
 
+            modelBuilder.Entity("AdminKit.Data.AdminQuiz", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Key")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("key");
+
+                    b.Property<int>("LastVersion")
+                        .HasColumnType("integer")
+                        .HasColumnName("last_version");
+
+                    b.Property<int?>("PublishedVersion")
+                        .HasColumnType("integer")
+                        .HasColumnName("published_version");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("state");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("title");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("updated_by");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_quizzes");
+
+                    b.HasIndex("Key")
+                        .IsUnique()
+                        .HasDatabaseName("ix_quizzes_key");
+
+                    b.ToTable("quizzes", "admin", t =>
+                        {
+                            t.HasCheckConstraint("ck_quizzes_published_version", "(state = 'draft' AND published_version IS NULL) OR (state = 'published' AND published_version IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_quizzes_state", "state IN ('draft', 'published')");
+                        });
+                });
+
+            modelBuilder.Entity("AdminKit.Data.AdminQuizSession", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Answers")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("answers");
+
+                    b.Property<Guid>("ClientId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("client_id");
+
+                    b.Property<DateTimeOffset?>("CompletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("completed_at");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("QuizId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("quiz_id");
+
+                    b.Property<Guid>("SnapshotId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("snapshot_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_quiz_sessions");
+
+                    b.HasIndex("SnapshotId")
+                        .HasDatabaseName("ix_quiz_sessions_snapshot_id");
+
+                    b.HasIndex("QuizId", "ClientId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_quiz_sessions_quiz_id_client_id");
+
+                    b.ToTable("quiz_sessions", "admin");
+                });
+
+            modelBuilder.Entity("AdminKit.Data.AdminQuizSnapshot", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Content")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("content");
+
+                    b.Property<DateTimeOffset>("PublishedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("published_at");
+
+                    b.Property<string>("PublishedBy")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("published_by");
+
+                    b.Property<Guid>("QuizId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("quiz_id");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_quiz_snapshots");
+
+                    b.HasIndex("QuizId", "Version")
+                        .IsUnique()
+                        .HasDatabaseName("ix_quiz_snapshots_quiz_id_version");
+
+                    b.ToTable("quiz_snapshots", "admin");
+                });
+
+            modelBuilder.Entity("AdminKit.Data.AdminQuizStep", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("BackgroundImageUrl")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("background_image_url");
+
+                    b.Property<string>("FieldKey")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("field_key");
+
+                    b.Property<string>("Payload")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("payload");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("integer")
+                        .HasColumnName("position");
+
+                    b.Property<Guid>("QuizId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("quiz_id");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("title");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("type");
+
+                    b.HasKey("Id")
+                        .HasName("pk_quiz_steps");
+
+                    b.HasIndex("QuizId", "FieldKey")
+                        .IsUnique()
+                        .HasDatabaseName("ix_quiz_steps_quiz_id_field_key")
+                        .HasFilter("field_key IS NOT NULL");
+
+                    b.HasIndex("QuizId", "Position")
+                        .HasDatabaseName("ix_quiz_steps_quiz_id_position");
+
+                    b.ToTable("quiz_steps", "admin", t =>
+                        {
+                            t.HasCheckConstraint("ck_quiz_steps_field_key", "(type = 'info' AND field_key IS NULL) OR (type <> 'info' AND field_key IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_quiz_steps_type", "type IN ('info', 'single', 'multi', 'slider')");
+                        });
+                });
+
             modelBuilder.Entity("AdminKit.Data.AdminRecoveryCode", b =>
                 {
                     b.Property<Guid>("Id")
@@ -736,6 +949,43 @@ namespace AdminKit.Data.Migrations
                         .HasForeignKey("CreatedBy")
                         .OnDelete(DeleteBehavior.SetNull)
                         .HasConstraintName("fk_admin_invitations_admins_created_by");
+                });
+
+            modelBuilder.Entity("AdminKit.Data.AdminQuizSession", b =>
+                {
+                    b.HasOne("AdminKit.Data.AdminQuiz", null)
+                        .WithMany()
+                        .HasForeignKey("QuizId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_quiz_sessions_quizzes_quiz_id");
+
+                    b.HasOne("AdminKit.Data.AdminQuizSnapshot", null)
+                        .WithMany()
+                        .HasForeignKey("SnapshotId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("fk_quiz_sessions_quiz_snapshots_snapshot_id");
+                });
+
+            modelBuilder.Entity("AdminKit.Data.AdminQuizSnapshot", b =>
+                {
+                    b.HasOne("AdminKit.Data.AdminQuiz", null)
+                        .WithMany()
+                        .HasForeignKey("QuizId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_quiz_snapshots_quizzes_quiz_id");
+                });
+
+            modelBuilder.Entity("AdminKit.Data.AdminQuizStep", b =>
+                {
+                    b.HasOne("AdminKit.Data.AdminQuiz", null)
+                        .WithMany()
+                        .HasForeignKey("QuizId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_quiz_steps_quizzes_quiz_id");
                 });
 
             modelBuilder.Entity("AdminKit.Data.AdminRecoveryCode", b =>

@@ -43,6 +43,14 @@ internal sealed class AdminKitDbContext(DbContextOptions<AdminKitDbContext> opti
 
     public DbSet<AdminFeatureFlagOverride> FeatureFlagOverrides => Set<AdminFeatureFlagOverride>();
 
+    public DbSet<AdminQuiz> Quizzes => Set<AdminQuiz>();
+
+    public DbSet<AdminQuizStep> QuizSteps => Set<AdminQuizStep>();
+
+    public DbSet<AdminQuizSnapshot> QuizSnapshots => Set<AdminQuizSnapshot>();
+
+    public DbSet<AdminQuizSession> QuizSessions => Set<AdminQuizSession>();
+
     public DbSet<AdminDashboardPreference> DashboardPreferences => Set<AdminDashboardPreference>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
@@ -152,7 +160,72 @@ internal sealed class AdminKitDbContext(DbContextOptions<AdminKitDbContext> opti
 
         modelBuilder.Entity<AdminAuditEntryRow>(ConfigureAudit);
         modelBuilder.Entity<AdminFeatureFlagOverride>(ConfigureFeatureFlags);
+        ConfigureQuiz(modelBuilder);
         _dialect.ConfigureModel(modelBuilder);
+    }
+
+    // ADR-0021: the quiz tables. The dialect adds the JSON store types, the JSON checks and the binary key collation.
+    private static void ConfigureQuiz(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<AdminQuiz>(quiz =>
+        {
+            quiz.ToTable("quizzes", t =>
+            {
+                t.HasCheckConstraint("ck_quizzes_state", $"state IN ('{AdminQuiz.DraftState}', '{AdminQuiz.PublishedState}')");
+                t.HasCheckConstraint("ck_quizzes_published_version",
+                    $"(state = '{AdminQuiz.DraftState}' AND published_version IS NULL) OR (state = '{AdminQuiz.PublishedState}' AND published_version IS NOT NULL)");
+            });
+            quiz.HasKey(q => q.Id);
+            quiz.Property(q => q.Id).ValueGeneratedNever();
+            quiz.HasIndex(q => q.Key).IsUnique();
+            quiz.Property(q => q.Key).HasMaxLength(AdminQuiz.KeyMaxLength);
+            quiz.Property(q => q.Title).HasMaxLength(AdminQuiz.TitleMaxLength);
+            quiz.Property(q => q.State).HasMaxLength(16);
+            quiz.Property(q => q.UpdatedBy).HasMaxLength(AdminAuditEntryRow.ActorMaxLength);
+            quiz.Property(q => q.Version).IsConcurrencyToken();
+        });
+
+        modelBuilder.Entity<AdminQuizStep>(step =>
+        {
+            step.ToTable("quiz_steps", t =>
+            {
+                t.HasCheckConstraint("ck_quiz_steps_type", $"type IN ({string.Join(", ", AdminQuizStep.Types.Select(v => $"'{v}'"))})");
+                t.HasCheckConstraint("ck_quiz_steps_field_key",
+                    $"(type = '{AdminQuizStep.InfoType}' AND field_key IS NULL) OR (type <> '{AdminQuizStep.InfoType}' AND field_key IS NOT NULL)");
+            });
+            step.HasKey(s => s.Id);
+            step.Property(s => s.Id).ValueGeneratedNever();
+            step.HasOne<AdminQuiz>().WithMany().HasForeignKey(s => s.QuizId).OnDelete(DeleteBehavior.Cascade);
+            step.HasIndex(s => new { s.QuizId, s.Position });
+            step.HasIndex(s => new { s.QuizId, s.FieldKey }).IsUnique().HasFilter("field_key IS NOT NULL");
+            step.Property(s => s.Type).HasMaxLength(16);
+            step.Property(s => s.FieldKey).HasMaxLength(AdminQuizStep.FieldKeyMaxLength);
+            step.Property(s => s.Title).HasMaxLength(AdminQuizStep.TitleMaxLength);
+            step.Property(s => s.BackgroundImageUrl).HasMaxLength(AdminQuizStep.UrlMaxLength);
+        });
+
+        modelBuilder.Entity<AdminQuizSnapshot>(snapshot =>
+        {
+            snapshot.ToTable("quiz_snapshots");
+            snapshot.HasKey(s => s.Id);
+            snapshot.Property(s => s.Id).ValueGeneratedNever();
+            snapshot.HasOne<AdminQuiz>().WithMany().HasForeignKey(s => s.QuizId).OnDelete(DeleteBehavior.Cascade);
+            snapshot.HasIndex(s => new { s.QuizId, s.Version }).IsUnique();
+            snapshot.Property(s => s.PublishedBy).HasMaxLength(AdminAuditEntryRow.ActorMaxLength);
+        });
+
+        modelBuilder.Entity<AdminQuizSession>(session =>
+        {
+            session.ToTable("quiz_sessions");
+            session.HasKey(s => s.Id);
+            session.Property(s => s.Id).ValueGeneratedNever();
+            session.HasOne<AdminQuiz>().WithMany().HasForeignKey(s => s.QuizId).OnDelete(DeleteBehavior.Cascade);
+
+            // A deleted quiz removes its snapshots and sessions together; no other delete of a snapshot is allowed.
+            session.HasOne<AdminQuizSnapshot>().WithMany().HasForeignKey(s => s.SnapshotId).OnDelete(DeleteBehavior.NoAction);
+            session.HasIndex(s => new { s.QuizId, s.ClientId }).IsUnique();
+            session.HasIndex(s => s.SnapshotId);
+        });
     }
 
     // ADR-0014: one row for each key with an admin value. The dialect adds the store types and the

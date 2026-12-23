@@ -192,6 +192,19 @@ internal sealed class SqlServerDialect : AdminDbDialect
             flag.Property(f => f.Kind).UseCollation(BinaryCollation);
             flag.Property(f => f.ValueType).UseCollation(BinaryCollation);
         });
+        builder.Entity<AdminQuiz>(quiz =>
+        {
+            quiz.Property(q => q.Key).UseCollation(BinaryCollation);
+            quiz.Property(q => q.State).UseCollation(BinaryCollation);
+        });
+        builder.Entity<AdminQuizStep>(step =>
+        {
+            step.ToTable(t => t.HasCheckConstraint("ck_quiz_steps_payload_json", "ISJSON(payload) = 1"));
+            step.Property(s => s.Type).UseCollation(BinaryCollation);
+            step.Property(s => s.FieldKey).UseCollation(BinaryCollation);
+        });
+        builder.Entity<AdminQuizSnapshot>().ToTable(t => t.HasCheckConstraint("ck_quiz_snapshots_content_json", "ISJSON(content) = 1"));
+        builder.Entity<AdminQuizSession>().ToTable(t => t.HasCheckConstraint("ck_quiz_sessions_answers_json", "ISJSON(answers) = 1"));
         builder.Entity<AdminAuditEntryRow>(audit =>
         {
             audit.ToTable(t =>

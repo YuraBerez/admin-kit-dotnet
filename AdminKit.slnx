@@ -9,6 +9,7 @@
     <Project Path="src/AdminKit.StoreBilling/AdminKit.StoreBilling.csproj" />
     <Project Path="src/AdminKit.Files/AdminKit.Files.csproj" />
     <Project Path="src/AdminKit.FeatureFlags/AdminKit.FeatureFlags.csproj" />
+    <Project Path="src/AdminKit.Quiz/AdminKit.Quiz.csproj" />
     <Project Path="src/AdminKit.Files.AzureBlob/AdminKit.Files.AzureBlob.csproj" />
     <Project Path="src/AdminKit.Files.S3/AdminKit.Files.S3.csproj" />
   </Folder>
@@ -23,6 +24,7 @@
     <Project Path="tests/AdminKit.Identity.Tests/AdminKit.Identity.Tests.csproj" />
     <Project Path="tests/AdminKit.IntegrationTests/AdminKit.IntegrationTests.csproj" />
     <Project Path="tests/AdminKit.PackageTests/AdminKit.PackageTests.csproj" />
+    <Project Path="tests/AdminKit.Quiz.Tests/AdminKit.Quiz.Tests.csproj" />
     <Project Path="tests/AdminKit.Sqlite.IntegrationTests/AdminKit.Sqlite.IntegrationTests.csproj" />
     <Project Path="tests/AdminKit.SqlServer.IntegrationTests/AdminKit.SqlServer.IntegrationTests.csproj" />
     <Project Path="tests/AdminKit.StoreBilling.Tests/AdminKit.StoreBilling.Tests.csproj" />

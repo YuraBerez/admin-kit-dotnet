@@ -70,6 +70,7 @@ src/AdminKit.Abstractions/       contracts for host libraries (shared framework 
 src/AdminKit.Identity/           ASP.NET Core Identity user store adapter (package)
 src/AdminKit.StoreBilling/       subscriptions module over StoreBilling.Entitlements (package)
 src/AdminKit.FeatureFlags/       feature flags and remote config module (package)
+src/AdminKit.Quiz/               quiz module: steps, publish snapshots, answer sessions (package)
 tools/AdminKit.DesignHost/       startup project for `dotnet ef`; not packed
 tests/AdminKit.Tests/            unit and component tests (xUnit, bUnit)
 tests/AdminKit.TestHost/         host for the integration tests (setting `Scenario`); not packed
@@ -81,6 +82,7 @@ tests/AdminKit.Identity.Tests/   Identity store tests (Testcontainers PostgreSQL
 tests/AdminKit.PackageTests/     host built from the packed .nupkg, not a project reference (Docker)
 tests/AdminKit.StoreBilling.Tests/ subscriptions module unit and component tests (xUnit, bUnit)
 tests/AdminKit.FeatureFlags.Tests/ feature flags unit and component tests (the database suite is in AdminKit.Database.Shared)
+tests/AdminKit.Quiz.Tests/       quiz unit tests (the database suite is in AdminKit.Database.Shared)
 samples/AdminKit.Sample/         minimal host; not packed
 docs/                            architecture, ADRs (docs/adr/)
 scripts/check.sh                 the full local gate
