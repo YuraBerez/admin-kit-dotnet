@@ -164,7 +164,7 @@ public sealed class QuizDeliveryTests
         var none = await delivery.SubmitAsync("onboarding", Client, 1, Json("{}"));
 
         var (racing, racingStore, _) = Create(Published());
-        racingStore.Fail = new QuizException(QuizError.NotFound, ["gone"]);
+        racingStore.Outcome = QuizSaveOutcome.NotPublished;
         var gone = await racing.SubmitAsync("onboarding", Client, 2, Json("""{"plan":"a","topics":["x"],"level":4}"""));
 
         Assert.Equal(QuizSubmitStatus.NotPublished, none.Status);
