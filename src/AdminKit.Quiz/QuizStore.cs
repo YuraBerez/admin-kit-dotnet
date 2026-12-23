@@ -25,12 +25,37 @@ internal sealed class QuizException(QuizError kind, IReadOnlyList<string> proble
     public IReadOnlyList<string> Problems { get; } = problems;
 }
 
+/// <summary>The operations that the admin service needs from the storage of the quizzes.</summary>
+internal interface IQuizStore
+{
+    /// <summary>All quizzes, by title.</summary>
+    Task<IReadOnlyList<QuizSummary>> ListAsync(CancellationToken cancellationToken);
+
+    /// <summary>The quiz with its draft steps, or null.</summary>
+    Task<QuizDraft?> GetDraftAsync(Guid id, CancellationToken cancellationToken);
+
+    /// <summary>Creates an empty draft quiz.</summary>
+    Task<QuizSummary> CreateAsync(string key, string title, string actor, CancellationToken cancellationToken);
+
+    /// <summary>Replaces the title and the draft steps.</summary>
+    Task<QuizSummary> SaveDraftAsync(Guid id, int expectedVersion, string title, IReadOnlyList<QuizStep> steps, string actor, CancellationToken cancellationToken);
+
+    /// <summary>Makes a snapshot of the draft and makes it the live version.</summary>
+    Task<QuizSummary> PublishAsync(Guid id, int expectedVersion, string actor, CancellationToken cancellationToken);
+
+    /// <summary>Stops serving the live snapshot.</summary>
+    Task<QuizSummary> UnpublishAsync(Guid id, int expectedVersion, string actor, CancellationToken cancellationToken);
+
+    /// <summary>Deletes a quiz that was never published.</summary>
+    Task DeleteAsync(Guid id, int expectedVersion, CancellationToken cancellationToken);
+}
+
 /// <summary>
 /// The storage of the quizzes (ADR-0021): the draft, the publish lifecycle and the snapshots. Each
 /// change runs in one unit of work and checks the version of the quiz that the caller read, so two
 /// admins cannot overwrite each other. The caller writes the audit entry (the admin pages, a later issue).
 /// </summary>
-internal sealed class QuizStore(AdminUnitOfWork unitOfWork, AdminDbContextFactory contexts, TimeProvider time) : IQuizDeliveryStore
+internal sealed class QuizStore(AdminUnitOfWork unitOfWork, AdminDbContextFactory contexts, TimeProvider time) : IQuizStore, IQuizDeliveryStore
 {
     /// <summary>All quizzes, by title.</summary>
     public async Task<IReadOnlyList<QuizSummary>> ListAsync(CancellationToken cancellationToken)
@@ -349,7 +374,7 @@ internal sealed class QuizStore(AdminUnitOfWork unitOfWork, AdminDbContextFactor
         quiz.Version++;
     }
 
-    private static QuizSummary Summary(AdminQuiz q) => new(q.Id, q.Key, q.Title, q.State, q.PublishedVersion, q.Version, q.UpdatedAt);
+    private static QuizSummary Summary(AdminQuiz q) => new(q.Id, q.Key, q.Title, q.State, q.PublishedVersion, q.Version, q.UpdatedAt, q.LastVersion);
 
     private static void Throw(List<string> problems)
     {

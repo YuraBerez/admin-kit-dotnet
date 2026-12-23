@@ -6,7 +6,7 @@ receives their answers. Decision: [ADR-0021](adr/0021-quiz-module.md).
 
 > **Status.** The package is not packed yet (`IsPackable` is false); it packs when the quiz epic (#136) completes.
 > This page covers the storage, the delivery side (read model, answers intake, host port, retention and
-> the endpoint helpers). The admin pages come in a later version.
+> the endpoint helpers) and the admin pages.
 
 ## Add the module
 
@@ -21,6 +21,15 @@ app.MapQuizEndpoints("/quiz").RequireAuthorization();   // optional, see "Endpoi
 
 The module needs the tables of the migration `QuizTables` (run `admin-kit migrate` or set
 `ApplyMigrationsOnStart`). Each quiz has a lowercase key; the key is in the URL of the client endpoints.
+
+## Admin pages
+
+The module adds the menu entry "Quizzes". `/adminkit_quiz` lists the quizzes (search, create a draft, delete a
+quiz that was never published). `/adminkit_quiz/{id}` edits one: the title, the ordered steps (info text,
+choice, slider), the field key and the background image URL. "Save draft" stores the draft, "Publish" makes the
+next snapshot and "Unpublish" stops serving the live one. A change that another admin made first is refused with
+a message. The pages need `adminkit_quiz.view`, the controls need `adminkit_quiz.manage`, and every change is
+audited (`adminkit_quiz.create`, `.save`, `.publish`, `.unpublish`, `.delete`).
 
 ## Published quiz (read model)
 

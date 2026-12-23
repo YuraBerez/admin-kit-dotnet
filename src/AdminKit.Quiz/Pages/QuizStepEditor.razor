@@ -1,0 +1,169 @@
+@using System.ComponentModel
+@using AdminKit.Components
+@using AdminKit.Data
+@using AdminKit.Quiz
+@using Microsoft.AspNetCore.Components
+@using MudBlazor
+@namespace AdminKit.Quiz.Pages
+@attribute [EditorBrowsable(EditorBrowsableState.Never)]
+@* The editor of one step: the fields of its type. It edits a working copy (StepForm); the page
+   copies it into the draft on Apply. The component is public only because Razor components are
+   public; it is not a contract. *@
+@if (Context is { } context)
+{
+  var form = context.Form;
+  <MudPaper Outlined="true" Class="pa-3 mb-3 adminkit-quiz-step-editor" role="group" aria-labelledby="quiz-step-editor-title">
+    <MudText Typo="Typo.subtitle1" HtmlTag="h2" id="quiz-step-editor-title" Class="mb-2">@(context.IsNew ? $"New {TypeName(form.Type).ToLowerInvariant()} step" : $"Edit step {context.Number}: {TypeName(form.Type).ToLowerInvariant()}")</MudText>
+    @if (context.Problems.Count > 0)
+    {
+      <MudAlert Severity="Severity.Error" Dense="true" role="alert" Class="adminkit-quiz-step-problems mb-3">
+        <ul class="adminkit-quiz-problems">
+          @foreach (var problem in context.Problems)
+          {
+            <li class="adminkit-break-word">@problem</li>
+          }
+        </ul>
+      </MudAlert>
+    }
+
+    <AdminFormSection Title="Step" Columns="2">
+      <ChildContent>
+        <MudTextField T="string" Variant="Variant.Outlined" @bind-Value="form.Title" Immediate="true" Label="Title" Required="true" AutoFocus="true"
+                      MaxLength="@AdminQuizStep.TitleMaxLength" Class="adminkit-quiz-title" />
+        @if (form.HasFieldKey)
+        {
+          <MudTextField T="string" Variant="Variant.Outlined" @bind-Value="form.FieldKey" Immediate="true" Label="Field key" Required="true" MaxLength="@AdminQuizStep.FieldKeyMaxLength"
+                        HelperText="The key of the answer: lowercase letters, digits and '_', starting with a letter. Unique in the quiz." Class="adminkit-quiz-field-key" />
+        }
+      </ChildContent>
+    </AdminFormSection>
+
+    <MudTextField T="string" Variant="Variant.Outlined" @bind-Value="form.Text" Immediate="true" Lines="@(form.Type == AdminQuizStep.InfoType ? 5 : 2)" Sizing="InputSizing.Auto"
+                  Label="@(form.Type == AdminQuizStep.InfoType ? "Text" : "Description (optional)")" MaxLength="@QuizValidator.TextMaxLength" Counter="@QuizValidator.TextMaxLength" Class="adminkit-quiz-text mb-3" />
+    <MudTextField T="string" Variant="Variant.Outlined" @bind-Value="form.BackgroundImageUrl" Immediate="true" Label="Background image URL (optional)" InputType="InputType.Url"
+                  MaxLength="@AdminQuizStep.UrlMaxLength" HelperText="An absolute http or https URL, or a path on the host such as /images/start.jpg." Class="adminkit-quiz-background mb-3" />
+
+    @if (form.IsChoice)
+    {
+      <h3 id="quiz-options-title" tabindex="-1" @ref="_optionsTitle" class="mud-typography mud-typography-subtitle2 mb-1">Options</h3>
+      <MudText Typo="Typo.caption" Class="mb-2">Answers store the option key, never the label, so a label can be corrected later. Keep the key of an option that people already answered.</MudText>
+      <ul class="adminkit-quiz-options adminkit-stack" aria-labelledby="quiz-options-title">
+        @for (var i = 0; i < form.Options.Count; i++)
+        {
+          var option = form.Options[i];
+          var number = i + 1;
+          <li class="adminkit-quiz-option adminkit-row align-center" data-option-index="@i">
+            <MudTextField T="string" Variant="Variant.Outlined" Margin="Margin.Dense" @bind-Value="option.Key" Immediate="true" Label="@($"Option {number} key")" MaxLength="64" @ref="_keyFields[option]" Class="adminkit-quiz-option-key" />
+            <MudTextField T="string" Variant="Variant.Outlined" Margin="Margin.Dense" @bind-Value="option.Label" Immediate="true" Label="@($"Option {number} label")" MaxLength="@QuizValidator.LabelMaxLength" Class="adminkit-quiz-option-label" />
+            <AdminButton Kind="AdminButtonKind.Quiet" Icon="@Icons.Material.Outlined.Close" OnClick="() => RemoveOptionAsync(form, option)"
+                         AdditionalAttributes="@Attrs("option-remove", $"Remove option {number}")" />
+          </li>
+        }
+      </ul>
+      <AdminButton Kind="AdminButtonKind.Secondary" Icon="@Icons.Material.Outlined.Add" Disabled="@(form.Options.Count >= QuizValidator.MaxOptions)"
+                   OnClick="() => AddOptionAsync(form)" AdditionalAttributes="@Attrs("option-add")">Add option</AdminButton>
+    }
+    else if (form.Type == AdminQuizStep.SliderType)
+    {
+      <AdminFormSection Title="Slider" Help="A whole number from min to max in steps of step." Columns="2">
+        <ChildContent>
+          <MudNumericField T="int?" Variant="Variant.Outlined" @bind-Value="form.Min" Immediate="true" Label="Min" Class="adminkit-quiz-slider-min" />
+          <MudNumericField T="int?" Variant="Variant.Outlined" @bind-Value="form.Max" Immediate="true" Label="Max" Class="adminkit-quiz-slider-max" />
+          <MudNumericField T="int?" Variant="Variant.Outlined" @bind-Value="form.Step" Immediate="true" Label="Step" Min="1" Class="adminkit-quiz-slider-step" />
+          <MudTextField T="string" Variant="Variant.Outlined" @bind-Value="form.MinLabel" Immediate="true" Label="Label at min (optional)" MaxLength="@QuizValidator.LabelMaxLength" Class="adminkit-quiz-slider-min-label" />
+          <MudTextField T="string" Variant="Variant.Outlined" @bind-Value="form.MaxLabel" Immediate="true" Label="Label at max (optional)" MaxLength="@QuizValidator.LabelMaxLength" Class="adminkit-quiz-slider-max-label" />
+        </ChildContent>
+      </AdminFormSection>
+    }
+
+    <div class="adminkit-row mt-3">
+      <AdminButton Kind="AdminButtonKind.Primary" OnClick="context.Apply" AdditionalAttributes="@Attrs("step-apply")">@(context.IsNew ? "Add step" : "Apply changes")</AdminButton>
+      <AdminButton Kind="AdminButtonKind.Quiet" OnClick="context.Cancel" AdditionalAttributes="@Attrs("step-cancel")">Cancel</AdminButton>
+    </div>
+  </MudPaper>
+}
+
+@code {
+    [CascadingParameter]
+    private StepEditorContext? Context { get; set; }
+
+    private readonly Dictionary<OptionForm, MudTextField<string>> _keyFields = [];
+    private ElementReference _optionsTitle;
+    private OptionForm? _focusOption;
+    private bool _focusTitle;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        var target = _focusOption;
+        var title = _focusTitle;
+        _focusOption = null;
+        _focusTitle = false;
+        try
+        {
+            if (target is not null && _keyFields.TryGetValue(target, out var field))
+            {
+                await field.FocusAsync();
+            }
+            else if (title)
+            {
+                await _optionsTitle.FocusAsync();
+            }
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or Microsoft.JSInterop.JSException or TaskCanceledException)
+        {
+            // No browser (a prerender) or the circuit is gone: the focus stays where it is.
+        }
+    }
+
+    private async Task AddOptionAsync(StepForm form)
+    {
+        var option = form.AddOption();
+        _focusOption = option;
+        if (Context is { } context)
+        {
+            await context.Announce.InvokeAsync($"Option {form.Options.Count} added. {form.Options.Count} options.");
+        }
+    }
+
+    // The removed button is gone, so the focus moves to the key of the previous option (the first one when
+    // the first was removed) or, with no option left, to the heading of the options.
+    private async Task RemoveOptionAsync(StepForm form, OptionForm option)
+    {
+        var index = form.Options.IndexOf(option);
+        form.Options.Remove(option);
+        _keyFields.Remove(option);
+        if (form.Options.Count > 0)
+        {
+            _focusOption = form.Options[Math.Max(0, index - 1)];
+        }
+        else
+        {
+            _focusTitle = true;
+        }
+
+        if (Context is { } context)
+        {
+            await context.Announce.InvokeAsync($"Option {index + 1} removed. {form.Options.Count} options left.");
+        }
+    }
+
+    private static Dictionary<string, object> Attrs(string action, string? label = null)
+    {
+        var attributes = new Dictionary<string, object> { ["data-action"] = action };
+        if (label is not null)
+        {
+            attributes["aria-label"] = label;
+        }
+
+        return attributes;
+    }
+
+    internal static string TypeName(string type) => type switch
+    {
+        AdminQuizStep.InfoType => "Info",
+        AdminQuizStep.SingleType => "Single choice",
+        AdminQuizStep.MultiType => "Multiple choice",
+        AdminQuizStep.SliderType => "Slider",
+        _ => type,
+    };
+}

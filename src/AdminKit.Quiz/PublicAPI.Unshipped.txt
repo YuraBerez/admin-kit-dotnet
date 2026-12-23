@@ -2,6 +2,16 @@
 AdminKit.AdminKitBuilderQuizExtensions
 AdminKit.Quiz.IQuizAnswersHandler
 AdminKit.Quiz.IQuizAnswersHandler.HandleAsync(AdminKit.Quiz.QuizAnswerSet! answers, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+AdminKit.Quiz.Pages.QuizEditorPage
+AdminKit.Quiz.Pages.QuizEditorPage.Dispose() -> void
+AdminKit.Quiz.Pages.QuizEditorPage.Id.get -> System.Guid
+AdminKit.Quiz.Pages.QuizEditorPage.Id.set -> void
+AdminKit.Quiz.Pages.QuizEditorPage.QuizEditorPage() -> void
+AdminKit.Quiz.Pages.QuizListPage
+AdminKit.Quiz.Pages.QuizListPage.Dispose() -> void
+AdminKit.Quiz.Pages.QuizListPage.QuizListPage() -> void
+AdminKit.Quiz.Pages.QuizStepEditor
+AdminKit.Quiz.Pages.QuizStepEditor.QuizStepEditor() -> void
 AdminKit.Quiz.QuizAnswer
 AdminKit.Quiz.QuizAnswer.<Clone>$() -> AdminKit.Quiz.QuizAnswer!
 AdminKit.Quiz.QuizAnswer.Choices.get -> System.Collections.Generic.IReadOnlyList<string!>!
@@ -80,6 +90,8 @@ Microsoft.AspNetCore.Builder.QuizAnswersRequest.QuizAnswersRequest(System.Guid C
 Microsoft.AspNetCore.Builder.QuizAnswersRequest.Version.get -> int
 Microsoft.AspNetCore.Builder.QuizAnswersRequest.Version.init -> void
 Microsoft.AspNetCore.Builder.QuizEndpointRouteBuilderExtensions
+~override AdminKit.Quiz.Pages.QuizStepEditor.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+override AdminKit.Quiz.Pages.QuizStepEditor.OnAfterRenderAsync(bool firstRender) -> System.Threading.Tasks.Task!
 override AdminKit.Quiz.QuizAnswer.Equals(object? obj) -> bool
 override AdminKit.Quiz.QuizAnswer.GetHashCode() -> int
 override AdminKit.Quiz.QuizAnswer.ToString() -> string!

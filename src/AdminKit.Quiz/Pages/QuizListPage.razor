@@ -1,0 +1,86 @@
+@page "/adminkit_quiz"
+@using System.ComponentModel
+@using AdminKit.Components
+@using AdminKit.Quiz
+@using Microsoft.AspNetCore.Components
+@using Microsoft.AspNetCore.Components.Web
+@using MudBlazor
+@namespace AdminKit.Quiz.Pages
+@attribute [EditorBrowsable(EditorBrowsableState.Never)]
+@attribute [AdminPermission(QuizPermissions.View)]
+@inject QuizService Quizzes
+@inject AdminConfirmDialog Confirm
+@inject AdminToast Toast
+@inject AdminFormat Format
+@* The list of the quizzes: create a draft and delete one that was never published. The page is public
+   only because the router needs a public type; it is not a contract. *@
+<AdminPage Title="Quizzes" Subtitle="Build a funnel of steps, then publish it. Editing a draft never changes what a published quiz serves.">
+  <Actions>
+    @if (_canManage)
+    {
+      <AdminButton Kind="AdminButtonKind.Primary" Icon="@Icons.Material.Outlined.Add" OnClick="OpenCreate" AdditionalAttributes="@(new Dictionary<string, object> { ["data-action"] = "create" })">New quiz</AdminButton>
+    }
+  </Actions>
+  <ChildContent>
+    @if (_error is not null)
+    {
+      <MudAlert Severity="Severity.Error" Dense="true" role="alert" Class="adminkit-quiz-error adminkit-break-word mb-3" ShowCloseIcon="true" CloseIconClicked="() => _error = null">@_error</MudAlert>
+    }
+
+    @if (_creating)
+    {
+      <MudPaper Outlined="true" Class="pa-3 mb-3 adminkit-quiz-create" role="group" aria-labelledby="quiz-create-title">
+        <MudText Typo="Typo.subtitle1" HtmlTag="h2" id="quiz-create-title" Class="mb-2">New quiz</MudText>
+        <AdminFormSection Title="Quiz" Columns="2">
+          <ChildContent>
+            <MudTextField T="string" Variant="Variant.Outlined" @bind-Value="_title" Immediate="true" Label="Title" Required="true" AutoFocus="true" MaxLength="200" Class="adminkit-quiz-new-title" />
+            <MudTextField T="string" Variant="Variant.Outlined" @bind-Value="_key" Immediate="true" Label="Key" Required="true" MaxLength="100"
+                          HelperText="Lowercase letters, digits, '-' and '_'. The key addresses the quiz and cannot change later." Class="adminkit-quiz-new-key" />
+          </ChildContent>
+        </AdminFormSection>
+        <AdminFormActions PrimaryText="Create quiz" OnPrimary="CreateAsync" CancelText="Cancel" OnCancel="CloseCreate" Busy="_busy"
+                          DisabledReason="@(string.IsNullOrWhiteSpace(_title) || string.IsNullOrWhiteSpace(_key) ? "Enter a title and a key first." : null)" />
+      </MudPaper>
+    }
+
+    <AdminDataTable @ref="_table" TItem="QuizSummary" Caption="Quizzes" Searchable="true" Load="LoadAsync" RowKey="q => q.Id.ToString()" EmptyText="No quizzes yet.">
+      <Columns>
+        <AdminColumn TItem="QuizSummary" Title="Title" RowHeader="true">
+          <Cell>
+            <MudLink Href="@("adminkit_quiz/" + context.Id.ToString("D"))" Class="adminkit-break-word">@context.Title</MudLink>
+          </Cell>
+        </AdminColumn>
+        <AdminColumn TItem="QuizSummary" Title="Key" Value="q => q.Key" Priority="AdminColumnPriority.Low" />
+        <AdminColumn TItem="QuizSummary" Title="Status">
+          <Cell>
+            <AdminStatusChip Text="@StatusText(context)" Tone="@(context.State == "published" ? AdminStatusTone.Success : AdminStatusTone.Neutral)" />
+          </Cell>
+        </AdminColumn>
+        <AdminColumn TItem="QuizSummary" Title="Updated" Priority="AdminColumnPriority.Low" Value="q => Format.DateTime(q.UpdatedAt)" />
+      </Columns>
+      <RowActions Context="quiz">
+        <div class="adminkit-row adminkit-row-tight">
+          <AdminButton Kind="AdminButtonKind.Quiet" Href="@("adminkit_quiz/" + quiz.Id.ToString("D"))"
+                       AdditionalAttributes="@Attrs("open", $"{(_canManage ? "Edit" : "Open")} {quiz.Title}")">@(_canManage ? "Edit" : "Open")</AdminButton>
+          @if (_canManage)
+          {
+            var reason = DeleteBlockedReason(quiz);
+            @if (reason is null)
+            {
+              <AdminButton Kind="AdminButtonKind.Danger" OnClick="() => DeleteAsync(quiz)" AdditionalAttributes="@Attrs("delete", $"Delete {quiz.Title}")">Delete</AdminButton>
+            }
+            else
+            {
+              <MudTooltip Text="@reason">
+                <span tabindex="0" class="adminkit-quiz-delete-blocked" role="group" aria-label="@($"Delete {quiz.Title} is not available")">
+                  <AdminButton Kind="AdminButtonKind.Danger" Disabled="true" AdditionalAttributes="@Attrs("delete", $"Delete {quiz.Title}", "quiz-delete-reason-" + quiz.Id.ToString("N"))">Delete</AdminButton>
+                  <span id="@("quiz-delete-reason-" + quiz.Id.ToString("N"))" class="adminkit-visually-hidden">@reason</span>
+                </span>
+              </MudTooltip>
+            }
+          }
+        </div>
+      </RowActions>
+    </AdminDataTable>
+  </ChildContent>
+</AdminPage>
