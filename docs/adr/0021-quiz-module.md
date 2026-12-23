@@ -87,10 +87,9 @@ admin pages, the delivery endpoint and the answers intake are separate issues of
   (the same cost as ADR-0014). Schema changes only add (ADR-0020).
 - The snapshot format has a `schemaVersion`; a later format change must keep reading version 1. A
   reader refuses a snapshot with an unknown version or a wrong shape with a clear error.
-- The package is not packed yet (`IsPackable` is false) and the release does not publish it. It packs
-  when the quiz epic (#136) completes, so its schema use is proven by the admin pages and the intake
-  before 1.x freezes it. The provider migrations do ship with a release in the meantime; they only add
-  tables, so ADR-0020 holds.
+- The package was not packed until the quiz epic (#136) completed, so its schema use was proven by the
+  admin pages and the intake before 1.x froze it. It first ships in 1.1.0, together with the provider
+  migrations, which only add tables, so ADR-0020 holds.
 - Old snapshots and sessions are never removed by the module; a retention rule is a later decision.
 - Without branching, a quiz is simple to edit, validate and analyze; adding branching later needs
   a new step property and a new `schemaVersion`.

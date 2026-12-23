@@ -38,7 +38,7 @@ PostgreSQL, SQL Server or SQLite database, behind its own authentication.
 | `AdminKit.Files.AzureBlob` | Azure Blob Storage store for the Files module ([guide](docs/files.md#azure-blob-storage)) |
 | `AdminKit.Files.S3` | Files store on AWS S3, Cloudflare R2 or MinIO (`UseS3`). Guide: [docs/files.md](docs/files.md#s3-cloudflare-r2-and-minio) |
 | `AdminKit.FeatureFlags` | Feature flags and remote config: the host declares keys in code, admins change them on a page, every process applies the change with no restart. Typed values, dynamic keys, live options, a client endpoint. Guide: [docs/feature-flags.md](docs/feature-flags.md) |
-| `AdminKit.Quiz` | Quizzes (in development): ordered steps (info, single choice, multiple choice, slider), a draft and publish lifecycle with immutable snapshots, anonymous answer sessions. Decision: [ADR-0021](docs/adr/0021-quiz-module.md) |
+| `AdminKit.Quiz` | Quiz builder: ordered steps (info, single choice, multiple choice, slider), a draft and publish lifecycle with immutable snapshots, a delivery endpoint and anonymous answer sessions. Guide: [docs/quiz.md](docs/quiz.md) |
 
 ## Requirements
 
