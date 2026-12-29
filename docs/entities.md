@@ -151,7 +151,7 @@ is the end of the day.
   the admin chose no sort. The key is always the last sort, so the order is stable.
 - **Paging**: 25, 50 or 100 rows. `e.Count = AdminEntityCount.Exact` (default) counts the rows.
   For a large table, set `AdminEntityCount.None`: the list then shows only "Page n" and a next
-  button.
+  button. When to switch: [performance-1x.md](performance-1x.md).
 - **Query string**: the choice, Boolean, number and date filters, the sort and the page are in the
   URL. The search text and the text and ID filters are not, because they can hold personal data.
 - **Timeout**: `e.Timeout` (default 30 seconds, 1 second to 5 minutes) for each database call.

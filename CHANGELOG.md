@@ -17,6 +17,12 @@ All notable changes are listed here. The format follows
 
 ### Added
 
+- `IAdminUserStatsStore.CountCreatedRangesAsync` and `CountActiveRangesAsync` (default interface
+  members, so an existing store keeps working) with the new `AdminTimeRange` type. The Identity
+  store counts all ranges in one conditional aggregate query.
+- `docs/performance-1x.md`: measured numbers on 100 000 and 1 000 000 users, the recommended host
+  indexes and the settings for large data. The opt-in harness is `tests/AdminKit.PerformanceTests`
+  (skipped unless `ADMINKIT_PERF=1` is set, so CI and release do not run it).
 - A theme switch (automatic, light, dark) in the app bar and under the sign-in card. Automatic stays
   the default and follows the system setting; the choice is kept in the browser of the admin.
   `AdminKitOptions.ShowThemeSwitch` (default `true`) hides it. The colour tokens now also apply under
@@ -63,6 +69,8 @@ All notable changes are listed here. The format follows
 
 ### Changed
 
+- The dashboard widgets "new users" and "recently active" read the user table once instead of
+  nine and three times (3.6 and 2.2 times faster at one million users).
 - Shell and sign-in look: the selected menu entry has a bar and bold text, the page header has a
   bottom line, the content is at most 80rem wide (before: the 1920 px container), and the sign-in card
   is flat. One focus ring for every control (the 2 px brand-colour ring with a 2 px offset) and one
