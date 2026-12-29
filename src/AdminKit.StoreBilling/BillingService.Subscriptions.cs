@@ -136,9 +136,9 @@ internal sealed partial class BillingService
     /// <summary>
     /// Revokes a manual grant of the user (<c>billing.read</c> and <c>billing.grant</c>). The
     /// reason is checked first (1 to 500 characters after trim; no audit entry when invalid). The
-    /// audited operation (<c>billing.grants.revoke</c>, target the user) first looks for the grant
-    /// among the user's own grants (StoreBilling revokes by ID only, gap G2): not there is
-    /// <see cref="GrantWriteStatus.NotFound"/> without an SDK write; already revoked is
+    /// audited operation (<c>billing.grants.revoke</c>, target the user) finds the grant by the
+    /// subject and the ID, and revokes it with the subject-scoped SDK call: a grant of another subject
+    /// is <see cref="GrantWriteStatus.NotFound"/> without an SDK write; already revoked is
     /// <see cref="GrantWriteStatus.Conflict"/>.
     /// </summary>
     /// <param name="user">The user.</param>
@@ -211,18 +211,8 @@ internal sealed partial class BillingService
 
     private static async Task<GrantWriteResult> RevokeOwnAsync(IServiceProvider provider, EntitlementSubject subject, Guid grantId, string revokedBy, string reason, CancellationToken cancellationToken)
     {
-        var store = provider.GetRequiredService<IEntitlementStore>();
-        ManualGrant? grant = null;
-        for (var page = 0; page < GrantInput.LookupPages && grant is null; page++)
-        {
-            var rows = await store.ListManualGrantsAsync(subject, page * GrantInput.LookupPageSize, GrantInput.LookupPageSize, cancellationToken).ConfigureAwait(false);
-            grant = rows.FirstOrDefault(g => g.Id == grantId);
-            if (rows.Count < GrantInput.LookupPageSize)
-            {
-                break;
-            }
-        }
-
+        // One lookup by subject and ID (StoreBilling.Entitlements 1.2.0): a grant of another subject is null.
+        var grant = await provider.GetRequiredService<IEntitlementStore>().FindManualGrantAsync(subject, grantId, cancellationToken).ConfigureAwait(false);
         if (grant is null)
         {
             return new GrantWriteResult(GrantWriteStatus.NotFound);
@@ -233,7 +223,8 @@ internal sealed partial class BillingService
             return new GrantWriteResult(GrantWriteStatus.Conflict, grant);
         }
 
-        var revoked = await provider.GetRequiredService<IEntitlementService>().RevokeGrantAsync(grantId, revokedBy, reason, cancellationToken).ConfigureAwait(false);
+        // The subject-scoped revoke (StoreBilling 0.3.0): the write itself refuses a grant of another subject, not only the lookup.
+        var revoked = await provider.GetRequiredService<IEntitlementService>().RevokeGrantAsync(subject, grantId, revokedBy, reason, cancellationToken).ConfigureAwait(false);
         return new GrantWriteResult(revoked ? GrantWriteStatus.Done : GrantWriteStatus.Conflict, grant);
     }
 }

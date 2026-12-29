@@ -16,5 +16,6 @@
 | [challenges.md](challenges.md) | Host guide of the challenges module `AdminKit.Challenges`: programs, days, publish, published read model |
 | [ui-kit.md](ui-kit.md) | Shared UI for module pages: buttons, confirm dialog, toast, state view |
 | [dashboard.md](dashboard.md) | The dashboard: configure the built-in widgets, add your own widget, use the stat tile and the trend chart |
+| [security-review-1x.md](security-review-1x.md) | The 1.x security review against OWASP ASVS 5.0: uploads, CSV export, masking, CSP, StoreBilling |
 | [adr/](adr/README.md) | Architecture decision records |
 | [plans/](plans/) | Implementation plans before code (plan review) |

@@ -67,6 +67,25 @@ All notable changes are listed here. The format follows
   the page and the loading state and the rows appear on the first circuit render. Cancel stays
   disabled while a save or a delete runs.
 
+### Security
+
+- The 1.x security review ([docs/security-review-1x.md](docs/security-review-1x.md)): file uploads,
+  the CSV export ticket, the masking of sensitive entity members and the CSP against OWASP ASVS 5.0.
+- `AdminKit.StoreBilling`: a revoke finds the grant with `FindManualGrantAsync(subject, id)` and
+  calls the subject-scoped `RevokeGrantAsync(subject, id, ...)`. Before, the owner check read at
+  most 1,000 grants of the user, so a user with more manual grants got a false "not found", and the
+  revoke itself took only the grant ID.
+- `AdminKit.StoreBilling`: a new start check (B7) reads one empty page of the StoreBilling tables
+  (manual grants, store grants and, with the statistics queries, the event history) after the host
+  has started. A host without the tables (a forgotten migration) now stops at start with
+  `AddStoreBilling: the StoreBilling tables cannot be read`, not later in the subscriptions tab and
+  the widgets. A migration that the host applies in a hosted service runs before the check.
+- CSV export: a text cell that starts with a null character or the full-width `=`, `+`, `-` or `@`
+  (U+FF1D, U+FF0B, U+FF0D, U+FF20), also after a `,` or `;`, now gets a leading `'` too.
+- Entities: a `Reference<T>` whose `display` or `search` reads a sensitive member of a registered
+  target entity stops the start (E9). Its text shows on the list and in the export, and the picker
+  searches it.
+
 ### Docs
 
 - A new getting-started guide for 1.x (new host on SQLite or PostgreSQL), the upgrade guide [docs/upgrade-to-1.0.md](docs/upgrade-to-1.0.md) from 0.x, and a demo host: the sample host now seeds more data and a demo SuperAdmin in Development ([docs/demo.md](docs/demo.md)).

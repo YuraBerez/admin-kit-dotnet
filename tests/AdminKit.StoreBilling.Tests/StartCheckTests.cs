@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Time.Testing;
 using StoreBilling.Entitlements;
 
 namespace AdminKit.StoreBilling.Tests;
@@ -61,5 +62,121 @@ public sealed class StartCheckTests
     private sealed class Registered(Type[] types) : IServiceProviderIsService
     {
         public bool IsService(Type serviceType) => types.Contains(serviceType);
+    }
+}
+
+/// <summary>The start check of the StoreBilling tables (B7).</summary>
+public sealed class SchemaCheckTests
+{
+    private static readonly DateTimeOffset Now = new(2026, 12, 5, 12, 0, 0, TimeSpan.Zero);
+
+    [Fact]
+    public async Task B7_readable_tables_pass_and_the_probe_reads_one_empty_page_of_a_mapped_subject_type()
+    {
+        var store = Store.Create(fail: false);
+        var stats = new FakeStatistics();
+        var check = Check(store, stats);
+
+        await check.StartedAsync(default);
+
+        Assert.Equal(["ListManualGrantsAsync", "ListStoreGrantsAsync"], Store.Of(store).Calls.Select(c => c.Method));
+        Assert.All(Store.Of(store).Calls, c => Assert.Equal(new EntitlementSubject("partner_account", BillingSchemaCheck.ProbeSubjectId), c.Subject));
+        var period = Assert.Single(stats.Periods);
+        Assert.Equal((Now.AddMinutes(-1), Now, Now), (period.From, period.To, period.Now));
+    }
+
+    [Fact]
+    public async Task B7_a_store_that_cannot_read_its_tables_stops_the_start_with_the_fix()
+    {
+        var check = Check(Store.Create(fail: true), null);
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => check.StartedAsync(default));
+
+        Assert.StartsWith("AddStoreBilling: the StoreBilling tables cannot be read (InvalidOperationException).", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("migration", ex.Message, StringComparison.Ordinal);
+        Assert.Equal("relation \"manual_grants\" does not exist", ex.InnerException!.Message);
+    }
+
+    [Fact]
+    public async Task B7_missing_event_tables_of_the_statistics_queries_stop_the_start()
+    {
+        var stats = new FakeStatistics { Period = _ => throw new InvalidOperationException("relation \"subscription_events\" does not exist") };
+        var check = Check(Store.Create(fail: false), stats);
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => check.StartedAsync(default));
+
+        Assert.Contains("subscription_events", ex.InnerException!.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task B7_without_a_store_the_check_leaves_the_error_to_B5()
+    {
+        await Check(null, null).StartedAsync(default);
+    }
+
+    [Fact]
+    public async Task B7_the_other_lifecycle_steps_do_nothing()
+    {
+        var store = Store.Create(fail: true);
+        var check = Check(store, null);
+
+        await check.StartingAsync(default);
+        await check.StartAsync(default);
+        await check.StoppingAsync(default);
+        await check.StopAsync(default);
+        await check.StoppedAsync(default);
+
+        Assert.Empty(Store.Of(store).Calls);
+    }
+
+    private static BillingSchemaCheck Check(IEntitlementStore? store, FakeStatistics? stats)
+    {
+        var services = new ServiceCollection();
+        if (store is not null)
+        {
+            services.AddSingleton(store);
+        }
+
+        if (stats is not null)
+        {
+            services.AddScoped<ISubscriptionStatisticsQueries>(_ => stats);
+        }
+
+        var settings = new AdminStoreBillingOptions().MapUserType("partner", "partner_account").Build();
+        return new BillingSchemaCheck(services.BuildServiceProvider().GetRequiredService<IServiceScopeFactory>(), settings, new FakeTimeProvider(Now));
+    }
+
+    /// <summary>A store that records its reads, or fails each read as a missing table does.</summary>
+    public class Store : System.Reflection.DispatchProxy
+    {
+        public List<(string Method, EntitlementSubject? Subject)> Calls { get; } = [];
+
+        public bool Fail { get; set; }
+
+        public static IEntitlementStore Create(bool fail)
+        {
+            var store = Create<IEntitlementStore, Store>();
+            Of(store).Fail = fail;
+            return store;
+        }
+
+        public static Store Of(IEntitlementStore store) => (Store)(object)store;
+
+        protected override object? Invoke(System.Reflection.MethodInfo? targetMethod, object?[]? args)
+        {
+            ArgumentNullException.ThrowIfNull(targetMethod);
+            Calls.Add((targetMethod.Name, args?.OfType<EntitlementSubject>().FirstOrDefault()));
+            if (Fail)
+            {
+                return Task.FromException<IReadOnlyList<ManualGrant>>(new InvalidOperationException("relation \"manual_grants\" does not exist"));
+            }
+
+            return targetMethod.Name switch
+            {
+                "ListManualGrantsAsync" => Task.FromResult<IReadOnlyList<ManualGrant>>([]),
+                "ListStoreGrantsAsync" => Task.FromResult<IReadOnlyList<StoreGrant>>([]),
+                _ => throw new NotSupportedException(targetMethod.Name),
+            };
+        }
     }
 }

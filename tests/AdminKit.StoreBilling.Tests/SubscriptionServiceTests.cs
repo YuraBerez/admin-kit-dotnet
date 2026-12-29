@@ -192,19 +192,19 @@ public sealed class SubscriptionServiceTests : IAsyncDisposable
     }
 
     [Fact]
-    public async Task The_revoke_lookup_pages_through_the_grants_of_the_user()
+    public async Task The_revoke_finds_a_grant_of_a_user_with_more_than_1000_grants()
     {
         var service = Service();
         var store = _provider!.GetRequiredService<IEntitlementStore>();
         var target = Guid.Empty;
-        for (var i = 0; i < 150; i++)
+        for (var i = 0; i < 1050; i++)
         {
             var grant = Manual(Guid.NewGuid(), Now.AddMinutes(-i));
             await store.AddManualGrantAsync(grant);
             target = grant.Id;
         }
 
-        // The oldest grant is on the second lookup page.
+        // The oldest grant is the 1,050th: past the 10 pages of 100 that the old lookup read.
         Assert.Equal(GrantWriteStatus.Done, (await service.RevokeAsync(Ada, target, "ticket", default)).Status);
     }
 

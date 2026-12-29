@@ -100,13 +100,14 @@ internal sealed class AdminEntityExportTickets(TimeProvider time)
 /// a pair of numbers that AdminKit formats itself are invariant text and are never changed (a
 /// negative number keeps its sign). Every other cell (text, enum names, JSON text, a computed
 /// string, the display text of a reference, the header labels) gets a <c>'</c> before a formula start (<c>=</c>, <c>+</c>,
-/// <c>-</c>, <c>@</c>, a tab or a carriage return) at the start of the value and after each
+/// <c>-</c>, <c>@</c>, a tab, a carriage return, a null character, or the full-width forms of the first four (U+FF1D, U+FF0B, U+FF0D, U+FF20)) at the start of the value and after each
 /// <c>,</c> or <c>;</c> in it, so no part of the value starts a formula when a spreadsheet splits
 /// the cell on either separator.
 /// </summary>
 internal static class AdminEntityCsv
 {
-    private static readonly char[] Formula = ['=', '+', '-', '@', '\t', '\r'];
+    // ASVS 5.0 V1.2.10 adds the null character; the full-width forms are formula starts in some spreadsheet locales.
+    private static readonly char[] Formula = ['=', '+', '-', '@', '\t', '\r', '\0', '\uFF1D', '\uFF0B', '\uFF0D', '\uFF20'];
 
     private static readonly char[] Quoted = [',', ';', '"', '\r', '\n'];
 

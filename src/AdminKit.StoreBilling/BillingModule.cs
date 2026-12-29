@@ -3,6 +3,7 @@ using AdminKit.StoreBilling.Tabs;
 using AdminKit.StoreBilling.Widgets;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using MudBlazor;
 
@@ -59,5 +60,6 @@ internal sealed class BillingModule(BillingSettings settings) : IAdminModule
         builder.Services.AddSingleton(settings);
         builder.Services.TryAddScoped<BillingService>();
         builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<AdminKitOptions>, BillingStartCheck>());
+        builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, BillingSchemaCheck>());
     }
 }
