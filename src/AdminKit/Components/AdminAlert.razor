@@ -1,0 +1,44 @@
+@using Microsoft.AspNetCore.Components
+@using MudBlazor
+@namespace AdminKit.Components
+@* A message box with four tones. An error or a warning has role "alert"; the others have role "status".
+   MudBlazor is an internal detail (ADR-0002, ADR-0010, ADR-0015). *@
+<MudAlert Severity="@Severity" Dense="true" ShowCloseIcon="@OnDismiss.HasDelegate" CloseIconClicked="OnDismiss" role="@Role" Class="@CssClass" @attributes="SafeAttributes">@ChildContent</MudAlert>
+
+@code {
+    /// <summary>The tone. The default is <see cref="AdminAlertTone.Info"/>.</summary>
+    [Parameter]
+    public AdminAlertTone Tone { get; set; } = AdminAlertTone.Info;
+
+    /// <summary>With a handler the alert shows a close button that calls it.</summary>
+    [Parameter]
+    public EventCallback OnDismiss { get; set; }
+
+    /// <summary>The message.</summary>
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+    /// <summary>An extra CSS class, for example a hook for a test. It cannot change the look.</summary>
+    [Parameter]
+    public string? Class { get; set; }
+
+    /// <summary>
+    /// Extra HTML attributes. Only <c>aria-*</c> and <c>data-*</c> keys are used. Any other key is dropped.
+    /// </summary>
+    [Parameter(CaptureUnmatchedValues = true)]
+    public IReadOnlyDictionary<string, object>? AdditionalAttributes { get; set; }
+
+    private IReadOnlyDictionary<string, object>? SafeAttributes => AdminAttributes.Safe(AdditionalAttributes);
+
+    private string Role => Tone is AdminAlertTone.Error or AdminAlertTone.Warning ? "alert" : "status";
+
+    private string CssClass => "adminkit-alert adminkit-alert-" + Tone.ToString().ToLowerInvariant() + (string.IsNullOrWhiteSpace(Class) ? string.Empty : " " + Class);
+
+    private Severity Severity => Tone switch
+    {
+        AdminAlertTone.Success => Severity.Success,
+        AdminAlertTone.Warning => Severity.Warning,
+        AdminAlertTone.Error => Severity.Error,
+        _ => Severity.Info,
+    };
+}

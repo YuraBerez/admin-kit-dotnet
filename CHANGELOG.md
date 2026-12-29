@@ -8,6 +8,10 @@ All notable changes are listed here. The format follows
 
 ### Added
 
+- Kit form wrappers `AdminTextField`, `AdminSelect<T>` (choices as `AdminSelectOption<T>` data) and
+  `AdminAlert` (four tones, optional close button), so a module needs no raw `MudTextField`,
+  `MudSelect` or `MudAlert`. They are outlined and dense, take `@bind-Value` and the validation of an
+  `EditForm`, and pass through only `aria-*` and `data-*` attributes. The sample UI kit page shows them.
 - A visual baseline of the sample UI kit page: a browser test takes screenshots of it in light and dark
   at 360 and 1280 px (into `artifacts/uikit/`) and runs an axe accessibility scan. The violations that
   exist today are recorded in `tests/AdminKit.IntegrationTests/Baselines/uikit-axe.txt`; a new violation

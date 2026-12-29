@@ -95,6 +95,20 @@
     </ChildContent>
     <Footer>Chosen: @(_customer ?? "none")</Footer>
   </AdminFormSection>
+  <AdminFormSection Title="Form fields" Help="A text field, a select and an alert in four tones. The text field shows its error text when the name is empty." Columns="2">
+    <ChildContent>
+      <AdminTextField Label="Name" @bind-Value="_name" Immediate="true" MaxLength="40" HelperText="Up to 40 characters." Error="@(string.IsNullOrWhiteSpace(_name))" ErrorText="The name is required." />
+      <AdminTextField Label="Locked" Value="Read only text" Disabled="true" />
+      <AdminSelect T="string" Label="Size" @bind-Value="_size" Options="_sizes" HelperText="Choose a parcel size." />
+      <AdminSelect T="string" Label="Carrier" Value="@("post")" Options="_sizes" Disabled="true" />
+    </ChildContent>
+    <Footer>
+      <AdminAlert Tone="AdminAlertTone.Info">The parcel leaves on Monday.</AdminAlert>
+      <AdminAlert Tone="AdminAlertTone.Success">The order was saved.</AdminAlert>
+      <AdminAlert Tone="AdminAlertTone.Warning">The order is old.</AdminAlert>
+      <AdminAlert Tone="AdminAlertTone.Error" OnDismiss="Retry">The order could not be saved.</AdminAlert>
+    </Footer>
+  </AdminFormSection>
   <AdminFormActions PrimaryText="Ship the order" Sticky="true" CancelHref="sample/orders" OnPrimary="Ship" DisabledReason="@(_shipOn is null ? "Choose a ship date first." : null)" />
 </AdminPage>
 
@@ -124,6 +138,11 @@
         var page = all.Skip(request.Skip).Take(request.Take + 1).ToList();
         return Task.FromResult(new AdminPickerPage(page.Take(request.Take).ToList(), page.Count > request.Take));
     }
+
+    private string _name = "Ada";
+    private string _size = "small";
+
+    private static readonly IReadOnlyList<AdminSelectOption<string>> _sizes = [new("small", "Small"), new("large", "Large")];
 
     private string _answer = string.Empty;
     private string _documents = string.Empty;

@@ -1,0 +1,112 @@
+@using System.Linq.Expressions
+@using Microsoft.AspNetCore.Components
+@using MudBlazor
+@namespace AdminKit.Components
+@* A text input with one look: outlined and dense. MudBlazor is an internal detail; no parameter has a
+   MudBlazor type (ADR-0002, ADR-0010, ADR-0015). Use it with @bind-Value inside an EditForm to show the
+   validation message of the field. *@
+<MudTextField T="string" Value="@Value" ValueChanged="ValueChanged" For="ValueExpression" Label="@Label" HelperText="@HelperText"
+              Placeholder="@Placeholder" Error="@Error" ErrorText="@ErrorText" Immediate="@Immediate" DebounceInterval="@DebounceInterval"
+              MaxLength="@MaxLength" Disabled="@Disabled" ReadOnly="@ReadOnly" Required="@Required" Lines="@Lines" InputType="@MudInputType"
+              Clearable="@Clearable" AutoFocus="@AutoFocus" Adornment="@(Icon is null ? Adornment.None : Adornment.Start)" AdornmentIcon="@Icon"
+              Variant="Variant.Outlined" Margin="Margin.Dense" Class="@CssClass" @attributes="SafeAttributes" />
+
+@code {
+    /// <summary>The text.</summary>
+    [Parameter]
+    public string? Value { get; set; }
+
+    /// <summary>Called when the text changes.</summary>
+    [Parameter]
+    public EventCallback<string?> ValueChanged { get; set; }
+
+    /// <summary>Set by <c>@bind-Value</c>. It links the field to the validation of an <c>EditForm</c>.</summary>
+    [Parameter]
+    public Expression<Func<string?>>? ValueExpression { get; set; }
+
+    /// <summary>The label. Use a translated text.</summary>
+    [Parameter]
+    public string? Label { get; set; }
+
+    /// <summary>A hint under the field.</summary>
+    [Parameter]
+    public string? HelperText { get; set; }
+
+    /// <summary>A hint inside an empty field.</summary>
+    [Parameter]
+    public string? Placeholder { get; set; }
+
+    /// <summary>True to show the field as invalid, with <see cref="ErrorText"/> under it.</summary>
+    [Parameter]
+    public bool Error { get; set; }
+
+    /// <summary>The message under an invalid field.</summary>
+    [Parameter]
+    public string? ErrorText { get; set; }
+
+    /// <summary>True to call <see cref="ValueChanged"/> on each key press, not when the field loses focus.</summary>
+    [Parameter]
+    public bool Immediate { get; set; }
+
+    /// <summary>The wait in milliseconds after the last key press before <see cref="ValueChanged"/>. 0 (default) means no wait.</summary>
+    [Parameter]
+    public double DebounceInterval { get; set; }
+
+    /// <summary>The maximum length of the text. 0 (default) means no limit.</summary>
+    [Parameter]
+    public int MaxLength { get; set; }
+
+    /// <summary>True to disable the field.</summary>
+    [Parameter]
+    public bool Disabled { get; set; }
+
+    /// <summary>True to show the text but not allow a change.</summary>
+    [Parameter]
+    public bool ReadOnly { get; set; }
+
+    /// <summary>True to mark the field as required.</summary>
+    [Parameter]
+    public bool Required { get; set; }
+
+    /// <summary>The number of text lines. 1 (default) is a single line input.</summary>
+    [Parameter]
+    public int Lines { get; set; } = 1;
+
+    /// <summary>The kind of input. The default is <see cref="AdminTextInputKind.Text"/>.</summary>
+    [Parameter]
+    public AdminTextInputKind Kind { get; set; } = AdminTextInputKind.Text;
+
+    /// <summary>True to show a button that clears the text.</summary>
+    [Parameter]
+    public bool Clearable { get; set; }
+
+    /// <summary>True to focus the field when it shows.</summary>
+    [Parameter]
+    public bool AutoFocus { get; set; }
+
+    /// <summary>An optional Material icon (the SVG path string of an icon) at the start of the field.</summary>
+    [Parameter]
+    public string? Icon { get; set; }
+
+    /// <summary>An extra CSS class, for example a hook for a test. It cannot change the look.</summary>
+    [Parameter]
+    public string? Class { get; set; }
+
+    /// <summary>
+    /// Extra HTML attributes. Only <c>aria-*</c> and <c>data-*</c> keys are used. Any other key is dropped.
+    /// </summary>
+    [Parameter(CaptureUnmatchedValues = true)]
+    public IReadOnlyDictionary<string, object>? AdditionalAttributes { get; set; }
+
+    private IReadOnlyDictionary<string, object>? SafeAttributes => AdminAttributes.Safe(AdditionalAttributes);
+
+    private string CssClass => string.IsNullOrWhiteSpace(Class) ? "adminkit-text-field" : "adminkit-text-field " + Class;
+
+    private InputType MudInputType => Kind switch
+    {
+        AdminTextInputKind.Email => InputType.Email,
+        AdminTextInputKind.Password => InputType.Password,
+        AdminTextInputKind.DateTimeLocal => InputType.DateTimeLocal,
+        _ => InputType.Text,
+    };
+}
