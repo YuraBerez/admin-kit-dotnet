@@ -51,7 +51,7 @@ public sealed class PackagedFilesTests(PackagedHost packages) : IClassFixture<Pa
             await PackagedBrowser.SignInAsync(page, origin);
 
             await page.GotoAsync(origin + "/admin/files");
-            await page.Locator(".adminkit-files-empty").WaitForAsync();
+            await page.Locator(".adminkit-empty").WaitForAsync();
             await page.WaitForLoadStateAsync(LoadState.NetworkIdle);
             var found = await PackagedBrowser.StyleProblemsAsync(page, "empty");
 
@@ -60,7 +60,7 @@ public sealed class PackagedFilesTests(PackagedHost packages) : IClassFixture<Pa
             Assert.True(File.Exists(Path.Combine(_root, "logo.png")));
             found.AddRange(await PackagedBrowser.StyleProblemsAsync(page, "list"));
 
-            await page.Locator(".adminkit-files-row:has-text('logo.png') .adminkit-files-copy-button").First.ClickAsync();
+            await page.Locator("tbody tr:has-text('logo.png') .adminkit-files-copy-button").First.ClickAsync();
             var expected = origin + "/uploads/logo.png";
             // The copy runs after the click: wait for the recorded text.
             await page.WaitForFunctionAsync("expected => window.__adminkitCopied === expected", expected);

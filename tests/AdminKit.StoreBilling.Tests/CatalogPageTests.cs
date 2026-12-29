@@ -33,13 +33,17 @@ public sealed class CatalogPageTests : BunitContext, IAsyncLifetime
         Services.AddScoped<BillingService>();
     }
 
+    // The table row (tr) of each cell that has the hook class.
+    private static List<AngleSharp.Dom.IElement> Rows(IRenderedComponent<CatalogPage> page, string hook) =>
+        [.. page.FindAll(hook).Select(e => e.Closest("tr")!)];
+
     [Fact]
     public void The_page_shows_the_version_and_the_three_panels()
     {
         var page = Render<CatalogPage>();
 
         page.WaitForAssertion(() => Assert.Contains("v-7", page.Find(".adminkit-billing-version").TextContent, StringComparison.Ordinal));
-        var products = page.FindAll(".adminkit-billing-product");
+        var products = Rows(page, ".adminkit-billing-product");
         Assert.Equal(3, products.Count);
         Assert.Equal("premium", page.FindAll(".adminkit-billing-product")[1].GetAttribute("data-product"));
         Assert.Contains("AppStore", products[0].TextContent, StringComparison.Ordinal);
@@ -50,14 +54,14 @@ public sealed class CatalogPageTests : BunitContext, IAsyncLifetime
         Assert.Contains("Stripe", products[2].TextContent, StringComparison.Ordinal);
         Assert.Contains("basic", products[2].TextContent, StringComparison.Ordinal);
 
-        var entitlements = page.FindAll(".adminkit-billing-entitlement");
-        Assert.Equal(["premium", "basic"], entitlements.Select(e => e.GetAttribute("data-key")));
+        var entitlements = Rows(page, ".adminkit-billing-entitlement");
+        Assert.Equal(["premium", "basic"], page.FindAll(".adminkit-billing-entitlement").Select(e => e.GetAttribute("data-key")));
         Assert.Equal("2", entitlements[0].QuerySelector(".adminkit-billing-product-count")!.TextContent.Trim());
         Assert.Contains("no_ads", entitlements[0].TextContent, StringComparison.Ordinal);
         Assert.Contains("offline_maps", entitlements[0].TextContent, StringComparison.Ordinal);
 
-        var features = page.FindAll(".adminkit-billing-feature");
-        Assert.Equal(["no_ads", "offline_maps"], features.Select(e => e.GetAttribute("data-key")));
+        var features = Rows(page, ".adminkit-billing-feature");
+        Assert.Equal(["no_ads", "offline_maps"], page.FindAll(".adminkit-billing-feature").Select(e => e.GetAttribute("data-key")));
         Assert.Equal("2", features[0].QuerySelector(".adminkit-billing-entitlement-count")!.TextContent.Trim());
         Assert.Equal("1", features[1].QuerySelector(".adminkit-billing-entitlement-count")!.TextContent.Trim());
     }
@@ -68,7 +72,7 @@ public sealed class CatalogPageTests : BunitContext, IAsyncLifetime
         var page = Render<CatalogPage>();
 
         page.WaitForAssertion(() => Assert.Equal(3, page.FindAll(".adminkit-billing-product").Count));
-        Assert.Equal(2, page.FindAll(".adminkit-billing-product")[0].QuerySelectorAll(".adminkit-billing-any").Length);
+        Assert.Equal(2, Rows(page, ".adminkit-billing-product")[0].QuerySelectorAll(".adminkit-billing-any").Length);
     }
 
     [Fact]
@@ -80,7 +84,7 @@ public sealed class CatalogPageTests : BunitContext, IAsyncLifetime
             "The catalog comes from the application code. Change it there.",
             page.Find(".adminkit-billing-readonly").TextContent,
             StringComparison.Ordinal));
-        Assert.Empty(page.FindAll("button:not(.adminkit-billing-retry)"));
+        Assert.Empty(page.FindAll("button:not([data-action='billing-retry'])"));
     }
 
     [Fact]
@@ -93,7 +97,7 @@ public sealed class CatalogPageTests : BunitContext, IAsyncLifetime
 
         page.WaitForAssertion(() => Assert.Equal(3, page.FindAll(".adminkit-billing-product").Count));
         Assert.Empty(page.FindAll(".adminkit-billing-readonly"));
-        Assert.Empty(page.FindAll("button:not(.adminkit-billing-retry)"));
+        Assert.Empty(page.FindAll("button:not([data-action='billing-retry'])"));
         Assert.Empty(page.FindAll("input"));
     }
 
@@ -105,9 +109,9 @@ public sealed class CatalogPageTests : BunitContext, IAsyncLifetime
 
         var page = Render<CatalogPage>();
 
-        Assert.NotEmpty(page.FindAll(".adminkit-billing-loading"));
+        Assert.NotEmpty(page.FindAll(".adminkit-state-loading"));
         pending.SetResult(BillingTestKit.Catalog());
-        page.WaitForAssertion(() => Assert.Empty(page.FindAll(".adminkit-billing-loading")));
+        page.WaitForAssertion(() => Assert.Empty(page.FindAll(".adminkit-state-loading")));
         Assert.Equal(3, page.FindAll(".adminkit-billing-product").Count);
     }
 
@@ -130,7 +134,7 @@ public sealed class CatalogPageTests : BunitContext, IAsyncLifetime
         Assert.DoesNotContain("stored catalog", page.Markup, StringComparison.Ordinal);
 
         _source.Read = _ => Task.FromResult(BillingTestKit.Catalog());
-        page.Find(".adminkit-billing-retry").Click();
+        page.Find("[data-action='billing-retry']").Click();
 
         page.WaitForAssertion(() => Assert.Equal(3, page.FindAll(".adminkit-billing-product").Count));
         Assert.Empty(page.FindAll(".adminkit-billing-error"));
@@ -146,7 +150,7 @@ public sealed class CatalogPageTests : BunitContext, IAsyncLifetime
         _time.Advance(TimeSpan.FromSeconds(5));
 
         page.WaitForAssertion(() => Assert.Contains("The billing data did not load in time.", page.Find(".adminkit-billing-error").TextContent, StringComparison.Ordinal));
-        Assert.NotEmpty(page.FindAll(".adminkit-billing-retry"));
+        Assert.NotEmpty(page.FindAll("[data-action='billing-retry']"));
     }
 
     [Fact]
@@ -157,7 +161,7 @@ public sealed class CatalogPageTests : BunitContext, IAsyncLifetime
         var page = Render<CatalogPage>();
 
         page.WaitForAssertion(() => Assert.Contains("You do not have the permission to see the billing data.", page.Find(".adminkit-billing-error").TextContent, StringComparison.Ordinal));
-        Assert.Empty(page.FindAll(".adminkit-billing-retry"));
+        Assert.Empty(page.FindAll("[data-action='billing-retry']"));
         Assert.Empty(_source.Calls);
     }
 

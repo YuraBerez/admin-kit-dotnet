@@ -1,3 +1,4 @@
+using AdminKit.Components;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.Localization;
 using Microsoft.Extensions.Logging;
@@ -17,6 +18,7 @@ public sealed partial class FlagsPage : IDisposable
     private string? _message;
     private string? _error;
     private string _filter = string.Empty;
+    private int _version;
     private bool _loading = true;
     private bool _loadFailed;
     private bool _canManage;
@@ -61,6 +63,7 @@ public sealed partial class FlagsPage : IDisposable
         try
         {
             _list = await Flags.ListAsync(_disposed.Token);
+            _version++;
         }
         catch (Exception ex) when (ex is not OperationCanceledException and not AdminForbiddenException and not OutOfMemoryException)
         {
@@ -329,6 +332,13 @@ public sealed partial class FlagsPage : IDisposable
 
     private static string SourceClass(FlagListRow row) =>
         row.Ignored is not null ? "adminkit-flags-source-ignored" : "adminkit-flags-source-" + row.Source.ToString().ToLowerInvariant();
+
+    private static AdminStatusTone SourceTone(FlagListRow row) => row.Ignored is not null ? AdminStatusTone.Warning : AdminStatusTone.Neutral;
+
+    private static Task<AdminDataPage<T>> Rows<T>(IReadOnlyList<T> rows) =>
+        Task.FromResult(new AdminDataPage<T> { Items = rows, TotalCount = rows.Count });
+
+    private static IReadOnlyList<FlagRow> RemovedRows(FlagsList list) => [.. list.NotDeclared.Select(n => n.Row)];
 
     private string ChangedText(FlagListRow row) =>
         row.Override is { } stored ? L["FlagsChangedBy", stored.UpdatedBy, FormatTime(stored.UpdatedAt)].Value

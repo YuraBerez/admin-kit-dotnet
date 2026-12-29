@@ -96,13 +96,46 @@ public sealed class BillingCatalogEditTests(PostgresFixture postgres) : IClassFi
         var edit = await GetAsync(client, "/admin/billing/catalog", host.AdminCookie(holder, mfa: true));
         var read = await GetAsync(client, "/admin/billing/catalog", host.AdminCookie(reader, mfa: true));
 
-        Assert.Contains("data-product=\"com.example.premium.monthly\"", edit, StringComparison.Ordinal);
-        Assert.Contains("adminkit-billing-add-product", edit, StringComparison.Ordinal);
-        Assert.Contains("adminkit-billing-remove", edit, StringComparison.Ordinal);
+        // AdminDataTable starts its load after the first render, so the prerender holds the catalog version and the
+        // Add buttons, not the rows and their Change and Remove buttons (the page unit tests check those).
+        Assert.Contains("adminkit-billing-version", edit, StringComparison.Ordinal);
+        Assert.Contains("data-action=\"billing-add-product\"", edit, StringComparison.Ordinal);
         Assert.DoesNotContain("adminkit-billing-readonly", edit, StringComparison.Ordinal);
-        Assert.Contains("data-product=\"com.example.premium.monthly\"", read, StringComparison.Ordinal);
-        Assert.DoesNotContain("adminkit-billing-add-product", read, StringComparison.Ordinal);
-        Assert.DoesNotContain("adminkit-billing-edit", read, StringComparison.Ordinal);
+        Assert.Contains("adminkit-billing-version", read, StringComparison.Ordinal);
+        Assert.DoesNotContain("data-action=\"billing-add-product\"", read, StringComparison.Ordinal);
+    }
+
+    // The rows of the catalog load after the first render, so their Change and Remove buttons exist only on the circuit.
+    [Fact]
+    public async Task The_row_buttons_on_the_circuit_show_only_to_a_holder_of_billing_catalog()
+    {
+        var port = CircuitBrowser.FreePort();
+        var origin = "http://localhost:" + port;
+        await using var host = await SignInHost.CreateAsync(postgres, extra: new Dictionary<string, string?> { ["AdminKit:Billing"] = "ef" }, kestrel: true, kestrelPort: port);
+        await using (var scope = host.Factory.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<TestBillingDbContext>().GetService<IRelationalDatabaseCreator>().CreateTablesAsync();
+        }
+
+        var (playwright, browser) = await CircuitBrowser.LaunchAsync();
+        using var _ = playwright;
+        await using var __ = browser;
+        var reader = await CircuitBrowser.SignedInPageAsync(browser, origin, host, "reader@example.com", "billing.read");
+        var holder = await CircuitBrowser.SignedInPageAsync(browser, origin, host, "holder@example.com", "billing.read", "billing.catalog");
+
+        foreach (var page in new[] { reader, holder })
+        {
+            await page.GotoAsync(origin + "/admin/billing/catalog");
+            await page.Locator("tbody tr").First.WaitForAsync();
+        }
+
+        // The Add button renders before the load, so the row buttons are what proves that the rows are there.
+        Assert.Equal(0, await reader.Locator("[data-action='billing-edit']").CountAsync());
+        Assert.Equal(0, await reader.Locator("[data-action='billing-remove']").CountAsync());
+        Assert.Equal(0, await reader.Locator("[data-action='billing-add-product']").CountAsync());
+        Assert.True(await holder.Locator("[data-action='billing-edit']").CountAsync() > 0);
+        Assert.True(await holder.Locator("[data-action='billing-remove']").CountAsync() > 0);
+        Assert.Equal(1, await holder.Locator("[data-action='billing-add-product']").CountAsync());
     }
 
     /// <summary>A DI scope with a signed-in admin, as a circuit.</summary>

@@ -39,6 +39,8 @@ All notable changes are listed here. The format follows
 - `AdminKit.StoreBilling` requires `StoreBilling.Entitlements` 1.2.0 or later (the range is `[1.2.0, 2.0.0)`).
   A host on StoreBilling 1.1 must upgrade StoreBilling to 1.2.0 first.
 - One design token layer (ADR-0022): the `--adminkit-*` colour, radius, font size, shadow and focus ring tokens are generated from `AdminTheme` for the shell and the sign-in pages, light and dark; the stylesheet has no colour literals. Radii and font sizes move to a scale (a few differ by 1 to 2 px), and host CSS that overrides `--adminkit-*` values may need a more specific selector.
+
+
 - The Roles, Admins, Entities, Profile, MFA enrollment and sign-in pages use the UI kit instead of
   their own markup. The roles list and the admins and invitations lists are `AdminDataTable`s (a
   pager and an empty text). The delete of a role, the revoke of an invitation and the actions of an
@@ -53,10 +55,18 @@ All notable changes are listed here. The format follows
   `AdminDataTable`, they start their load after the first render, so the server-rendered HTML holds
   the page and the loading state and the rows appear on the first circuit render. Cancel stays
   disabled while a save or a delete runs.
+<<<<<<< HEAD
+- The Feature flags, Files and Store billing pages use the UI kit: lists are `AdminDataTable`s, the
+  file delete asks in the `AdminConfirmDialog`, forms use `AdminFormSection` and `AdminFormActions`
+  (the destructive confirm has the danger look), and the pages use no MudBlazor spacing classes or
+  plain `MudButton`. The public API does not change. The Files list pages with Next and Previous
+  instead of "Load more".
+=======
 
 ### Docs
 
 - A new getting-started guide for 1.x (new host on SQLite or PostgreSQL), the upgrade guide [docs/upgrade-to-1.0.md](docs/upgrade-to-1.0.md) from 0.x, and a demo host: the sample host now seeds more data and a demo SuperAdmin in Development ([docs/demo.md](docs/demo.md)).
+>>>>>>> origin/main
 
 ## [1.1.0] - 2026-12-23
 
