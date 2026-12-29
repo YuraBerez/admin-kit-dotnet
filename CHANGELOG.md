@@ -6,6 +6,13 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- The package references of MudBlazor, EF Core, the EF Core providers and `Azure.Storage.Blobs` are
+  now ranges bounded by the next major version (for example MudBlazor `[9.17.0, 10.0.0)`), so a host
+  can use a newer minor version without a conflict. The lowest versions are the same as before. The
+  supported range of each dependency is in [docs/architecture.md](docs/architecture.md).
+
 ### Added
 
 - Kit form wrappers `AdminTextField`, `AdminSelect<T>` (choices as `AdminSelectOption<T>` data) and

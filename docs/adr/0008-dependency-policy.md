@@ -22,8 +22,8 @@ Option 3:
 - `AdminKit.Abstractions`: framework reference `Microsoft.AspNetCore.App` only. No package
   dependencies.
 - `AdminKit`: `AdminKit.Abstractions`, `MudBlazor` (ADR-0002),
-  `Npgsql.EntityFrameworkCore.PostgreSQL` (brings EF Core, ADR-0003) and one QR code encoder (see
-  below). TOTP, password hashing and lockout come from the shared framework (Identity core). The
+  `Microsoft.EntityFrameworkCore.Relational` (EF Core, ADR-0003; the database driver is in a provider
+  package since ADR-0012) and one QR code encoder (see below). TOTP, password hashing and lockout come from the shared framework (Identity core). The
   opt-in Data Protection key store is an own `IXmlRepository`, not the
   `Microsoft.AspNetCore.DataProtection.EntityFrameworkCore` package. No other direct dependency.
 - **QR code encoder** (for TOTP enrollment). Criteria: permissive license (MIT or Apache-2.0); no
@@ -133,3 +133,14 @@ package has releases in the last month. The lower bound is the first version of 
 restore with NuGetAudit passes at the lowest version. The tests restore the lowest version of the
 range; the store contract tests also ran on the newest 4.x release. The 4.x major version is
 pinned; a new major version is a reviewed change. `Testcontainers.Minio` is test-only.
+
+## Amendment (2026-12-29, #81)
+
+Every dependency that a host can also reference has a range bounded by the major version
+(ADR-0020): `MudBlazor` `[9.17.0, 10.0.0)`, the EF Core packages `[10.0.16, 11.0.0)`,
+`Npgsql.EntityFrameworkCore.PostgreSQL` `[10.0.4, 11.0.0)` and `Azure.Storage.Blobs`
+`[12.30.2, 13.0.0)`. `Npgsql` and `Microsoft.Data.SqlClient` have no own reference in a package;
+they come through the EF Core providers and follow their ranges. Dependabot ignores each ranged
+package, so the weekly group cannot raise a floor. CI restores the lowest and the newest
+supported MudBlazor and runs the tests on both. The floor moves by hand, with the steps in
+ADR-0020.

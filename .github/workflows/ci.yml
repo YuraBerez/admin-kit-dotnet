@@ -71,6 +71,33 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  mudblazor-range:
+    name: test (MudBlazor ${{ matrix.label }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The lowest supported MudBlazor (the floor in src/AdminKit/AdminKit.csproj) and the newest 9.x.
+          # Change the floor and this leg together (ADR-0008, ADR-0020).
+          - label: lowest
+            version: "9.17.0"
+          - label: latest 9.x
+            version: "9.*"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      # The component tests (bUnit) render the shell and the kit components on the chosen MudBlazor.
+      - name: Component tests
+        run: |
+          dotnet restore tests/AdminKit.Tests -p:MudBlazorVersion="${{ matrix.version }}"
+          dotnet test tests/AdminKit.Tests --no-restore -c Release -p:MudBlazorVersion="${{ matrix.version }}"
+          grep -o '"MudBlazor/[0-9.]*"' tests/AdminKit.Tests/obj/project.assets.json | head -1
+
   content:
     name: content-check
     runs-on: ubuntu-latest
