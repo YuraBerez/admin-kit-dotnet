@@ -22,6 +22,15 @@ All notable changes are listed here. The format follows
 
 ### Changed
 
+- Core components on the design tokens (ADR-0022): `AdminButton` is as tall as a text input (2.75 rem)
+  and a disabled button has a quiet fill and a plain border (no dashed border, no `!important`).
+  `AdminStatusChip` is a soft tinted chip with the normal text colour, which fixes the low contrast
+  of the success tone. `AdminFormSection`, `AdminFormActions` and the `AdminConfirmDialog` use the
+  space, radius, shadow and font scales. `AdminStateView` shows a skeleton while it loads, and the
+  empty state has an icon and a primary next-step button. New optional parameters:
+  `AdminStateView.EmptyIcon` and `AdminStateView.EmptyActionContent` (a slot for a next-step button).
+  Host CSS that overrides the old look of these components may need an update.
+
 - The Roles, Admins, Entities, Profile, MFA enrollment and sign-in pages use the UI kit instead of
   their own markup. The roles list and the admins and invitations lists are `AdminDataTable`s (a
   pager and an empty text). The delete of a role, the revoke of an invitation and the actions of an

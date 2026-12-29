@@ -3,3 +3,7 @@ AdminKit.Components.AdminDataTable<TItem>.Paged.get -> bool
 AdminKit.Components.AdminDataTable<TItem>.Paged.set -> void
 AdminKit.Components.AdminFormActions.CancelDisabled.get -> bool
 AdminKit.Components.AdminFormActions.CancelDisabled.set -> void
+AdminKit.Components.AdminStateView.EmptyActionContent.get -> Microsoft.AspNetCore.Components.RenderFragment?
+AdminKit.Components.AdminStateView.EmptyActionContent.set -> void
+AdminKit.Components.AdminStateView.EmptyIcon.get -> string?
+AdminKit.Components.AdminStateView.EmptyIcon.set -> void

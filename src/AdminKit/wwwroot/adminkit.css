@@ -144,11 +144,11 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.5rem;
+  gap: var(--adminkit-space-2);
 }
 
 .adminkit-form-actions {
-  margin-top: 1.5rem;
+  margin-top: var(--adminkit-space-5);
 }
 
 .adminkit-page h2.mud-typography,
@@ -244,16 +244,38 @@
   border-color: var(--adminkit-border);
 }
 
-/* A disabled button: a muted fill, a dashed border and a not-allowed cursor, so it is not a flat
-   enabled button on a dark surface. MudBlazor sets pointer-events:none on it; the cursor needs
-   events, and a disabled button gets no click anyway. */
-.adminkit-shell .mud-button-root:disabled,
-.adminkit-shell .mud-button-root.mud-disabled {
-  border: 1px dashed var(--adminkit-border) !important;
+/* The kit button: as tall as a text input, rounded by the radius scale, no upper-case text. */
+.adminkit-shell .mud-button-root.adminkit-button {
+  min-block-size: 2.75rem;
+  padding-inline: var(--adminkit-space-4);
+  border-radius: var(--adminkit-radius-md);
+  font-size: var(--adminkit-font-md);
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.adminkit-shell .mud-button-root.adminkit-button:focus-visible {
+  outline: var(--adminkit-focus-ring);
+  outline-offset: var(--adminkit-focus-offset);
+}
+
+/* A disabled button: a quiet fill, a plain line and a not-allowed cursor. The selector is more specific
+   than the MudBlazor rules, so it needs no !important. MudBlazor sets pointer-events:none on a disabled
+   button; the cursor needs events, and a disabled button gets no click anyway. */
+.adminkit-shell .mud-button-root.adminkit-button:disabled,
+.adminkit-shell .mud-button-root.adminkit-button.mud-disabled {
+  border: 1px solid var(--adminkit-line);
   background-color: var(--adminkit-disabled-background);
-  color: var(--adminkit-disabled) !important;
+  color: var(--adminkit-disabled);
   cursor: not-allowed;
   pointer-events: auto;
+}
+
+.adminkit-shell .mud-button-root.adminkit-button-quiet:disabled,
+.adminkit-shell .mud-button-root.adminkit-button-quiet.mud-disabled {
+  border-color: transparent;
+  background-color: transparent;
 }
 
 .adminkit-state .adminkit-state-reference {
@@ -276,11 +298,78 @@
 }
 
 .adminkit-empty {
-  padding: 2.5rem 1rem;
-  border: 1px dashed var(--adminkit-border);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--adminkit-space-3);
+  padding: var(--adminkit-space-6) var(--adminkit-space-4);
+  border: 1px solid var(--adminkit-line);
   border-radius: var(--adminkit-radius-lg);
+  background: var(--adminkit-surface);
   color: var(--adminkit-text-secondary);
   text-align: center;
+}
+
+.adminkit-empty p {
+  margin: 0;
+}
+
+.adminkit-empty .adminkit-empty-icon.mud-icon-root {
+  box-sizing: content-box;
+  padding: var(--adminkit-space-3);
+  border-radius: var(--adminkit-radius-pill);
+  background: var(--adminkit-background-gray);
+  color: var(--adminkit-icon);
+  font-size: var(--adminkit-font-2xl);
+}
+
+.adminkit-empty .adminkit-button {
+  margin-top: 0;
+}
+
+/* The loading state: grey bars that shimmer, not a bar at the top. No motion when the admin asks for less. */
+.adminkit-state-loading {
+  display: flex;
+  flex-direction: column;
+  gap: var(--adminkit-space-3);
+  padding: var(--adminkit-space-4);
+  border: 1px solid var(--adminkit-line);
+  border-radius: var(--adminkit-radius-lg);
+  background: var(--adminkit-surface);
+}
+
+.adminkit-skeleton {
+  display: block;
+  block-size: 1rem;
+  border-radius: var(--adminkit-radius-sm);
+  background: linear-gradient(90deg, var(--adminkit-background-gray) 25%, var(--adminkit-line) 50%, var(--adminkit-background-gray) 75%);
+  background-size: 200% 100%;
+  animation: adminkit-shimmer 1.4s linear infinite;
+}
+
+.adminkit-skeleton-title {
+  inline-size: 40%;
+  block-size: 1.25rem;
+}
+
+.adminkit-skeleton-short {
+  inline-size: 65%;
+}
+
+@keyframes adminkit-shimmer {
+  from {
+    background-position: 200% 0;
+  }
+
+  to {
+    background-position: -200% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .adminkit-skeleton {
+    animation: none;
+  }
 }
 
 .adminkit-version.mud-typography {
@@ -741,6 +830,7 @@
   padding: 0;
   border: 0;
   background: none;
+  box-shadow: none;
 }
 
 .adminkit-signin-card .adminkit-form-section-title {
@@ -764,6 +854,7 @@
   padding: 0;
   border: 0;
   background: none;
+  box-shadow: none;
 }
 
 .adminkit-signin-card .adminkit-form-section-title {
@@ -1231,17 +1322,24 @@
 
 .adminkit-form-section {
   margin-block-end: var(--adminkit-space-5);
+  padding: var(--adminkit-space-5);
+  box-shadow: var(--adminkit-shadow-sm);
 }
 
 .adminkit-form-section-title {
   margin: 0 0 var(--adminkit-space-1);
-  font-size: var(--adminkit-font-xl);
+  font-size: var(--adminkit-font-lg);
   font-weight: 600;
 }
 
 .adminkit-form-section-help {
   margin: 0 0 var(--adminkit-space-4);
   color: var(--adminkit-text-secondary);
+  font-size: var(--adminkit-font-md);
+}
+
+.adminkit-form-grid {
+  gap: var(--adminkit-space-4);
 }
 
 .adminkit-form-section-footer {
@@ -1253,6 +1351,10 @@
   padding-block: var(--adminkit-space-3);
 }
 
+.adminkit-form-actions .adminkit-row {
+  gap: var(--adminkit-space-3);
+}
+
 .adminkit-form-actions-sticky {
   position: sticky;
   inset-block-end: 0;
@@ -1260,6 +1362,7 @@
   padding-inline: var(--adminkit-space-4);
   background: var(--adminkit-surface);
   border-block-start: 1px solid var(--adminkit-line);
+  box-shadow: var(--adminkit-shadow-md);
 }
 
 .adminkit-form-actions-reason {
@@ -1270,6 +1373,32 @@
 
 .adminkit-form-actions-spinner {
   margin-inline-end: var(--adminkit-space-2);
+}
+
+/* The confirm dialog: the surface, radius and shadow of the tokens. */
+.mud-dialog.adminkit-confirm {
+  border-radius: var(--adminkit-radius-lg);
+  background: var(--adminkit-surface);
+  box-shadow: var(--adminkit-shadow-lg);
+}
+
+.mud-dialog.adminkit-confirm .mud-dialog-title {
+  font-size: var(--adminkit-font-xl);
+  font-weight: 600;
+}
+
+.mud-dialog.adminkit-confirm .mud-dialog-content {
+  padding-block: var(--adminkit-space-2);
+}
+
+.mud-dialog.adminkit-confirm .adminkit-confirm-message {
+  color: var(--adminkit-text-secondary);
+  font-size: var(--adminkit-font-lg);
+}
+
+.mud-dialog.adminkit-confirm .mud-dialog-actions {
+  gap: var(--adminkit-space-3);
+  padding: var(--adminkit-space-3) var(--adminkit-space-5) var(--adminkit-space-5);
 }
 
 .adminkit-dropzone {
@@ -1674,8 +1803,30 @@
   border: 1px solid var(--adminkit-line);
 }
 
-.adminkit-status-chip {
+/* A soft chip: a tint of the tone on the surface with the normal text colour, so the contrast does not
+   depend on the tone colour. The icon keeps the tone colour. */
+.mud-chip.mud-chip-filled.adminkit-status-chip {
+  --adminkit-chip-tone: var(--adminkit-icon);
+  border: 1px solid color-mix(in srgb, var(--adminkit-chip-tone) 30%, var(--adminkit-surface));
+  background: color-mix(in srgb, var(--adminkit-chip-tone) 14%, var(--adminkit-surface));
+  color: var(--adminkit-text);
   font-weight: 600;
+}
+
+.mud-chip.mud-chip-filled.adminkit-status-success {
+  --adminkit-chip-tone: var(--adminkit-success);
+}
+
+.mud-chip.mud-chip-filled.adminkit-status-warning {
+  --adminkit-chip-tone: var(--adminkit-warning);
+}
+
+.mud-chip.mud-chip-filled.adminkit-status-error {
+  --adminkit-chip-tone: var(--adminkit-danger);
+}
+
+.mud-chip.mud-chip-filled.adminkit-status-chip .mud-chip-icon {
+  color: var(--adminkit-chip-tone);
 }
 
 .adminkit-id {

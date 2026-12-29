@@ -59,4 +59,38 @@ public sealed class AdminStateViewTests : ShellTestContext
         with.Find(".adminkit-state-error button").Click();
         Assert.Equal(1, retries);
     }
+
+    [Fact]
+    public void Loading_is_a_skeleton_with_a_status_role_and_the_loading_name()
+    {
+        var view = Render<AdminStateView>(p => p.Add(x => x.State, AdminViewState.Loading));
+
+        var box = view.Find(".adminkit-state-loading");
+        Assert.Equal("status", box.GetAttribute("role"));
+        Assert.Equal("Loading", box.GetAttribute("aria-label"));
+        Assert.Equal(3, view.FindAll(".adminkit-skeleton").Count);
+        Assert.Empty(view.FindAll(".mud-progress-linear"));
+    }
+
+    [Fact]
+    public void Empty_shows_an_icon_and_a_slot_for_the_next_step()
+    {
+        var clicks = 0;
+        var view = Render<AdminStateView>(p => p
+            .Add(x => x.State, AdminViewState.Empty)
+            .Add(x => x.EmptyActionContent, b =>
+            {
+                b.OpenComponent<AdminButton>(0);
+                b.AddComponentParameter(1, nameof(AdminButton.OnClick), Microsoft.AspNetCore.Components.EventCallback.Factory.Create<Microsoft.AspNetCore.Components.Web.MouseEventArgs>(this, () => clicks++));
+                b.AddComponentParameter(2, nameof(AdminButton.ChildContent), (Microsoft.AspNetCore.Components.RenderFragment)(c => c.AddContent(0, "Add one")));
+                b.CloseComponent();
+            }));
+
+        Assert.Equal("true", view.Find(".adminkit-empty-icon").GetAttribute("aria-hidden"));
+        view.Find(".adminkit-state-empty button").Click();
+        Assert.Equal(1, clicks);
+
+        var custom = Render<AdminStateView>(p => p.Add(x => x.State, AdminViewState.Empty).Add(x => x.EmptyIcon, MudBlazor.Icons.Material.Filled.Star));
+        Assert.Contains(MudBlazor.Icons.Material.Filled.Star[8..24], custom.Find(".adminkit-empty-icon").InnerHtml, StringComparison.Ordinal);
+    }
 }

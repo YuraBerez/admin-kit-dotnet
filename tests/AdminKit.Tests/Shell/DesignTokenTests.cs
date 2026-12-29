@@ -138,4 +138,14 @@ public sealed class DesignTokenTests
         Assert.NotNull(dir);
         return Path.Combine(dir!, "src", "AdminKit", "wwwroot", "adminkit.css");
     }
+
+    [Fact]
+    public void The_disabled_button_has_a_plain_line_and_needs_no_important()
+    {
+        var css = Regex.Replace(File.ReadAllText(StylesheetPath()), @"/\*.*?\*/", string.Empty, RegexOptions.Singleline);
+
+        Assert.DoesNotContain("!important", css, StringComparison.Ordinal);
+        Assert.DoesNotMatch(@"\.adminkit-button:disabled[^{]*\{[^}]*dashed", css);
+        Assert.Matches(@"\.adminkit-button:disabled[^{]*\{[^}]*cursor:\s*not-allowed", css);
+    }
 }
