@@ -15,6 +15,7 @@ All notable changes are listed here. The format follows
 
 - `AdminKit.StoreBilling` requires `StoreBilling.Entitlements` 1.2.0 or later (the range is `[1.2.0, 2.0.0)`).
   A host on StoreBilling 1.1 must upgrade StoreBilling to 1.2.0 first.
+- One design token layer (ADR-0022): the `--adminkit-*` colour, radius, font size, shadow and focus ring tokens are generated from `AdminTheme` for the shell and the sign-in pages, light and dark; the stylesheet has no colour literals. Radii and font sizes move to a scale (a few differ by 1 to 2 px), and host CSS that overrides `--adminkit-*` values may need a more specific selector.
 
 ## [1.1.0] - 2026-12-23
 

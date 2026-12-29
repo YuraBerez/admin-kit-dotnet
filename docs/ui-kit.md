@@ -107,6 +107,10 @@ Rules:
 - `AdminDateField` shows the date as `yyyy-MM-dd` and uses the admin culture for month and day names.
   The entity form has its own time input (`InputType.Time`); a time field is not part of the kit yet.
 
+Colour, radius, font size, shadow and focus ring are `--adminkit-*` tokens generated from `AdminTheme`
+([ADR-0022](adr/0022-visual-language-tokens.md)); the stylesheet and the module pages read them and
+never write a colour literal.
+
 Layout tokens in `adminkit.css`: `--adminkit-space-1` to `--adminkit-space-6` (0.25 to 2 rem) and the
 classes `adminkit-stack` (column, 1 rem gap), `adminkit-row` (wrapping row, 0.5 rem gap),
 `adminkit-row-tight`, `adminkit-grid-2` (two columns, one under 600 px), `adminkit-list-row`,
