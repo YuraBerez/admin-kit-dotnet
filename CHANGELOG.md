@@ -19,6 +19,7 @@ All notable changes are listed here. The format follows
 - `AdminDataTable.Paged` (default `true`): `false` shows every row that the load callback gives, with
   no pager. `AdminFormActions.CancelDisabled` (default `false`) disables Cancel, for example while
   the form is busy.
+- `AdminKit.Challenges`, a new optional package (ADR-0023): a challenges builder with programs of days (lesson, micro action, cheer, optional art key) whose texts are kept for each locale, a draft and publish lifecycle with immutable snapshots, a program list and a basic editor, a published read model (`ChallengeDelivery`) for the host, and one `ChallengeTables` migration in each provider.
 
 ### Changed
 
@@ -55,18 +56,16 @@ All notable changes are listed here. The format follows
   `AdminDataTable`, they start their load after the first render, so the server-rendered HTML holds
   the page and the loading state and the rows appear on the first circuit render. Cancel stays
   disabled while a save or a delete runs.
-<<<<<<< HEAD
+
+### Docs
+
+- A new getting-started guide for 1.x (new host on SQLite or PostgreSQL), the upgrade guide [docs/upgrade-to-1.0.md](docs/upgrade-to-1.0.md) from 0.x, and a demo host: the sample host now seeds more data and a demo SuperAdmin in Development ([docs/demo.md](docs/demo.md)).
+
 - The Feature flags, Files and Store billing pages use the UI kit: lists are `AdminDataTable`s, the
   file delete asks in the `AdminConfirmDialog`, forms use `AdminFormSection` and `AdminFormActions`
   (the destructive confirm has the danger look), and the pages use no MudBlazor spacing classes or
   plain `MudButton`. The public API does not change. The Files list pages with Next and Previous
   instead of "Load more".
-=======
-
-### Docs
-
-- A new getting-started guide for 1.x (new host on SQLite or PostgreSQL), the upgrade guide [docs/upgrade-to-1.0.md](docs/upgrade-to-1.0.md) from 0.x, and a demo host: the sample host now seeds more data and a demo SuperAdmin in Development ([docs/demo.md](docs/demo.md)).
->>>>>>> origin/main
 
 ## [1.1.0] - 2026-12-23
 

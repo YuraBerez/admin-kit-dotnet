@@ -117,6 +117,8 @@ internal sealed class PostgreSqlDialect : AdminDbDialect
         builder.Entity<AdminQuizStep>().Property(s => s.Payload).HasColumnType("jsonb");
         builder.Entity<AdminQuizSnapshot>().Property(s => s.Content).HasColumnType("jsonb");
         builder.Entity<AdminQuizSession>().Property(s => s.Answers).HasColumnType("jsonb");
+        builder.Entity<AdminChallengeDay>().Property(d => d.Payload).HasColumnType("jsonb");
+        builder.Entity<AdminChallengeSnapshot>().Property(s => s.Content).HasColumnType("jsonb");
         builder.Entity<DataProtectionKey>().Property(k => k.Id).UseIdentityAlwaysColumn();
         builder.Entity<AdminAuditEntryRow>(audit =>
         {
