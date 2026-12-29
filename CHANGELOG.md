@@ -6,6 +6,16 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Catalog form: Paddle rows get the same courtesy checks as Stripe. An add needs a price ID (`pri_...`)
+  as the product ID and no offer ID.
+
+### Changed
+
+- `AdminKit.StoreBilling` requires `StoreBilling.Entitlements` 1.2.0 or later (the range is `[1.2.0, 2.0.0)`).
+  A host on StoreBilling 1.1 must upgrade StoreBilling to 1.2.0 first.
+
 ## [1.1.0] - 2026-12-23
 
 This release adds `AdminKit.Quiz`, a new optional package: an admin builds and publishes a quiz
