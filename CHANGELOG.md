@@ -24,6 +24,17 @@ AdminKit 2.0.0 collects these breaks ([admin-kit-dotnet#165](https://github.com/
 - `AddAdminFiles` is removed. Migration: use `AddFiles` (same signature and behavior).
 ### Added
 
+- New package `AdminKit.Mcp` (skeleton, ADR-0024): `AddMcp(o => ...)` adds the module `adminkit_mcp`
+  with the permissions `adminkit_mcp.use` and `adminkit_mcp.tokens.manage` (sensitive), both granted
+  to no built-in role, and `MapAdminKit` maps the stateless Streamable HTTP endpoint
+  `{prefix}/adminkit_mcp` (`POST` only) in the admin branch with its own bearer scheme `AdminKit.Mcp`.
+  `AdminMcpOptions` has the entity opt-ins (`Entity(key, e => e.AllowCreate().AllowUpdate()
+  .AllowActions(ids).RevealSensitive())`, `ExcludeEntity`), `FeatureFlags.AllowWrites`,
+  `MaxTokenLifetime`, `TokenIdleTimeout`, `RowBudgetPerHour` and `RateLimits`; the start fails for an
+  opt-in that the entity does not support. The endpoint is isolated from a host MCP server in the same
+  process, which must be stateless. The server has no tools yet and accepts no token yet. Dependency:
+  `ModelContextProtocol.AspNetCore` `[2.4.1, 3.0.0)` (ADR-0008 amendment). Guide:
+  [docs/mcp.md](docs/mcp.md). The release now publishes 14 packages.
 - Audit entries have a nullable column `via` (text, at most 20 characters) that names the channel
   that caused the entry. It is null for the admin UI (and for every existing row) and `mcp` for an
   entry that an MCP call causes. `AdminContext` reads it from the claim `adminkit:via` of the

@@ -8,6 +8,7 @@
   the breaking API cleanup, not in a 1.x minor release. 1.x stays at 1.2.1 (critical fixes only).
   The design below does not change. Only the compatibility wording changes. See
   [ADR-0025](0025-2.0-release-scope.md).
+- Amendment (2026-12-29, package skeleton): see "Amendment: package skeleton" at the end.
 
 ## Context
 
@@ -670,3 +671,39 @@ own endpoint instead:
 - Advisory: `https://github.com/modelcontextprotocol/csharp-sdk/security/advisories/GHSA-x863-g495-4cjc`.
 - MCP Streamable HTTP transport: `https://modelcontextprotocol.io/specification/2025-11-25/basic/transports`.
 - ADR-0004, ADR-0005, ADR-0006, ADR-0008, ADR-0011, ADR-0012, ADR-0014, ADR-0020.
+
+## Amendment: package skeleton (2026-12-29)
+
+The package skeleton (module, options, endpoint, isolation) changes these points of the design. The
+SDK facts are checked in the source at tags `v2.4.1` and `v2.5.0`.
+
+- **No `SessionMode` from AdminKit.** AdminKit calls `WithHttpTransport()` with no delegate. A
+  delegate is a `Configure`; it would silently replace a `Stateful` mode that the host set earlier,
+  and the start check would then pass. `Stateless` is the default of the SDK 2.x. The start check in
+  `MapAdminKit` stays: it refuses `Stateful` and `StatefulForInitializeClients`. This replaces the
+  first item of "Transport".
+- **`RequestHandlers` is reset by reflection.** `McpServerOptions.RequestHandlers` is experimental
+  (`MCPEXP002`). "No experimental member" and "set `RequestHandlers` = null" cannot both be true with
+  a normal assignment. The maintainer chose the reset by reflection, with no analyzer suppression.
+  `MapAdminKit` fails (fail closed) when the property is missing, has no public setter, or has a type
+  other than `IList<McpServerRequestHandler>`. It keeps the `PropertyInfo` for the requests.
+- **`RunSessionHandler`.** AdminKit reads it by reflection at the start and logs one warning when the
+  host sets it. It does not stop the start (host code is trusted). This replaces the "Limit" item of
+  "Isolation from a host MCP server": AdminKit can read it, but it cannot reset it for one endpoint.
+- **More values are reset.** The isolation also sets `ProtocolVersion`, `KnownClientInfo`,
+  `KnownClientCapabilities` and `Capabilities` to null. This is stricter than the accepted limitation
+  in "Consequences" and costs nothing.
+- **Admin request detection fails closed.** The branch marker of the `AdminKit.Mcp` scheme and the
+  AdminKit endpoint metadata each make a request an admin request. An endpoint with only one of
+  them, or with the branch marker of another scheme, throws, so the request never takes the host
+  path. An endpoint convention also checks on each request that the transport is still stateless and
+  has the AdminKit wrapper; else the endpoint answers `500`.
+- **Host settings that apply before the reset.** The SDK handler reads the host
+  `IOptions<McpServerOptions>` before `ConfigureSessionOptions`: `ProtocolVersion` for the version
+  check of the request, and `RequestHandlers` and `ToolCollection` for the `Mcp-Name` and
+  `Mcp-Param-*` header checks (the `x-mcp-header` parameters of a host tool). They only accept or
+  refuse the request; no host code of a tool, handler or filter runs on the AdminKit endpoint. A test
+  pins the `ProtocolVersion` case, and `docs/mcp.md` documents both.
+- **Pins.** A test lists every public member of `McpServerOptions` and of
+  `HttpServerTransportOptions`, each with its disposition (reset, checked, warned, or ignored with
+  the reason). It runs on both SDK legs of CI.

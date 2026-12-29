@@ -30,7 +30,7 @@ public sealed class PackagedHost : IAsyncLifetime
     // cache, and the host must get the packages of this build.
     private static readonly string TestVersion = "99.0.0-packagetest." + DateTime.UtcNow.ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture);
 
-    private static readonly string[] Projects = ["AdminKit.Abstractions", "AdminKit", "AdminKit.PostgreSql", "AdminKit.SqlServer", "AdminKit.Sqlite", "AdminKit.Files", "AdminKit.Files.AzureBlob", "AdminKit.Files.S3", "AdminKit.FeatureFlags", "AdminKit.StoreBilling", "AdminKit.Quiz", "AdminKit.Identity", "AdminKit.Challenges"];
+    private static readonly string[] Projects = ["AdminKit.Abstractions", "AdminKit", "AdminKit.PostgreSql", "AdminKit.SqlServer", "AdminKit.Sqlite", "AdminKit.Files", "AdminKit.Files.AzureBlob", "AdminKit.Files.S3", "AdminKit.FeatureFlags", "AdminKit.StoreBilling", "AdminKit.Quiz", "AdminKit.Identity", "AdminKit.Challenges", "AdminKit.Mcp"];
 
     private string Feed => Path.Combine(_work, "feed");
 

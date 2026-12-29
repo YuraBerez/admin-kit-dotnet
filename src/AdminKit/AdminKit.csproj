@@ -56,7 +56,9 @@
     <InternalsVisibleTo Include="AdminKit.StoreBilling.Tests" />
     <!-- ADR-0023: the challenges package uses the tables and the unit of work of the core. -->
     <InternalsVisibleTo Include="AdminKit.Challenges" />
+    <!-- ADR-0024: the MCP package uses the branch endpoint seam, the entity catalog and the module catalog of the core. -->
     <InternalsVisibleTo Include="AdminKit.Mcp" />
+    <InternalsVisibleTo Include="AdminKit.Mcp.Tests" />
     <InternalsVisibleTo Include="AdminKit.Challenges.Tests" />
     <InternalsVisibleTo Include="AdminKit.SqlServer.IntegrationTests" />
     <InternalsVisibleTo Include="AdminKit.Sqlite.IntegrationTests" />

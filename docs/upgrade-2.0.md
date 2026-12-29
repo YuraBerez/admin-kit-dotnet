@@ -94,7 +94,9 @@ services ([ADR-0024](adr/0024-mcp-server-package.md)). It is optional.
 - What you must do: to be filled in. A host that does not add the package applies the new
   migrations only.
 - What the migrations add: to be filled in.
-- How to turn it on: to be filled in.
+- How to turn it on: add the package and call `AddMcp(...)` on the AdminKit builder; `MapAdminKit`
+  maps the endpoint. A host MCP server in the same process must be stateless. See
+  [mcp.md](mcp.md).
 
 ## Migrations
 

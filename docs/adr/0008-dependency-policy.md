@@ -144,3 +144,15 @@ they come through the EF Core providers and follow their ranges. Dependabot igno
 package, so the weekly group cannot raise a floor. CI restores the lowest and the newest
 supported MudBlazor and runs the tests on both. The floor moves by hand, with the steps in
 ADR-0020.
+
+## Amendment (2026-12-29, MCP SDK)
+
+[ADR-0024](0024-mcp-server-package.md): `AdminKit.Mcp` references `ModelContextProtocol.AspNetCore`
+with the range `[2.4.1, 3.0.0)`. It brings `ModelContextProtocol`, `ModelContextProtocol.Core` and
+`Microsoft.Extensions.AI.Abstractions`. Checks: the licence is Apache-2.0 (SDK) and MIT
+(`Microsoft.Extensions.*`); no native code; maintained. The floor 2.4.1 is the newest release whose
+`net10.0` dependencies are on major 10, and it is above the patched 2.3.1 of GHSA-x863-g495-4cjc. The
+range is not capped at a minor (reason in ADR-0024, "Dependency"). Dependabot ignores
+`ModelContextProtocol*`. CI restores and tests 2.4.1 and the newest 2.x with warnings as errors
+(NU1605, NU1608), and a pack guard checks the range in the package. No other package of AdminKit
+references the SDK.

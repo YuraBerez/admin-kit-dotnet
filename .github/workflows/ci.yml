@@ -53,6 +53,24 @@ jobs:
             fi
           done
 
+      # AdminKit.Mcp must bound the MCP SDK by its major version, not cap it at a minor (ADR-0024,
+      # "Dependency"). The dependency must be exactly [2.4.1, 3.0.0): change the floor here, in
+      # src/AdminKit.Mcp/AdminKit.Mcp.csproj and in the mcp-sdk-range job together.
+      - name: Pack guard (MCP SDK range)
+        run: |
+          shopt -s nullglob
+          packages=(artifacts/AdminKit.Mcp.[0-9]*.nupkg)
+          if [ ${#packages[@]} -ne 1 ]; then
+            echo "::error::Expected one AdminKit.Mcp package in artifacts/, found ${#packages[@]}"
+            exit 1
+          fi
+          dependency=$(unzip -p "${packages[0]}" '*.nuspec' | grep -o '<dependency id="ModelContextProtocol.AspNetCore"[^>]*>' || true)
+          echo "${packages[0]}: ${dependency:-no ModelContextProtocol.AspNetCore dependency}"
+          if ! printf '%s\n' "$dependency" | grep -Fq '<dependency id="ModelContextProtocol.AspNetCore" version="[2.4.1, 3.0.0)"'; then
+            echo "::error::ModelContextProtocol.AspNetCore is not [2.4.1, 3.0.0) in ${packages[0]}"
+            exit 1
+          fi
+
   test:
     name: test
     runs-on: ubuntu-latest
@@ -144,6 +162,66 @@ jobs:
             lowest=$(printf '%s\n%s\n' "$floor" "$resolved" | sort -V | head -1)
             if [ "${resolved%%.*}" != "9" ] || [ "$lowest" != "$floor" ]; then
               echo "::error::Resolved $resolved, expected a 9.x at or above the floor $floor"
+              exit 1
+            fi
+          fi
+
+  mcp-sdk-range:
+    name: test (MCP SDK ${{ matrix.label }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The lowest supported SDK (the floor in src/AdminKit.Mcp/AdminKit.Mcp.csproj) and the newest 2.x.
+          # Change the floor and this leg together (ADR-0008, ADR-0024).
+          # requested: the lower bound that the restore records for AdminKit.Mcp (2.* is recorded as 2.0.0).
+          # exact: the resolved version must be the floor; otherwise it must be a 2.x at or above the floor.
+          - label: lowest
+            version: "2.4.1"
+            requested: "2.4.1"
+            exact: "true"
+          - label: latest 2.x
+            version: "2.*"
+            requested: "2.0.0"
+            exact: "false"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      # Warnings are errors (also NU1605 and NU1608 of the restore, and the MCPEXP/MCP9 diagnostics of
+      # the SDK). The tests use SQLite files, so the leg needs no Docker.
+      - name: MCP tests
+        run: |
+          dotnet restore tests/AdminKit.Mcp.Tests -p:McpSdkVersion="${{ matrix.version }}" -p:TreatWarningsAsErrors=true
+          dotnet test tests/AdminKit.Mcp.Tests --no-restore -c Release -p:McpSdkVersion="${{ matrix.version }}" -p:TreatWarningsAsErrors=true
+      # The leg must test the version it names. A broken property would make the 2.* leg resolve to the
+      # floor (requested 2.4.1 instead of 2.0.0) and still pass, so the job checks the restore record.
+      - name: Assert the resolved MCP SDK version
+        run: |
+          assets=tests/AdminKit.Mcp.Tests/obj/project.assets.json
+          floor="2.4.1"
+          requested=$(jq -r '[.targets[][] | .dependencies["ModelContextProtocol.AspNetCore"]? // empty] | unique | join(",")' "$assets")
+          resolved=$(jq -r '[.libraries | keys[] | select(startswith("ModelContextProtocol.AspNetCore/")) | split("/")[1]] | unique | join(",")' "$assets")
+          echo "requested=$requested resolved=$resolved (leg: ${{ matrix.label }})"
+          if [ "$requested" != "${{ matrix.requested }}" ]; then
+            echo "::error::The leg requested ModelContextProtocol.AspNetCore $requested, expected ${{ matrix.requested }}"
+            exit 1
+          fi
+          case "$resolved" in
+            ""|*,*)
+              echo "::error::Expected one resolved ModelContextProtocol.AspNetCore version, found '$resolved'"
+              exit 1 ;;
+          esac
+          if [ "${{ matrix.exact }}" = "true" ]; then
+            [ "$resolved" = "$floor" ] || { echo "::error::Resolved $resolved, expected the floor $floor"; exit 1; }
+          else
+            lowest=$(printf '%s\n%s\n' "$floor" "$resolved" | sort -V | head -1)
+            if [ "${resolved%%.*}" != "2" ] || [ "$lowest" != "$floor" ]; then
+              echo "::error::Resolved $resolved, expected a 2.x at or above the floor $floor"
               exit 1
             fi
           fi
