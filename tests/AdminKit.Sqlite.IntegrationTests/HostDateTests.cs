@@ -1,5 +1,6 @@
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 namespace AdminKit.Sqlite.IntegrationTests;
 
@@ -92,6 +93,47 @@ public sealed class HostDateTests : IDisposable
         Assert.Null(rows[3].SeenAt);
     }
 
+    [Fact]
+    public async Task Explicit_HasConversion_keeps_its_own_converter_next_to_the_convention()
+    {
+        var at = new DateTimeOffset(2026, 3, 1, 10, 0, 0, TimeSpan.FromHours(2));
+        var converter = new DateTimeOffsetToBinaryConverter();
+        long expected = converter.ConvertToProviderExpression.Compile()(at);
+
+        await using (var context = new ExplicitConverterContext(ConnectionString))
+        {
+            await context.Database.EnsureCreatedAsync();
+            context.Members.Add(new Member { Id = 1, SeenAt = at });
+            await context.SaveChangesAsync();
+        }
+
+        Assert.Equal(expected.ToString(System.Globalization.CultureInfo.InvariantCulture), await ScalarAsync("SELECT \"SeenAt\" FROM \"Members\" WHERE \"Id\" = 1"));
+
+        await using var read = new ExplicitConverterContext(ConnectionString);
+        Assert.Equal(at, (await read.Members.SingleAsync()).SeenAt);
+    }
+
+    [Fact]
+    public async Task Owned_DateTimeOffset_gets_the_convention()
+    {
+        var at = new DateTimeOffset(2026, 2, 1, 9, 30, 0, TimeSpan.FromHours(1));
+        await using (var context = new OwnedContext(ConnectionString))
+        {
+            await context.Database.EnsureCreatedAsync();
+            context.Accounts.AddRange(
+                new Account { Id = 1, LastVisit = new Visit { At = at } },
+                new Account { Id = 2, LastVisit = new Visit { At = at.AddDays(-30) } });
+            await context.SaveChangesAsync();
+        }
+
+        Assert.Equal("integer", await ScalarAsync("SELECT typeof(\"LastVisit_At\") FROM \"Accounts\" WHERE \"Id\" = 1"));
+
+        await using var read = new OwnedContext(ConnectionString);
+        var accounts = await read.Accounts.OrderBy(a => a.Id).ToListAsync();
+        Assert.Equal(at, accounts[0].LastVisit!.At);
+        Assert.Equal([2, 1], await read.Accounts.OrderBy(a => a.LastVisit!.At).Select(a => a.Id).ToListAsync());
+    }
+
     public void Dispose()
     {
         SqliteConnection.ClearAllPools();
@@ -139,4 +181,35 @@ public sealed class HostDateTests : IDisposable
     }
 
     private sealed class PlainContext(string connectionString) : HostContext(connectionString);
+
+    private sealed class ExplicitConverterContext(string connectionString) : HostContext(connectionString)
+    {
+        protected override void ConfigureConventions(ModelConfigurationBuilder builder) => builder.UseAdminKitSqliteDateTimes();
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder) =>
+            modelBuilder.Entity<Member>().Property(m => m.SeenAt).HasConversion(new DateTimeOffsetToBinaryConverter());
+    }
+
+    private sealed class Account
+    {
+        public int Id { get; set; }
+
+        public Visit? LastVisit { get; set; }
+    }
+
+    private sealed class Visit
+    {
+        public DateTimeOffset At { get; set; }
+    }
+
+    private sealed class OwnedContext(string connectionString) : DbContext
+    {
+        public DbSet<Account> Accounts => Set<Account>();
+
+        protected override void OnConfiguring(DbContextOptionsBuilder options) => options.UseSqlite(connectionString);
+
+        protected override void ConfigureConventions(ModelConfigurationBuilder builder) => builder.UseAdminKitSqliteDateTimes();
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder) => modelBuilder.Entity<Account>().OwnsOne(a => a.LastVisit);
+    }
 }
