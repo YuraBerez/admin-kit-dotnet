@@ -9,7 +9,7 @@ namespace AdminKit.IntegrationTests.SignIn;
 /// <summary>
 /// The shared UI (buttons, state views, confirm dialog, toasts, error view) in a real browser, in light
 /// and dark mode at 360 and 1280 pixels: each button label has 4.5:1 contrast at rest and on hover (the
-/// danger fill included), a disabled button has a dashed border and the not-allowed cursor, the confirm
+/// danger fill included), a disabled button has a plain solid border and the not-allowed cursor, the confirm
 /// dialog and the toasts show, the error view shows a reference and no exception text and its retry
 /// brings the page back, and there is no horizontal overflow.
 /// </summary>
@@ -109,9 +109,9 @@ public sealed class ShellFoundationStyleTests(PostgresFixture postgres) : IClass
             var rest = await page.EvaluateAsync<Probe>(Contrast, $"[data-probe=b{i}]");
             if (disabled)
             {
-                if (rest.BorderStyle != "dashed")
+                if (rest.BorderStyle != "solid")
                 {
-                    problems.Add($"{name}: disabled border is {rest.BorderStyle}, not dashed");
+                    problems.Add($"{name}: disabled border is {rest.BorderStyle}, not solid");
                 }
 
                 if (rest.Cursor != "not-allowed")

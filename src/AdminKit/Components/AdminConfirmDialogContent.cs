@@ -25,7 +25,8 @@ internal sealed class AdminConfirmDialogContent : ComponentBase
     protected override void BuildRenderTree(RenderTreeBuilder builder)
     {
         builder.OpenComponent<MudDialog>(0);
-        builder.AddComponentParameter(1, nameof(MudDialog.DialogContent), (RenderFragment)(b =>
+        builder.AddComponentParameter(1, nameof(MudDialog.Class), "adminkit-confirm");
+        builder.AddComponentParameter(3, nameof(MudDialog.DialogContent), (RenderFragment)(b =>
         {
             b.OpenComponent<MudText>(0);
             b.AddComponentParameter(1, nameof(MudText.Class), "adminkit-confirm-message");
