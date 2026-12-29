@@ -65,10 +65,34 @@ internal sealed partial class AdminMcpSessionIsolation(AdminMcpTools tools, ILog
         }
 
         _requestHandlers = RequestHandlersProperty(typeof(McpServerOptions));
+        CheckSdkMembers(typeof(McpServerOptions), AdminMcpSdkMembers.ServerOptions);
+        CheckSdkMembers(typeof(HttpServerTransportOptions), AdminMcpSdkMembers.TransportOptions);
 
         if (RunSessionHandlerOf(transport) is not null)
         {
             LogRunSessionHandler(logger);
+        }
+    }
+
+    /// <summary>
+    /// Compares the public members of an SDK option type with the members that this AdminKit knows. An unknown
+    /// member that can carry host code stops the start (the isolation cannot reset what it does not know); an
+    /// unknown plain value member gives one warning.
+    /// </summary>
+    internal void CheckSdkMembers(Type optionsType, IReadOnlySet<string> known)
+    {
+        var (code, plain) = AdminMcpSdkMembers.Unknown(optionsType, known);
+        var version = AdminMcpSdkMembers.SdkVersion(optionsType);
+        if (code.Count > 0)
+        {
+            throw new InvalidOperationException(
+                $"AdminKit MCP: the MCP SDK {version} has the option {string.Join(", ", code.Select(m => $"{optionsType.Name}.{m}"))}, which can run host code. "
+                + "AdminKit.Mcp doesn't know this SDK option, so it cannot isolate its endpoint from a host MCP server. Upgrade AdminKit.Mcp, or use an SDK version that it supports.");
+        }
+
+        foreach (var member in plain)
+        {
+            LogUnknownPlainMember(logger, $"{optionsType.Name}.{member}", version);
         }
     }
 
@@ -204,6 +228,12 @@ internal sealed partial class AdminMcpSessionIsolation(AdminMcpTools tools, ILog
         Level = LogLevel.Error,
         Message = "The MCP transport options changed after the start: they are not stateless, or ConfigureSessionOptions is not the AdminKit wrapper. The AdminKit MCP endpoint refuses the request.")]
     private static partial void LogTransportChanged(ILogger logger);
+
+    [LoggerMessage(
+        EventId = 3,
+        Level = LogLevel.Warning,
+        Message = "AdminKit.Mcp doesn't know the MCP SDK option {Member} (SDK {Version}). It is a plain value, so AdminKit does not reset it on its endpoint. Upgrade AdminKit.Mcp to a version that knows this SDK.")]
+    private static partial void LogUnknownPlainMember(ILogger logger, string member, string version);
 }
 
 /// <summary>

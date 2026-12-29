@@ -704,6 +704,14 @@ SDK facts are checked in the source at tags `v2.4.1` and `v2.5.0`.
   `Mcp-Param-*` header checks (the `x-mcp-header` parameters of a host tool). They only accept or
   refuse the request; no host code of a tool, handler or filter runs on the AdminKit endpoint. A test
   pins the `ProtocolVersion` case, and `docs/mcp.md` documents both.
+- **Unknown SDK members at run time.** The pin test protects only the next AdminKit release, not a
+  host that runs a newer 2.x. So the known members of `McpServerOptions` and
+  `HttpServerTransportOptions` are in the package, and `MapAdminKit` compares them with the members
+  of the running SDK. An unknown member whose type can carry host code (a delegate or an event, an
+  interface or an abstract type, a container type such as `Handlers` or `Filters`, or a collection
+  or dictionary of these) stops the start with a message that names the member and the SDK version.
+  An unknown plain value member (a primitive, a string, a `TimeSpan`, an enum, a `Version`, or a
+  sealed record, a nullable or a collection of these) gives one warning.
 - **Pins.** A test lists every public member of `McpServerOptions` and of
   `HttpServerTransportOptions`, each with its disposition (reset, checked, warned, or ignored with
   the reason). It runs on both SDK legs of CI.

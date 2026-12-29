@@ -126,6 +126,19 @@ The SDK handler reads some host values from `IOptions<McpServerOptions>` before
 These checks only accept or refuse the request. No host tool, handler or filter runs on the
 AdminKit endpoint. Do not give a host tool the name of an AdminKit tool.
 
+### A newer SDK than AdminKit knows
+
+The SDK range is `[2.4.1, 3.0.0)`, so a host can run a 2.x that is newer than this AdminKit. At map
+time `MapAdminKit` compares the public members of `McpServerOptions` and
+`HttpServerTransportOptions` with the members that this AdminKit knows:
+
+- An unknown member whose type can carry host code (a delegate or an event, an interface or an
+  abstract type, a container type such as `Handlers` or `Filters`, or a collection or dictionary of
+  these) stops the start. The message names the member and the SDK version: AdminKit.Mcp does not
+  know this SDK option, so upgrade AdminKit.Mcp.
+- An unknown plain value member (a primitive, a string, a `TimeSpan`, an enum, a `Version`, a
+  nullable or a collection of these, or a sealed record of these) gives one warning at the start.
+
 ## SDK versions
 
 `AdminKit.Mcp` references `ModelContextProtocol.AspNetCore` with the range `[2.4.1, 3.0.0)`. NuGet

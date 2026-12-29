@@ -56,12 +56,69 @@ public sealed class IsolationTests
     };
 
     [Fact]
-    public void Pin_every_public_member_of_McpServerOptions() =>
+    public void Pin_every_public_member_of_McpServerOptions()
+    {
         Assert.Equal(ServerOptionsMembers.Keys.Order(StringComparer.Ordinal), PublicMembers(typeof(McpServerOptions)));
+        Assert.Equal(ServerOptionsMembers.Keys.Order(StringComparer.Ordinal), AdminMcpSdkMembers.ServerOptions.Order(StringComparer.Ordinal));
+    }
 
     [Fact]
-    public void Pin_every_public_member_of_HttpServerTransportOptions() =>
+    public void Pin_every_public_member_of_HttpServerTransportOptions()
+    {
         Assert.Equal(TransportMembers.Keys.Order(StringComparer.Ordinal), PublicMembers(typeof(HttpServerTransportOptions)));
+        Assert.Equal(TransportMembers.Keys.Order(StringComparer.Ordinal), AdminMcpSdkMembers.TransportOptions.Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void The_running_SDK_has_no_unknown_member()
+    {
+        Assert.Equal((0, 0), Count(AdminMcpSdkMembers.Unknown(typeof(McpServerOptions), AdminMcpSdkMembers.ServerOptions)));
+        Assert.Equal((0, 0), Count(AdminMcpSdkMembers.Unknown(typeof(HttpServerTransportOptions), AdminMcpSdkMembers.TransportOptions)));
+    }
+
+    [Fact]
+    public void An_unknown_member_that_can_carry_host_code_stops_the_start_with_the_member_and_the_SDK_version()
+    {
+        var logs = new ListLogger();
+        using var factory = LoggerFactory.Create(b => b.AddProvider(logs));
+        var isolation = new AdminMcpSessionIsolation(Tools(), factory.CreateLogger<AdminMcpSessionIsolation>());
+
+        var error = Assert.Throws<InvalidOperationException>(() => isolation.CheckSdkMembers(typeof(NewHookOptions), Known));
+
+        Assert.Contains("NewHookOptions.OnRequest", error.Message, StringComparison.Ordinal);
+        Assert.Contains("AdminKit.Mcp doesn't know this SDK option", error.Message, StringComparison.Ordinal);
+        Assert.Contains("Upgrade AdminKit.Mcp", error.Message, StringComparison.Ordinal);
+        Assert.Contains(AdminMcpSdkMembers.SdkVersion(typeof(NewHookOptions)), error.Message, StringComparison.Ordinal);
+        Assert.Empty(logs.Entries);
+    }
+
+    [Fact]
+    public void An_unknown_plain_value_member_gives_one_warning_only()
+    {
+        var logs = new ListLogger();
+        using var factory = LoggerFactory.Create(b => b.AddProvider(logs));
+        var isolation = new AdminMcpSessionIsolation(Tools(), factory.CreateLogger<AdminMcpSessionIsolation>());
+
+        isolation.CheckSdkMembers(typeof(NewValueOptions), Known);
+
+        var entry = Assert.Single(logs.Entries);
+        Assert.Equal(LogLevel.Warning, entry.Level);
+        Assert.Contains("NewValueOptions.MaxThings", entry.Message, StringComparison.Ordinal);
+        Assert.Contains("Upgrade AdminKit.Mcp", entry.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Each_kind_of_unknown_member_is_classified()
+    {
+        var (code, plain) = AdminMcpSdkMembers.Unknown(typeof(EveryKind), Known);
+
+        Assert.Equal(["Container", "Event", "Field", "Handler", "Handlers", "Hooks", "Primitive", "Service", "Tools"], code.Order(StringComparer.Ordinal));
+        Assert.Equal(["Count", "Limits", "Mode", "Name", "Names", "Record", "Timeout", "Version"], plain.Order(StringComparer.Ordinal));
+    }
+
+    private static readonly IReadOnlySet<string> Known = new HashSet<string>(StringComparer.Ordinal) { "Existing" };
+
+    private static (int, int) Count((IReadOnlyList<string> Code, IReadOnlyList<string> Plain) unknown) => (unknown.Code.Count, unknown.Plain.Count);
 
     [Fact]
     public async Task A_request_on_another_endpoint_calls_the_host_delegate_once_and_changes_nothing()
@@ -403,6 +460,70 @@ public sealed class IsolationTests
         RequestHandlers.SetValue(options, Activator.CreateInstance(typeof(List<>).MakeGenericType(element)));
         return options;
     }
+
+    private sealed class NewHookOptions
+    {
+        public Func<HttpContext, Task>? Existing { get; set; }
+
+        public Func<HttpContext, Task>? OnRequest { get; set; }
+    }
+
+    private sealed class NewValueOptions
+    {
+        public Func<HttpContext, Task>? Existing { get; set; }
+
+        public int MaxThings { get; set; }
+    }
+
+    private sealed class EveryKind
+    {
+        public event EventHandler? Event
+        {
+            add => Field += () => value?.Invoke(this, EventArgs.Empty);
+            remove { }
+        }
+
+        public Action? Field = () => { };
+
+        public Func<Task>? Handler { get; set; }
+
+        public McpServerHandlers? Handlers { get; set; }
+
+        public IList<Func<Task>>? Hooks { get; set; }
+
+        public IMcpServerPrimitive? Primitive { get; set; }
+
+        public IServiceProvider? Service { get; set; }
+
+        public McpServerPrimitiveCollection<McpServerTool>? Tools { get; set; }
+
+        public Holder? Container { get; set; }
+
+        public int Count { get; set; }
+
+        public HttpServerSessionMode Mode { get; set; }
+
+        public string? Name { get; set; }
+
+        public IReadOnlyList<string>? Names { get; set; }
+
+        public TimeSpan? Timeout { get; set; }
+
+        public Version? Version { get; set; }
+
+        public Release? Record { get; set; }
+
+        public Bounds Limits { get; set; }
+    }
+
+    private sealed class Holder
+    {
+        public Func<Task>? Run { get; set; }
+    }
+
+    private readonly record struct Bounds(int Min, int Max);
+
+    private sealed record Release(string Name, Version Number);
 
     private sealed class NoProperty;
 
