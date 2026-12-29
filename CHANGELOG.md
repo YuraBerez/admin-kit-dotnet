@@ -15,6 +15,35 @@ All notable changes are listed here. The format follows
   shows a "via MCP" badge on the row and in the detail, and has a `via` filter (`?via=mcp`). Each
   provider package has one migration, `AuditVia`, that adds the nullable column (additive, ADR-0020; no
   data change and the append-only guard triggers are untouched).
+- The provider packages ship a new migration `McpTokens`. It only adds the table `admin.mcp_tokens`
+  (`admin_mcp_tokens` on SQLite) for the bearer tokens of a later MCP package (ADR-0024). No code
+  reads or writes it yet. A host that grants the rights of the runtime role by hand grants
+  `SELECT`, `INSERT`, `UPDATE` and `DELETE` on the new table; `migrate --grant-to` does it.
+- Internal seams for the later `AdminKit.Mcp` package (ADR-0024), with no effect on a host that
+  does not add that package: a branch endpoint with its own bearer scheme inside the admin branch,
+  a section slot on the sessions pages, a read of an entity row that masks every sensitive member,
+  and the module ID `adminkit_mcp` for that package (inside the reserved prefix; the list of
+  reserved IDs does not grow). No public API changes.
+
+### Changed
+
+- With such a branch endpoint (only then): a host without an authentication scheme of its own gets
+  `DefaultChallengeScheme = AdminKit` and no default authenticate scheme, so the admin login stays
+  its challenge and the admin cookie is never authenticated before the admin branch. The start
+  fails when the host sets `DefaultScheme` or `DefaultAuthenticateScheme` to `AdminKit`, or when an
+  admin route can match a path below the endpoint (for example a host static file under
+  `wwwroot/adminkit_mcp/`). A host `IClaimsTransformation` that returns a new principal is refused
+  on the endpoint (`401`, fail closed); the admin pages do not change. A default policy scheme that
+  forwards to `AdminKit` is not detected; do not use one.
+- Documentation: the next release is 2.0.0. It contains the `AdminKit.Mcp` package and the breaking API
+  cleanup. 1.x stays at 1.2.1 and gets critical fixes only ([ADR-0025](docs/adr/0025-2.0-release-scope.md),
+  [upgrade guide](docs/upgrade-2.0.md)).
+
+## [1.2.1] - 2026-12-29
+
+This patch release fixes two bugs. Editing a row of an entity with a SQL Server `rowversion` token no longer
+gives a false conflict, and `AdminTextField` no longer blocks typing when `MaxLength` is not set. It adds no
+public API.
 
 ### Fixed
 
@@ -1152,7 +1181,8 @@ for ASP.NET Core Identity. Getting started: [docs/getting-started.md](docs/getti
   navigations (GET or HEAD, `navigate`, `document`). So a same-site page on another origin, which
   gets the `SameSite=Strict` cookie, cannot use an admin session in the background.
 
-[Unreleased]: https://github.com/YuraBerez/admin-kit-dotnet/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/YuraBerez/admin-kit-dotnet/compare/v1.2.1...HEAD
+[1.2.1]: https://github.com/YuraBerez/admin-kit-dotnet/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/YuraBerez/admin-kit-dotnet/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/YuraBerez/admin-kit-dotnet/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/YuraBerez/admin-kit-dotnet/compare/v0.6.0...v1.0.0

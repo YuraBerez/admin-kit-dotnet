@@ -1,6 +1,8 @@
 using AdminKit.Accounts;
 using AdminKit.Shell;
 using AdminKit.Tests.Shell;
+using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Rendering;
 using Microsoft.Extensions.DependencyInjection;
 using MudBlazor;
 
@@ -13,9 +15,13 @@ public sealed class AdminSessionPagesTests : ShellTestContext
     private readonly Guid _current = Guid.NewGuid();
     private readonly Guid _other = Guid.NewGuid();
 
+    // The registered sections; the provider is locked after the first render, so a test fills the list.
+    private readonly List<AdminSessionsSection> _sections = [];
+
     public AdminSessionPagesTests()
     {
         Services.AddSingleton<IAdminSessionService>(_sessions);
+        Services.AddSingleton<IEnumerable<AdminSessionsSection>>(_ => _sections);
         var now = Time.GetUtcNow();
         _sessions.Sessions.Add(new AdminSessionSummary(_current, "Chrome on macOS", "203.0.113.0", now, now, IsCurrent: true));
         _sessions.Sessions.Add(new AdminSessionSummary(_other, "Firefox on Windows", null, now, now, IsCurrent: false));
@@ -111,5 +117,84 @@ public sealed class AdminSessionPagesTests : ShellTestContext
 
         page.WaitForAssertion(() => Assert.Single(page.FindAll(".adminkit-state-empty")));
         Assert.True(page.Find("[data-session-button=end-all]").HasAttribute("disabled"));
+    }
+
+    [Fact]
+    public void Without_a_section_the_pages_render_only_the_session_table()
+    {
+        var own = Render<SessionsPage>();
+        var other = Render<AdminSessionsPage>(p => p.Add(c => c.Id, Guid.NewGuid()));
+
+        own.WaitForElements("tbody tr");
+        Assert.Empty(own.FindAll("[data-test-section]"));
+        Assert.Empty(other.FindAll("[data-test-section]"));
+    }
+
+    [Fact]
+    public void The_registered_sections_render_after_the_table_in_order_with_the_admin_ID()
+    {
+        _sections.Add(new AdminSessionsSection(typeof(SecondSection), 2));
+        _sections.Add(new AdminSessionsSection(typeof(FirstSection), 1));
+        var admin = Guid.NewGuid();
+
+        var own = Render<SessionsPage>();
+        var other = Render<AdminSessionsPage>(p => p.Add(c => c.Id, admin));
+
+        own.WaitForElements("tbody tr");
+        Assert.Equal(["first:none", "second:none"], own.FindAll("[data-test-section]").Select(e => e.TextContent));
+        Assert.Equal([$"first:{admin}", $"second:{admin}"], other.FindAll("[data-test-section]").Select(e => e.TextContent));
+        Assert.True(own.Markup.IndexOf("data-test-section", StringComparison.Ordinal) > own.Markup.IndexOf("<table", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(typeof(string))]
+    [InlineData(typeof(NoAdminIdSection))]
+    [InlineData(typeof(WrongTypeSection))]
+    [InlineData(typeof(NotAParameterSection))]
+    public void A_section_without_a_component_and_its_AdminId_parameter_fails_the_start(Type component)
+    {
+        var error = Assert.Single(AdminSessionsSection.Validate([new AdminSessionsSection(component, 0)]));
+
+        Assert.Contains("[Parameter] public Guid? AdminId", error, StringComparison.Ordinal);
+        Assert.Empty(AdminSessionsSection.Validate([new AdminSessionsSection(typeof(FirstSection), 0)]));
+    }
+
+    public abstract class TestSection : ComponentBase
+    {
+        [Parameter]
+        public Guid? AdminId { get; set; }
+
+        protected abstract string Name { get; }
+
+        protected override void BuildRenderTree(RenderTreeBuilder builder)
+        {
+            builder.OpenElement(0, "p");
+            builder.AddAttribute(1, "data-test-section", Name);
+            builder.AddContent(2, $"{Name}:{AdminId?.ToString() ?? "none"}");
+            builder.CloseElement();
+        }
+    }
+
+    public sealed class FirstSection : TestSection
+    {
+        protected override string Name => "first";
+    }
+
+    public sealed class SecondSection : TestSection
+    {
+        protected override string Name => "second";
+    }
+
+    public sealed class NoAdminIdSection : ComponentBase;
+
+    public sealed class WrongTypeSection : ComponentBase
+    {
+        [Parameter]
+        public Guid AdminId { get; set; }
+    }
+
+    public sealed class NotAParameterSection : ComponentBase
+    {
+        public Guid? AdminId { get; set; }
     }
 }

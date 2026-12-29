@@ -1,7 +1,10 @@
+using AdminKit.Accounts;
 using AdminKit.Audit;
 using AdminKit.Authorization;
 using AdminKit.Data;
 using AdminKit.Modules;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -18,6 +21,10 @@ internal sealed partial class AdminKitStartupService(
     AdminKitMigrator migrator,
     AdminCodeRoleSync codeRoles,
     IAdminAuditStartCheck auditCheck,
+    IEnumerable<AdminBranchEndpoint> branchEndpoints,
+    IEnumerable<AdminSessionsSection> sessionsSections,
+    IOptions<AuthenticationOptions> authentication,
+    IOptions<AuthorizationOptions> authorization,
     IServiceProvider services,
     ILogger<AdminKitStartupService> logger) : IHostedLifecycleService
 {
@@ -30,6 +37,15 @@ internal sealed partial class AdminKitStartupService(
         }
 
         var value = options.Value;
+
+        // The seams of the friend assemblies (ADR-0024). Without a registration nothing is checked.
+        var seamErrors = AdminBranchEndpoint.Validate([.. branchEndpoints], authentication.Value, authorization.Value)
+            .Concat(AdminSessionsSection.Validate(sessionsSections))
+            .ToList();
+        if (seamErrors.Count > 0)
+        {
+            throw new OptionsValidationException(Options.DefaultName, typeof(AdminKitOptions), seamErrors);
+        }
 
         // V19: a module must not replace the services that make every admin check.
         var replaced = await AdminSecurityServicesCheck.CheckAsync(services).ConfigureAwait(false);

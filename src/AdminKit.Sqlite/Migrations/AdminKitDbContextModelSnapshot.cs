@@ -587,6 +587,85 @@ namespace AdminKit.Data.Migrations
                     b.ToTable("admin_admin_invitations", (string)null);
                 });
 
+            modelBuilder.Entity("AdminKit.Data.AdminMcpToken", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AdminId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("admin_id");
+
+                    b.Property<long>("CreatedAt")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("created_at");
+
+                    b.Property<long>("ExpiresAt")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("expires_at");
+
+                    b.Property<long?>("LastUsedAt")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("last_used_at");
+
+                    b.Property<string>("LastUsedIp")
+                        .HasMaxLength(45)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("last_used_ip");
+
+                    b.Property<long?>("MfaUntil")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("mfa_until");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("name");
+
+                    b.Property<string>("Prefix")
+                        .IsRequired()
+                        .HasMaxLength(12)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("prefix");
+
+                    b.Property<bool>("ReadOnly")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("read_only");
+
+                    b.Property<long?>("RevokedAt")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("revoked_at");
+
+                    b.Property<string>("RevokedBy")
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("revoked_by");
+
+                    b.Property<string>("SecurityStamp")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("security_stamp");
+
+                    b.Property<byte[]>("TokenHash")
+                        .IsRequired()
+                        .HasColumnType("BLOB")
+                        .HasColumnName("token_hash");
+
+                    b.HasKey("Id")
+                        .HasName("pk_admin_mcp_tokens");
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique()
+                        .HasDatabaseName("ix_admin_mcp_tokens_token_hash");
+
+                    b.HasIndex("AdminId", "ExpiresAt")
+                        .HasDatabaseName("ix_admin_mcp_tokens_admin_id_expires_at");
+
+                    b.ToTable("admin_mcp_tokens", (string)null);
+                });
+
             modelBuilder.Entity("AdminKit.Data.AdminQuiz", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1181,6 +1260,16 @@ namespace AdminKit.Data.Migrations
                         .HasForeignKey("CreatedBy")
                         .OnDelete(DeleteBehavior.SetNull)
                         .HasConstraintName("fk_admin_admin_invitations_admin_admins_created_by");
+                });
+
+            modelBuilder.Entity("AdminKit.Data.AdminMcpToken", b =>
+                {
+                    b.HasOne("AdminKit.Data.AdminAccount", null)
+                        .WithMany()
+                        .HasForeignKey("AdminId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_admin_mcp_tokens_admin_admins_admin_id");
                 });
 
             modelBuilder.Entity("AdminKit.Data.AdminQuizSession", b =>

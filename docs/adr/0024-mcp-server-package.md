@@ -4,6 +4,10 @@
   defaults that the security review recommended). The rest of the design passed two security
   reviews.
 - Date: 2026-12-29
+- Amendment (2026-12-29): the maintainer decided that `AdminKit.Mcp` ships in AdminKit 2.0.0, with
+  the breaking API cleanup, not in a 1.x minor release. 1.x stays at 1.2.1 (critical fixes only).
+  The design below does not change. Only the compatibility wording changes. See
+  [ADR-0025](0025-2.0-release-scope.md).
 
 ## Context
 
@@ -55,7 +59,8 @@ The admin already has one path to the data, and every rule is on that path:
   only the cookie scheme of AdminKit (`Security/AdminKitDefaultScheme.cs:30`); a second AdminKit
   scheme would remove the host default.
 
-AdminKit is 1.x. A new feature only adds (ADR-0020). A new package dependency needs an ADR and a
+AdminKit 1.x is frozen at 1.2.1, and this package ships in 2.0.0 (ADR-0025). The additive rules of
+ADR-0020 still shape the design, because 2.x keeps them. A new package dependency needs an ADR and a
 range bounded by the major version (ADR-0008, amendment 2026-12-29).
 
 ### The official C# MCP SDK (checked on 2026-12-29)
@@ -135,7 +140,7 @@ security advisories. Line numbers below are at `v2.4.1` unless stated.
    a. At most the permissions of its admin at the time of each call.
    b. A scope chosen at issue (some entities, some verbs). More UI and more rules; the opt-in of
    the host already limits writes.
-4. **Package.** a. A new optional package `AdminKit.Mcp`. b. Inside `AdminKit`. Every host would
+4. **Package.** a. A new optional package `AdminKit.Mcp` (in the 2.0.0 release). b. Inside `AdminKit`. Every host would
    get the SDK.
 5. **Tool shape.** a. Generic tools with an `entity` argument. b. One tool per entity and verb.
    The tool list grows with the host model, and the names change with the host keys.
@@ -240,7 +245,9 @@ that this ADR takes: it only narrows what a token can do, never widens it, so it
   the test endpoints (`Hosting/AdminKitBranch.cs:131`).
 - `AdminKitDefaultScheme` ignores every AdminKit scheme, not only the cookie scheme
   (`Security/AdminKitDefaultScheme.cs:30`), so the new `AdminKit.Mcp` scheme does not remove the
-  implicit default scheme of a host.
+  implicit default scheme of a host. A host with no scheme of its own keeps the AdminKit login as
+  its challenge, but no default authenticate scheme, so the admin cookie is never authenticated
+  before the branch.
 - `IAdminEntityService.FindAsync` gets an internal overload with an `AdminSensitiveRead`
   argument: `AsUi` (the current rule, `Entities/AdminEntityService.cs:200-201`) or `Never` (every
   sensitive member is `***`). The current overload keeps `AsUi`.
@@ -603,6 +610,7 @@ own endpoint instead:
     principal in `AdminAuthenticationState`;
   - fail closed: a test branch that routes the marked endpoint through the cookie path returns
     `401` and `Capture` is not called.
+  - note: the principal guard returns `401` for an anonymous endpoint below the MCP pattern (`[AllowAnonymous]` still replaces `User`), so no anonymous endpoint may live there.
 - End-to-end test: a host built from the packed `.nupkg` (as `AdminKit.PackageTests`) runs on
   Kestrel; a real MCP client (the SDK `McpClient` over Streamable HTTP, not an in-process test
   server) issues no cookie, lists tools, reads a row, runs one opt-in write, and the audit log has
@@ -610,12 +618,12 @@ own endpoint instead:
 - The endpoint authentication and the request pipeline are authentication code: each gets a plan
   review before code, as the token work does.
 
-### 1.x compatibility (ADR-0020)
+### Compatibility (2.0.0, ADR-0025)
 
-- Additive only: a new package, a new table, a new nullable column, new internal members, new
+- Additive in itself: a new package, a new table, a new nullable column, new internal members, new
   permissions in the module's own ID. No public member of an existing package changes. The
   `Expect` change only makes a `byte[]` token compare by content.
-- The version follows the other packages (ADR-0009) and ships in a minor release. The migration
+- The version follows the other packages (ADR-0009) and ships in 2.0.0. The migration
   of the table and the column is in every provider package, also for hosts without `AdminKit.Mcp`
   (as the flag and quiz tables).
 - A host that does not add `AdminKit.Mcp` sees only the new empty table, the new column and the

@@ -39,6 +39,8 @@ internal sealed class AdminKitDbContext(DbContextOptions<AdminKitDbContext> opti
 
     public DbSet<AdminSession> Sessions => Set<AdminSession>();
 
+    public DbSet<AdminMcpToken> McpTokens => Set<AdminMcpToken>();
+
     public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
 
     public DbSet<AdminAuditEntryRow> AuditEntries => Set<AdminAuditEntryRow>();
@@ -161,6 +163,20 @@ internal sealed class AdminKitDbContext(DbContextOptions<AdminKitDbContext> opti
             session.Property(x => x.RevokedBy).HasMaxLength(64);
             session.HasIndex(x => new { x.AdminId, x.ExpiresAt });
             session.HasOne<AdminAccount>().WithMany().HasForeignKey(x => x.AdminId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<AdminMcpToken>(token =>
+        {
+            token.ToTable("mcp_tokens");
+            token.HasKey(x => x.Id);
+            token.Property(x => x.Id).ValueGeneratedNever();
+            token.Property(x => x.Name).HasMaxLength(AdminMcpToken.NameMaxLength);
+            token.Property(x => x.Prefix).HasMaxLength(AdminMcpToken.PrefixLength);
+            token.Property(x => x.LastUsedIp).HasMaxLength(AdminMcpToken.IpMaxLength);
+            token.Property(x => x.RevokedBy).HasMaxLength(64);
+            token.HasIndex(x => x.TokenHash).IsUnique();
+            token.HasIndex(x => new { x.AdminId, x.ExpiresAt });
+            token.HasOne<AdminAccount>().WithMany().HasForeignKey(x => x.AdminId).OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<DataProtectionKey>(key =>

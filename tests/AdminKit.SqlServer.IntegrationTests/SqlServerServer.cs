@@ -125,6 +125,9 @@ public sealed class SqlServerDashboardLayoutTests(SqlServerServer server) : Dash
 public sealed class SqlServerSessionTests(SqlServerServer server) : SessionSuite(server.Snapshot);
 
 [Collection(SqlServerTestGroup.Name)]
+public sealed class SqlServerMcpTokenTests(SqlServerServer server) : McpTokenSuite(server.Snapshot);
+
+[Collection(SqlServerTestGroup.Name)]
 public sealed class SqlServerUpgradeTests(SqlServerServer server) : UpgradeSuite(server.Snapshot)
 {
     [Fact(Skip = "0.3.0 shipped PostgreSQL only: this provider has no 0.3.0 schema.")]

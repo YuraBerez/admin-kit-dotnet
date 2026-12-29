@@ -5,6 +5,17 @@ using Microsoft.Extensions.Logging;
 
 namespace AdminKit.Entities;
 
+/// <summary>How <see cref="IAdminEntityService.FindAsync(AdminEntity, string, AdminSensitiveRead, CancellationToken)"/> reads sensitive members.</summary>
+// No member is 0, so default(AdminSensitiveRead) is an undefined value that FindAsync rejects (fail closed).
+internal enum AdminSensitiveRead
+{
+    /// <summary>The rule of the UI: the values load only for an admin with <c>entities.&lt;key&gt;.update</c> on an entity with Update.</summary>
+    AsUi = 1,
+
+    /// <summary>Every sensitive member is <see cref="AdminEntityValues.Masked"/>.</summary>
+    Never = 2,
+}
+
 /// <summary>The only path from the entity pages to the host data. Every method checks its permission first.</summary>
 internal interface IAdminEntityService
 {
@@ -22,6 +33,17 @@ internal interface IAdminEntityService
     /// <exception cref="AdminForbiddenException">The admin may not read the entity.</exception>
     /// <exception cref="AdminEntityException">The database call failed or did not answer in time.</exception>
     Task<AdminEntityRecord?> FindAsync(AdminEntity entity, string id, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// The row with the key, or null when the base scope does not have it. Needs
+    /// <c>entities.&lt;key&gt;.read</c>. <paramref name="sensitiveRead"/> <see cref="AdminSensitiveRead.AsUi"/>
+    /// is the rule of the other overload; <see cref="AdminSensitiveRead.Never"/> masks every sensitive
+    /// member and does not check <c>.update</c>.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="sensitiveRead"/> is not a defined value (before any check).</exception>
+    /// <exception cref="AdminForbiddenException">The admin may not read the entity.</exception>
+    /// <exception cref="AdminEntityException">The database call failed or did not answer in time.</exception>
+    Task<AdminEntityRecord?> FindAsync(AdminEntity entity, string id, AdminSensitiveRead sensitiveRead, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Creates a row. Needs <c>entities.&lt;key&gt;.read</c> and <c>.create</c> (checked on the
@@ -188,8 +210,16 @@ internal sealed partial class AdminEntityService(
         return await CallAsync(entity, "search", (services, ct) => entity.QueryAsync(services, scoped, ct), cancellationToken).ConfigureAwait(false);
     }
 
-    public async Task<AdminEntityRecord?> FindAsync(AdminEntity entity, string id, CancellationToken cancellationToken = default)
+    public Task<AdminEntityRecord?> FindAsync(AdminEntity entity, string id, CancellationToken cancellationToken = default) =>
+        FindAsync(entity, id, AdminSensitiveRead.AsUi, cancellationToken);
+
+    public async Task<AdminEntityRecord?> FindAsync(AdminEntity entity, string id, AdminSensitiveRead sensitiveRead, CancellationToken cancellationToken = default)
     {
+        if (sensitiveRead is not (AdminSensitiveRead.AsUi or AdminSensitiveRead.Never))
+        {
+            throw new ArgumentOutOfRangeException(nameof(sensitiveRead), sensitiveRead, "Not a defined AdminSensitiveRead value.");
+        }
+
         ArgumentNullException.ThrowIfNull(entity);
         if (id is not { Length: > 0 and <= 200 })
         {
@@ -197,7 +227,8 @@ internal sealed partial class AdminEntityService(
         }
 
         await authorization.EnsurePermissionAsync(entity.Permission(AdminEntityVerbs.Read), cancellationToken).ConfigureAwait(false);
-        var sensitive = entity.Has(AdminEntityOperations.Update)
+        var sensitive = sensitiveRead == AdminSensitiveRead.AsUi
+            && entity.Has(AdminEntityOperations.Update)
             && await authorization.HasPermissionAsync(entity.Permission(AdminEntityVerbs.Update), cancellationToken).ConfigureAwait(false);
         var hidden = await HiddenAsync(entity.DetailMembers, cancellationToken).ConfigureAwait(false);
         return await CallAsync(entity, "find", (services, ct) => entity.FindAsync(services, id, sensitive, ct, hidden), cancellationToken).ConfigureAwait(false);
