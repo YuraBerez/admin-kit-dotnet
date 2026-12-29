@@ -45,6 +45,8 @@ updates:
       - dependency-name: "Npgsql.EntityFrameworkCore.PostgreSQL"
       - dependency-name: "Azure.Storage.Blobs"
       - dependency-name: "AWSSDK.S3"
+      # ADR-0024: AdminKit.Mcp takes the MCP SDK with the range [2.4.1, 3.0.0); CI tests the floor and the newest 2.x.
+      - dependency-name: "ModelContextProtocol*"
     groups:
       test-tools:
         patterns: ["bunit*", "coverlet.*", "xunit*", "Microsoft.NET.Test.Sdk", "Testcontainers*"]

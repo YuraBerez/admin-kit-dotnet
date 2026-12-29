@@ -34,7 +34,7 @@ Architecture and decisions: [docs/](docs/README.md).
   pass either; the one exception is RS0041 in the Razor projects (ADR-0010).
 - **Public `.razor` components are allowed** ([ADR-0010](docs/adr/0010-razor-components-public-api.md)).
   The Razor projects (`src/AdminKit`, `src/AdminKit.StoreBilling`, `src/AdminKit.Files`,
-  `src/AdminKit.FeatureFlags`, `src/AdminKit.Quiz`, `src/AdminKit.Challenges`) set
+  `src/AdminKit.FeatureFlags`, `src/AdminKit.Quiz`, `src/AdminKit.Challenges`, `src/AdminKit.Mcp`) set
   `<NoWarn>$(NoWarn);RS0041</NoWarn>` in their own project files, because the generated
   `BuildRenderTree` is nullable-oblivious. No other project and no other rule is suppressed:
   RS0016 and RS0017 stay on, and the `PublicAPI` files keep the generated
@@ -72,6 +72,7 @@ src/AdminKit.StoreBilling/       subscriptions module over StoreBilling.Entitlem
 src/AdminKit.FeatureFlags/       feature flags and remote config module (package)
 src/AdminKit.Quiz/               quiz module: steps, publish snapshots, answer sessions (package)
 src/AdminKit.Challenges/         challenges module: programs of days, localizable texts, publish snapshots (package)
+src/AdminKit.Mcp/                MCP server: module, options, endpoint with its own bearer scheme, isolation from a host MCP server (package)
 tools/AdminKit.DesignHost/       startup project for `dotnet ef`; not packed
 tests/AdminKit.Tests/            unit and component tests (xUnit, bUnit)
 tests/AdminKit.TestHost/         host for the integration tests (setting `Scenario`); not packed
@@ -85,6 +86,7 @@ tests/AdminKit.StoreBilling.Tests/ subscriptions module unit and component tests
 tests/AdminKit.FeatureFlags.Tests/ feature flags unit and component tests (the database suite is in AdminKit.Database.Shared)
 tests/AdminKit.Quiz.Tests/       quiz unit tests (the database suite is in AdminKit.Database.Shared)
 tests/AdminKit.Challenges.Tests/ challenges unit and component tests (the database suite is in AdminKit.Database.Shared)
+tests/AdminKit.Mcp.Tests/        MCP unit tests and in-process hosts on SQLite files (no Docker; CI runs them on the lowest and the newest SDK 2.x)
 samples/AdminKit.Sample/         minimal host; not packed
 docs/                            architecture, ADRs (docs/adr/)
 scripts/check.sh                 the full local gate

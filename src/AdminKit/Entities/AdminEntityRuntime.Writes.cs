@@ -203,6 +203,27 @@ internal sealed partial class AdminEntity<TContext, TEntity>
         return row;
     }
 
+    public override IReadOnlyList<Type>? ConcurrencyTokenTypes(IServiceProvider services)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        using var scope = services.CreateScope();
+        TContext? context;
+        DbContext? owned;
+        try
+        {
+            (context, owned) = Resolve(scope.ServiceProvider);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException)
+        {
+            return null;
+        }
+
+        using (owned)
+        {
+            return context?.Model.FindEntityType(typeof(TEntity)) is null ? null : [.. Tokens(context).Select(p => p.ClrType)];
+        }
+    }
+
     /// <summary>The concurrency tokens of the EF model of the entity (for example <c>xmin</c> or a version column), in model order.</summary>
     private static List<IProperty> Tokens(DbContext context) =>
         context.Model.FindEntityType(typeof(TEntity))?.GetProperties().Where(p => p.IsConcurrencyToken).ToList() ?? [];

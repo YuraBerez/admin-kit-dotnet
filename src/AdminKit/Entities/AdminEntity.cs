@@ -136,6 +136,13 @@ internal abstract class AdminEntity
     /// <summary>Checks the registration against the EF model of the context (E2, E3), finds the implicit references to the <paramref name="registered"/> entities, and sets the JSON kinds. No database query.</summary>
     public abstract void CheckModel(IServiceProvider services, List<string> errors, IReadOnlyList<AdminEntity> registered);
 
+    /// <summary>
+    /// The CLR types of the EF concurrency tokens of the entity, in model order: the same list that the
+    /// write path checks (<c>Expect</c>). Null when the context cannot be created or does not map the
+    /// entity (<see cref="CheckModel"/> reports these errors).
+    /// </summary>
+    public abstract IReadOnlyList<Type>? ConcurrencyTokenTypes(IServiceProvider services);
+
     /// <summary>One page of rows. The query was checked by the service.</summary>
     public abstract Task<AdminEntityPage> QueryAsync(IServiceProvider services, AdminEntityQuery query, CancellationToken cancellationToken);
 
