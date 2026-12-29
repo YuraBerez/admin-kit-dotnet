@@ -93,6 +93,8 @@ public abstract class UpgradeSuite(IAdminDatabase database)
         {
             var account = await context.Admins.SingleAsync();
             Assert.Equal(("old@example.com", true, admin), (account.Email, account.IsActive, account.Id));
+            // AdminTokenStamp adds the column with no backfill: the admin gets a value at its first token issue.
+            Assert.Null(account.TokenStamp);
             Assert.Equal(["ADMIN", "MANAGER", "SUPERADMIN", "SUPPORT"], await context.Roles.OrderBy(r => r.NormalizedName).Select(r => r.NormalizedName).ToListAsync());
             var support = await context.Roles.Include(r => r.Permissions).SingleAsync(r => r.NormalizedName == "SUPPORT");
             Assert.Equal(("Own role", 3), (support.Description, support.Version));

@@ -1,4 +1,6 @@
+using System.Globalization;
 using System.Security.Claims;
+using System.Text;
 
 namespace AdminKit.Mcp.Tokens;
 
@@ -16,8 +18,18 @@ internal enum McpTokenLifetime
 /// <param name="ReadOnly">True (the default): the token cannot write or reveal.</param>
 internal sealed record McpTokenRequest(string Name, McpTokenLifetime Lifetime, bool ReadOnly = true);
 
-/// <summary>A new token. <see cref="Token"/> shows once; it is never stored or logged.</summary>
-internal sealed record McpTokenIssued(Guid Id, string Token, string Prefix, DateTimeOffset ExpiresAt, DateTimeOffset? MfaUntil, bool ReadOnly);
+/// <summary>
+/// A new token. <see cref="Token"/> shows once; it is never stored or logged. The text form of the
+/// record (<c>ToString</c>, string interpolation, a structured log of the object) masks it.
+/// </summary>
+internal sealed record McpTokenIssued(Guid Id, string Token, string Prefix, DateTimeOffset ExpiresAt, DateTimeOffset? MfaUntil, bool ReadOnly)
+{
+    private bool PrintMembers(StringBuilder builder)
+    {
+        builder.Append(CultureInfo.InvariantCulture, $"Id = {Id}, Token = ***, Prefix = {Prefix}, ExpiresAt = {ExpiresAt:O}, MfaUntil = {MfaUntil:O}, ReadOnly = {ReadOnly}");
+        return true;
+    }
+}
 
 /// <summary>A usable token in a list. It never carries the token text or its hash.</summary>
 internal sealed record McpTokenSummary(
