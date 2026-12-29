@@ -2,6 +2,7 @@
 @using System.ComponentModel
 @using AdminKit.Accounts
 @using AdminKit.Auth
+@using AdminKit.Components
 @using Microsoft.AspNetCore.Components
 @using Microsoft.AspNetCore.Components.Forms
 @using Microsoft.AspNetCore.Components.Web
@@ -32,14 +33,14 @@
 }
 @if (_codes is not null)
 {
-  <h2>@L["RecoveryCodesTitle"]</h2>
-  <p>@L["EnrollDoneText"]</p>
-  <ul class="adminkit-recovery-codes">
-    @foreach (var recoveryCode in _codes)
-    {
-      <li><code>@recoveryCode</code></li>
-    }
-  </ul>
+  <AdminFormSection Title="@L["RecoveryCodesTitle"]" Help="@L["EnrollDoneText"]">
+    <ul class="adminkit-recovery-codes">
+      @foreach (var recoveryCode in _codes)
+      {
+        <li><code>@recoveryCode</code></li>
+      }
+    </ul>
+  </AdminFormSection>
 }
 @if (_profile is not null)
 {
@@ -50,15 +51,16 @@
     <dd class="adminkit-profile-mfa">@(_profile.MfaEnabled ? L["MfaOn"] : L["MfaOff"])</dd>
   </dl>
 
-  <h2>@L["DisplayName"]</h2>
+  <AdminFormSection Title="@L["DisplayName"]">
   <form method="post" @formname="adminkit-profile-name" @onsubmit="ChangeNameAsync">
     <AntiforgeryToken />
     <label for="adminkit-name">@L["DisplayName"]</label>
     <input id="adminkit-name" name="DisplayName" type="text" autocomplete="name" maxlength="100" required value="@_profile.DisplayName" />
     <button type="submit">@L["Save"]</button>
   </form>
+  </AdminFormSection>
 
-  <h2>@L["ChangePasswordTitle"]</h2>
+  <AdminFormSection Title="@L["ChangePasswordTitle"]">
   <form method="post" @formname="adminkit-profile-password" @onsubmit="ChangePasswordAsync">
     <AntiforgeryToken />
     <label for="adminkit-current-password">@L["CurrentPassword"]</label>
@@ -69,8 +71,9 @@
     <input id="adminkit-new-password-again" name="NewPasswordAgain" type="password" autocomplete="new-password" required />
     <button type="submit">@L["ChangePasswordButton"]</button>
   </form>
+  </AdminFormSection>
 
-  <h2>@L["MfaTitleProfile"]</h2>
+  <AdminFormSection Title="@L["MfaTitleProfile"]">
   <p><a href="profile/mfa" class="adminkit-profile-enroll">@(_profile.MfaEnabled ? L["MfaReenroll"] : L["MfaEnroll"])</a></p>
   @if (_profile.MfaEnabled)
   {
@@ -82,14 +85,15 @@
       <button type="submit">@L["RecoveryCodesRegenerate"]</button>
     </form>
   }
+  </AdminFormSection>
 
-  <h2>@L["SessionsTitle"]</h2>
-  <p>@L["SignOutOthersText"]</p>
-  <p><a href="profile/sessions" class="adminkit-profile-sessions-link">@L["SessionsLink"]</a></p>
-  <form method="post" @formname="adminkit-profile-sessions" @onsubmit="SignOutOthersAsync">
-    <AntiforgeryToken />
-    <button type="submit">@L["SignOutOthersButton"]</button>
-  </form>
+  <AdminFormSection Title="@L["SessionsTitle"]" Help="@L["SignOutOthersText"]">
+    <p><a href="profile/sessions" class="adminkit-profile-sessions-link">@L["SessionsLink"]</a></p>
+    <form method="post" @formname="adminkit-profile-sessions" @onsubmit="SignOutOthersAsync">
+      <AntiforgeryToken />
+      <button type="submit">@L["SignOutOthersButton"]</button>
+    </form>
+  </AdminFormSection>
 }
 <p><a href="">@L["BackToAdmin"]</a></p>
 <p><a href="logout">@L["SignOutButton"]</a></p>

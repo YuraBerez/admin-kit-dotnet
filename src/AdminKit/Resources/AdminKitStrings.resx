@@ -2177,4 +2177,40 @@
     <value>{0} session(s) were ended.</value>
     <comment>Success message with the count.</comment>
   </data>
+  <data name="RolesEmpty" xml:space="preserve">
+    <value>There are no roles yet.</value>
+    <comment>Empty text of the roles table.</comment>
+  </data>
+  <data name="AdminsEmpty" xml:space="preserve">
+    <value>There are no admins yet.</value>
+    <comment>Empty text of the admins table.</comment>
+  </data>
+  <data name="InvitationRevokeFor" xml:space="preserve">
+    <value>Revoke the invitation for {0}</value>
+    <comment>Accessible name of the Revoke button of an invitation row. {0} is the invited email.</comment>
+  </data>
+  <data name="InvitationRevokeTitle" xml:space="preserve">
+    <value>Revoke the invitation</value>
+    <comment>Title of the dialog that confirms the revoke of an invitation.</comment>
+  </data>
+  <data name="InvitationRevokeConfirm" xml:space="preserve">
+    <value>Revoke the invitation for {0}? The link stops working and cannot be used to join.</value>
+    <comment>Text of the dialog that confirms the revoke of an invitation. {0} is the invited email.</comment>
+  </data>
+  <data name="RoleDetails" xml:space="preserve">
+    <value>Role</value>
+    <comment>Title of the form section with the name and the description of a role.</comment>
+  </data>
+  <data name="EntityNoChanges" xml:space="preserve">
+    <value>There are no changes to save.</value>
+    <comment>Reason under the disabled Save button of the entity edit form.</comment>
+  </data>
+  <data name="EnrollVerifyTitle" xml:space="preserve">
+    <value>Confirm it is you</value>
+    <comment>Title of the form section that asks for the current password before an MFA enrollment.</comment>
+  </data>
+  <data name="EnrollScanTitle" xml:space="preserve">
+    <value>Set up the authenticator</value>
+    <comment>Title of the form section with the QR code and the first code of an MFA enrollment.</comment>
+  </data>
 </root>

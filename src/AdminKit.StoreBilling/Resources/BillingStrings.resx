@@ -200,6 +200,18 @@
     <value>Stripe has no offers. Remove the offer ID.</value>
     <comment>Form error: a Stripe add has an offer ID. The offer field is hidden for Stripe, so this shows only if a value stays from another store.</comment>
   </data>
+  <data name="BillingPaddleProductId" xml:space="preserve">
+    <value>Price ID (pri_…)</value>
+    <comment>Field label for a Paddle product. Paddle rows use the price ID. Keep the pri_ prefix.</comment>
+  </data>
+  <data name="BillingInvalidPaddleProductId" xml:space="preserve">
+    <value>Enter the Paddle price ID (pri_…), not a product or transaction ID.</value>
+    <comment>Field error: a Paddle add has a product ID that does not start with pri_.</comment>
+  </data>
+  <data name="BillingInvalidPaddleOffer" xml:space="preserve">
+    <value>Paddle has no offers. Remove the offer ID.</value>
+    <comment>Form error: a Paddle add has an offer ID. The offer field is hidden for Paddle, so this shows only if a value stays from another store.</comment>
+  </data>
   <data name="BillingInvalidLength" xml:space="preserve">
     <value>Use at most 200 characters.</value>
     <comment>Field error.</comment>
@@ -679,5 +691,26 @@
   <data name="BillingDeadLettersOpen" xml:space="preserve">
     <value>Open the dead letters</value>
     <comment>Link of the dead-letter widget.</comment>
+  </data>
+  <data name="BillingFormAddProduct" xml:space="preserve">
+    <value>Add a product</value>
+  </data>
+  <data name="BillingFormAddEntitlement" xml:space="preserve">
+    <value>Add an entitlement</value>
+  </data>
+  <data name="BillingFormAddFeature" xml:space="preserve">
+    <value>Add a feature</value>
+  </data>
+  <data name="BillingFormChange" xml:space="preserve">
+    <value>Change {0}</value>
+  </data>
+  <data name="BillingFormRemove" xml:space="preserve">
+    <value>Remove {0}</value>
+  </data>
+  <data name="BillingRemoveBlocked" xml:space="preserve">
+    <value>Remove the references first.</value>
+  </data>
+  <data name="BillingGrantNoCatalog" xml:space="preserve">
+    <value>The catalog is not loaded yet.</value>
   </data>
 </root>

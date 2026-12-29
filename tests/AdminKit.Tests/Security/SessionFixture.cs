@@ -67,14 +67,19 @@ internal sealed class FakeSessionRegistry : IAdminSessionRegistry
     /// <summary>The session ID of the principals that the fixture makes.</summary>
     public Guid Default { get; } = Guid.NewGuid();
 
+    private readonly Dictionary<Guid, Guid> _owners = [];
+
     public int Reads { get; private set; }
+
+    /// <summary>Gives a session to one admin; another admin's ID with this session ID is then not active.</summary>
+    public void Bind(Guid sessionId, Guid adminId) => _owners[sessionId] = adminId;
 
     public void End(Guid? sessionId = null) => _ended.Add(sessionId ?? Default);
 
-    public Task<bool> IsActiveAsync(Guid sessionId, CancellationToken cancellationToken)
+    public Task<bool> IsActiveAsync(Guid sessionId, Guid adminId, CancellationToken cancellationToken)
     {
         Reads++;
-        return Task.FromResult(!_ended.Contains(sessionId));
+        return Task.FromResult(!_ended.Contains(sessionId) && (!_owners.TryGetValue(sessionId, out var owner) || owner == adminId));
     }
 
     public Task StartAsync(AdminSessionStart start, CancellationToken cancellationToken) => Task.CompletedTask;

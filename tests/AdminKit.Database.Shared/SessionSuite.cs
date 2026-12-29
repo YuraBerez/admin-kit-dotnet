@@ -26,11 +26,12 @@ public abstract class SessionSuite(IAdminDatabase database)
         var list = await sessions.ListAsync();
         Assert.Equal(new[] { current, other }.Order(), list.Select(s => s.Id).Order());
         Assert.Equal(current, Assert.Single(list, s => s.IsCurrent).Id);
-        Assert.True(await registry.IsActiveAsync(other, default));
+        Assert.True(await registry.IsActiveAsync(other, admin, default));
+        Assert.False(await registry.IsActiveAsync(other, Guid.NewGuid(), default));
 
         await sessions.RevokeAsync(other);
 
-        Assert.False(await registry.IsActiveAsync(other, default));
+        Assert.False(await registry.IsActiveAsync(other, admin, default));
         Assert.Equal([current], (await sessions.ListAsync()).Select(s => s.Id));
         await using var context = await host.ContextAsync();
         Assert.Equal(1, await context.AuditEntries.CountAsync(e => e.Action == "admins.session.revoke"));
@@ -56,8 +57,8 @@ public abstract class SessionSuite(IAdminDatabase database)
         Assert.Equal(2, await sessions.RevokeAllAsync());
 
         Assert.Equal([current], (await sessions.ListAsync()).Select(s => s.Id));
-        Assert.True(await registry.IsActiveAsync(current, default));
-        Assert.False(await registry.IsActiveAsync(a, default));
+        Assert.True(await registry.IsActiveAsync(current, admin, default));
+        Assert.False(await registry.IsActiveAsync(a, admin, default));
     }
 
     [Fact]
@@ -78,8 +79,8 @@ public abstract class SessionSuite(IAdminDatabase database)
 
         await using var context = await host.ContextAsync();
         Assert.Equal("s2", await context.Sessions.Where(s => s.Id == live).Select(s => s.SecurityStamp).SingleAsync());
-        Assert.False(await registry.IsActiveAsync(expired, default));
-        Assert.False(await registry.IsActiveAsync(Guid.NewGuid(), default));
+        Assert.False(await registry.IsActiveAsync(expired, admin, default));
+        Assert.False(await registry.IsActiveAsync(Guid.NewGuid(), admin, default));
     }
 
     [Fact]

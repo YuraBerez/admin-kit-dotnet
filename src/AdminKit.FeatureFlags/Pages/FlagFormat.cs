@@ -12,7 +12,8 @@ internal sealed record FlagDynamicContext(
     EventCallback New,
     EventCallback<FlagDynamicRow> Edit,
     EventCallback<FlagDynamicRow> Schema,
-    EventCallback<FlagDynamicRow> Delete);
+    EventCallback<FlagDynamicRow> Delete,
+    int Version);
 
 /// <summary>The text forms of values, times and sizes on the page.</summary>
 internal static class FlagFormat

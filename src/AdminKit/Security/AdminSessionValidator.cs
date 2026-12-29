@@ -68,7 +68,10 @@ internal sealed class AdminSessionValidator(IAdminSessionStore store, IAdminSess
         // Every request: the stored session must be active (a revoke ends it now; the registry caches
         // the answer for a few seconds). A cookie without a session ID is from before sessions were
         // stored and ends here.
-        if (AdminClaims.GetSessionId(user) is not { } sessionId || !await registry.IsActiveAsync(sessionId, cancellationToken).ConfigureAwait(false))
+        // The row must belong to the admin of the cookie. A cookie without a readable admin ID asks
+        // for the empty ID, which no row has: it fails closed.
+        if (AdminClaims.GetSessionId(user) is not { } sessionId
+            || !await registry.IsActiveAsync(sessionId, AdminClaims.GetAdminId(user) ?? Guid.Empty, cancellationToken).ConfigureAwait(false))
         {
             return AdminSessionCheck.Rejected;
         }

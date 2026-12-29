@@ -2,6 +2,7 @@
 @using System.ComponentModel
 @using AdminKit.Accounts
 @using AdminKit.Auth
+@using AdminKit.Components
 @using AdminKit.Security
 @using Microsoft.AspNetCore.Components
 @using Microsoft.AspNetCore.Components.Forms
@@ -25,13 +26,14 @@
 @if (_codes is not null)
 {
   <h1>@L["EnrollDoneTitle"]</h1>
-  <p>@L["EnrollDoneText"]</p>
-  <ul class="adminkit-recovery-codes">
-    @foreach (var recoveryCode in _codes)
-    {
-      <li><code>@recoveryCode</code></li>
-    }
-  </ul>
+  <AdminFormSection Title="@L["RecoveryCodesTitle"]" Help="@L["EnrollDoneText"]">
+    <ul class="adminkit-recovery-codes">
+      @foreach (var recoveryCode in _codes)
+      {
+        <li><code>@recoveryCode</code></li>
+      }
+    </ul>
+  </AdminFormSection>
   <p><a href="@_continue">@L["Continue"]</a></p>
 }
 else
@@ -43,7 +45,7 @@ else
   }
   @if (_ticket is null)
   {
-    <p>@(_mfaEnabled ? L["ReenrollVerifyText"] : L["EnrollVerifyText"])</p>
+    <AdminFormSection Title="@L["EnrollVerifyTitle"]" Help="@(_mfaEnabled ? L["ReenrollVerifyText"] : L["EnrollVerifyText"])">
     <form method="post" @formname="adminkit-mfa-verify" @onsubmit="VerifyAsync">
       <AntiforgeryToken />
       <label for="adminkit-password">@L["CurrentPassword"]</label>
@@ -55,10 +57,11 @@ else
       }
       <button type="submit">@L["Continue"]</button>
     </form>
+    </AdminFormSection>
   }
   else
   {
-    <p>@L["EnrollText"]</p>
+    <AdminFormSection Title="@L["EnrollScanTitle"]" Help="@L["EnrollText"]">
     @if (_start is not null)
     {
       <div class="adminkit-qr">@_qr</div>
@@ -76,6 +79,7 @@ else
       <input id="adminkit-code" name="Code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="10" required />
       <button type="submit">@L["Verify"]</button>
     </form>
+    </AdminFormSection>
   }
   <p><a href="profile">@L["Cancel"]</a></p>
 }

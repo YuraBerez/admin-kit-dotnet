@@ -85,15 +85,16 @@ public sealed class AdminSessionServiceTests(PostgresFixture postgres) : IClassF
         var keep = await AddSessionAsync(host, target);
         var end = await AddSessionAsync(host, target);
         var registry = host.Host.Services.GetRequiredService<IAdminSessionRegistry>();
-        Assert.True(await registry.IsActiveAsync(end, default));
+        Assert.True(await registry.IsActiveAsync(end, target, default));
         using var scope = host.As(superAdmin);
 
         await scope.Sessions.RevokeAsync(end);
 
-        Assert.False(await registry.IsActiveAsync(end, default));
-        Assert.True(await registry.IsActiveAsync(keep, default));
+        Assert.False(await registry.IsActiveAsync(end, target, default));
+        Assert.True(await registry.IsActiveAsync(keep, target, default));
         Assert.Equal(superAdmin.ToString(), await host.ScalarAsync<string>($"SELECT revoked_by FROM admin.admin_sessions WHERE id = '{end}'"));
-        Assert.Equal(superAdmin.ToString(), await host.ScalarAsync<string>($"SELECT actor_id FROM admin.audit_entries WHERE action = 'admins.session.revoke' AND target_id = '{end}'"));
+        Assert.Equal(superAdmin.ToString(), await host.ScalarAsync<string>($"SELECT actor_id FROM admin.audit_entries WHERE action = 'admins.session.revoke' AND target_type = 'admin' AND target_id = '{target}'"));
+        Assert.Contains(end.ToString(), await host.ScalarAsync<string>($"SELECT after::text FROM admin.audit_entries WHERE action = 'admins.session.revoke' AND target_id = '{target}'"));
         var error = await Assert.ThrowsAsync<AdminAccountException>(() => scope.Sessions.RevokeAsync(end));
         Assert.Equal(AdminAccountError.SessionNotFound, error.Error);
     }

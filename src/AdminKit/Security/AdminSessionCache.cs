@@ -3,7 +3,7 @@ using System.Collections.Concurrent;
 namespace AdminKit.Security;
 
 /// <summary>
-/// Whether a session row is still active (not revoked, not expired), for <see cref="Lifetime"/>, so
+/// Whether a session row of an admin is still active (not revoked, not expired), for <see cref="Lifetime"/>, so
 /// the per-request check of the cookie needs no database read each time. A revoke on this instance
 /// calls <see cref="Forget"/> after its commit, so it ends the session on the next request here;
 /// another instance sees the revoke after at most <see cref="Lifetime"/>. A reader takes
@@ -17,15 +17,16 @@ internal sealed class AdminSessionCache(TimeProvider time)
 
     private const int PruneAbove = 1024;
 
-    private readonly ConcurrentDictionary<Guid, Entry> _entries = new();
+    private readonly ConcurrentDictionary<Key, Entry> _entries = new();
     private readonly Lock _lock = new();
     private long _generation;
 
     public long Generation => Interlocked.Read(ref _generation);
 
-    public bool TryGet(Guid sessionId, out bool active)
+    public bool TryGet(Guid sessionId, Guid adminId, out bool active)
     {
-        if (_entries.TryGetValue(sessionId, out var entry))
+        var key = new Key(sessionId, adminId);
+        if (_entries.TryGetValue(key, out var entry))
         {
             if (entry.ExpiresAt > time.GetUtcNow())
             {
@@ -33,7 +34,7 @@ internal sealed class AdminSessionCache(TimeProvider time)
                 return true;
             }
 
-            _entries.TryRemove(new KeyValuePair<Guid, Entry>(sessionId, entry));
+            _entries.TryRemove(new KeyValuePair<Key, Entry>(key, entry));
         }
 
         active = false;
@@ -41,7 +42,7 @@ internal sealed class AdminSessionCache(TimeProvider time)
     }
 
     /// <summary>Stores an answer that was read in <paramref name="generation"/>; does nothing when the generation moved.</summary>
-    public void Store(Guid sessionId, bool active, long generation)
+    public void Store(Guid sessionId, Guid adminId, bool active, long generation)
     {
         lock (_lock)
         {
@@ -59,7 +60,7 @@ internal sealed class AdminSessionCache(TimeProvider time)
                 }
             }
 
-            _entries[sessionId] = new Entry(active, now + Lifetime);
+            _entries[new Key(sessionId, adminId)] = new Entry(active, now + Lifetime);
         }
     }
 
@@ -70,12 +71,16 @@ internal sealed class AdminSessionCache(TimeProvider time)
         lock (_lock)
         {
             Interlocked.Increment(ref _generation);
-            foreach (var id in sessionIds)
+            var ids = sessionIds.ToHashSet();
+            foreach (var key in _entries.Keys.Where(k => ids.Contains(k.SessionId)))
             {
-                _entries.TryRemove(id, out _);
+                _entries.TryRemove(key, out _);
             }
         }
     }
+
+    // The answer belongs to the pair: a session ID with another admin's ID is a different, separate answer.
+    private readonly record struct Key(Guid SessionId, Guid AdminId);
 
     private sealed record Entry(bool Active, DateTimeOffset ExpiresAt);
 }

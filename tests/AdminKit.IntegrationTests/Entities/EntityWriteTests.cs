@@ -302,8 +302,8 @@ public sealed class EntityWriteTests(PostgresFixture postgres) : IClassFixture<P
         Assert.Contains("supplier-secret", edit, StringComparison.Ordinal);
         Assert.Contains("adminkit-entity-input-location", create, StringComparison.Ordinal);
         Assert.DoesNotContain("adminkit-entity-input-id", create, StringComparison.Ordinal);
-        Assert.Contains("adminkit-entity-edit", detail, StringComparison.Ordinal);
-        Assert.Contains("adminkit-entity-delete", detail, StringComparison.Ordinal);
+        Assert.Contains("data-action=\"edit\"", detail, StringComparison.Ordinal);
+        Assert.Contains("data-action=\"delete\"", detail, StringComparison.Ordinal);
         Assert.Contains("adminkit-route-denied", deniedEdit, StringComparison.Ordinal);
         Assert.DoesNotContain("Desk lamp", deniedEdit, StringComparison.Ordinal);
         Assert.Contains("adminkit-route-denied", deniedNew, StringComparison.Ordinal);

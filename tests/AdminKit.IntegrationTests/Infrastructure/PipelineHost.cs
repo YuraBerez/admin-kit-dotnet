@@ -61,7 +61,7 @@ internal static class PipelineHost
 
     private sealed class ActiveSessions : AdminKit.Security.IAdminSessionRegistry
     {
-        public Task<bool> IsActiveAsync(Guid sessionId, CancellationToken cancellationToken) => Task.FromResult(true);
+        public Task<bool> IsActiveAsync(Guid sessionId, Guid adminId, CancellationToken cancellationToken) => Task.FromResult(true);
 
         public Task StartAsync(AdminKit.Security.AdminSessionStart start, CancellationToken cancellationToken) => Task.CompletedTask;
 

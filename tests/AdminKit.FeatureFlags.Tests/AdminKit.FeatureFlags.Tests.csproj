@@ -20,6 +20,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="..\AdminKit.TestSupport\RazorStyleRules.cs" Link="Shared\RazorStyleRules.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\src\AdminKit.FeatureFlags\AdminKit.FeatureFlags.csproj" />
   </ItemGroup>
 

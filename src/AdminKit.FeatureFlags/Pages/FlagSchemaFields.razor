@@ -52,7 +52,7 @@
   <MudText Typo="Typo.caption" Class="adminkit-flags-public-help">@L["FlagsPublicHelp"]</MudText>
   @if (errors.TryGetValue("value", out var currentValue))
   {
-    <MudAlert Severity="Severity.Error" Dense="true" Class="adminkit-flags-schema-value-error mt-2 adminkit-break-word">@currentValue</MudAlert>
+    <MudAlert Severity="Severity.Error" Dense="true" Class="adminkit-flags-schema-value-error adminkit-break-word">@currentValue</MudAlert>
   }
 }
 

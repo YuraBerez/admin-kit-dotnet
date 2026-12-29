@@ -91,7 +91,7 @@ internal sealed class AdminSessionService(
                     throw new AdminAccountException(AdminAccountError.SessionNotFound, "The session is not active.");
                 }
 
-                await audit.WriteAsync(new AdminAuditEntry("admins.session.revoke", "session", sessionId.ToString(), Reason: adminId == caller ? "own" : "other"), ct).ConfigureAwait(false);
+                await audit.WriteAsync(new AdminAuditEntry("admins.session.revoke", "admin", adminId.ToString(), After: new { SessionId = sessionId }, Reason: adminId == caller ? "own" : "other"), ct).ConfigureAwait(false);
                 ForgetAfterCommit([sessionId]);
                 return true;
             }

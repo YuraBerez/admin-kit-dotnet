@@ -120,6 +120,19 @@ public sealed class AdminSessionValidatorTests
     }
 
     [Fact]
+    public async Task A_valid_session_ID_paired_with_another_admins_ID_is_rejected()
+    {
+        var session = Guid.NewGuid();
+        var owner = Guid.NewGuid();
+        _fixture.Sessions.Bind(session, owner);
+        _fixture.Store.Set(owner);
+        _fixture.Store.Set(_id);
+
+        Assert.True((await _fixture.Validator.ValidateAsync(_fixture.Admin(owner, sessionId: session), null, CancellationToken.None)).IsValid);
+        Assert.False((await _fixture.Validator.ValidateAsync(_fixture.Admin(_id, sessionId: session), null, CancellationToken.None)).IsValid);
+    }
+
+    [Fact]
     public async Task The_session_is_looked_up_at_every_check()
     {
         var user = _fixture.Admin(_id);

@@ -16,60 +16,38 @@
 {
   <MudAlert Severity="Severity.Error" Class="adminkit-session-error">@_error</MudAlert>
 }
-@if (_list is null)
-{
-  <MudProgressLinear Indeterminate="true" />
-}
-else
-{
-  <div class="adminkit-page-actions mb-2">
-    <AdminButton Kind="AdminButtonKind.Danger" OnClick="EndAllAsync" Disabled="@(_busy || !_list.Any(s => !s.IsCurrent))" data-session-button="end-all">@L[AdminId is null ? "SessionEndAllOthers" : "SessionEndAll"]</AdminButton>
-  </div>
-  @if (_list.Count == 0)
-  {
-    <MudText Typo="Typo.body2" Class="adminkit-sessions-empty">@L["SessionsEmpty"]</MudText>
-  }
-  else
-  {
-    <MudSimpleTable Dense="true" Hover="true" Class="adminkit-sessions">
-      <thead>
-        <tr>
-          <th>@L["SessionDevice"]</th>
-          <th>@L["SessionIp"]</th>
-          <th>@L["SessionSignedIn"]</th>
-          <th>@L["SessionLastSeen"]</th>
-          <th></th>
-        </tr>
-      </thead>
-      <tbody>
-        @foreach (var session in _list)
+<div class="adminkit-page-actions">
+  <AdminButton Kind="AdminButtonKind.Danger" OnClick="EndAllAsync" Disabled="@(_busy || !_hasOthers)" AdditionalAttributes="@(new Dictionary<string, object> { ["data-session-button"] = "end-all" })">@L[AdminId is null ? "SessionEndAllOthers" : "SessionEndAll"]</AdminButton>
+</div>
+<AdminDataTable @key="AdminId" @ref="_table" TItem="AdminSessionSummary" Caption="@L["SessionsTitle"]" Load="LoadAsync" RowKey="s => s.Id.ToString()" Paged="false" EmptyText="@L["SessionsEmpty"]"
+                AdditionalAttributes="@(new Dictionary<string, object> { ["class"] = "adminkit-sessions" })">
+  <Columns>
+    <AdminColumn TItem="AdminSessionSummary" Title="@L["SessionDevice"]" RowHeader="true">
+      <Cell>
+        @context.Device
+        @if (context.IsCurrent)
         {
-          <tr class="adminkit-session-row" data-session="@session.Id">
-            <td>
-              @session.Device
-              @if (session.IsCurrent)
-              {
-                <AdminStatusChip Tone="AdminStatusTone.Success" Text="@L["SessionCurrent"]" />
-              }
-            </td>
-            <td>@(session.Ip ?? "—")</td>
-            <td>@AdminList.Time(session.CreatedAt)</td>
-            <td>@AdminList.Time(session.LastSeenAt)</td>
-            <td>
-              @if (!session.IsCurrent)
-              {
-                <AdminButton Kind="AdminButtonKind.Secondary" OnClick="@(() => EndAsync(session.Id))" Disabled="_busy" data-session-button="end">@L["SessionEnd"]</AdminButton>
-              }
-            </td>
-          </tr>
+          <AdminStatusChip Tone="AdminStatusTone.Success" Text="@L["SessionCurrent"]" />
         }
-      </tbody>
-    </MudSimpleTable>
-  }
-}
+      </Cell>
+    </AdminColumn>
+    <AdminColumn TItem="AdminSessionSummary" Title="@L["SessionIp"]" Value="IpText" Priority="AdminColumnPriority.Low" />
+    <AdminColumn TItem="AdminSessionSummary" Title="@L["SessionSignedIn"]" Value="s => AdminList.Time(s.CreatedAt)" Priority="AdminColumnPriority.Low" />
+    <AdminColumn TItem="AdminSessionSummary" Title="@L["SessionLastSeen"]" Value="s => AdminList.Time(s.LastSeenAt)" />
+  </Columns>
+  <RowActions>
+    @if (!context.IsCurrent)
+    {
+      <AdminButton Kind="AdminButtonKind.Secondary" OnClick="@(() => EndAsync(context.Id))" Disabled="_busy" AdditionalAttributes="@(new Dictionary<string, object> { ["data-session-button"] = "end" })">@L["SessionEnd"]</AdminButton>
+    }
+  </RowActions>
+</AdminDataTable>
 
 @code {
-    private IReadOnlyList<AdminSessionSummary>? _list;
+    private AdminDataTable<AdminSessionSummary>? _table;
+    private bool _hasOthers;
+
+    private static string IpText(AdminSessionSummary session) => session.Ip ?? "—";
     private string? _error;
     private bool _busy;
 
@@ -77,10 +55,18 @@ else
     [Parameter]
     public Guid? AdminId { get; set; }
 
-    /// <inheritdoc />
-    protected override Task OnParametersSetAsync() => LoadAsync();
+    private async Task<AdminDataPage<AdminSessionSummary>> LoadAsync(AdminDataRequest request, CancellationToken cancellationToken)
+    {
+        var list = await Sessions.ListAsync(AdminId, cancellationToken);
+        var hasOthers = list.Any(s => !s.IsCurrent);
+        if (hasOthers != _hasOthers)
+        {
+            _hasOthers = hasOthers;
+            await InvokeAsync(StateHasChanged);
+        }
 
-    private async Task LoadAsync() => _list = await Sessions.ListAsync(AdminId);
+        return new AdminDataPage<AdminSessionSummary> { Items = list, TotalCount = list.Count };
+    }
 
     private Task EndAsync(Guid sessionId) => RunAsync(
         L["SessionEndTitle"], L["SessionEndText"], L["SessionEnd"],
@@ -118,6 +104,9 @@ else
             _busy = false;
         }
 
-        await LoadAsync();
+        if (_table is not null)
+        {
+            await _table.Reload();
+        }
     }
 }

@@ -28,7 +28,7 @@ public sealed class AdminSessionPagesTests : ShellTestContext
     {
         var page = Render<SessionsPage>();
 
-        var rows = page.FindAll(".adminkit-session-row");
+        var rows = page.WaitForElements("tbody tr");
         Assert.Equal(2, rows.Count);
         Assert.Contains("This session", rows[0].TextContent, StringComparison.Ordinal);
         Assert.Empty(rows[0].QuerySelectorAll("[data-session-button=end]"));
@@ -43,7 +43,7 @@ public sealed class AdminSessionPagesTests : ShellTestContext
     {
         var page = Render<SessionsPage>();
 
-        page.Find("[data-session-button=end]").Click();
+        page.WaitForElement("[data-session-button=end]").Click();
         Assert.Contains("End this session?", _dialogs.Markup, StringComparison.Ordinal);
         _dialogs.Find(".adminkit-button-quiet").Click();
 
@@ -55,7 +55,7 @@ public sealed class AdminSessionPagesTests : ShellTestContext
     {
         var page = Render<SessionsPage>();
 
-        page.Find("[data-session-button=end]").Click();
+        page.WaitForElement("[data-session-button=end]").Click();
         _dialogs.Find(".adminkit-button-danger").Click();
 
         page.WaitForAssertion(() => Assert.Equal(["list ", $"revoke {_other}", "list "], _sessions.Calls));
@@ -66,6 +66,7 @@ public sealed class AdminSessionPagesTests : ShellTestContext
     {
         var page = Render<SessionsPage>();
 
+        page.WaitForAssertion(() => Assert.False(page.Find("[data-session-button=end-all]").HasAttribute("disabled")));
         page.Find("[data-session-button=end-all]").Click();
         Assert.Contains("End all sessions?", _dialogs.Markup, StringComparison.Ordinal);
         _dialogs.Find(".adminkit-button-danger").Click();
@@ -79,7 +80,7 @@ public sealed class AdminSessionPagesTests : ShellTestContext
         var page = Render<SessionsPage>();
         _sessions.NextError = new AdminAccountException(AdminAccountError.SessionNotFound, "gone");
 
-        page.Find("[data-session-button=end]").Click();
+        page.WaitForElement("[data-session-button=end]").Click();
         _dialogs.Find(".adminkit-button-danger").Click();
 
         page.WaitForAssertion(() => Assert.Contains("This session has already ended.", page.Find(".adminkit-session-error").TextContent, StringComparison.Ordinal));
@@ -92,8 +93,9 @@ public sealed class AdminSessionPagesTests : ShellTestContext
         _sessions.Sessions.RemoveAll(s => s.IsCurrent);
 
         var page = Render<AdminSessionsPage>(p => p.Add(c => c.Id, admin));
+        page.WaitForAssertion(() => Assert.False(page.Find("[data-session-button=end-all]").HasAttribute("disabled")));
 
-        Assert.Equal([$"list {admin}"], _sessions.Calls);
+        page.WaitForAssertion(() => Assert.Equal([$"list {admin}"], _sessions.Calls));
         Assert.Contains("End all sessions", page.Find("[data-session-button=end-all]").TextContent, StringComparison.Ordinal);
         page.Find("[data-session-button=end-all]").Click();
         _dialogs.Find(".adminkit-button-danger").Click();
@@ -107,7 +109,7 @@ public sealed class AdminSessionPagesTests : ShellTestContext
 
         var page = Render<SessionsPage>();
 
-        Assert.Single(page.FindAll(".adminkit-sessions-empty"));
+        page.WaitForAssertion(() => Assert.Single(page.FindAll(".adminkit-state-empty")));
         Assert.True(page.Find("[data-session-button=end-all]").HasAttribute("disabled"));
     }
 }

@@ -65,7 +65,7 @@ public sealed class SessionsStyleTests(PostgresFixture postgres) : IClassFixture
         // The end flow: it asks first, then ends the session and shows the list again.
         await page.SetViewportSizeAsync(1280, 900);
         await OpenAsync(page, origin, "profile/sessions");
-        var rows = page.Locator(".adminkit-session-row");
+        var rows = page.Locator("tbody tr");
         Assert.Equal(3, await rows.CountAsync());
         await page.Locator("[data-session-button=end]").First.ClickAsync();
         await page.Locator(".adminkit-confirm-message").WaitForAsync(new LocatorWaitForOptions { Timeout = 5000 });
@@ -73,7 +73,7 @@ public sealed class SessionsStyleTests(PostgresFixture postgres) : IClassFixture
         Assert.Equal(3, await rows.CountAsync());
         await page.Locator("[data-session-button=end]").First.ClickAsync();
         await page.Locator(".mud-dialog .adminkit-button-danger").ClickAsync();
-        await page.WaitForFunctionAsync("() => document.querySelectorAll('.adminkit-session-row').length === 2", null, new PageWaitForFunctionOptions { Timeout = 10000 });
+        await page.WaitForFunctionAsync("() => document.querySelectorAll('tbody tr').length === 2", null, new PageWaitForFunctionOptions { Timeout = 10000 });
         Assert.Equal(1L, await host.ScalarAsync<long>("SELECT count(*) FROM admin.admin_sessions WHERE revoked_at IS NOT NULL"));
         Assert.Equal(1L, await host.ScalarAsync<long>("SELECT count(*) FROM admin.audit_entries WHERE action = 'admins.session.revoke'"));
     }
@@ -81,7 +81,7 @@ public sealed class SessionsStyleTests(PostgresFixture postgres) : IClassFixture
     private static async Task OpenAsync(IPage page, string origin, string path)
     {
         await page.GotoAsync(origin + "/admin/" + path);
-        await page.Locator(".adminkit-session-row").First.WaitForAsync(new LocatorWaitForOptions { Timeout = 30000 });
+        await page.Locator("tbody tr").First.WaitForAsync(new LocatorWaitForOptions { Timeout = 30000 });
 
         // A click while the page is only prerendered does nothing once the circuit takes over: wait for the circuit.
         await page.WaitForFunctionAsync("() => window.Blazor !== undefined", null, new PageWaitForFunctionOptions { Timeout = 30000 });
@@ -109,7 +109,7 @@ public sealed class SessionsStyleTests(PostgresFixture postgres) : IClassFixture
             problems.Add($"{where}: the end-all button has no visible border or background ({button})");
         }
 
-        if (await page.Locator(".adminkit-session-row .adminkit-status-chip").CountAsync() != (path.StartsWith("profile", StringComparison.Ordinal) ? 1 : 0)
+        if (await page.Locator("tbody tr .adminkit-status-chip").CountAsync() != (path.StartsWith("profile", StringComparison.Ordinal) ? 1 : 0)
             && path.StartsWith("profile", StringComparison.Ordinal))
         {
             problems.Add($"{where}: the current session is not marked");

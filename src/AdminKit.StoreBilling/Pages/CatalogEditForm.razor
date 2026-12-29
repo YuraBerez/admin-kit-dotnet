@@ -1,4 +1,5 @@
 @using System.ComponentModel
+@using AdminKit.Components
 @using AdminKit.StoreBilling
 @using Microsoft.AspNetCore.Components
 @using Microsoft.AspNetCore.Components.Web
@@ -52,36 +53,38 @@
     }
 
     private RenderFragment EditPanel(CatalogForm form) =>
-        @<MudPaper Outlined="true" Class="adminkit-billing-form pa-4 mb-4">
+        @<div class="adminkit-billing-form adminkit-stack">
+        <AdminFormSection Title="@EditTitle(form)">
           @if (form.Kind == CatalogItemKind.Product)
           {
             var fixedTuple = form.Op == CatalogChangeOp.Change;
             var stripe = form.Store == Store.Stripe;
+            var paddle = form.Store == Store.Paddle;
             <MudSelect T="Store" Value="form.Store" ValueChanged="@(v => SetStore(form, v))" Disabled="fixedTuple" Label="@L["BillingStore"]" Class="adminkit-billing-input-store">
               @foreach (var store in Enum.GetValues<Store>())
               {
                 <MudSelectItem T="Store" Value="store">@store</MudSelectItem>
               }
             </MudSelect>
-            <MudTextField T="string" Value="form.ProductId" ValueChanged="@(v => form.ProductId = v)" Immediate="true" Disabled="fixedTuple" MaxLength="CatalogChanges.MaxTextLength" Label="@L[stripe ? "BillingStripeProductId" : "BillingProductId"]" Error="@(form.InputError is CatalogInputError.ProductId or CatalogInputError.StripePriceAsProduct)" ErrorText="@L[form.InputError == CatalogInputError.StripePriceAsProduct ? "BillingInvalidStripeProductId" : "BillingInvalidProductId"]" Class="adminkit-billing-input-product" />
+            <MudTextField T="string" Value="form.ProductId" ValueChanged="@(v => form.ProductId = v)" Immediate="true" Disabled="fixedTuple" MaxLength="CatalogChanges.MaxTextLength" Label="@L[stripe ? "BillingStripeProductId" : paddle ? "BillingPaddleProductId" : "BillingProductId"]" Error="@(form.InputError is CatalogInputError.ProductId or CatalogInputError.StripePriceAsProduct or CatalogInputError.PaddleNotPriceId)" ErrorText="@L[form.InputError == CatalogInputError.StripePriceAsProduct ? "BillingInvalidStripeProductId" : form.InputError == CatalogInputError.PaddleNotPriceId ? "BillingInvalidPaddleProductId" : "BillingInvalidProductId"]" Class="adminkit-billing-input-product" />
             <MudTextField T="string" Value="form.PlanId" ValueChanged="@(v => form.PlanId = v)" Immediate="true" Disabled="fixedTuple" MaxLength="CatalogChanges.MaxTextLength" Label="@L[stripe ? "BillingStripePriceId" : "BillingPlanId"]" HelperText="@L[stripe ? "BillingStripePriceHelp" : "BillingEmptyIsAny"]" Error="@(form.InputError == CatalogInputError.PlanId)" ErrorText="@L["BillingInvalidLength"]" Class="adminkit-billing-input-plan" />
-            @if (!stripe)
+            @if (!stripe && !paddle)
             {
             <MudTextField T="string" Value="form.OfferId" ValueChanged="@(v => form.OfferId = v)" Immediate="true" Disabled="fixedTuple" MaxLength="CatalogChanges.MaxTextLength" Label="@L["BillingOfferId"]" HelperText="@L["BillingEmptyIsAny"]" Error="@(form.InputError == CatalogInputError.OfferId)" ErrorText="@L["BillingInvalidLength"]" Class="adminkit-billing-input-offer" />
             }
-            else if (form.InputError == CatalogInputError.StripeOffer)
+            else if (form.InputError is CatalogInputError.StripeOffer or CatalogInputError.PaddleOffer)
             {
-              <MudAlert Severity="Severity.Error" Class="adminkit-billing-stripe-offer mt-2">@L["BillingInvalidStripeOffer"]</MudAlert>
+              <MudAlert Severity="Severity.Error" Class="@(stripe ? "adminkit-billing-stripe-offer" : "adminkit-billing-paddle-offer")">@L[stripe ? "BillingInvalidStripeOffer" : "BillingInvalidPaddleOffer"]</MudAlert>
             }
             @if (fixedTuple)
             {
-              <MudText Typo="Typo.body2" Class="adminkit-billing-fixed mt-2">@L["BillingProductFixed"]</MudText>
+              <MudText Typo="Typo.body2" Class="adminkit-billing-fixed">@L["BillingProductFixed"]</MudText>
             }
           }
           else
           {
             <MudTextField T="string" Value="form.Key" ValueChanged="@(v => form.Key = v)" Immediate="true" Disabled="@(form.Op == CatalogChangeOp.Change)" MaxLength="64" Label="@L["BillingKey"]" HelperText="@L["BillingKeyRule"]" Error="@(form.InputError == CatalogInputError.Key)" ErrorText="@L["BillingInvalidKey"]" Class="adminkit-billing-input-key" />
-            <MudText Typo="Typo.body2" Class="adminkit-billing-fixed mt-2">@L["BillingKeyFixed"]</MudText>
+            <MudText Typo="Typo.body2" Class="adminkit-billing-fixed">@L["BillingKeyFixed"]</MudText>
           }
           <MudTextField T="string" Value="form.DisplayName" ValueChanged="@(v => form.DisplayName = v)" Immediate="true" MaxLength="CatalogChanges.MaxTextLength" Label="@L["BillingDisplayName"]" Error="@(form.InputError == CatalogInputError.DisplayName)" ErrorText="@L["BillingInvalidLength"]" Class="adminkit-billing-input-name" />
           @if (form.Kind != CatalogItemKind.Feature)
@@ -89,7 +92,7 @@
             var choices = form.Kind == CatalogItemKind.Product
                 ? Request!.Catalog.Entitlements.Select(e => e.Key)
                 : Request!.Catalog.Features.Select(f => f.Key);
-            <MudText Typo="Typo.subtitle2" Class="mt-4">@(form.Kind == CatalogItemKind.Product ? L["BillingEntitlements"] : L["BillingFeatures"])</MudText>
+            <MudText Typo="Typo.subtitle2">@(form.Kind == CatalogItemKind.Product ? L["BillingEntitlements"] : L["BillingFeatures"])</MudText>
             @foreach (var key in choices)
             {
               <span class="adminkit-billing-ref" data-ref="@key">
@@ -97,42 +100,56 @@
               </span>
             }
           }
-          @ReasonAndRun(form, L["BillingSave"], "adminkit-billing-save", disabled: false)
-        </MudPaper>;
+          @ReasonFields(form)
+        </AdminFormSection>
+        @RunButtons(form, L["BillingSave"], AdminButtonKind.Primary, disabled: false)
+        </div>;
 
     private RenderFragment RemovePanel(CatalogForm form) =>
-        @<MudPaper Outlined="true" Class="adminkit-billing-remove-confirm pa-4 mb-4">
+        @<div class="adminkit-billing-remove-confirm adminkit-stack">
+        <AdminFormSection Title="@L["BillingFormRemove", form.Name]">
           <MudText Typo="Typo.body1">@L["BillingRemoveConfirm", form.Name]</MudText>
           @if (form.Kind == CatalogItemKind.Entitlement)
           {
-            <MudText Typo="Typo.body2" Class="adminkit-billing-remove-warning mt-2">@L["BillingRemoveEntitlementWarning"]</MudText>
+            <MudText Typo="Typo.body2" Class="adminkit-billing-remove-warning">@L["BillingRemoveEntitlementWarning"]</MudText>
           }
           @if (form.UsedBy.Count > 0)
           {
-            <MudAlert Severity="Severity.Warning" Class="adminkit-billing-in-use mt-2">@InUseText(form.Kind, string.Join(", ", form.UsedBy))</MudAlert>
+            <MudAlert Severity="Severity.Warning" Class="adminkit-billing-in-use">@InUseText(form.Kind, string.Join(", ", form.UsedBy))</MudAlert>
           }
-          @ReasonAndRun(form, L["BillingRemove"], "adminkit-billing-remove-run", disabled: form.UsedBy.Count > 0)
-        </MudPaper>;
-
-    private RenderFragment ReasonAndRun(CatalogForm form, string run, string css, bool disabled) =>
-        @<div>
-          <MudTextField T="string" Value="form.Reason" ValueChanged="@(v => form.Reason = v)" Immediate="true" MaxLength="CatalogChanges.MaxReasonLength" Label="@L["BillingReasonOptional"]" Error="@(form.InputError == CatalogInputError.Reason)" ErrorText="@L["BillingInvalidReason"]" Class="adminkit-billing-input-reason" />
-          <MudText Typo="Typo.body2" Class="adminkit-billing-warning mt-2">@L["BillingChangeWarning"]</MudText>
-          @if (form.Error is not null)
-          {
-            <MudAlert Severity="Severity.Error" Class="adminkit-billing-form-error mt-2">@form.Error</MudAlert>
-          }
-          <div class="mt-4">
-            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync" Disabled="@(_busy || disabled)" Class="@($"{css} mr-2")">@run</MudButton>
-            <MudButton Variant="Variant.Text" OnClick="Close" Disabled="_busy" Class="adminkit-billing-cancel">@L["BillingCancel"]</MudButton>
-          </div>
+          @ReasonFields(form)
+        </AdminFormSection>
+        @RunButtons(form, L["BillingRemove"], AdminButtonKind.Danger, disabled: form.UsedBy.Count > 0)
         </div>;
 
-    // Stripe has no offers: a switch to Stripe drops an offer ID that the admin typed before.
+    private RenderFragment ReasonFields(CatalogForm form) =>
+        @<text>
+          <MudTextField T="string" Value="form.Reason" ValueChanged="@(v => form.Reason = v)" Immediate="true" MaxLength="CatalogChanges.MaxReasonLength" Label="@L["BillingReasonOptional"]" Error="@(form.InputError == CatalogInputError.Reason)" ErrorText="@L["BillingInvalidReason"]" Class="adminkit-billing-input-reason" />
+          <MudText Typo="Typo.body2" Class="adminkit-billing-warning">@L["BillingChangeWarning"]</MudText>
+          @if (form.Error is not null)
+          {
+            <MudAlert Severity="Severity.Error" Class="adminkit-billing-form-error">@form.Error</MudAlert>
+          }
+        </text>;
+
+    private RenderFragment RunButtons(CatalogForm form, string run, AdminButtonKind kind, bool disabled) =>
+        @<AdminFormActions PrimaryText="@run" PrimaryKind="kind" OnPrimary="SaveAsync" Busy="_busy" CancelText="@L["BillingCancel"]" OnCancel="Close" CancelDisabled="_busy"
+                           DisabledReason="@(disabled ? L["BillingRemoveBlocked"].Value : null)" />;
+
+    private string EditTitle(CatalogForm form) => form.Op == CatalogChangeOp.Add
+        ? form.Kind switch
+        {
+            CatalogItemKind.Product => L["BillingFormAddProduct"],
+            CatalogItemKind.Entitlement => L["BillingFormAddEntitlement"],
+            _ => L["BillingFormAddFeature"],
+        }
+        : L["BillingFormChange", form.Name];
+
+    // Stripe and Paddle have no offers: a switch to either drops an offer ID that the admin typed before.
     private static void SetStore(CatalogForm form, Store store)
     {
         form.Store = store;
-        if (store == Store.Stripe)
+        if (store is Store.Stripe or Store.Paddle)
         {
             form.OfferId = null;
         }

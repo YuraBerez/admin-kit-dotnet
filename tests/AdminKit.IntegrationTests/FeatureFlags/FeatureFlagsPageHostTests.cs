@@ -49,7 +49,10 @@ public sealed class FeatureFlagsPageHostTests(PostgresFixture postgres) : IClass
             const id = 'button "' + button.textContent.trim() + '"';
             const border = parseFloat(s.borderTopWidth) >= 1 && s.borderTopStyle !== 'none' && !transparent(s.borderTopColor) && s.borderTopColor !== background(button.parentElement);
             const fill = !transparent(s.backgroundColor) && s.backgroundColor !== background(button.parentElement);
-            if (!border && !fill) problems.push(id + ': no border and no background');
+            // A quiet button (Cancel) is text only by design: its text must still stand out from the surface.
+            if (button.classList.contains('adminkit-button-quiet')) {
+              if (transparent(s.color) || s.color === background(button.parentElement)) problems.push(id + ': quiet button text does not stand out');
+            } else if (!border && !fill) problems.push(id + ': no border and no background');
           }
           const overflow = document.documentElement.scrollWidth - document.documentElement.clientWidth;
           if (overflow > 0) {
@@ -79,21 +82,51 @@ public sealed class FeatureFlagsPageHostTests(PostgresFixture postgres) : IClass
         var db = await MigratedDatabaseAsync();
         await using var host = PipelineHost.Create("jwt", connectionString: db, mfa: AdminMfaPolicy.SensitivePermissionsOnly, extra: FlagsOn);
         using var client = host.Client();
-        var viewer = await RoleRows.AdminWithAsync(db, View);
         var manager = await RoleRows.AdminWithAsync(db, View, Manage);
 
-        var viewOnly = await BodyAsync(client, host.AdminCookie(viewer, mfa: true));
         var managed = await BodyAsync(client, host.AdminCookie(manager, mfa: true));
         var noMfa = await BodyAsync(client, host.AdminCookie(manager, mfa: false));
 
-        Assert.Contains("adminkit-flags-row", viewOnly, StringComparison.Ordinal);
-        Assert.DoesNotContain("adminkit-flags-edit", viewOnly, StringComparison.Ordinal);
-        Assert.Contains("adminkit-flags-edit", managed, StringComparison.Ordinal);
-        Assert.DoesNotContain("adminkit-flags-step-up", managed, StringComparison.Ordinal);
-
         // No MFA session: the controls show, and the step-up link comes when one is used.
-        Assert.Contains("adminkit-flags-edit", noMfa, StringComparison.Ordinal);
+        Assert.Contains("adminkit-flags-group", managed, StringComparison.Ordinal);
+        Assert.DoesNotContain("adminkit-flags-step-up", managed, StringComparison.Ordinal);
+        Assert.Contains("adminkit-flags-group", noMfa, StringComparison.Ordinal);
         Assert.DoesNotContain("adminkit-flags-step-up", noMfa, StringComparison.Ordinal);
+    }
+
+    // FF10 on the circuit: AdminDataTable loads its rows after the first render, so the Edit buttons of the rows are
+    // there only in a browser. A view-only admin has none; a manager has them, on the static and the dynamic keys.
+    [Fact]
+    public async Task The_row_buttons_on_the_circuit_follow_flags_manage()
+    {
+        var port = CircuitBrowser.FreePort();
+        var origin = "http://localhost:" + port;
+        await using var host = await SignInHost.CreateAsync(postgres, extra: FlagsOn.ToDictionary(p => p.Key, p => p.Value), kestrel: true, kestrelPort: port);
+        await Sql.ExecAsync(host.Database, """
+            INSERT INTO admin.feature_flag_overrides (key, kind, value_schema, value_type, value, reason, updated_at, updated_by, version)
+            VALUES ('RemoteConfig:Promo', 'dynamic', CAST('{"type":"string","public":true}' AS jsonb), 'string', 'Hello', 'test', now(), 'system:test', 1)
+            """);
+        var (playwright, browser) = await CircuitBrowser.LaunchAsync();
+        using var _ = playwright;
+        await using var __ = browser;
+        var viewer = await CircuitBrowser.SignedInPageAsync(browser, origin, host, "viewer@example.com", View);
+        var manager = await CircuitBrowser.SignedInPageAsync(browser, origin, host, "manager@example.com");
+
+        foreach (var page in new[] { viewer, manager })
+        {
+            await page.GotoAsync(origin + "/admin/flags");
+            await page.Locator("[data-flag-key='Checkout:NewFlow']").First.WaitForAsync();
+            await page.Locator("[data-flag-key='RemoteConfig:Promo']").First.WaitForAsync();
+        }
+
+        string[] buttons = ["[data-action='flags-edit']", "[data-action='flags-edit-schema']", "[data-action='flags-delete']", "[data-action='flags-new-key']"];
+        foreach (var button in buttons)
+        {
+            Assert.Equal(0, await viewer.Locator(button).CountAsync());
+            Assert.True(await manager.Locator(button).CountAsync() > 0, button);
+        }
+
+        Assert.Equal(1, await manager.Locator("[data-flag-key='Checkout:NewFlow'] [data-action='flags-edit']").CountAsync());
     }
 
     [Fact]
@@ -127,17 +160,17 @@ public sealed class FeatureFlagsPageHostTests(PostgresFixture postgres) : IClass
         await SignInAsync(page, origin, host, secret);
 
         await page.GotoAsync(origin + "/admin/flags");
-        await page.Locator(".adminkit-flags-row").First.WaitForAsync();
+        await page.Locator("tbody tr").First.WaitForAsync();
         await page.WaitForLoadStateAsync(LoadState.NetworkIdle);
         await AssertStyledAsync(page, "list");
         Assert.Null(host.Factory.Services.GetRequiredService<IConfiguration>()["Checkout:NewFlow"]);
 
-        await page.Locator("[data-flag-key='Checkout:NewFlow'] .adminkit-flags-edit").ClickAsync();
+        await page.Locator("[data-flag-key='Checkout:NewFlow'] [data-action='flags-edit']").ClickAsync();
         await page.Locator(".adminkit-flags-panel").WaitForAsync();
         await AssertStyledAsync(page, "change panel");
         await page.Locator(".adminkit-flags-switch").ClickAsync();
         await page.FillAsync(".adminkit-flags-reason textarea", "Launch the new checkout");
-        await page.ClickAsync(".adminkit-flags-save");
+        await page.ClickAsync(".adminkit-flags-panel .adminkit-form-actions .adminkit-button:not(.adminkit-button-quiet)");
         await page.Locator(".adminkit-flags-message").WaitForAsync(new LocatorWaitForOptions { Timeout = 15000 });
 
         Assert.Equal("true", host.Factory.Services.GetRequiredService<IConfiguration>()["Checkout:NewFlow"]);
@@ -149,13 +182,13 @@ public sealed class FeatureFlagsPageHostTests(PostgresFixture postgres) : IClass
         Assert.Equal("flags.set:Checkout:NewFlow:Launch the new checkout", audit);
 
         // The rule: Search:Suggestions cannot go off while Checkout:NewFlow is on.
-        await page.Locator("[data-flag-key='Search:Suggestions'] .adminkit-flags-edit").ClickAsync();
+        await page.Locator("[data-flag-key='Search:Suggestions'] [data-action='flags-edit']").ClickAsync();
         await page.Locator(".adminkit-flags-switch").ClickAsync();
         await page.FillAsync(".adminkit-flags-reason textarea", "Try it");
-        await page.ClickAsync(".adminkit-flags-save");
+        await page.ClickAsync(".adminkit-flags-panel .adminkit-form-actions .adminkit-button:not(.adminkit-button-quiet)");
         await page.Locator(".adminkit-flags-panel-error").WaitForAsync();
         await AssertStyledAsync(page, "rule error");
-        Assert.True(await page.Locator(".adminkit-flags-save").IsDisabledAsync());
+        Assert.True(await page.Locator(".adminkit-flags-panel .adminkit-form-actions .adminkit-button:not(.adminkit-button-quiet)").IsDisabledAsync());
     }
 
     // FF10 for the dynamic keys: New key, Edit schema and Delete follow flags.manage; the MFA session does not hide them.
@@ -171,13 +204,13 @@ public sealed class FeatureFlagsPageHostTests(PostgresFixture postgres) : IClass
         using var client = host.Client();
         var viewer = await RoleRows.AdminWithAsync(db, View);
         var manager = await RoleRows.AdminWithAsync(db, View, Manage);
-        string[] controls = ["adminkit-flags-new-key", "adminkit-flags-edit-schema", "adminkit-flags-delete"];
+        // The rows load after the first render, so the prerender holds the section and its New key button only.
+        string[] controls = ["data-action=\"flags-new-key\""];
 
         var viewOnly = await BodyAsync(client, host.AdminCookie(viewer, mfa: true));
         var managed = await BodyAsync(client, host.AdminCookie(manager, mfa: true));
         var noMfa = await BodyAsync(client, host.AdminCookie(manager, mfa: false));
 
-        Assert.Contains("adminkit-flags-dynamic-row", viewOnly, StringComparison.Ordinal);
         Assert.Contains("Dynamic keys (RemoteConfig)", viewOnly, StringComparison.Ordinal);
         Assert.All(controls, c => Assert.DoesNotContain(c, viewOnly, StringComparison.Ordinal));
         Assert.All(controls, c => Assert.Contains(c, managed, StringComparison.Ordinal));
@@ -203,7 +236,7 @@ public sealed class FeatureFlagsPageHostTests(PostgresFixture postgres) : IClass
         await page.WaitForLoadStateAsync(LoadState.NetworkIdle);
         await AssertStyledAsync(page, "dynamic section");
 
-        await page.ClickAsync(".adminkit-flags-new-key");
+        await page.ClickAsync("[data-action='flags-new-key']");
         await page.Locator(".adminkit-flags-panel").WaitForAsync();
         await page.FillAsync(".adminkit-flags-name input", "Promo:Text");
         await page.FillAsync(".adminkit-flags-max-length input", "100");
@@ -212,7 +245,7 @@ public sealed class FeatureFlagsPageHostTests(PostgresFixture postgres) : IClass
         await page.Locator(".adminkit-flags-public-switch").ClickAsync();
         await page.FillAsync(".adminkit-flags-reason textarea", "Spring campaign");
         await AssertStyledAsync(page, "new key panel");
-        await page.ClickAsync(".adminkit-flags-save");
+        await page.ClickAsync(".adminkit-flags-panel .adminkit-form-actions .adminkit-button:not(.adminkit-button-quiet)");
         await page.Locator(".adminkit-flags-message").WaitForAsync(new LocatorWaitForOptions { Timeout = 15000 });
 
         Assert.Equal("Spring sale", host.Factory.Services.GetRequiredService<IConfiguration>()["RemoteConfig:Promo:Text"]);
@@ -228,11 +261,11 @@ public sealed class FeatureFlagsPageHostTests(PostgresFixture postgres) : IClass
         Assert.Equal("Spring sale", await page.Locator("[data-flag-key='RemoteConfig:Promo:Text'] .adminkit-flags-value").InnerTextAsync());
         await AssertStyledAsync(page, "dynamic row");
 
-        await page.Locator("[data-flag-key='RemoteConfig:Promo:Text'] .adminkit-flags-delete").ClickAsync();
+        await page.Locator("[data-flag-key='RemoteConfig:Promo:Text'] [data-action='flags-delete']").ClickAsync();
         await page.Locator(".adminkit-flags-delete-public").WaitForAsync();
         await AssertStyledAsync(page, "delete panel");
         await page.FillAsync(".adminkit-flags-reason textarea", "Campaign over");
-        await page.ClickAsync(".adminkit-flags-save");
+        await page.ClickAsync(".adminkit-flags-panel .adminkit-form-actions .adminkit-button:not(.adminkit-button-quiet)");
         await page.Locator(".adminkit-flags-message").WaitForAsync(new LocatorWaitForOptions { Timeout = 15000 });
 
         Assert.Null(host.Factory.Services.GetRequiredService<IConfiguration>()["RemoteConfig:Promo:Text"]);

@@ -62,7 +62,7 @@ public sealed class SampleHostTests(SampleHostFactory factory) : IClassFixture<S
 
         var list = await store.SearchAsync(new AdminUserQuery { SortBy = "display_name" }, CancellationToken.None);
 
-        Assert.Equal(["casey", "jordan"], list.Items.Select(i => i.DisplayName));
+        Assert.Equal(["casey", "eden", "jordan", "kai", "lou", "noa", "robin.m", "sasha"], list.Items.Select(i => i.DisplayName));
         Assert.True(store is IAdminUserProfileStore and IAdminUserEmailStore and IAdminUserPasswordStore and IAdminUserBlockStore);
     }
 }

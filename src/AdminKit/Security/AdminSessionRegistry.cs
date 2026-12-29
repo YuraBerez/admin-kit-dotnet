@@ -10,8 +10,11 @@ namespace AdminKit.Security;
 /// </summary>
 internal interface IAdminSessionRegistry
 {
-    /// <summary>True when the row exists, is not revoked and has not expired. Also keeps <c>last_seen_at</c> current.</summary>
-    Task<bool> IsActiveAsync(Guid sessionId, CancellationToken cancellationToken);
+    /// <summary>
+    /// True when the row exists for this session ID and this admin, is not revoked and has not expired.
+    /// A session ID paired with another admin's ID is not active. Also keeps <c>last_seen_at</c> current.
+    /// </summary>
+    Task<bool> IsActiveAsync(Guid sessionId, Guid adminId, CancellationToken cancellationToken);
 
     /// <summary>Writes the row of a new session and removes old rows of the admin.</summary>
     Task StartAsync(AdminSessionStart start, CancellationToken cancellationToken);
@@ -35,9 +38,9 @@ internal sealed class AdminSessionRegistry(AdminDbContextFactory contexts, Admin
     /// <summary>Revoked and expired rows stay this long, then the next sign-in of the admin removes them.</summary>
     private static readonly TimeSpan Retention = TimeSpan.FromDays(1);
 
-    public async Task<bool> IsActiveAsync(Guid sessionId, CancellationToken cancellationToken)
+    public async Task<bool> IsActiveAsync(Guid sessionId, Guid adminId, CancellationToken cancellationToken)
     {
-        if (cache.TryGet(sessionId, out var cached))
+        if (cache.TryGet(sessionId, adminId, out var cached))
         {
             return cached;
         }
@@ -47,18 +50,18 @@ internal sealed class AdminSessionRegistry(AdminDbContextFactory contexts, Admin
         var context = await contexts.CreateAsync(cancellationToken).ConfigureAwait(false);
         await using (context.ConfigureAwait(false))
         {
-            var row = await context.Sessions.AsNoTracking().Where(s => s.Id == sessionId)
+            var row = await context.Sessions.AsNoTracking().Where(s => s.Id == sessionId && s.AdminId == adminId)
                 .Select(s => new { s.RevokedAt, s.ExpiresAt, s.LastSeenAt })
                 .SingleOrDefaultAsync(cancellationToken).ConfigureAwait(false);
             var active = row is { RevokedAt: null } && row.ExpiresAt > now;
             if (active && now - row!.LastSeenAt >= TouchInterval)
             {
                 var stale = now - TouchInterval;
-                await context.Sessions.Where(s => s.Id == sessionId && s.LastSeenAt < stale)
+                await context.Sessions.Where(s => s.Id == sessionId && s.AdminId == adminId && s.LastSeenAt < stale)
                     .ExecuteUpdateAsync(s => s.SetProperty(x => x.LastSeenAt, now), cancellationToken).ConfigureAwait(false);
             }
 
-            cache.Store(sessionId, active, generation);
+            cache.Store(sessionId, adminId, active, generation);
             return active;
         }
     }

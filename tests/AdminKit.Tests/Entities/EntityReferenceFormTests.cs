@@ -53,7 +53,7 @@ public sealed class EntityReferenceFormTests : ShellTestContext
         Assert.Equal(2, first.Items.Count);
         Assert.Equal([("shop_item_id", null), ("shop_item_id", "cha")], Service.ReferenceSearches);
         await page.InvokeAsync(() => picker.Instance.ValueChanged.InvokeAsync(Assert.Single(found.Items).Id));
-        await page.Find("button.adminkit-entity-save").ClickAsync(new());
+        await page.Find(".adminkit-form-actions .adminkit-button-primary").ClickAsync(new());
 
         var write = Assert.Single(Service.Writes);
         Assert.Equal(9, write.Values["shop_item_id"]);
@@ -73,13 +73,13 @@ public sealed class EntityReferenceFormTests : ShellTestContext
         Assert.Contains("Spot: latitude", page.Find(".adminkit-entity-lat").TextContent, StringComparison.Ordinal);
 
         await page.Find(".adminkit-entity-lng input").InputAsync(new() { Value = string.Empty });
-        await page.Find("button.adminkit-entity-save").ClickAsync(new());
+        await page.Find(".adminkit-form-actions .adminkit-button-primary").ClickAsync(new());
         Assert.Empty(Service.Writes);
         Assert.Contains("Not a valid value.", page.Find(".adminkit-entity-pair").TextContent, StringComparison.Ordinal);
 
         await page.Find(".adminkit-entity-lat input").InputAsync(new() { Value = "-33.5" });
         await page.Find(".adminkit-entity-lng input").InputAsync(new() { Value = "151.25" });
-        await page.Find("button.adminkit-entity-save").ClickAsync(new());
+        await page.Find(".adminkit-form-actions .adminkit-button-primary").ClickAsync(new());
         Assert.Equal(new AdminLatLng(-33.5, 151.25), Assert.Single(Service.Writes).Values["spot"]);
     }
 
@@ -91,12 +91,12 @@ public sealed class EntityReferenceFormTests : ShellTestContext
         var page = Render<EntityEdit>(p => p.Add(c => c.Entity, "tag"));
 
         await page.Find(".adminkit-entity-lat input").InputAsync(new() { Value = "91" });
-        await page.Find("button.adminkit-entity-save").ClickAsync(new());
+        await page.Find(".adminkit-form-actions .adminkit-button-primary").ClickAsync(new());
         Assert.Empty(Service.Writes);
 
         await page.Find(".adminkit-entity-lat input").InputAsync(new() { Value = string.Empty });
         await page.Find(".adminkit-entity-lng input").InputAsync(new() { Value = string.Empty });
-        await page.Find("button.adminkit-entity-save").ClickAsync(new());
+        await page.Find(".adminkit-form-actions .adminkit-button-primary").ClickAsync(new());
         var write = Assert.Single(Service.Writes);
         Assert.Null(write.Values["spot"]);
     }
@@ -110,8 +110,8 @@ public sealed class EntityReferenceFormTests : ShellTestContext
         await page.Find(".adminkit-entity-input-text input").InputAsync(new() { Value = "blue" });
 
         Service.WriteResult = AdminEntityWriteResult.Rejected("The tag list is closed.");
-        await page.Find("button.adminkit-entity-save").ClickAsync(new());
+        await page.Find(".adminkit-form-actions .adminkit-button-primary").ClickAsync(new());
         Assert.Contains("The tag list is closed.", page.Find(".adminkit-entity-message").TextContent, StringComparison.Ordinal);
-        Assert.Empty(page.FindAll("button.adminkit-entity-reload"));
+        Assert.Empty(page.FindAll("[data-action='reload']"));
     }
 }
