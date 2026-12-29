@@ -6,6 +6,15 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- The package references of MudBlazor, EF Core, the EF Core providers and `Azure.Storage.Blobs` are
+  now ranges bounded by the next major version (for example MudBlazor `[9.17.0, 10.0.0)`). The upper
+  bound protects a host from a silent incompatibility: a host that already runs the next major version
+  of one of these packages gets a restore error against AdminKit 1.x, not an incompatible build. A host
+  on a newer minor version needs no change. The lowest versions are the same as before. The supported
+  range of each dependency is in [docs/architecture.md](docs/architecture.md).
+
 ### Added
 
 - A theme switch (automatic, light, dark) in the app bar and under the sign-in card. Automatic stays
@@ -14,6 +23,8 @@ All notable changes are listed here. The format follows
   `:root[data-theme="dark"]`, and `:root[data-theme="light"]` turns the dark media query off.
   `--adminkit-content-width` (80rem) is a new token.
 
+- `AdminKit.Challenges`: the day editor has one tab per locale (`AddChallenges(o => o.Locales.Add("uk"))`). The default locale is the source of truth: a text that is empty in a configured locale shows its fallback on the tab and is published as the default text.
+- `AddFiles` adds the Files module. It replaces `AddAdminFiles`.
 - `AdminDataTable.Density` (`AdminDataTableDensity.Comfortable` or `Compact`, default `Comfortable`) for
   denser rows, and `AdminDataTable.StickyHeader` (default `false`) to keep the header row at the top of a
   scrolling box. Both are additive.
@@ -41,6 +52,14 @@ All notable changes are listed here. The format follows
   no pager. `AdminFormActions.CancelDisabled` (default `false`) disables Cancel, for example while
   the form is busy.
 - `AdminKit.Challenges`, a new optional package (ADR-0023): a challenges builder with programs of days (lesson, micro action, cheer, optional art key) whose texts are kept for each locale, a draft and publish lifecycle with immutable snapshots, a program list and a basic editor, a published read model (`ChallengeDelivery`) for the host, and one `ChallengeTables` migration in each provider.
+
+- Admin sessions: every sign-in is stored (`admin_sessions`, one `AdminSessions` migration in each provider), `/profile/sessions` and `/admins/{id}/sessions` list the active sessions and end one or all of them, and an ended session is rejected at its next request. Existing cookies end once, because they carry no session ID.
+
+### Deprecated
+
+- `AddAdminFiles` is `[Obsolete]`. Use `AddFiles` (same signature, same behavior), the name that
+  `AddFeatureFlags`, `AddQuiz` and `AddStoreBilling` follow. `AddAdminFiles` works in 1.x and 2.0 removes it.
+  The public API audit of 1.x is in [docs/api-audit-1x.md](docs/api-audit-1x.md).
 
 ### Changed
 
@@ -109,6 +128,10 @@ All notable changes are listed here. The format follows
   (the destructive confirm has the danger look), and the pages use no MudBlazor spacing classes or
   plain `MudButton`. The public API does not change. The Files list pages with Next and Previous
   instead of "Load more".
+
+### Docs
+
+- A new getting-started guide for 1.x (new host on SQLite or PostgreSQL), the upgrade guide [docs/upgrade-to-1.0.md](docs/upgrade-to-1.0.md) from 0.x, and a demo host: the sample host now seeds more data and a demo SuperAdmin in Development ([docs/demo.md](docs/demo.md)).
 
 ## [1.1.0] - 2026-12-23
 

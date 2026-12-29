@@ -34,6 +34,24 @@ jobs:
         run: dotnet format AdminKit.slnx --no-restore --verify-no-changes --severity warn
       - name: Pack (package validation)
         run: dotnet pack AdminKit.slnx --no-build -c Release -o ./artifacts
+      # A published package must bound MudBlazor (ADR-0020). A floating range such as 9.* would
+      # let a host's restore pick the next major version. The dependency must match [x.y.z, n.0.0).
+      - name: Pack guard (MudBlazor range is bounded)
+        run: |
+          shopt -s nullglob
+          packages=(artifacts/AdminKit.[0-9]*.nupkg)
+          if [ ${#packages[@]} -eq 0 ]; then
+            echo "::error::No AdminKit package in artifacts/"
+            exit 1
+          fi
+          for package in "${packages[@]}"; do
+            dependency=$(unzip -p "$package" '*.nuspec' | grep -o '<dependency id="MudBlazor"[^>]*>' || true)
+            echo "$package: ${dependency:-no MudBlazor dependency}"
+            if ! printf '%s\n' "$dependency" | grep -Eq '^<dependency id="MudBlazor" version="\[[0-9]+\.[0-9.]+, [0-9]+\.0\.0\)"'; then
+              echo "::error::MudBlazor is not bounded by its major version in $package"
+              exit 1
+            fi
+          done
 
   test:
     name: test
@@ -70,6 +88,65 @@ jobs:
           path: artifacts/uikit/
           if-no-files-found: ignore
           retention-days: 7
+
+  mudblazor-range:
+    name: test (MudBlazor ${{ matrix.label }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The lowest supported MudBlazor (the floor in src/AdminKit/AdminKit.csproj) and the newest 9.x.
+          # Change the floor and this leg together (ADR-0008, ADR-0020).
+          # requested: the lower bound that the restore records for AdminKit (9.* is recorded as 9.0.0).
+          # exact: the resolved version must be the floor; otherwise it must be a 9.x at or above the floor.
+          - label: lowest
+            version: "9.17.0"
+            requested: "9.17.0"
+            exact: "true"
+          - label: latest 9.x
+            version: "9.*"
+            requested: "9.0.0"
+            exact: "false"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      # The component tests (bUnit) render the shell and the kit components on the chosen MudBlazor.
+      - name: Component tests
+        run: |
+          dotnet restore tests/AdminKit.Tests -p:MudBlazorVersion="${{ matrix.version }}"
+          dotnet test tests/AdminKit.Tests --no-restore -c Release -p:MudBlazorVersion="${{ matrix.version }}"
+      # The leg must test the version it names. A broken property would make the 9.* leg resolve to the
+      # floor (requested 9.17.0 instead of 9.0.0) and still pass, so the job checks the restore record.
+      - name: Assert the resolved MudBlazor version
+        run: |
+          assets=tests/AdminKit.Tests/obj/project.assets.json
+          floor="9.17.0"
+          requested=$(jq -r '[.targets[][] | .dependencies.MudBlazor? // empty] | unique | join(",")' "$assets")
+          resolved=$(jq -r '[.libraries | keys[] | select(startswith("MudBlazor/")) | split("/")[1]] | unique | join(",")' "$assets")
+          echo "requested=$requested resolved=$resolved (leg: ${{ matrix.label }})"
+          if [ "$requested" != "${{ matrix.requested }}" ]; then
+            echo "::error::The leg requested MudBlazor $requested, expected ${{ matrix.requested }}"
+            exit 1
+          fi
+          case "$resolved" in
+            ""|*,*)
+              echo "::error::Expected one resolved MudBlazor version, found '$resolved'"
+              exit 1 ;;
+          esac
+          if [ "${{ matrix.exact }}" = "true" ]; then
+            [ "$resolved" = "$floor" ] || { echo "::error::Resolved $resolved, expected the floor $floor"; exit 1; }
+          else
+            lowest=$(printf '%s\n%s\n' "$floor" "$resolved" | sort -V | head -1)
+            if [ "${resolved%%.*}" != "9" ] || [ "$lowest" != "$floor" ]; then
+              echo "::error::Resolved $resolved, expected a 9.x at or above the floor $floor"
+              exit 1
+            fi
+          fi
 
   content:
     name: content-check

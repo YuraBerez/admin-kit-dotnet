@@ -3,74 +3,98 @@ using AdminKit.Data;
 namespace AdminKit.Challenges.Pages;
 
 /// <summary>
-/// The working copy of one day in the editor. The editor changes the texts of the default locale; the texts of
-/// other locales are kept as they are, so a day that has translations never loses them here. The day in the draft
+/// The working copy of one day in the editor. The text fields edit one locale at a time (the active locale);
+/// the texts of every other locale are kept, so a day never loses a translation here. The day in the draft
 /// changes only when the admin applies the copy.
 /// </summary>
 internal sealed class DayForm
 {
-    private readonly Dictionary<string, string> _lesson = [];
-    private readonly Dictionary<string, string> _microAction = [];
-    private readonly Dictionary<string, string> _cheer = [];
+    /// <summary>The three texts of a day, in the order that the editor shows them.</summary>
+    public static readonly IReadOnlyList<string> Parts = ["lesson", "micro action", "cheer"];
 
-    private DayForm(string defaultLocale) => DefaultLocale = defaultLocale;
+    private readonly Dictionary<string, string>[] _texts = [new(StringComparer.Ordinal), new(StringComparer.Ordinal), new(StringComparer.Ordinal)];
 
-    /// <summary>The locale that the text fields edit.</summary>
+    private DayForm(string defaultLocale, IEnumerable<string> locales)
+    {
+        DefaultLocale = defaultLocale;
+        ActiveLocale = defaultLocale;
+        Locales = [defaultLocale, .. locales.Where(l => !string.Equals(l, defaultLocale, StringComparison.Ordinal)).Distinct(StringComparer.Ordinal)];
+    }
+
+    /// <summary>The source-of-truth locale of the program.</summary>
     public string DefaultLocale { get; }
 
-    public string Lesson { get; set; } = string.Empty;
+    /// <summary>The locale that the text fields edit now.</summary>
+    public string ActiveLocale { get; private set; }
 
-    public string MicroAction { get; set; } = string.Empty;
+    /// <summary>The tabs: the default locale first, then the configured ones and any other locale that the day already has.</summary>
+    public IReadOnlyList<string> Locales { get; }
 
-    public string Cheer { get; set; } = string.Empty;
+    public string Lesson
+    {
+        get => Get(0, ActiveLocale);
+        set => _texts[0][ActiveLocale] = value ?? string.Empty;
+    }
+
+    public string MicroAction
+    {
+        get => Get(1, ActiveLocale);
+        set => _texts[1][ActiveLocale] = value ?? string.Empty;
+    }
+
+    public string Cheer
+    {
+        get => Get(2, ActiveLocale);
+        set => _texts[2][ActiveLocale] = value ?? string.Empty;
+    }
 
     public string ArtKey { get; set; } = string.Empty;
 
     /// <summary>An empty day for a program.</summary>
-    public static DayForm New(string defaultLocale) => new(defaultLocale);
+    public static DayForm New(string defaultLocale, IEnumerable<string>? locales = null) => new(defaultLocale, locales ?? []);
 
     /// <summary>A copy of <paramref name="day"/>.</summary>
-    public static DayForm From(ChallengeDay day, string defaultLocale)
+    public static DayForm From(ChallengeDay day, string defaultLocale, IEnumerable<string>? locales = null)
     {
         ArgumentNullException.ThrowIfNull(day);
-        var form = new DayForm(defaultLocale);
-        Copy(day.Lesson, form._lesson);
-        Copy(day.MicroAction, form._microAction);
-        Copy(day.Cheer, form._cheer);
-        form.Lesson = form._lesson.GetValueOrDefault(defaultLocale, string.Empty);
-        form.MicroAction = form._microAction.GetValueOrDefault(defaultLocale, string.Empty);
-        form.Cheer = form._cheer.GetValueOrDefault(defaultLocale, string.Empty);
+        var found = day.Lesson.Keys.Concat(day.MicroAction.Keys).Concat(day.Cheer.Keys).Order(StringComparer.Ordinal);
+        var form = new DayForm(defaultLocale, (locales ?? []).Concat(found));
+        IReadOnlyDictionary<string, string>[] from = [day.Lesson, day.MicroAction, day.Cheer];
+        for (var i = 0; i < from.Length; i++)
+        {
+            foreach (var (locale, text) in from[i])
+            {
+                form._texts[i][locale] = text;
+            }
+        }
+
         form.ArtKey = day.ArtKey ?? string.Empty;
         return form;
     }
 
-    /// <summary>The day for the draft. Values are not validated here.</summary>
-    public ChallengeDay ToDay() => new(
-        With(_lesson, Lesson),
-        With(_microAction, MicroAction),
-        With(_cheer, Cheer),
-        string.IsNullOrWhiteSpace(ArtKey) ? null : ArtKey.Trim());
-
-    private static void Copy(IReadOnlyDictionary<string, string> from, Dictionary<string, string> to)
+    /// <summary>Shows the texts of <paramref name="locale"/> in the fields.</summary>
+    public void Select(string locale)
     {
-        foreach (var (locale, text) in from)
+        if (Locales.Contains(locale))
         {
-            to[locale] = text;
+            ActiveLocale = locale;
         }
     }
 
-    private Dictionary<string, string> With(Dictionary<string, string> others, string text)
-    {
-        var map = new Dictionary<string, string>(others, StringComparer.Ordinal);
-        if (string.IsNullOrWhiteSpace(text))
-        {
-            map.Remove(DefaultLocale);
-        }
-        else
-        {
-            map[DefaultLocale] = text.Trim();
-        }
+    /// <summary>The parts that have no text in <paramref name="locale"/> and so fall back to the default locale at publish. Empty for the default locale.</summary>
+    public IReadOnlyList<string> FallbackParts(string locale) =>
+        string.Equals(locale, DefaultLocale, StringComparison.Ordinal)
+            ? []
+            : [.. Parts.Where((_, i) => string.IsNullOrWhiteSpace(Get(i, locale)))];
 
-        return map;
-    }
+    /// <summary>The text of the default locale for a part (index 0 lesson, 1 micro action, 2 cheer), shown as the fallback.</summary>
+    public string DefaultText(int part) => Get(part, DefaultLocale);
+
+    /// <summary>The day for the draft. Values are trimmed and blank texts are left out; they are not validated here.</summary>
+    public ChallengeDay ToDay() => new(Map(0), Map(1), Map(2), string.IsNullOrWhiteSpace(ArtKey) ? null : ArtKey.Trim());
+
+    private string Get(int part, string locale) => _texts[part].GetValueOrDefault(locale, string.Empty);
+
+    private Dictionary<string, string> Map(int part) =>
+        _texts[part].Where(p => !string.IsNullOrWhiteSpace(p.Value)).ToDictionary(p => p.Key, p => p.Value.Trim(), StringComparer.Ordinal);
 }

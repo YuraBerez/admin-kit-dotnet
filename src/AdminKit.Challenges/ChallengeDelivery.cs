@@ -25,7 +25,7 @@ public sealed record ChallengePublishedInfo(string ProgramKey, string Title, int
 /// The JSON document of the snapshot (ADR-0023), to serve as it is with the content type <c>application/json</c>:
 /// <c>schemaVersion</c>, <c>programKey</c>, <c>title</c>, <c>defaultLocale</c>, <c>version</c> and <c>days</c> in
 /// order (day 1 first). A day has <c>lesson</c>, <c>microAction</c> and <c>cheer</c>, each an object from a locale
-/// tag to the text (the default locale is always present), and when set <c>artKey</c>.
+/// tag to the text (the default locale is always present, and so is each locale of <see cref="ChallengeOptions.Locales"/>: an empty one has the default text), and when set <c>artKey</c>.
 /// Properties without a value are left out.
 /// </param>
 public sealed record ChallengePublishedDocument(string ProgramKey, int Version, string Json);

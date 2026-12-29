@@ -30,6 +30,31 @@ through contracts that the host implements (`IAdminUserStore`, modules, register
 | PostgreSQL | Other databases |
 | Browser access to the admin | API tokens for admin endpoints in 0.x |
 
+## Dependency ranges
+
+The supported range of each dependency (ADR-0008, ADR-0020). The floor is the lowest version that CI
+restores and tests. A range is bounded by the next major version.
+
+| Package | Used by | Range | Notes |
+|---|---|---|---|
+| MudBlazor | AdminKit | `[9.17.0, 10.0.0)` | CI runs the tests on 9.17.0 and on the newest 9.x |
+| Microsoft.EntityFrameworkCore.Relational | AdminKit | `[10.0.16, 11.0.0)` | stays on .NET major 10 |
+| Npgsql.EntityFrameworkCore.PostgreSQL | AdminKit.PostgreSql | `[10.0.4, 11.0.0)` | brings Npgsql |
+| Microsoft.EntityFrameworkCore.SqlServer | AdminKit.SqlServer | `[10.0.16, 11.0.0)` | brings Microsoft.Data.SqlClient |
+| Microsoft.EntityFrameworkCore.Sqlite | AdminKit.Sqlite | `[10.0.16, 11.0.0)` | brings Microsoft.Data.Sqlite |
+| Azure.Storage.Blobs | AdminKit.Files.AzureBlob | `[12.30.2, 13.0.0)` | |
+| AWSSDK.S3 | AdminKit.Files.S3 | `[4.0.14, 5.0.0)` | |
+| StoreBilling.Entitlements | AdminKit.StoreBilling | `[1.2.0, 2.0.0)` | |
+| Net.Codecrete.QrCodeGenerator | AdminKit | `3.2.1` (pinned) | no package dependencies |
+
+**MudBlazor support.** AdminKit 1.x supports MudBlazor 9.17.0 and every later 9.x release. No public
+signature exposes a MudBlazor type (ADR-0002), so a host that uses its own MudBlazor components
+only needs a version in this range. A host on MudBlazor 8.x or older must upgrade it first. The
+floor moves only in a minor release of AdminKit, for a security advisory or an API that AdminKit
+needs, with an ADR-0008 amendment and the CHANGELOG text "Requires MudBlazor x.y.z or later"
+(ADR-0020). MudBlazor 10 is a new major version of AdminKit unless the API that AdminKit uses does
+not change. Dependabot ignores the ranged packages; change a range by hand.
+
 ## Packages
 
 ```text
@@ -254,13 +279,32 @@ the IP is the one captured when the circuit started.
   no `//`, `\`, control character, `.` or `..` segment after one percent-decode; else the
   dashboard. It goes into the pending cookie, not into a form field.
 - **Cookie.** A browser session cookie. `ExpireTimeSpan = Session.IdleTimeout`, sliding. Claims:
-  admin ID, name, email, `adminkit:stamp`, `adminkit:auth_time` (Unix seconds) and one `amr` per
-  method. A new value at every sign-in.
+  admin ID, name, email, `adminkit:stamp`, `adminkit:auth_time` (Unix seconds), `adminkit:sid`
+  (the stored session, see "Stored sessions") and one `amr` per method. A new value at every sign-in.
 - **Validation** (`OnValidatePrincipal`, also when AdminKit is the host's implicit default
   scheme and the cookie is read before the branch): `auth_time` older than
   `Session.AbsoluteTimeout`, or `Mfa = Required` without `mfa`, ends the session. Once per
   `Session.SecurityStampValidationInterval` (the check time is a ticket property) the stamp and
   `is_active` are read; a difference ends the session and deletes the cookie.
+- **Stored sessions** (table `admin_sessions`). Every sign-in writes one row: the session ID
+  (the `adminkit:sid` claim), the admin, the sign-in time, the last activity (kept to the minute),
+  the absolute expiry, the security stamp of the session, a device text such as "Firefox on
+  Windows" and the sign-in IP address with its host part cleared (IPv4 `/24`, IPv6 `/48`). The raw
+  user agent and the full address are not stored. At every request the validation asks
+  `IAdminSessionRegistry` whether the row is active (not revoked, not expired). The answer is cached
+  for 10 seconds (`AdminSessionCache`, the same rule as the permission cache); a revoke on this
+  instance drops the answer after its commit, so it ends the session at the next request here, and
+  another instance sees it after at most 10 seconds. A cookie without `adminkit:sid` (from before
+  stored sessions) ends at its first request. A change of the own account moves the row to the new
+  stamp, so the session lives on; a session whose stamp is not the stored stamp of the admin is dead
+  and is not listed. A sign-in removes the ended rows of the admin that are more than a day old;
+  deleting the admin deletes its rows.
+- **Sessions list and forced sign-out.** `/profile/sessions` lists the active sessions of the
+  signed-in admin (the current one is marked) and ends one or all other sessions. `/admins/{id}/sessions`
+  does the same for another admin and needs `admins.manage` (a sensitive permission, so an MFA
+  session); ending another admin's sessions also needs a permission set that covers the target's
+  (rule A3). The current session is never ended from the list: sign out does that. Each end writes
+  `admins.session.revoke` or `admins.session.revoke_all` to the audit log.
 - **401 rules.** Without a valid session, `/_blazor`, `/_session/keepalive` and every request
   that is not GET or HEAD get 401 (403 for access denied) without `Location`; a page GET gets the
   302 to the login page.

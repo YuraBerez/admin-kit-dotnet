@@ -115,7 +115,7 @@ builder.Services.AddAdminKit(o =>
     .AddFeatureFlags(builder.Configuration, f => SampleFlags.Declare(f))
     // The Files module with the local store: files go to a temp folder and are served at /uploads
     // (docs/files.md). A real host sets a CDN or storage URL and a durable store.
-    .AddAdminFiles(o => o.PublicBaseUrl = "http://localhost:5080/uploads")
+    .AddFiles(o => o.PublicBaseUrl = "http://localhost:5080/uploads")
     .UseLocalFileSystem(o => o.RootDirectory = SampleFilesDirectory);
 
 var app = builder.Build();

@@ -71,6 +71,10 @@
       </AdminFormSection>
       <AdminFormActions PrimaryText="@L["Save"]" OnPrimary="SaveRolesAsync" Busy="_busy" />
 
+      <AdminFormSection Title="@L["SessionsTitle"]">
+        <AdminButton Href="@("admins/" + _admin.Id + "/sessions")" AdditionalAttributes="@(new Dictionary<string, object> { ["data-action"] = "sessions" })">@L["SessionsLink"]</AdminButton>
+      </AdminFormSection>
+
       <AdminFormSection Title="@L["AdminActions"]">
         <div class="adminkit-row">
           @foreach (var action in Available(_admin))

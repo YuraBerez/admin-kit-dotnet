@@ -23,6 +23,8 @@ public sealed class DenyMatrixTests(PostgresFixture postgres) : IClassFixture<Po
         new(typeof(AdminList), "/admins"),
         new(typeof(AdminInvite), "/admins/invite"),
         new(typeof(AdminDetail), "/admins/" + Guid.NewGuid()),
+        new(typeof(AdminSessionsPage), "/admins/" + Guid.NewGuid() + "/sessions"),
+        new(typeof(SessionsPage), "/profile/sessions"),
         new(typeof(StepUp), "/step-up"),
         new(typeof(Profile), "/profile"),
         new(typeof(ProfileMfa), "/profile/mfa"),

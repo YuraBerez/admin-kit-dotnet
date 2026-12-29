@@ -167,6 +167,35 @@ public abstract class ChallengeSuite(IAdminDatabase database)
     }
 
     [Fact]
+    public async Task Publish_with_configured_locales_stores_the_default_text_in_each_empty_locale()
+    {
+        using var host = await ChallengeHostAsync(o =>
+        {
+            o.Locales.Add("uk");
+            o.Locales.Add("pt-BR");
+        });
+        var store = host.Get<ChallengeStore>();
+        var program = await store.CreateAsync("fallback", "Fallback", "en", Actor, CancellationToken.None);
+        var saved = await store.SaveDraftAsync(program.Id, program.Version, "Fallback", Days, Actor, CancellationToken.None);
+
+        await store.PublishAsync(program.Id, saved.Version, Actor, CancellationToken.None);
+
+        var document = await host.Get<ChallengeDelivery>().GetPublishedAsync("fallback");
+        var days = System.Text.Json.JsonDocument.Parse(document!.Json).RootElement.GetProperty("days");
+        Assert.Equal(["en", "pt-BR", "uk"], Locales(days[0].GetProperty("lesson")));
+        Assert.Equal("Урок один", days[0].GetProperty("lesson").GetProperty("uk").GetString());
+        Assert.Equal("Lesson one ☕ Ж", days[0].GetProperty("lesson").GetProperty("pt-BR").GetString());
+        Assert.Equal(["en", "pt-BR", "uk"], Locales(days[1].GetProperty("microAction")));
+        Assert.Equal("Drink water", days[1].GetProperty("microAction").GetProperty("pt-BR").GetString());
+        Assert.Equal(["en", "pt-BR", "uk"], Locales(days[2].GetProperty("lesson")));
+        Assert.Equal("Lição três", days[2].GetProperty("lesson").GetProperty("pt-BR").GetString());
+        Assert.Equal("Lesson three", days[2].GetProperty("lesson").GetProperty("uk").GetString());
+    }
+
+    private static string[] Locales(System.Text.Json.JsonElement text) =>
+        [.. text.EnumerateObject().Select(p => p.Name).OrderBy(n => n, StringComparer.Ordinal)];
+
+    [Fact]
     public async Task Unpublish_stops_serving_but_keeps_the_snapshots_and_the_next_publish_continues_the_numbers()
     {
         using var host = await ChallengeHostAsync();
@@ -326,6 +355,6 @@ public abstract class ChallengeSuite(IAdminDatabase database)
             return c.SaveChangesAsync(ct);
         });
 
-    private Task<DatabaseHost> ChallengeHostAsync() =>
-        DatabaseHost.CreateAsync(database, extend: (_, adminKit) => adminKit.AddChallenges());
+    private Task<DatabaseHost> ChallengeHostAsync(Action<ChallengeOptions>? configure = null) =>
+        DatabaseHost.CreateAsync(database, extend: (_, adminKit) => adminKit.AddChallenges(configure));
 }
