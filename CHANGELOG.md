@@ -37,6 +37,10 @@ All notable changes are listed here. The format follows
 - `AdminKit.StoreBilling` requires `StoreBilling.Entitlements` 1.2.0 or later (the range is `[1.2.0, 2.0.0)`).
   A host on StoreBilling 1.1 must upgrade StoreBilling to 1.2.0 first.
 
+### Docs
+
+- A new getting-started guide for 1.x (new host on SQLite or PostgreSQL), the upgrade guide [docs/upgrade-to-1.0.md](docs/upgrade-to-1.0.md) from 0.x, and a demo host: the sample host now seeds more data and a demo SuperAdmin in Development ([docs/demo.md](docs/demo.md)).
+
 ## [1.1.0] - 2026-12-23
 
 This release adds `AdminKit.Quiz`, a new optional package: an admin builds and publishes a quiz
