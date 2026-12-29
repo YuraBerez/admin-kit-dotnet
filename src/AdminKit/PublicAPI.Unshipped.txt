@@ -227,3 +227,4 @@ AdminKit.AdminCacheOptions.KeyPrefix.set -> void
 AdminKit.AdminCacheOptions.UseDistributedCache.get -> bool
 AdminKit.AdminCacheOptions.UseDistributedCache.set -> void
 AdminKit.AdminKitOptions.Cache.get -> AdminKit.AdminCacheOptions!
+AdminKit.AdminEntityOptions<TEntity>.AddRowLink(string! label, string! urlTemplate, string? icon = null, string? permission = null) -> AdminKit.AdminEntityOptions<TEntity!>!

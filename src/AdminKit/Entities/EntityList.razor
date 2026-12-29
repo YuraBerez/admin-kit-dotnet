@@ -178,7 +178,19 @@
               }
               @if (Row)
               {
-                <td class="adminkit-entity-actions">@RowBar(row.Id)</td>
+                <td class="adminkit-entity-actions">
+                  @if (!_view.Deleted)
+                  {
+                    @foreach (var link in _links)
+                    {
+                      <AdminButton Kind="AdminButtonKind.Quiet" Href="@link.Href(row.Id)" Icon="@link.Icon" AdditionalAttributes="@LinkAttr(link)">@Values.Label(_entity, link.Label)</AdminButton>
+                    }
+                  }
+                  @if (RowActions)
+                  {
+                    @RowBar(row.Id)
+                  }
+                </td>
               }
             </tr>
           }
@@ -226,6 +238,7 @@
     private bool _canBulk;
     private bool _canRow;
     private bool _canRowDeleted;
+    private List<AdminEntityRowLink> _links = [];
     private HashSet<string> _selected = new(StringComparer.Ordinal);
     private IReadOnlyList<AdminEntityRef> _selection = [];
     private UrlView _view = UrlView.Default;
@@ -244,7 +257,11 @@
     // The bulk actions apply to the rows that are not deleted; the restore is a row action.
     private bool Bulk => _canBulk && !_view.Deleted && _page is { Rows.Count: > 0 };
 
-    private bool Row => _view.Deleted ? _canRowDeleted : _canRow;
+    private bool Row => _view.Deleted ? _canRowDeleted : _canRow || _links.Count > 0;
+
+    private bool RowActions => _view.Deleted ? _canRowDeleted : _canRow;
+
+    private static Dictionary<string, object> LinkAttr(AdminEntityRowLink link) => new() { ["data-row-link"] = link.Label };
 
     private IEnumerable<AdminEntityMember> FilterColumns => _entity!.Columns.Where(c => c.FilterKind is not null);
 
@@ -306,6 +323,7 @@
             _canBulk = entity is not null && await CanRunAsync(entity, AdminActionScope.Bulk, deleted: false);
             _canRow = entity is not null && await CanRunAsync(entity, AdminActionScope.Row, deleted: false);
             _canRowDeleted = _canShowDeleted && await CanRunAsync(entity!, AdminActionScope.Row, deleted: true);
+            _links = entity is null ? [] : await AdminEntityRowLinks.VisibleAsync(entity, Access);
         }
 
         if (_entity is null)

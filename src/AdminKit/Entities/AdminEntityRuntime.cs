@@ -57,6 +57,7 @@ internal sealed partial class AdminEntity<TContext, TEntity> : AdminEntity
         _notDeleted = softDelete ? DeletedTest(SoftDelete!, deleted: false) : null;
         _deleted = softDelete ? DeletedTest(SoftDelete!, deleted: true) : null;
         HostActions = [.. options.Actions];
+        RowLinks = [.. options.RowLinks];
         ExportMaxRows = options.ExportMaxRows;
         ExportTimeout = options.ExportTimeout;
         _validators = [.. options.Validators];

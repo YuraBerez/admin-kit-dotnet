@@ -270,6 +270,7 @@ public static class TestShop
                     c.Column(v => v.Sku, "SKU");
                     c.Column(v => v.Stock);
                 });
+                e.AddRowLink("Media", "/admin/products/media?id={id}", permission: "entities.product.update");
                 e.AddAction(new AdminActionDefinition<AdminEntityRef>
                 {
                     Id = "entities.product.retire",

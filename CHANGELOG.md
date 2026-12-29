@@ -6,6 +6,13 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `e.AddRowLink(label, urlTemplate, icon, permission)` on an entity registration adds a link to a page
+  of the host on each row of the list and on the detail page. The template is a relative URL with
+  `{id}` (the row ID is URL-encoded); it is checked at registration. The link hides when the admin
+  lacks the permission.
+
 ### Security
 
 - The CSV export keeps at most 5 live tickets for each admin (a new ticket removes the oldest ticket

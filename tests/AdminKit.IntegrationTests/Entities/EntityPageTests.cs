@@ -43,6 +43,23 @@ public sealed class EntityPageTests(PostgresFixture postgres) : IClassFixture<Po
     }
 
     [Fact]
+    public async Task The_row_link_shows_on_the_list_and_the_detail_page_only_with_its_permission()
+    {
+        var db = await MigratedDatabaseAsync();
+        await using var host = Host(db);
+        using var client = host.Client();
+        var reader = host.AdminCookie(await RoleRows.AdminWithAsync(db, "entities.product.read"), mfa: true);
+        var editor = host.AdminCookie(await RoleRows.AdminWithAsync(db, "entities.product.read", "entities.product.update"), mfa: true);
+        var link = $"href=\"/admin/products/media?id={TestShop.Lamp}\"";
+        var detail = "/admin/entities/product/details?id=" + TestShop.Lamp;
+
+        Assert.Contains(link, await GetAsync(client, "/admin/entities/product", editor), StringComparison.Ordinal);
+        Assert.Contains(link, await GetAsync(client, detail, editor), StringComparison.Ordinal);
+        Assert.DoesNotContain("/admin/products/media", await GetAsync(client, "/admin/entities/product", reader), StringComparison.Ordinal);
+        Assert.DoesNotContain("/admin/products/media", await GetAsync(client, detail, reader), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task The_query_string_filters_and_sorts_the_list_and_bad_values_are_ignored()
     {
         var db = await MigratedDatabaseAsync();

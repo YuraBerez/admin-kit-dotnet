@@ -1,3 +1,5 @@
+using AdminKit.Entities;
+
 namespace AdminKit;
 
 /// <summary>The actions and the CSV export of an entity registration.</summary>
@@ -28,6 +30,32 @@ public sealed partial class AdminEntityOptions<TEntity>
     {
         ArgumentNullException.ThrowIfNull(action);
         Actions.Add(action);
+        return this;
+    }
+
+    internal List<AdminEntityRowLink> RowLinks { get; } = [];
+
+    /// <summary>
+    /// Adds a link on the rows of the entity: it shows in the row actions of the list and in the row
+    /// bar of the detail page, as a link button. Use it to open a page of your own for the row, for
+    /// example <c>/admin/places/media?id={id}</c>. It is not an action: nothing runs, nothing is
+    /// audited, and the target page must check its own permission.
+    /// </summary>
+    /// <param name="label">A key of the AdminKit strings or the text of the link.</param>
+    /// <param name="urlTemplate">A relative URL with the <c>{id}</c> placeholder. The row ID is URL-encoded when it replaces the placeholder. A scheme, a host (<c>//host</c>) and a backslash are not allowed.</param>
+    /// <param name="icon">An optional Material icon (the SVG path string of an icon) before the label.</param>
+    /// <param name="permission">A registered permission that the admin needs to see the link, or null for the read permission of the entity only.</param>
+    /// <returns>These options.</returns>
+    /// <exception cref="ArgumentException">The label is empty or the template is not a relative URL with <c>{id}</c>.</exception>
+    public AdminEntityOptions<TEntity> AddRowLink(string label, string urlTemplate, string? icon = null, string? permission = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(label);
+        if (AdminEntityRowLink.Check(urlTemplate) is { } reason)
+        {
+            throw new ArgumentException($"The row link '{label}': {reason}.", nameof(urlTemplate));
+        }
+
+        RowLinks.Add(new AdminEntityRowLink(label, urlTemplate, icon, string.IsNullOrWhiteSpace(permission) ? null : permission));
         return this;
     }
 }
