@@ -93,7 +93,8 @@ public sealed class SessionTests(PostgresFixture postgres) : IClassFixture<Postg
         host.Time.Advance(TimeSpan.FromSeconds(61));
         using var after = await browser.GetAsync("/admin/");
 
-        Assert.Equal(HttpStatusCode.OK, within.StatusCode);
+        // Deleting the admin deletes its session rows (cascade), so that session ends at once.
+        Assert.Equal(change.StartsWith("DELETE", StringComparison.Ordinal) ? HttpStatusCode.Redirect : HttpStatusCode.OK, within.StatusCode);
         Assert.Equal(HttpStatusCode.Redirect, after.StatusCode);
         Assert.Null(browser.Cookie(Cookie));
     }

@@ -1,0 +1,123 @@
+@using System.ComponentModel
+@using AdminKit.Accounts
+@using AdminKit.Components
+@using Microsoft.AspNetCore.Components
+@using Microsoft.Extensions.Localization
+@using MudBlazor
+@namespace AdminKit.Shell
+@attribute [EditorBrowsable(EditorBrowsableState.Never)]
+@inject IAdminSessionService Sessions
+@inject AdminConfirmDialog Confirm
+@inject AdminToast Toast
+@inject IStringLocalizer<AdminKitStrings> L
+@* The active sessions of one admin (the caller when AdminId is null) with "End session" and "End all",
+   each after a confirm dialog. The service checks the permission again. Not a contract. *@
+@if (_error is not null)
+{
+  <MudAlert Severity="Severity.Error" Class="adminkit-session-error">@_error</MudAlert>
+}
+@if (_list is null)
+{
+  <MudProgressLinear Indeterminate="true" />
+}
+else
+{
+  <div class="adminkit-page-actions mb-2">
+    <AdminButton Kind="AdminButtonKind.Danger" OnClick="EndAllAsync" Disabled="@(_busy || !_list.Any(s => !s.IsCurrent))" data-session-button="end-all">@L[AdminId is null ? "SessionEndAllOthers" : "SessionEndAll"]</AdminButton>
+  </div>
+  @if (_list.Count == 0)
+  {
+    <MudText Typo="Typo.body2" Class="adminkit-sessions-empty">@L["SessionsEmpty"]</MudText>
+  }
+  else
+  {
+    <MudSimpleTable Dense="true" Hover="true" Class="adminkit-sessions">
+      <thead>
+        <tr>
+          <th>@L["SessionDevice"]</th>
+          <th>@L["SessionIp"]</th>
+          <th>@L["SessionSignedIn"]</th>
+          <th>@L["SessionLastSeen"]</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        @foreach (var session in _list)
+        {
+          <tr class="adminkit-session-row" data-session="@session.Id">
+            <td>
+              @session.Device
+              @if (session.IsCurrent)
+              {
+                <AdminStatusChip Tone="AdminStatusTone.Success" Text="@L["SessionCurrent"]" />
+              }
+            </td>
+            <td>@(session.Ip ?? "—")</td>
+            <td>@AdminList.Time(session.CreatedAt)</td>
+            <td>@AdminList.Time(session.LastSeenAt)</td>
+            <td>
+              @if (!session.IsCurrent)
+              {
+                <AdminButton Kind="AdminButtonKind.Secondary" OnClick="@(() => EndAsync(session.Id))" Disabled="_busy" data-session-button="end">@L["SessionEnd"]</AdminButton>
+              }
+            </td>
+          </tr>
+        }
+      </tbody>
+    </MudSimpleTable>
+  }
+}
+
+@code {
+    private IReadOnlyList<AdminSessionSummary>? _list;
+    private string? _error;
+    private bool _busy;
+
+    /// <summary>The admin whose sessions to show; null for the signed-in admin.</summary>
+    [Parameter]
+    public Guid? AdminId { get; set; }
+
+    /// <inheritdoc />
+    protected override Task OnParametersSetAsync() => LoadAsync();
+
+    private async Task LoadAsync() => _list = await Sessions.ListAsync(AdminId);
+
+    private Task EndAsync(Guid sessionId) => RunAsync(
+        L["SessionEndTitle"], L["SessionEndText"], L["SessionEnd"],
+        async () =>
+        {
+            await Sessions.RevokeAsync(sessionId);
+            Toast.Success(L["SessionEnded"]);
+        });
+
+    private Task EndAllAsync() => RunAsync(
+        L["SessionEndAllTitle"], L["SessionEndAllText"], L[AdminId is null ? "SessionEndAllOthers" : "SessionEndAll"],
+        async () => Toast.Success(L["SessionsEnded", await Sessions.RevokeAllAsync(AdminId)]));
+
+    // A rule error shows its text and the list is read again. AdminForbiddenException is not caught:
+    // the layout's error boundary handles it.
+    private async Task RunAsync(string title, string text, string confirm, Func<Task> action)
+    {
+        if (!await Confirm.ConfirmAsync(title, text, confirm, destructive: true))
+        {
+            return;
+        }
+
+        _error = null;
+        _busy = true;
+        try
+        {
+            await action();
+        }
+        catch (AdminAccountException ex)
+        {
+            _error = AdminAccountMessages.For(L, ex);
+        }
+        finally
+        {
+            _busy = false;
+        }
+
+        await LoadAsync();
+    }
+}

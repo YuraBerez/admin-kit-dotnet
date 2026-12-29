@@ -136,6 +136,8 @@ public static class AdminKitServiceCollectionExtensions
         services.AddScoped<IAdminContext>(sp => sp.GetRequiredService<AdminContext>());
         services.AddScoped<AdminCircuitSession>();
         services.AddSingleton<IAdminSessionStore, AdminSessionStore>();
+        services.AddSingleton<AdminSessionCache>();
+        services.AddSingleton<IAdminSessionRegistry, AdminSessionRegistry>();
         services.AddSingleton<AdminSessionValidator>();
         services.AddSingleton<AdminSignInRateLimiter>();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<CircuitHandler, AdminCircuitHandler>());
@@ -156,6 +158,7 @@ public static class AdminKitServiceCollectionExtensions
 
         // Admin management, the one-time links and the own profile (#4 PR 4).
         services.AddScoped<IAdminManagementService, AdminManagementService>();
+        services.AddScoped<IAdminSessionService, AdminSessionService>();
         services.AddScoped<AdminLinkService>();
         services.AddScoped<AdminProfileService>();
 

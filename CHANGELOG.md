@@ -6,6 +6,10 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Admin sessions: every sign-in is stored (`admin_sessions`, one `AdminSessions` migration in each provider), `/profile/sessions` and `/admins/{id}/sessions` list the active sessions and end one or all of them, and an ended session is rejected at its next request. Existing cookies end once, because they carry no session ID.
+
 ## [1.1.0] - 2026-12-23
 
 This release adds `AdminKit.Quiz`, a new optional package: an admin builds and publishes a quiz

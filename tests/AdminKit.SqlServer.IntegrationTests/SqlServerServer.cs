@@ -116,6 +116,9 @@ public sealed class SqlServerQuizTests(SqlServerServer server) : QuizSuite(serve
 public sealed class SqlServerDashboardLayoutTests(SqlServerServer server) : DashboardLayoutSuite(server.Snapshot);
 
 [Collection(SqlServerTestGroup.Name)]
+public sealed class SqlServerSessionTests(SqlServerServer server) : SessionSuite(server.Snapshot);
+
+[Collection(SqlServerTestGroup.Name)]
 public sealed class SqlServerUpgradeTests(SqlServerServer server) : UpgradeSuite(server.Snapshot)
 {
     [Fact(Skip = "0.3.0 shipped PostgreSQL only: this provider has no 0.3.0 schema.")]

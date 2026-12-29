@@ -16,10 +16,12 @@ internal sealed class SessionFixture
 
     public FakeSessionStore Store { get; } = new();
 
-    public AdminSessionValidator Validator => new(Store, MsOptions.Create(Options), Time);
+    public FakeSessionRegistry Sessions { get; } = new();
 
-    public ClaimsPrincipal Admin(Guid id, string stamp = "stamp-1", bool mfa = true, DateTimeOffset? authTime = null) =>
-        AdminClaims.Create(id, "Ada", "ada@example.com", stamp, authTime ?? Time.GetUtcNow(), mfa);
+    public AdminSessionValidator Validator => new(Store, Sessions, MsOptions.Create(Options), Time);
+
+    public ClaimsPrincipal Admin(Guid id, string stamp = "stamp-1", bool mfa = true, DateTimeOffset? authTime = null, Guid? sessionId = null) =>
+        AdminClaims.Create(id, "Ada", "ada@example.com", stamp, authTime ?? Time.GetUtcNow(), mfa, sessionId ?? Sessions.Default);
 
     public AdminCircuitHandler Handler(HttpContext? request, AdminAuthenticationState state, AdminCircuitSession? session = null, AdminContext? context = null) =>
         new(
@@ -55,4 +57,27 @@ internal sealed class FakeSessionStore : IAdminSessionStore
 
         return Task.FromResult(_admins.GetValueOrDefault(adminId));
     }
+}
+
+/// <summary>A session registry in memory: every session is active unless it is ended.</summary>
+internal sealed class FakeSessionRegistry : IAdminSessionRegistry
+{
+    private readonly HashSet<Guid> _ended = [];
+
+    /// <summary>The session ID of the principals that the fixture makes.</summary>
+    public Guid Default { get; } = Guid.NewGuid();
+
+    public int Reads { get; private set; }
+
+    public void End(Guid? sessionId = null) => _ended.Add(sessionId ?? Default);
+
+    public Task<bool> IsActiveAsync(Guid sessionId, CancellationToken cancellationToken)
+    {
+        Reads++;
+        return Task.FromResult(!_ended.Contains(sessionId));
+    }
+
+    public Task StartAsync(AdminSessionStart start, CancellationToken cancellationToken) => Task.CompletedTask;
+
+    public Task<bool> ContinueAsync(Guid sessionId, string stamp, CancellationToken cancellationToken) => Task.FromResult(!_ended.Contains(sessionId));
 }

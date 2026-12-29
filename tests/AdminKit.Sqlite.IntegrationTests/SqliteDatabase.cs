@@ -48,6 +48,7 @@ public sealed class SqliteFeatureFlagTests(SqliteDatabase database) : FeatureFla
 public sealed class SqliteQuizTests(SqliteDatabase database) : QuizSuite(database), IClassFixture<SqliteDatabase>;
 
 public sealed class SqliteDashboardLayoutTests(SqliteDatabase database) : DashboardLayoutSuite(database), IClassFixture<SqliteDatabase>;
+public sealed class SqliteSessionTests(SqliteDatabase database) : SessionSuite(database), IClassFixture<SqliteDatabase>;
 
 public sealed class SqliteUpgradeTests(SqliteDatabase database) : UpgradeSuite(database), IClassFixture<SqliteDatabase>
 {

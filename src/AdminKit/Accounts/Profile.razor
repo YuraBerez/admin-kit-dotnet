@@ -85,6 +85,7 @@
 
   <h2>@L["SessionsTitle"]</h2>
   <p>@L["SignOutOthersText"]</p>
+  <p><a href="profile/sessions" class="adminkit-profile-sessions-link">@L["SessionsLink"]</a></p>
   <form method="post" @formname="adminkit-profile-sessions" @onsubmit="SignOutOthersAsync">
     <AntiforgeryToken />
     <button type="submit">@L["SignOutOthersButton"]</button>
