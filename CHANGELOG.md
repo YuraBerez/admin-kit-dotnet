@@ -8,6 +8,7 @@ All notable changes are listed here. The format follows
 
 ### Added
 
+- `AddFiles` adds the Files module. It replaces `AddAdminFiles`.
 - A visual baseline of the sample UI kit page: a browser test takes screenshots of it in light and dark
   at 360 and 1280 px (into `artifacts/uikit/`) and runs an axe accessibility scan. The violations that
   exist today are recorded in `tests/AdminKit.IntegrationTests/Baselines/uikit-axe.txt`; a new violation
@@ -19,6 +20,12 @@ All notable changes are listed here. The format follows
 - `AdminDataTable.Paged` (default `true`): `false` shows every row that the load callback gives, with
   no pager. `AdminFormActions.CancelDisabled` (default `false`) disables Cancel, for example while
   the form is busy.
+
+### Deprecated
+
+- `AddAdminFiles` is `[Obsolete]`. Use `AddFiles` (same signature, same behavior), the name that
+  `AddFeatureFlags`, `AddQuiz` and `AddStoreBilling` follow. `AddAdminFiles` works in 1.x and 2.0 removes it.
+  The public API audit of 1.x is in [docs/api-audit-1x.md](docs/api-audit-1x.md).
 
 ### Changed
 

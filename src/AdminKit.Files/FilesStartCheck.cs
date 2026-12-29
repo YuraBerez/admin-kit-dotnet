@@ -7,20 +7,20 @@ internal sealed class FilesStartCheck(FilesSettings settings, IEnumerable<FilesS
 {
     public ValidateOptionsResult Validate(string? name, AdminKitOptions options)
     {
-        var errors = settings.Validate().Select(e => $"AddAdminFiles: {e}").ToList();
+        var errors = settings.Validate().Select(e => $"AddFiles: {e}").ToList();
         var registered = stores.ToList();
         if (registered.Count == 0)
         {
-            errors.Add("AddAdminFiles: no file store is chosen. Call UseLocalFileSystem, UseAzureBlob or UseS3 on the returned builder.");
+            errors.Add("AddFiles: no file store is chosen. Call UseLocalFileSystem, UseAzureBlob or UseS3 on the returned builder.");
         }
         else if (registered.Count > 1)
         {
-            errors.Add($"AddAdminFiles: {registered.Count} file stores are chosen ({string.Join(", ", registered.Select(s => s.Name))}). Choose one.");
+            errors.Add($"AddFiles: {registered.Count} file stores are chosen ({string.Join(", ", registered.Select(s => s.Name))}). Choose one.");
         }
 
         foreach (var store in registered)
         {
-            errors.AddRange(store.Validate?.Invoke().Select(e => $"AddAdminFiles ({store.Name}): {e}") ?? []);
+            errors.AddRange(store.Validate?.Invoke().Select(e => $"AddFiles ({store.Name}): {e}") ?? []);
         }
 
         return errors.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(errors);

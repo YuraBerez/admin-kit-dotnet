@@ -6,7 +6,7 @@ namespace AdminKit;
 public static class AdminKitFilesAzureBlobExtensions
 {
     /// <summary>Stores the files in an Azure Blob Storage container (package <c>AdminKit.Files.AzureBlob</c>).</summary>
-    /// <param name="builder">The builder that <c>AddAdminFiles</c> returned.</param>
+    /// <param name="builder">The builder that <c>AddFiles</c> returned.</param>
     /// <param name="configure">Sets the options. The container and one way to reach it are required.</param>
     /// <returns>The builder.</returns>
     public static AdminFilesBuilder UseAzureBlob(this AdminFilesBuilder builder, Action<AdminAzureBlobFilesOptions> configure)

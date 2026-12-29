@@ -174,13 +174,28 @@ public sealed class AdminModuleCatalogTests
         var services = new Microsoft.Extensions.DependencyInjection.ServiceCollection();
         services.AddSingleton(typeof(Microsoft.Extensions.Logging.ILogger<>), typeof(Microsoft.Extensions.Logging.Abstractions.NullLogger<>));
         var builder = services.AddAdminKit(o => o.UseNpgsql("Host=localhost"));
-        builder.AddAdminFiles(o => o.PublicBaseUrl = "https://files.example.com");
+        builder.AddFiles(o => o.PublicBaseUrl = "https://files.example.com");
         if (host is not null)
         {
             builder.AddModule(host);
         }
 
         return services.BuildServiceProvider().GetRequiredService<AdminModuleCatalog>();
+    }
+
+    [Fact]
+    public void The_deprecated_AddAdminFiles_still_adds_the_Files_module()
+    {
+        var services = new Microsoft.Extensions.DependencyInjection.ServiceCollection();
+        services.AddSingleton(typeof(Microsoft.Extensions.Logging.ILogger<>), typeof(Microsoft.Extensions.Logging.Abstractions.NullLogger<>));
+        var builder = services.AddAdminKit(o => o.UseNpgsql("Host=localhost"));
+#pragma warning disable CS0618 // The test covers the deprecated name on purpose (ADR-0020).
+        builder.AddAdminFiles(o => o.PublicBaseUrl = "https://files.example.com");
+#pragma warning restore CS0618
+
+        var catalog = services.BuildServiceProvider().GetRequiredService<AdminModuleCatalog>();
+
+        Assert.Contains(catalog.Modules, m => m.Id == "files");
     }
 
     [Fact]
