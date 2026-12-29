@@ -137,6 +137,17 @@ public sealed class AdminEntityServiceTests
     }
 
     [Fact]
+    public async Task Find_with_the_default_sensitive_read_is_rejected_not_unmasked()
+    {
+        await using var kit = EntityTestKit.Items(e => e.Column(p => p.Name));
+        var service = kit.Services.CreateScope().ServiceProvider.GetRequiredService<IAdminEntityService>();
+
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => service.FindAsync(kit.Catalog.Find("item")!, "1", default(AdminSensitiveRead)));
+
+        Assert.Empty(kit.Authorization.Checks);
+    }
+
+    [Fact]
     public async Task Find_with_an_undefined_sensitive_read_throws_before_any_check()
     {
         await using var kit = EntityTestKit.Items(e => e.Column(p => p.Name));

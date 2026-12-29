@@ -610,6 +610,7 @@ own endpoint instead:
     principal in `AdminAuthenticationState`;
   - fail closed: a test branch that routes the marked endpoint through the cookie path returns
     `401` and `Capture` is not called.
+  - note: the principal guard returns `401` for an anonymous endpoint below the MCP pattern (`[AllowAnonymous]` still replaces `User`), so no anonymous endpoint may live there.
 - End-to-end test: a host built from the packed `.nupkg` (as `AdminKit.PackageTests`) runs on
   Kestrel; a real MCP client (the SDK `McpClient` over Streamable HTTP, not an in-process test
   server) issues no cookie, lists tools, reads a row, runs one opt-in write, and the audit log has

@@ -178,6 +178,7 @@ first package that does not touch the database; see [Files](#files-v05).
   must be the object that the bearer path captured, else `401` with `WWW-Authenticate: Bearer`
   and the endpoint does not run. The authorization step authenticates the scheme again; a handler
   that derives from `AuthenticationHandler<T>` returns its kept result, so the object is the same.
+  The guard also returns `401` for an anonymous endpoint below the MCP pattern (`[AllowAnonymous]` still replaces `User`), so no anonymous endpoint may live there.
   A host `IClaimsTransformation` that returns a new principal (the clone pattern) gives a second
   object, so such a host is refused on the bearer path (fail closed). The cookie path keeps the
   first principal, as before.

@@ -6,13 +6,14 @@ using Microsoft.Extensions.Logging;
 namespace AdminKit.Entities;
 
 /// <summary>How <see cref="IAdminEntityService.FindAsync(AdminEntity, string, AdminSensitiveRead, CancellationToken)"/> reads sensitive members.</summary>
+// No member is 0, so default(AdminSensitiveRead) is an undefined value that FindAsync rejects (fail closed).
 internal enum AdminSensitiveRead
 {
     /// <summary>The rule of the UI: the values load only for an admin with <c>entities.&lt;key&gt;.update</c> on an entity with Update.</summary>
-    AsUi,
+    AsUi = 1,
 
     /// <summary>Every sensitive member is <see cref="AdminEntityValues.Masked"/>.</summary>
-    Never,
+    Never = 2,
 }
 
 /// <summary>The only path from the entity pages to the host data. Every method checks its permission first.</summary>
