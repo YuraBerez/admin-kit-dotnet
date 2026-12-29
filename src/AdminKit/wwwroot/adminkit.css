@@ -758,6 +758,29 @@
   margin: 0;
 }
 
+/* The kit form section inside the sign-in card: a plain block, not a card inside a card. */
+.adminkit-signin-card .adminkit-form-section {
+  margin: 1.5rem 0 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.adminkit-signin-card .adminkit-form-section-title {
+  margin: 0 0 0.5rem;
+  font-size: 1.0625rem;
+  font-weight: 600;
+}
+
+.adminkit-signin-card .adminkit-form-section-help {
+  margin: 0 0 0.75rem;
+  color: var(--adminkit-text-secondary);
+}
+
+.adminkit-signin-card .adminkit-form-section form {
+  margin: 0;
+}
+
 .adminkit-signin-card form + p {
   margin: 1.25rem 0 0;
   text-align: center;

@@ -1,0 +1,3 @@
+dark landmark-unique div[data-sample="orders"] > .adminkit-pager[aria-label="Pagination"] x1
+light color-contrast #chip-container-<guid> > .mud-chip-color-success.adminkit-status-success.mud-chip > .mud-chip-content x9
+light landmark-unique div[data-sample="orders"] > .adminkit-pager[aria-label="Pagination"] x1

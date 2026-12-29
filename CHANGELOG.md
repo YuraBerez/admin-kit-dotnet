@@ -8,6 +8,10 @@ All notable changes are listed here. The format follows
 
 ### Added
 
+- A visual baseline of the sample UI kit page: a browser test takes screenshots of it in light and dark
+  at 360 and 1280 px (into `artifacts/uikit/`) and runs an axe accessibility scan. The violations that
+  exist today are recorded in `tests/AdminKit.IntegrationTests/Baselines/uikit-axe.txt`; a new violation
+  or a stale line fails the test. The sample page also shows all four chip tones, stat tiles and a trend chart.
 - Catalog form: Paddle rows get the same courtesy checks as Stripe. An add needs a price ID (`pri_...`)
   as the product ID and no offer ID.
 - `AdminDataTable.Paged` (default `true`): `false` shows every row that the load callback gives, with
@@ -16,6 +20,20 @@ All notable changes are listed here. The format follows
 
 ### Changed
 
+- The Roles, Admins, Entities, Profile, MFA enrollment and sign-in pages use the UI kit instead of
+  their own markup. The roles list and the admins and invitations lists are `AdminDataTable`s (a
+  pager and an empty text). The delete of a role, the revoke of an invitation and the actions of an
+  admin ask in the `AdminConfirmDialog` (the confirm button of a destructive action has the danger
+  look). The forms are `AdminFormSection`s with `AdminFormActions` (a busy spinner, and a reason
+  under a disabled Save). The entity list shows its load, empty and error states with
+  `AdminStateView`, and the header buttons are `AdminButton`s. The Profile, MFA and recovery-code
+  pages group their forms in `AdminFormSection`s. The public API, the routes and the behavior do not
+  change. The stable CSS hooks of the replaced buttons and tables (for example
+  `adminkit-role-save`) are replaced by the kit classes and `data-action` attributes.
+  The roles, admins and invitations lists still show every row (no pager). Like every
+  `AdminDataTable`, they start their load after the first render, so the server-rendered HTML holds
+  the page and the loading state and the rows appear on the first circuit render. Cancel stays
+  disabled while a save or a delete runs.
 - `AdminKit.StoreBilling` requires `StoreBilling.Entitlements` 1.2.0 or later (the range is `[1.2.0, 2.0.0)`).
   A host on StoreBilling 1.1 must upgrade StoreBilling to 1.2.0 first.
 - One design token layer (ADR-0022): the `--adminkit-*` colour, radius, font size, shadow and focus ring tokens are generated from `AdminTheme` for the shell and the sign-in pages, light and dark; the stylesheet has no colour literals. Radii and font sizes move to a scale (a few differ by 1 to 2 px), and host CSS that overrides `--adminkit-*` values may need a more specific selector.
