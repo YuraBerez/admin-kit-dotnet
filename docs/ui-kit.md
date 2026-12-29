@@ -203,7 +203,7 @@ loads all rows: the host gives one callback and the table asks for one page.
   `--adminkit-table-*` tokens: a header on the surface in the text colour, a hover row, wrapping long
   text. `Density="AdminDataTableDensity.Compact"` lowers the row padding for a long list, and
   `StickyHeader="true"` keeps the header at the top of a box of limited height
-  (`--adminkit-table-sticky-height`). Card mode does not change.
+  (`--adminkit-table-sticky-height`). In card mode the sticky box has no height limit and the header does not stick.
 - **Row actions.** Give each action a name that says the row: "Delete ORD-0001", not "Delete".
 - `AdminPager` is public, so a list that is not a table can use it (`Page`, `PageSize`, `PageSizes`,
   `TotalCount`, `RowCount`, `HasNext`, `HasPrevious`, `Mode`, callbacks).

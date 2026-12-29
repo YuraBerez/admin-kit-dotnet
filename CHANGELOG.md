@@ -11,6 +11,7 @@ All notable changes are listed here. The format follows
 - `AdminDataTable.Density` (`AdminDataTableDensity.Comfortable` or `Compact`, default `Comfortable`) for
   denser rows, and `AdminDataTable.StickyHeader` (default `false`) to keep the header row at the top of a
   scrolling box. Both are additive.
+  The sticky box is keyboard-focusable. In card mode (under 480 px) it has no height limit and the header does not stick.
 
 - A visual baseline of the sample UI kit page: a browser test takes screenshots of it in light and dark
   at 360 and 1280 px (into `artifacts/uikit/`) and runs an axe accessibility scan. The violations that
@@ -30,7 +31,8 @@ All notable changes are listed here. The format follows
   entity list) share one set of table tokens (`--adminkit-table-pad-block`, `--adminkit-table-pad-inline`,
   `--adminkit-table-radius`, `--adminkit-table-sticky-height`). The header is on the surface in the text
   colour (it was grey, small text on the page background), rows have a hover state, and long text wraps
-  instead of widening the table. The card layout under 480 px is unchanged. A host CSS that overrides
+  instead of widening the table. The card layout under 480 px is unchanged, except that a sticky data table
+  there has no height limit (see `StickyHeader`). A host CSS that overrides
   the old simple-table header or padding can shift; the markup and class names stay.
 
 - The Roles, Admins, Entities, Profile, MFA enrollment and sign-in pages use the UI kit instead of

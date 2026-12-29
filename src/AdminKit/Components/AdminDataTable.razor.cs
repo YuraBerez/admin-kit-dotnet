@@ -110,6 +110,8 @@ public sealed partial class AdminDataTable<TItem> : ComponentBase, IDisposable
 
     /// <summary>
     /// True to keep the header row at the top while the rows scroll in a box of limited height. The default is false.
+    /// In card mode (a box narrower than 480 px) the box has no height limit and the header does not stick: the cards
+    /// are one list, and the header is hidden there anyway.
     /// </summary>
     [Parameter]
     public bool StickyHeader { get; set; }

@@ -1492,10 +1492,13 @@
 }
 
 /* Data kit: data table, pager, status chip, id, actor name (ADR-0018). Logical properties only. */
+/* The container is the wrapper, not the box: the card rules below also switch off the box's sticky scroll, and a
+   container query cannot style its own container. */
 .adminkit-datatable {
   display: flex;
   flex-direction: column;
   gap: var(--adminkit-space-3);
+  container: adminkit-table / inline-size;
 }
 
 .adminkit-datatable-search {
@@ -1503,7 +1506,6 @@
 }
 
 .adminkit-datatable-box {
-  container: adminkit-table / inline-size;
   position: relative;
   border: 1px solid var(--adminkit-line);
   border-radius: var(--adminkit-table-radius);
@@ -1562,10 +1564,12 @@
   white-space: nowrap;
 }
 
+/* With border-collapse the bottom border of a stuck cell does not move with it, so the divider is a shadow. */
 .adminkit-datatable-sticky .adminkit-table thead th {
   position: sticky;
   inset-block-start: 0;
   z-index: 1;
+  box-shadow: 0 1px 0 var(--adminkit-line);
 }
 
 .adminkit-table tbody th {
@@ -1649,6 +1653,15 @@
 
   .adminkit-table tbody tr:last-child {
     border-block-end: 0;
+  }
+
+  /* Card mode has no header to keep: the list is not a scroll box and the header does not stick. */
+  .adminkit-datatable-sticky {
+    max-block-size: none;
+  }
+
+  .adminkit-datatable-sticky .adminkit-table thead th {
+    position: static;
   }
 
   .adminkit-table td,
