@@ -15,7 +15,7 @@
   <!-- ADR-0012: the core with an exact version (Directory.Build.targets), because this package uses
        its internal dialect seam; and the EF Core provider, because AdminKit makes its own context. -->
   <ItemGroup>
-    <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.16" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="[10.0.16, 11.0.0)" />
   </ItemGroup>
 
   <ItemGroup>

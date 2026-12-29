@@ -14,7 +14,7 @@
 
   <!-- ADR-0008 (amendment for #88): the one new dependency. MIT; the lowest version that the tests run on. -->
   <ItemGroup>
-    <PackageReference Include="Azure.Storage.Blobs" Version="12.30.2" />
+    <PackageReference Include="Azure.Storage.Blobs" Version="[12.30.2, 13.0.0)" />
   </ItemGroup>
 
   <ItemGroup>

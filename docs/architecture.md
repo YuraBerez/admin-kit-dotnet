@@ -30,6 +30,31 @@ through contracts that the host implements (`IAdminUserStore`, modules, register
 | PostgreSQL | Other databases |
 | Browser access to the admin | API tokens for admin endpoints in 0.x |
 
+## Dependency ranges
+
+The supported range of each dependency (ADR-0008, ADR-0020). The floor is the lowest version that CI
+restores and tests. A range is bounded by the next major version.
+
+| Package | Used by | Range | Notes |
+|---|---|---|---|
+| MudBlazor | AdminKit | `[9.17.0, 10.0.0)` | CI runs the tests on 9.17.0 and on the newest 9.x |
+| Microsoft.EntityFrameworkCore.Relational | AdminKit | `[10.0.16, 11.0.0)` | stays on .NET major 10 |
+| Npgsql.EntityFrameworkCore.PostgreSQL | AdminKit.PostgreSql | `[10.0.4, 11.0.0)` | brings Npgsql |
+| Microsoft.EntityFrameworkCore.SqlServer | AdminKit.SqlServer | `[10.0.16, 11.0.0)` | brings Microsoft.Data.SqlClient |
+| Microsoft.EntityFrameworkCore.Sqlite | AdminKit.Sqlite | `[10.0.16, 11.0.0)` | brings Microsoft.Data.Sqlite |
+| Azure.Storage.Blobs | AdminKit.Files.AzureBlob | `[12.30.2, 13.0.0)` | |
+| AWSSDK.S3 | AdminKit.Files.S3 | `[4.0.14, 5.0.0)` | |
+| StoreBilling.Entitlements | AdminKit.StoreBilling | `[1.2.0, 2.0.0)` | |
+| Net.Codecrete.QrCodeGenerator | AdminKit | `3.2.1` (pinned) | no package dependencies |
+
+**MudBlazor support.** AdminKit 1.x supports MudBlazor 9.17.0 and every later 9.x release. No public
+signature exposes a MudBlazor type (ADR-0002), so a host that uses its own MudBlazor components
+only needs a version in this range. A host on MudBlazor 8.x or older must upgrade it first. The
+floor moves only in a minor release of AdminKit, for a security advisory or an API that AdminKit
+needs, with an ADR-0008 amendment and the CHANGELOG text "Requires MudBlazor x.y.z or later"
+(ADR-0020). MudBlazor 10 is a new major version of AdminKit unless the API that AdminKit uses does
+not change. Dependabot ignores the ranged packages; change a range by hand.
+
 ## Packages
 
 ```text
