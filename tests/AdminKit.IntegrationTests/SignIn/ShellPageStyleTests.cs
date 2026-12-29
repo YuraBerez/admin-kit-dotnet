@@ -70,7 +70,11 @@ public sealed class ShellPageStyleTests(PostgresFixture postgres) : IClassFixtur
             const id = 'button "' + button.textContent.trim() + '"';
             const border = parseFloat(s.borderTopWidth) >= 1 && s.borderTopStyle !== 'none' && !transparent(s.borderTopColor) && s.borderTopColor !== background(button.parentElement);
             const fill = !transparent(s.backgroundColor) && s.backgroundColor !== background(button.parentElement);
-            if (!border && !fill) problems.push(id + ': no border and no background');
+            // A quiet button (Cancel) is text only by design: its text must still stand out from the surface.
+            const quiet = button.classList.contains('adminkit-button-quiet');
+            if (quiet) {
+              if (transparent(s.color) || s.color === background(button.parentElement)) problems.push(id + ': quiet button text does not stand out');
+            } else if (!border && !fill) problems.push(id + ': no border and no background');
           }
           const overflow = document.documentElement.scrollWidth - document.documentElement.clientWidth;
           if (overflow > 0) {

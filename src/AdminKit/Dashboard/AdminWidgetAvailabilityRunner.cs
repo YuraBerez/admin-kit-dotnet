@@ -72,10 +72,16 @@ internal static partial class AdminWidgetAvailabilityRunner
             {
                 throw;
             }
-            catch (Exception error) when (!task.IsCompleted && error is TimeoutException && !pageToken.IsCancellationRequested)
+            catch (TimeoutException) when (!task.IsFaulted && !pageToken.IsCancellationRequested)
             {
-                // The limit fired and the check still runs (it ignores its token): the next checks get a new scope.
-                scope.Renew(task);
+                // WaitAsync hit the limit. The check may still run (it ignores its token) or may just have honored the
+                // linked token at the same moment: both timers use the same limit. A check that throws a
+                // TimeoutException itself is faulted and goes to the last catch.
+                if (!task.IsCompleted)
+                {
+                    scope.Renew(task);
+                }
+
                 LogTimeout(log, widgetId, (int)limit.TotalMilliseconds);
                 return false;
             }
