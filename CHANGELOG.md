@@ -28,6 +28,17 @@ All notable changes are listed here. The format follows
   `wwwroot/adminkit_mcp/`). A host `IClaimsTransformation` that returns a new principal is refused
   on the endpoint (`401`, fail closed); the admin pages do not change. A default policy scheme that
   forwards to `AdminKit` is not detected; do not use one.
+### Changed
+
+- Documentation: the next release is 2.0.0. It contains the `AdminKit.Mcp` package and the breaking API
+  cleanup. 1.x stays at 1.2.1 and gets critical fixes only ([ADR-0025](docs/adr/0025-2.0-release-scope.md),
+  [upgrade guide](docs/upgrade-2.0.md)).
+
+## [1.2.1] - 2026-12-29
+
+This patch release fixes two bugs. Editing a row of an entity with a SQL Server `rowversion` token no longer
+gives a false conflict, and `AdminTextField` no longer blocks typing when `MaxLength` is not set. It adds no
+public API.
 
 ### Fixed
 
@@ -1165,7 +1176,8 @@ for ASP.NET Core Identity. Getting started: [docs/getting-started.md](docs/getti
   navigations (GET or HEAD, `navigate`, `document`). So a same-site page on another origin, which
   gets the `SameSite=Strict` cookie, cannot use an admin session in the background.
 
-[Unreleased]: https://github.com/YuraBerez/admin-kit-dotnet/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/YuraBerez/admin-kit-dotnet/compare/v1.2.1...HEAD
+[1.2.1]: https://github.com/YuraBerez/admin-kit-dotnet/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/YuraBerez/admin-kit-dotnet/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/YuraBerez/admin-kit-dotnet/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/YuraBerez/admin-kit-dotnet/compare/v0.6.0...v1.0.0

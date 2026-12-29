@@ -5,6 +5,7 @@
 | [getting-started.md](getting-started.md) | Install, register, migrate, first SuperAdmin, first data, security notes |
 | [api-audit-1x.md](api-audit-1x.md) | The public API of 1.x by group: keep, deprecate in 1.x, remove or make internal in 2.0 |
 | [upgrade-to-1.0.md](upgrade-to-1.0.md) | Upgrade a host from 0.x to 1.x: each breaking change with its edit, migrations, StoreBilling 1.1 |
+| [upgrade-2.0.md](upgrade-2.0.md) | Upgrade a host from 1.x to 2.0: each breaking change with its edit, and the new `AdminKit.Mcp` package (skeleton until the 2.0.0 release) |
 | [demo.md](demo.md) | The demo host: run it with seeded data and a demo admin |
 | [architecture.md](architecture.md) | Goals, packages, runtime, auth flow, data model, module API, security model, testing |
 | [modules.md](modules.md) | Guide for module authors: rules, trust model, version policy |
