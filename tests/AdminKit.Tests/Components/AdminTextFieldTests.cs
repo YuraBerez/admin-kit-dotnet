@@ -73,6 +73,36 @@ public sealed class AdminTextFieldTests : ShellTestContext
     }
 
     [Fact]
+    public void Auto_grow_with_lines_sizes_the_text_area_to_the_text()
+    {
+        var area = Render<AdminTextField>(p => p.Add(x => x.Lines, 3).Add(x => x.AutoGrow, true).Add(x => x.MaxLines, 8).Add(x => x.Value, "a\nb")).Find("textarea");
+
+        Assert.Equal("3", area.GetAttribute("rows"));
+        var fixedArea = Render<AdminTextField>(p => p.Add(x => x.Lines, 3)).Find("textarea");
+        Assert.NotEqual(fixedArea.OuterHtml, area.OuterHtml);
+    }
+
+    [Fact]
+    public void End_text_shows_at_the_end_of_the_field()
+    {
+        var field = Render<AdminTextField>(p => p.Add(x => x.EndText, "kg"));
+
+        Assert.Contains("mud-input-adornment-end", field.Markup);
+        Assert.Contains("kg", field.Find(".mud-input-adornment").TextContent);
+    }
+
+    [Fact]
+    public void Autocomplete_passes_through_but_other_attributes_do_not()
+    {
+        var attributes = new Dictionary<string, object> { ["autocomplete"] = "current-password", ["autofocus"] = "x" };
+
+        var input = Render<AdminTextField>(p => p.Add(x => x.Kind, AdminTextInputKind.Password).Add(x => x.AdditionalAttributes, attributes)).Find("input");
+
+        Assert.Equal("current-password", input.GetAttribute("autocomplete"));
+        Assert.Null(input.GetAttribute("autofocus"));
+    }
+
+    [Fact]
     public void Only_aria_and_data_attributes_pass_through()
     {
         var attributes = new Dictionary<string, object> { ["aria-describedby"] = "x", ["data-test"] = "t", ["style"] = "color:red", ["onclick"] = "alert(1)" };

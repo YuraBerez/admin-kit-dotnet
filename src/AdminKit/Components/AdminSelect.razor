@@ -60,7 +60,7 @@
     public string? Class { get; set; }
 
     /// <summary>
-    /// Extra HTML attributes. Only <c>aria-*</c> and <c>data-*</c> keys are used. Any other key is dropped.
+    /// Extra HTML attributes. Only <c>aria-*</c>, <c>data-*</c> and <c>autocomplete</c> keys are used. Any other key is dropped.
     /// </summary>
     [Parameter(CaptureUnmatchedValues = true)]
     public IReadOnlyDictionary<string, object>? AdditionalAttributes { get; set; }

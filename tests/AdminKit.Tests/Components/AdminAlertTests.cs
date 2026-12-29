@@ -8,7 +8,7 @@ public sealed class AdminAlertTests : ShellTestContext
     [Theory]
     [InlineData(AdminAlertTone.Info, "mud-alert-text-info", "status")]
     [InlineData(AdminAlertTone.Success, "mud-alert-text-success", "status")]
-    [InlineData(AdminAlertTone.Warning, "mud-alert-text-warning", "alert")]
+    [InlineData(AdminAlertTone.Warning, "mud-alert-text-warning", "status")]
     [InlineData(AdminAlertTone.Error, "mud-alert-text-error", "alert")]
     public void Each_tone_has_one_look_and_one_role(AdminAlertTone tone, string expected, string role)
     {
@@ -19,6 +19,16 @@ public sealed class AdminAlertTests : ShellTestContext
         Assert.Contains("adminkit-alert-" + tone.ToString().ToLowerInvariant(), element.ClassList);
         Assert.Equal(role, element.GetAttribute("role"));
         Assert.Contains("Message", element.TextContent);
+    }
+
+    [Theory]
+    [InlineData(AdminAlertTone.Warning, AdminAlertRole.Alert, "alert")]
+    [InlineData(AdminAlertTone.Error, AdminAlertRole.Status, "status")]
+    public void A_page_can_set_the_role(AdminAlertTone tone, AdminAlertRole role, string expected)
+    {
+        var alert = Render<AdminAlert>(p => p.Add(x => x.Tone, tone).Add(x => x.Role, role).AddChildContent("x"));
+
+        Assert.Equal(expected, alert.Find(".mud-alert").GetAttribute("role"));
     }
 
     [Fact]

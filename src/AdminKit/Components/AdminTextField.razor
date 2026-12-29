@@ -7,8 +7,8 @@
    validation message of the field. *@
 <MudTextField T="string" Value="@Value" ValueChanged="ValueChanged" For="ValueExpression" Label="@Label" HelperText="@HelperText"
               Placeholder="@Placeholder" Error="@Error" ErrorText="@ErrorText" Immediate="@Immediate" DebounceInterval="@DebounceInterval"
-              MaxLength="@MaxLength" Disabled="@Disabled" ReadOnly="@ReadOnly" Required="@Required" Lines="@Lines" InputType="@MudInputType"
-              Clearable="@Clearable" AutoFocus="@AutoFocus" Adornment="@(Icon is null ? Adornment.None : Adornment.Start)" AdornmentIcon="@Icon"
+              MaxLength="@MaxLength" Disabled="@Disabled" ReadOnly="@ReadOnly" Required="@Required" Lines="@Lines" Sizing="@(AutoGrow ? InputSizing.Auto : InputSizing.Fixed)" MaxLines="@MaxLines" InputType="@MudInputType"
+              Clearable="@Clearable" AutoFocus="@AutoFocus" Adornment="@AdornmentPlace" AdornmentIcon="@Icon" AdornmentText="@(string.IsNullOrEmpty(EndText) ? null : EndText)"
               Variant="Variant.Outlined" Margin="Margin.Dense" Class="@CssClass" @attributes="SafeAttributes" />
 
 @code {
@@ -72,6 +72,18 @@
     [Parameter]
     public int Lines { get; set; } = 1;
 
+    /// <summary>True to grow the field with the text. <see cref="Lines"/> is then the least number of lines.</summary>
+    [Parameter]
+    public bool AutoGrow { get; set; }
+
+    /// <summary>The most lines a growing field shows before it scrolls. Used only with <see cref="AutoGrow"/>. 0 (default) means no limit.</summary>
+    [Parameter]
+    public int MaxLines { get; set; }
+
+    /// <summary>A short text at the end of the field, for example a unit. When it is set, <see cref="Icon"/> is not shown.</summary>
+    [Parameter]
+    public string? EndText { get; set; }
+
     /// <summary>The kind of input. The default is <see cref="AdminTextInputKind.Text"/>.</summary>
     [Parameter]
     public AdminTextInputKind Kind { get; set; } = AdminTextInputKind.Text;
@@ -93,7 +105,7 @@
     public string? Class { get; set; }
 
     /// <summary>
-    /// Extra HTML attributes. Only <c>aria-*</c> and <c>data-*</c> keys are used. Any other key is dropped.
+    /// Extra HTML attributes. Only <c>aria-*</c>, <c>data-*</c> and <c>autocomplete</c> keys are used. Any other key is dropped.
     /// </summary>
     [Parameter(CaptureUnmatchedValues = true)]
     public IReadOnlyDictionary<string, object>? AdditionalAttributes { get; set; }
@@ -101,6 +113,8 @@
     private IReadOnlyDictionary<string, object>? SafeAttributes => AdminAttributes.Safe(AdditionalAttributes);
 
     private string CssClass => string.IsNullOrWhiteSpace(Class) ? "adminkit-text-field" : "adminkit-text-field " + Class;
+
+    private Adornment AdornmentPlace => !string.IsNullOrEmpty(EndText) ? Adornment.End : Icon is null ? Adornment.None : Adornment.Start;
 
     private InputType MudInputType => Kind switch
     {
