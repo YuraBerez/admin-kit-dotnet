@@ -13,11 +13,12 @@ using Xunit.Abstractions;
 namespace AdminKit.PerformanceTests;
 
 /// <summary>
-/// Opt-in performance harness over a large PostgreSQL database (docs/performance-1x.md). It times the hot
-/// admin pages and queries with the host tables as a typical host has them (no extra index), then again
-/// with the recommended host indexes. It prints a Markdown table and writes it to the file in
-/// <c>ADMINKIT_PERF_OUT</c> when that variable is set. Run it with
-/// <c>dotnet test tests/AdminKit.PerformanceTests</c>; scripts/check.sh and CI do not run it.
+/// Opt-in performance harness over a large PostgreSQL database (docs/performance-1x.md). The test is
+/// skipped unless <c>ADMINKIT_PERF=1</c> is set, so the solution-wide test run of CI and release does not seed
+/// 100 000 rows. It times the hot admin pages and queries with the host tables as a typical host has them
+/// (no extra index), then again with the three recommended host indexes. It prints a Markdown table with
+/// the rows of the doc and writes it to the file in <c>ADMINKIT_PERF_OUT</c> when that variable is set. Run
+/// it with <c>ADMINKIT_PERF=1 dotnet test tests/AdminKit.PerformanceTests</c>.
 /// </summary>
 [Trait("Category", "Performance")]
 public sealed class PerformanceTests(PerfDatabase database, ITestOutputHelper output) : IClassFixture<PerfDatabase>
@@ -29,10 +30,9 @@ public sealed class PerformanceTests(PerfDatabase database, ITestOutputHelper ou
         """CREATE INDEX perf_users_created ON "AspNetUsers" ("CreatedAt");""",
         """CREATE INDEX perf_users_last_sign_in ON "AspNetUsers" ("LastSignInAt");""",
         """CREATE INDEX perf_users_lockout ON "AspNetUsers" ("LockoutEnd") WHERE "LockoutEnd" IS NOT NULL;""",
-        """CREATE INDEX perf_users_unconfirmed ON "AspNetUsers" ("Id") WHERE NOT "EmailConfirmed" AND "Email" IS NOT NULL;""",
     ];
 
-    [Fact]
+    [PerfFact]
     public async Task Measure_the_hot_pages_and_queries()
     {
         await using (var seedHost = Build(AdminEntityCount.Exact, countUsers: true))
@@ -95,16 +95,19 @@ public sealed class PerformanceTests(PerfDatabase database, ITestOutputHelper ou
         foreach (var count in new[] { true, false })
         {
             await using var host = Build(AdminEntityCount.Exact, count);
-            results[$"User list, page 1 (exact count {(count ? "on" : "off")})"] = await MedianAsync(async () =>
+            results[$"User list, page 1 ({(count ? "exact count" : "no count")})"] = await MedianAsync(async () =>
             {
                 await using var scope = host.CreateAsyncScope();
                 await scope.ServiceProvider.GetRequiredService<IAdminUserService>().SearchAsync(UserType(scope), new AdminUserQuery { PageSize = 25 });
             });
-            results[$"User list, search 'user99' (exact count {(count ? "on" : "off")})"] = await MedianAsync(async () =>
+            if (count)
             {
-                await using var scope = host.CreateAsyncScope();
-                await scope.ServiceProvider.GetRequiredService<IAdminUserService>().SearchAsync(UserType(scope), new AdminUserQuery { PageSize = 25, Search = "user99" });
-            });
+                results["User list, search \"user99\""] = await MedianAsync(async () =>
+                {
+                    await using var scope = host.CreateAsyncScope();
+                    await scope.ServiceProvider.GetRequiredService<IAdminUserService>().SearchAsync(UserType(scope), new AdminUserQuery { PageSize = 25, Search = "user99" });
+                });
+            }
         }
 
         await using (var host = Build(AdminEntityCount.Exact, countUsers: true))
@@ -116,12 +119,12 @@ public sealed class PerformanceTests(PerfDatabase database, ITestOutputHelper ou
                 await read(scope.ServiceProvider.GetRequiredService<AdminUserStatsReader>(), "perf" + Interlocked.Increment(ref unique), UserType(scope));
             }
 
-            results["Dashboard: new users widget (cold)"] = await MedianAsync(() => Stats((r, id, t) => r.NewAsync(id, t)));
-            results["Dashboard: active users widget (cold)"] = await MedianAsync(() => Stats((r, id, t) => r.ActiveAsync(id, t)));
-            results["Dashboard: blocked users count (cold)"] = await MedianAsync(() => Stats((r, id, t) => r.BlockedAsync(id, t)));
-            results["Dashboard: unconfirmed email count (cold)"] = await MedianAsync(() => Stats((r, id, t) => r.UnconfirmedAsync(id, t)));
-            results["Dashboard: latest users (cold)"] = await MedianAsync(() => Stats((r, id, t) => r.LatestAsync(id, t)));
-            results["Dashboard: all user widgets (cold)"] = await MedianAsync(() => Stats(async (r, id, t) =>
+            results["Dashboard: new users widget"] = await MedianAsync(() => Stats((r, id, t) => r.NewAsync(id, t)));
+            results["Dashboard: active users widget"] = await MedianAsync(() => Stats((r, id, t) => r.ActiveAsync(id, t)));
+            results["Dashboard: blocked users count"] = await MedianAsync(() => Stats((r, id, t) => r.BlockedAsync(id, t)));
+            results["Dashboard: unconfirmed email count"] = await MedianAsync(() => Stats((r, id, t) => r.UnconfirmedAsync(id, t)));
+            results["Dashboard: latest users"] = await MedianAsync(() => Stats((r, id, t) => r.LatestAsync(id, t)));
+            results["Dashboard: all user widgets"] = await MedianAsync(() => Stats(async (r, id, t) =>
             {
                 await r.NewAsync(id, t);
                 await r.ActiveAsync(id, t);
@@ -131,21 +134,24 @@ public sealed class PerformanceTests(PerfDatabase database, ITestOutputHelper ou
             }));
         }
 
-        foreach (var mode in new[] { AdminEntityCount.Exact, AdminEntityCount.None })
+        await using (var host = Build(AdminEntityCount.Exact, countUsers: true))
         {
-            await using var host = Build(mode, countUsers: true);
-            var label = mode == AdminEntityCount.Exact ? "exact count" : "no count";
-            results[$"Entity list, page 1 ({label})"] = await MedianAsync(() => EntityPageAsync(host, 0, null));
-            results[$"Entity list, page 1000 ({label})"] = await MedianAsync(() => EntityPageAsync(host, 1000, null));
-            results[$"Entity list, search 'customer 4' ({label})"] = await MedianAsync(() => EntityPageAsync(host, 0, "customer 4"));
-            results[$"Entity list, filter status=paid, page 1 ({label})"] = await MedianAsync(() => EntityPageAsync(host, 0, null, "paid"));
+            results["Entity list, page 1 (exact count)"] = await MedianAsync(() => EntityPageAsync(host, 0, null));
+            results["Entity list, filter status (exact count)"] = await MedianAsync(() => EntityPageAsync(host, 0, null, "paid"));
+            results["Entity list, search (exact count)"] = await MedianAsync(() => EntityPageAsync(host, 0, "customer 4"));
+        }
+
+        await using (var host = Build(AdminEntityCount.None, countUsers: true))
+        {
+            results["Entity list, filter status (no count)"] = await MedianAsync(() => EntityPageAsync(host, 0, null, "paid"));
+            results["Entity list, page 1000 (no count)"] = await MedianAsync(() => EntityPageAsync(host, 1000, null));
         }
 
         await using (var host = Build(AdminEntityCount.Exact, countUsers: true))
         {
-            results["Audit log, newest page (keyset)"] = await MedianAsync(() => AuditPageAsync(host, null));
+            results["Audit log, newest page"] = await MedianAsync(() => AuditPageAsync(host, null));
             var middle = new AdminAuditCursor(DateTimeOffset.UtcNow.AddSeconds(-database.AuditEntries / 2), database.AuditEntries / 2);
-            results["Audit log, page from the middle (keyset)"] = await MedianAsync(() => AuditPageAsync(host, middle));
+            results["Audit log, page from the middle"] = await MedianAsync(() => AuditPageAsync(host, middle));
         }
 
         return results;

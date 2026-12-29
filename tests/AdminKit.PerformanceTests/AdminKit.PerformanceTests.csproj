@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- Opt-in performance harness (docs/performance-1x.md). Not run by scripts/check.sh or CI. -->
+  <!-- Opt-in performance harness (docs/performance-1x.md). Built with the solution, but its one test is skipped unless ADMINKIT_PERF=1 is set (CI and release run the whole solution). -->
   <PropertyGroup>
     <IsPackable>false</IsPackable>
   </PropertyGroup>

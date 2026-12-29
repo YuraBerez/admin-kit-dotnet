@@ -21,6 +21,12 @@ public sealed class PerfDatabase : IAsyncLifetime
 
     public async Task InitializeAsync()
     {
+        if (!PerfFactAttribute.Enabled)
+        {
+            // The test is skipped: no container, no Docker needed.
+            return;
+        }
+
         await _container.StartAsync();
         var name = "perf_" + Guid.NewGuid().ToString("N");
         var created = await _container.ExecScriptAsync($"CREATE DATABASE {name};");
@@ -32,7 +38,7 @@ public sealed class PerfDatabase : IAsyncLifetime
         ConnectionString = new NpgsqlConnectionStringBuilder(_container.GetConnectionString()) { Database = name }.ConnectionString;
     }
 
-    public Task DisposeAsync() => _container.DisposeAsync().AsTask();
+    public Task DisposeAsync() => PerfFactAttribute.Enabled ? _container.DisposeAsync().AsTask() : Task.CompletedTask;
 
     /// <summary>Runs SQL on the seeded database (the seed, an index, ANALYZE).</summary>
     public async Task ExecuteAsync(string sql)

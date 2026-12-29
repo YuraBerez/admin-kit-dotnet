@@ -13,7 +13,7 @@ All notable changes are listed here. The format follows
   store counts all ranges in one conditional aggregate query.
 - `docs/performance-1x.md`: measured numbers on 100 000 and 1 000 000 users, the recommended host
   indexes and the settings for large data. The opt-in harness is `tests/AdminKit.PerformanceTests`
-  (not run by `scripts/check.sh` or CI).
+  (skipped unless `ADMINKIT_PERF=1` is set, so CI and release do not run it).
 - `AdminDataTable.Density` (`AdminDataTableDensity.Comfortable` or `Compact`, default `Comfortable`) for
   denser rows, and `AdminDataTable.StickyHeader` (default `false`) to keep the header row at the top of a
   scrolling box. Both are additive.

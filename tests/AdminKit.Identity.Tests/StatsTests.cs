@@ -118,6 +118,27 @@ public abstract class StatsTests(IStatsDatabase database) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Range_counts_equal_the_single_range_calls_for_the_same_ranges()
+    {
+        AdminTimeRange[] ranges = [new(From, To), new(To, To.AddDays(1)), new(DateTimeOffset.MinValue, DateTimeOffset.MaxValue), new(To, From), new(From, From)];
+
+        foreach (var key in new[] { "customer", "partner" })
+        {
+            var created = await Stats(key, s => s.CountCreatedRangesAsync(ranges, default));
+            // The partner type maps no last sign-in, so only the customer type has active counts.
+            var active = key == "customer" ? await Stats(key, s => s.CountActiveRangesAsync(ranges, default)) : null;
+            foreach (var (range, i) in ranges.Select((r, i) => (r, i)))
+            {
+                Assert.Equal(await Stats(key, s => s.CountCreatedAsync(range.Since, range.Before, default)), created[i]);
+                if (active is not null)
+                {
+                    Assert.Equal(await Stats(key, s => s.CountActiveAsync(range.Since, range.Before, default)), active[i]);
+                }
+            }
+        }
+    }
+
+    [Fact]
     public async Task More_ranges_than_one_pass_holds_are_counted_in_chunks()
     {
         var ranges = Enumerable.Range(0, 20).Select(i => i % 2 == 0 ? new AdminTimeRange(From, To) : new AdminTimeRange(To, To.AddDays(1))).ToList();
