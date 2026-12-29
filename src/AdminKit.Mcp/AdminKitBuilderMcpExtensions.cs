@@ -1,4 +1,5 @@
 using AdminKit.Mcp;
+using AdminKit.Mcp.Tokens;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -46,9 +47,24 @@ public static class AdminKitBuilderMcpExtensions
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IPostConfigureOptions<HttpServerTransportOptions>, AdminMcpTransportSetup>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<AdminKitOptions>, AdminMcpOptionsValidator>());
 
-        services.TryAddScoped<IAdminMcpTokenAuthenticator, NoTokenAuthenticator>();
+        // Tokens (ADR-0024, "Token and authentication").
+        services.TryAddSingleton<McpTokenCache>();
+        services.TryAddSingleton<McpAuthFailureLimiter>();
+        services.TryAddSingleton<McpRejectedAudit>();
+        services.TryAddScoped<IAdminMcpTokenAuthenticator, McpTokenAuthenticator>();
+        services.TryAddScoped<IMcpTokenService, McpTokenService>();
+        services.TryAddScoped<IMcpTokenCheck, McpTokenCheck>();
+        services.AddSingleton<McpTokenCleanupService>();
+        services.AddHostedService(sp => sp.GetRequiredService<McpTokenCleanupService>());
+
         services.AddAuthentication().AddScheme<AuthenticationSchemeOptions, AdminMcpBearerHandler>(AdminMcpAuthentication.Scheme, displayName: null, configureOptions: null);
-        services.AddAuthorizationBuilder().AddPolicy(AdminMcpAuthentication.Policy, p => p.AddAuthenticationSchemes(AdminMcpAuthentication.Scheme).RequireAuthenticatedUser());
+
+        // adminkit_mcp.use on every call, as a requirement of this policy: an [AdminPermission] attribute
+        // would add the cookie scheme. A failure is the forbid of the bearer handler (403, no redirect).
+        services.AddAuthorizationBuilder().AddPolicy(AdminMcpAuthentication.Policy, p => p
+            .AddAuthenticationSchemes(AdminMcpAuthentication.Scheme)
+            .RequireAuthenticatedUser()
+            .AddRequirements([.. new AdminPermissionAttribute(McpPermissions.Use).GetRequirements()]));
         services.AddSingleton(AdminMcpEndpoint.Registration);
 
         return builder.AddModule(new McpModule());

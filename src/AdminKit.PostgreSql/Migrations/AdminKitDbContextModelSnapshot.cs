@@ -227,6 +227,10 @@ namespace AdminKit.Data.Migrations
                         .HasColumnType("text")
                         .HasColumnName("security_stamp");
 
+                    b.Property<string>("TokenStamp")
+                        .HasColumnType("text")
+                        .HasColumnName("token_stamp");
+
                     b.Property<long?>("TotpLastTimeStep")
                         .HasColumnType("bigint")
                         .HasColumnName("totp_last_time_step");
@@ -646,15 +650,15 @@ namespace AdminKit.Data.Migrations
                         .HasColumnType("character varying(64)")
                         .HasColumnName("revoked_by");
 
-                    b.Property<string>("SecurityStamp")
-                        .IsRequired()
-                        .HasColumnType("text")
-                        .HasColumnName("security_stamp");
-
                     b.Property<byte[]>("TokenHash")
                         .IsRequired()
                         .HasColumnType("bytea")
                         .HasColumnName("token_hash");
+
+                    b.Property<string>("TokenStamp")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("security_stamp");
 
                     b.HasKey("Id")
                         .HasName("pk_mcp_tokens");

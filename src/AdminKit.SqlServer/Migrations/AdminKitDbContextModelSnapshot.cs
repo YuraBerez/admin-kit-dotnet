@@ -253,6 +253,10 @@ namespace AdminKit.Data.Migrations
                         .HasColumnType("nvarchar(max)")
                         .HasColumnName("security_stamp");
 
+                    b.Property<string>("TokenStamp")
+                        .HasColumnType("nvarchar(max)")
+                        .HasColumnName("token_stamp");
+
                     b.Property<long?>("TotpLastTimeStep")
                         .HasColumnType("bigint")
                         .HasColumnName("totp_last_time_step");
@@ -704,16 +708,16 @@ namespace AdminKit.Data.Migrations
                         .HasColumnType("nvarchar(64)")
                         .HasColumnName("revoked_by");
 
-                    b.Property<string>("SecurityStamp")
-                        .IsRequired()
-                        .HasColumnType("nvarchar(max)")
-                        .HasColumnName("security_stamp");
-
                     b.Property<byte[]>("TokenHash")
                         .IsRequired()
                         .HasMaxLength(32)
                         .HasColumnType("varbinary(32)")
                         .HasColumnName("token_hash");
+
+                    b.Property<string>("TokenStamp")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)")
+                        .HasColumnName("security_stamp");
 
                     b.HasKey("Id")
                         .HasName("pk_mcp_tokens");

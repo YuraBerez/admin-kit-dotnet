@@ -14,7 +14,8 @@ namespace AdminKit.Mcp.Tests;
 
 /// <summary>
 /// An in-process host on a test server with AdminKit on a temporary SQLite file (no Docker), so the SDK
-/// legs of CI run these tests. The token authenticator of the tests accepts <see cref="Token"/>.
+/// legs of CI run these tests. By default the token authenticator of the tests accepts <see cref="Token"/>
+/// as the SuperAdmin <see cref="Probe.AdminId"/>; <c>realTokens</c> keeps the token authenticator of the package.
 /// </summary>
 internal sealed class McpHost : IAsyncDisposable
 {
@@ -45,14 +46,17 @@ internal sealed class McpHost : IAsyncDisposable
         Action<AdminMcpOptions>? mcp = null,
         Action<IServiceCollection>? services = null,
         Action<WebApplication>? map = null,
-        bool addMcp = true)
+        bool addMcp = true,
+        bool realTokens = false,
+        LogLevel minimumLevel = LogLevel.Information,
+        string? connection = null)
     {
         var folder = Directory.CreateTempSubdirectory("adminkit-mcp-").FullName;
-        var connection = new SqliteConnectionStringBuilder { DataSource = Path.Combine(folder, "admin.db") }.ToString();
+        connection ??= new SqliteConnectionStringBuilder { DataSource = Path.Combine(folder, "admin.db") }.ToString();
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { ApplicationName = typeof(McpHost).Assembly.GetName().Name });
         builder.WebHost.UseTestServer();
         var logs = new ListLogger();
-        builder.Logging.ClearProviders().AddProvider(logs);
+        builder.Logging.ClearProviders().AddProvider(logs).SetMinimumLevel(minimumLevel);
         first?.Invoke(builder.Services);
         builder.Services.AddDbContext<ShopDb>(o => o.UseSqlite(connection));
         var kit = builder.Services.AddAdminKit(o =>
@@ -66,7 +70,10 @@ internal sealed class McpHost : IAsyncDisposable
         if (addMcp)
         {
             kit.AddMcp(mcp);
-            builder.Services.AddScoped<IAdminMcpTokenAuthenticator, TestAuthenticator>();
+            if (!realTokens)
+            {
+                builder.Services.AddScoped<IAdminMcpTokenAuthenticator, TestAuthenticator>();
+            }
         }
 
         builder.Services.AddSingleton<Probe>();
@@ -77,6 +84,10 @@ internal sealed class McpHost : IAsyncDisposable
             app.MapAdminKit();
             map?.Invoke(app);
             await app.StartAsync();
+            if (addMcp && !realTokens)
+            {
+                app.Services.GetRequiredService<Probe>().AdminId = await TokenWorld.SuperAdminAsync(app.Services);
+            }
         }
         catch
         {
@@ -126,6 +137,9 @@ internal sealed class Probe
     public int HostMessageFilter;
     public int AdminTool;
     public Endpoint? AuthenticatedEndpoint;
+
+    /// <summary>The SuperAdmin that <see cref="TestAuthenticator"/> signs in.</summary>
+    public Guid AdminId;
 }
 
 /// <summary>Accepts the bearer token <see cref="McpHost.Token"/> as an admin principal; records the endpoint.</summary>
@@ -145,7 +159,7 @@ internal sealed class TestAuthenticator(Probe probe) : IAdminMcpTokenAuthenticat
             return Task.FromResult(AuthenticateResult.Fail("Unknown token."));
         }
 
-        var identity = new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, Guid.NewGuid().ToString()), new Claim(ClaimTypes.Name, "Token admin")], "AdminKit");
+        var identity = new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, probe.AdminId.ToString()), new Claim(ClaimTypes.Name, "Token admin")], "AdminKit");
         return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(identity), AdminMcpAuthentication.Scheme)));
     }
 }

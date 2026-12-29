@@ -21,6 +21,13 @@ internal sealed class AdminAccount
     /// <summary>32 random bytes, base64url. A new value ends every session of the admin.</summary>
     public required string SecurityStamp { get; set; }
 
+    /// <summary>
+    /// 32 random bytes, base64url, or null until the first MCP token of the admin. Every MCP token keeps the
+    /// value at its issue; a new value ends every MCP token of the admin (ADR-0024). It changes with the
+    /// security stamp, except at a plain sign-out (<see cref="Auth.IAdminSecurityStamp.RenewSessionsAsync"/>).
+    /// </summary>
+    public string? TokenStamp { get; set; }
+
     /// <summary>The live TOTP secret, encrypted with Data Protection.</summary>
     public byte[]? TotpSecret { get; set; }
 

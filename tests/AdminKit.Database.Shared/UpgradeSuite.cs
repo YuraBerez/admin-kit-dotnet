@@ -48,26 +48,14 @@ public abstract class UpgradeSuite(IAdminDatabase database)
         var hasFlags = await TableExistsAsync(host, c => c.FeatureFlagOverrides);
         Assert.Equal(release != "0.3.0", hasFlags);
 
-        // The audit table of the old schema has no "via" column (a later migration adds it), so the
-        // audit writer and the CLI, which insert through the current model, cannot write here: the
-        // admin goes in through the entity and the audit entry through SQL for the old columns.
+        // The old schema has no audit "via" column and no admin "token_stamp" column (later migrations
+        // add them), so the audit writer, the CLI and the admin entity, which insert through the current
+        // model, cannot write here: the admin and the audit entry go in through SQL for the old columns.
         var admin = Guid.CreateVersion7();
+        await WriteOldAdminAsync(host, admin);
         await host.InUnitAsync(async (c, ct) =>
         {
             var superAdmin = await c.Roles.SingleAsync(r => r.NormalizedName == "SUPERADMIN", ct);
-            c.Admins.Add(new AdminAccount
-            {
-                Id = admin,
-                Email = "old@example.com",
-                NormalizedEmail = "OLD@EXAMPLE.COM",
-                DisplayName = "Old",
-                PasswordHash = "hash",
-                SecurityStamp = "stamp",
-                IsActive = true,
-                CreatedAt = Now,
-                PasswordChangedAt = Now,
-                CreatedBy = "system:test",
-            });
             c.RoleAssignments.Add(new AdminRoleAssignment { AdminId = admin, RoleId = superAdmin.Id, AssignedAt = Now, AssignedBy = "system:test" });
             return await c.SaveChangesAsync(ct);
         });
@@ -105,6 +93,8 @@ public abstract class UpgradeSuite(IAdminDatabase database)
         {
             var account = await context.Admins.SingleAsync();
             Assert.Equal(("old@example.com", true, admin), (account.Email, account.IsActive, account.Id));
+            // AdminTokenStamp adds the column with no backfill: the admin gets a value at its first token issue.
+            Assert.Null(account.TokenStamp);
             Assert.Equal(["ADMIN", "MANAGER", "SUPERADMIN", "SUPPORT"], await context.Roles.OrderBy(r => r.NormalizedName).Select(r => r.NormalizedName).ToListAsync());
             var support = await context.Roles.Include(r => r.Permissions).SingleAsync(r => r.NormalizedName == "SUPPORT");
             Assert.Equal(("Own role", 3), (support.Description, support.Version));
@@ -182,6 +172,21 @@ public abstract class UpgradeSuite(IAdminDatabase database)
         };
         await context.Database.ExecuteSqlRawAsync(insert);
         return await context.Database.SqlQueryRaw<long>(select).SingleAsync();
+    }
+
+    private static async Task WriteOldAdminAsync(DatabaseHost host, Guid admin)
+    {
+        await using var context = await host.ContextAsync();
+        if (context.Database.ProviderName?.Contains("Sqlite", StringComparison.Ordinal) == true)
+        {
+            // SQLite keeps a Guid as upper-case text and a time as UTC microseconds since 1970.
+            var id = admin.ToString().ToUpperInvariant();
+            var now = (Now.UtcTicks - DateTimeOffset.UnixEpoch.UtcTicks) / 10;
+            await context.Database.ExecuteSqlAsync($"INSERT INTO \"admin_admins\" (\"id\", \"email\", \"normalized_email\", \"display_name\", \"password_hash\", \"password_changed_at\", \"security_stamp\", \"mfa_enabled\", \"access_failed_count\", \"is_active\", \"created_at\", \"created_by\", \"version\") VALUES ({id}, 'old@example.com', 'OLD@EXAMPLE.COM', 'Old', 'hash', {now}, 'stamp', 0, 0, 1, {now}, 'system:test', 0)");
+            return;
+        }
+
+        await context.Database.ExecuteSqlAsync($"INSERT INTO \"admin\".\"admins\" (\"id\", \"email\", \"normalized_email\", \"display_name\", \"password_hash\", \"password_changed_at\", \"security_stamp\", \"mfa_enabled\", \"access_failed_count\", \"is_active\", \"created_at\", \"created_by\", \"version\") VALUES ({admin}, 'old@example.com', 'OLD@EXAMPLE.COM', 'Old', 'hash', {Now}, 'stamp', {false}, 0, {true}, {Now}, 'system:test', 0)");
     }
 
     private const string Columns = "(\"actor_kind\", \"actor_id\", \"actor_name\", \"action\", \"module\", \"target_type\", \"target_id\", \"outcome\", \"reason\", \"correlation_id\") "
