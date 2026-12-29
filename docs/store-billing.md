@@ -130,6 +130,10 @@ Rules of an edit:
   remove of an older row is not checked this way. Stripe purchases and subscriptions show in the
   purchases card with the full store key (`sub_...`, `pi_...`), and give access by the same
   rules as the other stores.
+- **Paddle.** The product ID is the Paddle price ID (`pri_...`). Paddle has no offers, so the form
+  hides the offer field. An add with a product ID that does not start with `pri_`, or with an offer
+  ID, is refused. A change or a remove of an older row is not checked this way. Paddle purchases
+  show in the purchases card with the full store key (`txn_...`).
 - A key and a product tuple (store, product, plan, offer) do not change after the add. A rename is a
   remove and an add; grants of the old key then stop giving access.
 - A row that another row uses cannot be removed.

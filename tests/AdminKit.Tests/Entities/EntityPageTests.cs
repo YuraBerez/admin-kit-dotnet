@@ -294,7 +294,7 @@ public sealed class EntityDetailTests : EntityShellContext
         Assert.Equal(["Desk lamp", "***"], page.FindAll(".adminkit-entity-fields td").Select(td => td.TextContent.Trim()));
         Assert.Equal(["small", "large"], page.FindAll(".adminkit-entity-child-row td").Select(td => td.TextContent.Trim()));
         Assert.Contains("Only the first 200 rows are shown.", page.Markup, StringComparison.Ordinal);
-        Assert.Equal("entities/item", page.Find("a.adminkit-entity-back").GetAttribute("href"));
+        Assert.Equal("entities/item", page.Find("[data-action='back']").GetAttribute("href"));
     }
 
     [Fact]

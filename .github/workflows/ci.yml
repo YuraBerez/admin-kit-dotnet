@@ -62,6 +62,14 @@ jobs:
           name: test-results
           path: coverage/
           retention-days: 7
+      # The screenshots of the sample UI kit page (light and dark, 360 and 1280 px) that the browser test takes.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: uikit-screenshots
+          path: artifacts/uikit/
+          if-no-files-found: ignore
+          retention-days: 7
 
   content:
     name: content-check

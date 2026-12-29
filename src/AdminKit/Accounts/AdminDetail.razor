@@ -12,6 +12,7 @@
 @attribute [AdminPermission("admins.manage")]
 @inject IAdminManagementService Admins
 @inject IAdminRoleAssignmentService Assignments
+@inject AdminConfirmDialog Confirm
 @inject NavigationManager Navigation
 @inject IJSRuntime JS
 @inject IStringLocalizer<AdminKitStrings> L
@@ -21,7 +22,7 @@
    deleted here. The services check every rule again. Not a contract. *@
 <AdminPage Title="@(_admin?.DisplayName ?? L["AdminsTitle"])">
   <Actions>
-    <MudButton Href="admins" Variant="Variant.Outlined" Class="adminkit-admin-back">@L["AdminsBack"]</MudButton>
+    <AdminButton Href="admins" AdditionalAttributes="@(new Dictionary<string, object> { ["data-action"] = "back" })">@L["AdminsBack"]</AdminButton>
   </Actions>
   <ChildContent>
     @if (_error is not null)
@@ -34,9 +35,12 @@
     }
     @if (_link is not null)
     {
-      <MudText Typo="Typo.body2" Class="mt-4">@L["LinkShownOnce", AdminList.Time(_linkExpires)]</MudText>
-      <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" T="string" Value="@_link" ReadOnly="true" Label="@L["ResetLink"]" Class="adminkit-reset-link" />
-      <MudButton Variant="Variant.Outlined" OnClick="CopyAsync" Class="adminkit-link-copy mt-2">@(_copied ? L["LinkCopied"] : L["LinkCopy"])</MudButton>
+      <AdminFormSection Title="@L["ResetLink"]" Help="@L["LinkShownOnce", AdminList.Time(_linkExpires)]">
+        <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" T="string" Value="@_link" ReadOnly="true" Label="@L["ResetLink"]" Class="adminkit-reset-link" />
+        <div class="adminkit-row">
+          <AdminButton OnClick="CopyAsync" AdditionalAttributes="@(new Dictionary<string, object> { ["data-action"] = "copy-link" })">@(_copied ? L["LinkCopied"] : L["LinkCopy"])</AdminButton>
+        </div>
+      </AdminFormSection>
     }
     @if (!_loaded)
     {
@@ -62,28 +66,20 @@
         <MudAlert Severity="Severity.Info" Class="adminkit-admin-self mt-4">@L["AdminSelf"]</MudAlert>
       }
 
-      <MudText Typo="Typo.h6" HtmlTag="h2" Class="mt-6">@L["AdminRoles"]</MudText>
-      @Picker
-      <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveRolesAsync" Disabled="_busy" Class="adminkit-admin-roles-save mt-2">@L["Save"]</MudButton>
+      <AdminFormSection Title="@L["AdminRoles"]">
+        @Picker
+      </AdminFormSection>
+      <AdminFormActions PrimaryText="@L["Save"]" OnPrimary="SaveRolesAsync" Busy="_busy" />
 
-      <MudText Typo="Typo.h6" HtmlTag="h2" Class="mt-6">@L["AdminActions"]</MudText>
-      @if (_confirm is { } pending)
-      {
-        <MudAlert Severity="Severity.Warning" Class="adminkit-admin-confirm">@L[ConfirmKey(pending), _admin.DisplayName]</MudAlert>
-        <div class="adminkit-page-actions mt-2">
-          <MudButton Variant="Variant.Filled" Color="Color.Error" OnClick="RunConfirmedAsync" Disabled="_busy" Class="adminkit-admin-confirm-yes">@L[ActionKey(pending)]</MudButton>
-          <MudButton Variant="Variant.Outlined" OnClick="@(() => _confirm = null)" Class="adminkit-admin-confirm-no">@L["Cancel"]</MudButton>
-        </div>
-      }
-      else
-      {
-        <div class="adminkit-page-actions">
+      <AdminFormSection Title="@L["AdminActions"]">
+        <div class="adminkit-row">
           @foreach (var action in Available(_admin))
           {
-            <MudButton Variant="Variant.Outlined" Color="@(action is AdminAction.Delete or AdminAction.Deactivate ? Color.Error : Color.Default)" OnClick="@(() => Ask(action))" Disabled="_busy" Class="@("adminkit-admin-action adminkit-admin-" + CssName(action))">@L[ActionKey(action)]</MudButton>
+            <AdminButton Kind="@(IsDestructive(action) ? AdminButtonKind.Danger : AdminButtonKind.Secondary)" OnClick="@(() => RunConfirmedAsync(action))" Disabled="_busy"
+                         AdditionalAttributes="@(new Dictionary<string, object> { ["data-action"] = CssName(action) })">@L[ActionKey(action)]</AdminButton>
           }
         </div>
-      }
+      </AdminFormSection>
     }
   </ChildContent>
 </AdminPage>
@@ -91,7 +87,6 @@
 @code {
     private AdminDetails? _admin;
     private IReadOnlySet<Guid> _roles = new HashSet<Guid>();
-    private AdminAction? _confirm;
     private string? _error;
     private string? _done;
     private string? _link;
@@ -133,7 +128,6 @@
         _error = null;
         _done = null;
         _link = null;
-        _confirm = null;
         await LoadAsync();
     }
 
@@ -189,13 +183,7 @@
         _loaded = true;
     }
 
-    private void Ask(AdminAction action)
-    {
-        _error = null;
-        _done = null;
-        _link = null;
-        _confirm = action;
-    }
+    private static bool IsDestructive(AdminAction action) => action is AdminAction.Delete or AdminAction.Deactivate or AdminAction.ResetMfa;
 
     private Task SaveRolesAsync() => RunAsync(async () =>
     {
@@ -203,11 +191,18 @@
         _done = L["AdminRolesSaved"];
     });
 
-    private Task RunConfirmedAsync()
+    private async Task RunConfirmedAsync(AdminAction action)
     {
-        var action = _confirm!.Value;
         var admin = _admin!;
-        return RunAsync(async () =>
+        _error = null;
+        _done = null;
+        _link = null;
+        if (!await Confirm.ConfirmAsync(L[ActionKey(action)], L[ConfirmKey(action), admin.DisplayName], L[ActionKey(action)], destructive: IsDestructive(action)))
+        {
+            return;
+        }
+
+        await RunAsync(async () =>
         {
             switch (action)
             {
@@ -264,7 +259,6 @@
         finally
         {
             _busy = false;
-            _confirm = null;
         }
 
         await LoadAsync();
