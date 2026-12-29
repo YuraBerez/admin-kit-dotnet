@@ -1,6 +1,6 @@
 name: Release
 
-# A tag v<x.y.z> on a commit of main publishes the package to nuget.org (after the approval of
+# A tag v<x.y.z> on a commit of main (or of release/1.2.x) publishes the package to nuget.org (after the approval of
 # the `nuget` environment) and makes a GitHub release with the CHANGELOG section as notes.
 on:
   push:
@@ -22,11 +22,21 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Tagged commit is on main
+      - name: Tagged commit is on main or release/1.2.x
         run: |
           git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
-          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
-            echo "::error::The tag $GITHUB_REF_NAME is not on a commit of main."
+          if git ls-remote --exit-code --heads origin release/1.2.x >/dev/null 2>&1; then
+            git fetch --no-tags origin +refs/heads/release/1.2.x:refs/remotes/origin/release/1.2.x
+          fi
+          ok=false
+          for ref in origin/main origin/release/1.2.x; do
+            if git rev-parse --verify --quiet "refs/remotes/$ref" >/dev/null \
+               && git merge-base --is-ancestor "$GITHUB_SHA" "refs/remotes/$ref"; then
+              ok=true
+            fi
+          done
+          if [[ "$ok" != true ]]; then
+            echo "::error::The tag $GITHUB_REF_NAME is not on a commit of main or release/1.2.x."
             exit 1
           fi
       - name: CHANGELOG has a section for the version
