@@ -15,6 +15,7 @@
 @inject IAdminRoleService Roles
 @inject AdminPermissionRegistry Registry
 @inject AdminModuleStrings ModuleText
+@inject AdminConfirmDialog Confirm
 @inject NavigationManager Navigation
 @inject IStringLocalizer<AdminKitStrings> L
 @* Create, view, edit, delete and convert a role. Built-in and code roles are read-only; a code role
@@ -24,7 +25,7 @@
    Not a contract. *@
 <AdminPage Title="@Title">
   <Actions>
-    <MudButton Href="roles" Variant="Variant.Outlined" Class="adminkit-role-back">@L["RoleBack"]</MudButton>
+    <AdminButton Href="roles" AdditionalAttributes="@(new Dictionary<string, object> { ["data-action"] = "back" })">@L["RoleBack"]</AdminButton>
   </Actions>
   <ChildContent>
     @if (_error is not null)
@@ -53,10 +54,10 @@
       {
         <MudAlert Severity="Severity.Warning" Class="adminkit-role-conflict">@L["RoleConflictWarning", _role.Name]</MudAlert>
       }
-      <section class="adminkit-card adminkit-role-details">
+      <AdminFormSection Title="@L["RoleDetails"]">
         <MudTextField T="string" @bind-Value="_name" Label="@L["RoleName"]" MaxLength="64" Required="true" Variant="Variant.Outlined" Margin="Margin.Dense" Class="adminkit-role-name" />
-        <MudTextField T="string" @bind-Value="_description" Label="@L["RoleDescription"]" Lines="2" Variant="Variant.Outlined" Margin="Margin.Dense" Class="adminkit-role-description mt-3" />
-      </section>
+        <MudTextField T="string" @bind-Value="_description" Label="@L["RoleDescription"]" Lines="2" Variant="Variant.Outlined" Margin="Margin.Dense" Class="adminkit-role-description" />
+      </AdminFormSection>
       <MudText Typo="Typo.h6" HtmlTag="h2" Class="adminkit-section-title">@L["RolePermissions"]</MudText>
       if (_grantable.Count == 0)
       {
@@ -90,13 +91,13 @@
       {
         <MudAlert Severity="Severity.Info" Class="adminkit-role-unknown">@L["RoleUnknownPermissions", string.Join(", ", unknown)]</MudAlert>
       }
-      <div class="adminkit-form-actions">
-        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync" Disabled="_busy" Class="adminkit-role-save">@L["RoleSave"]</MudButton>
-        @if (_role is not null)
-        {
+      <AdminFormActions PrimaryText="@L["RoleSave"]" OnPrimary="SaveAsync" Busy="_busy" />
+      @if (_role is not null)
+      {
+        <div class="adminkit-row">
           @DeleteButton(_role)
-        }
-      </div>
+        </div>
+      }
     }
   </ChildContent>
 </AdminPage>
@@ -111,7 +112,6 @@
     private bool _loaded;
     private bool _saved;
     private bool _busy;
-    private bool _confirmDelete;
 
     /// <summary>The role to show; <see langword="null"/> on <c>/roles/new</c>.</summary>
     [Parameter]
@@ -129,7 +129,6 @@
         _loaded = false;
         _error = null;
         _saved = false;
-        _confirmDelete = false;
         await LoadAsync();
     }
 
@@ -210,8 +209,7 @@
         catch (AdminRoleException ex)
         {
             _error = AdminRoleMessages.For(L, ex);
-            _confirmDelete = false;
-        }
+            }
         finally
         {
             _busy = false;
@@ -257,8 +255,8 @@
         </div>
         if (role.RemovedFromCode)
         {
-            <div class="adminkit-form-actions">
-              <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="ConvertAsync" Disabled="_busy" Class="adminkit-role-convert">@L["RoleConvert"]</MudButton>
+            <div class="adminkit-row">
+              <AdminButton Kind="AdminButtonKind.Primary" OnClick="ConvertAsync" Disabled="_busy" AdditionalAttributes="@(new Dictionary<string, object> { ["data-action"] = "convert" })">@L["RoleConvert"]</AdminButton>
               @DeleteButton(role)
             </div>
         }
@@ -266,15 +264,14 @@
 
     private RenderFragment DeleteButton(AdminRoleDetails role) => __builder =>
     {
-        if (_confirmDelete)
-        {
-            <MudAlert Severity="Severity.Warning" Class="adminkit-role-delete-confirm">@L["RoleDeleteConfirm", role.Name]</MudAlert>
-            <MudButton Variant="Variant.Filled" Color="Color.Error" OnClick="DeleteAsync" Disabled="_busy" Class="adminkit-role-delete-yes">@L["RoleDeleteConfirmButton"]</MudButton>
-            <MudButton Variant="Variant.Outlined" OnClick="@(() => _confirmDelete = false)" Class="adminkit-role-delete-no">@L["Cancel"]</MudButton>
-        }
-        else
-        {
-            <MudButton Variant="Variant.Outlined" Color="Color.Error" OnClick="@(() => _confirmDelete = true)" Disabled="_busy" Class="adminkit-role-delete">@L["RoleDelete"]</MudButton>
-        }
+        <AdminButton Kind="AdminButtonKind.Danger" OnClick="@(() => ConfirmDeleteAsync(role))" Disabled="_busy" AdditionalAttributes="@(new Dictionary<string, object> { ["data-action"] = "delete" })">@L["RoleDelete"]</AdminButton>
     };
+
+    private async Task ConfirmDeleteAsync(AdminRoleDetails role)
+    {
+        if (await Confirm.ConfirmAsync(L["RoleDelete"], L["RoleDeleteConfirm", role.Name], L["RoleDeleteConfirmButton"], destructive: true))
+        {
+            await DeleteAsync();
+        }
+    }
 }

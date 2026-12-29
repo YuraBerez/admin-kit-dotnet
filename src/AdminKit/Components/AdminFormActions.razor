@@ -17,7 +17,7 @@
     </AdminButton>
     @if (CancelHref is not null || OnCancel.HasDelegate)
     {
-      <AdminButton Kind="AdminButtonKind.Quiet" Href="@CancelHref" OnClick="OnCancel">@(CancelText ?? L["FormCancel"])</AdminButton>
+      <AdminButton Kind="AdminButtonKind.Quiet" Href="@CancelHref" OnClick="OnCancel" Disabled="CancelDisabled">@(CancelText ?? L["FormCancel"])</AdminButton>
     }
   </div>
   @if (HasReason)
@@ -56,6 +56,10 @@
     /// <summary>True while the action runs: the primary button shows a spinner and is disabled. Cancel stays on.</summary>
     [Parameter]
     public bool Busy { get; set; }
+
+    /// <summary>True to disable Cancel, for example while a save or a delete runs. The default is false: Cancel stays on while <see cref="Busy"/>.</summary>
+    [Parameter]
+    public bool CancelDisabled { get; set; }
 
     /// <summary>Why the primary button is disabled. With a value the button is disabled and the text shows under the bar.</summary>
     [Parameter]

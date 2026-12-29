@@ -1,11 +1,15 @@
 # Getting started
 
-This guide adds AdminKit to an ASP.NET Core host, migrates the admin database and creates the
-first SuperAdmin. The runnable result is the sample host in
-[`samples/AdminKit.Sample`](../samples/AdminKit.Sample). Read its `Program.cs` next to this guide.
+This guide adds AdminKit 1.x to an ASP.NET Core host. You migrate the admin database, create the
+first SuperAdmin and sign in. It takes about 10 minutes. Every code block here was built and run
+against the packages 1.1.0.
 
-> **Status: pre-release.** The packages 0.1.0 and 0.2.0 are on nuget.org. The API is not stable
-> yet (0.x versions can have breaking changes).
+Do you want to see a filled admin first? Run the [demo host](demo.md). It needs one command.
+
+Do you upgrade from 0.x? Read the [upgrade guide](upgrade-to-1.0.md).
+
+> **Status: stable.** AdminKit 1.0.0 is the first stable release. A minor or patch version only
+> adds. The promise is in [ADR-0020](adr/0020-1x-compatibility-policy.md).
 
 ## Requirements
 
@@ -17,19 +21,29 @@ first SuperAdmin. The runnable result is the sample host in
 
 ## 1. Install
 
+Start from an empty web project, or use your own host:
+
 ```bash
+dotnet new web -n MyApp
+cd MyApp
 dotnet add package AdminKit
-dotnet add package AdminKit.PostgreSql   # or AdminKit.SqlServer, or AdminKit.Sqlite
+dotnet add package AdminKit.Sqlite       # or AdminKit.PostgreSql, or AdminKit.SqlServer
 ```
 
-Use the same version for all AdminKit packages. In step 2, select the database with
-`o.UseNpgsql(...)`, `o.UseSqlServer(...)` or `o.UseSqlite(...)`.
+Use the same version for all AdminKit packages. Each database has its own package: it holds the
+provider and the migrations.
+
+| Database | Package | In `AddAdminKit` |
+|---|---|---|
+| PostgreSQL | `AdminKit.PostgreSql` | `o.UseNpgsql(connectionString)` |
+| SQL Server | `AdminKit.SqlServer` | `o.UseSqlServer(connectionString)` |
+| SQLite | `AdminKit.Sqlite` | `o.UseSqlite(connectionString)` |
 
 If the host project has no Razor components of its own, also set `RequiresAspNetWebAssets` in the
 project file. The admin shell loads `_framework/blazor.web.js`, and the SDK adds that file to the
-host only with this property (without it, `/admin/_framework/blazor.web.js` answers 404 and the
-interactive pages do not start). A package cannot set it, because the SDK reads it in the
-restore; the build warns with `ADMINKIT001` when it is missing.
+host only with this property. Without it, `/admin/_framework/blazor.web.js` answers 404 and the
+interactive pages do not start. A package cannot set it, because the SDK reads it in the
+restore. The build warns with `ADMINKIT001` when it is missing.
 
 ```xml
 <PropertyGroup>
@@ -43,24 +57,49 @@ only `AdminKit.Abstractions`. For app users in ASP.NET Core Identity, also add
 
 ## 2. Register and map
 
+Set the connection string in `appsettings.json`. For SQLite, the file is made at the first start:
+
+```json
+{
+  "ConnectionStrings": {
+    "AdminKit": "Data Source=app.db"
+  }
+}
+```
+
+For PostgreSQL, use `Host=localhost;Database=myapp;Username=...;Password=...`. Keep a real password
+in user secrets or in the environment, not in this file.
+
+Replace `Program.cs`:
+
 ```csharp
 // Program.cs
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddAdminKit(o =>
 {
-    o.UseNpgsql(builder.Configuration.GetConnectionString("AdminKit")!);
+    o.UseSqlite(builder.Configuration.GetConnectionString("AdminKit")!);   // or UseNpgsql / UseSqlServer
+    o.ProductName = "My App Admin";
     o.TotpIssuer = "My App Admin";
+
+    // Development only: migrate at start (step 3), and keep the Data Protection keys in the admin
+    // schema. Production needs protected keys (see "Data Protection keys" in the security notes).
+    o.ApplyMigrationsOnStart = builder.Environment.IsDevelopment();
+    if (builder.Environment.IsDevelopment())
+    {
+        o.StoreDataProtectionKeysInAdminSchema();
+    }
 });
 
 var app = builder.Build();
 
-// Runs "dotnet MyApi.dll admin-kit <command>" and returns true; a normal start returns false.
+// Runs "dotnet MyApp.dll admin-kit <command>" and returns true; a normal start returns false.
 if (await app.RunAdminKitCommandsAsync(args))
 {
     return;
 }
 
+app.MapGet("/", () => "My app");
 app.MapAdminKit("/admin");   // once, after your own middleware and endpoints
 await app.RunAsync();
 ```
@@ -69,8 +108,8 @@ await app.RunAsync();
   `AdminKitBuilder` for modules and user stores.
 - `MapAdminKit` puts the admin in its own pipeline branch under the prefix. A request under the
   prefix never reaches your middleware or endpoints. Call it once.
-- The admin uses its own tables in the schema `admin` of the database. Your own tables stay in
-  your own schema.
+- The admin uses its own tables. They are in the schema `admin` (PostgreSQL, SQL Server) or have
+  the prefix `admin_` (SQLite). Your own tables stay in your own schema.
 
 ### Product name and logo
 
@@ -97,46 +136,15 @@ rings, in the shell and on the sign-in pages. The default is indigo (`#4F46E5`).
 the dark-mode colour itself. When the colour has too little contrast on the page, AdminKit makes
 it darker (light mode) or lighter (dark mode). A value that is not `#RRGGBB` stops the start.
 
-## 3. Register your app user types
-
-An app user type is a kind of user of your application (for example `customer`). One store class
-serves one type. The store reads and changes the users; AdminKit adds the list, the detail page,
-the permissions and the audit.
-
-Chain the stores on the `AddAdminKit(...)` call from step 2. Do not call `AddAdminKit` again.
-
-```csharp
-builder.Services.AddAdminKit(/* as in step 2 */)
-    .AddUserStore<CustomerStore>("customer", t => t.DisplayName = "Customers")
-    .AddUserStore<PartnerStore>("partner", t => t.DisplayName = "Partners");
-```
-
-A store always implements `IAdminUserStore` (search and find). It adds one interface for each
-capability it supports: `IAdminUserProfileStore` (edit), `IAdminUserEmailStore` (email change),
-`IAdminUserPasswordStore` (password reset) and `IAdminUserBlockStore` (block). The sample has two
-types with own stores: `customer` (an EF Core table, all four capabilities) and `partner` (an
-in-memory list, block only), and a third type `member` over ASP.NET Core Identity (see
-[ASP.NET Core Identity](#aspnet-core-identity)). The rules for stores are in
-[modules.md](modules.md#user-stores).
-
-To show your own EF Core entities (a list with search, filters and paging, and a detail page),
-chain `.AddEntity<TContext, TEntity>(key, e => ...)`. AdminKit reads them through your context and
-adds no table. See [entities.md](entities.md); the sample registers the entity `product`.
-
-To add your own pages, tabs, widgets and actions, write a module and register it with
-`.AddModule<T>()`. See [modules.md](modules.md). The sample has one module in
-[`samples/AdminKit.Sample.Module`](../samples/AdminKit.Sample.Module).
-
-## 4. Migrate the admin database
+## 3. Migrate the admin database
 
 AdminKit owns its migrations. Run them as a separate step before the new version starts:
 
 ```bash
-dotnet MyApi.dll admin-kit migrate
+dotnet MyApp.dll admin-kit migrate
 ```
 
-For a local run you can let the host migrate at start instead:
-`o.ApplyMigrationsOnStart = builder.Environment.IsDevelopment();`.
+The code in step 2 migrates at start in Development, so a local run needs no extra step.
 
 In production on PostgreSQL or SQL Server, use two database users: a migration user that owns
 the schema `admin` (`o.MigrationsConnectionString`) and a runtime user with limited rights
@@ -144,17 +152,26 @@ the schema `admin` (`o.MigrationsConnectionString`) and a runtime user with limi
 off the audit triggers. See [Database roles](architecture.md#database-roles). SQLite has no
 users: `--grant-to` is refused, and the audit triggers stop bugs only.
 
-## 5. Create the first SuperAdmin
+## 4. Create the first SuperAdmin
 
 The page `/admin/setup` exists only while the database has no active SuperAdmin. It needs a
-single-use token that you create on the server:
+single-use token that you create on the server.
+
+Start the host in the first terminal. The `dotnet new web` template runs in Development. The host
+keeps running:
 
 ```bash
-dotnet MyApi.dll admin-kit setup-token --expires 30m
+dotnet run
+```
+
+Create the token in a second terminal:
+
+```bash
+dotnet run --no-build -- admin-kit setup-token --expires 30m
 ```
 
 1. The command prints the token on standard output. It never logs it.
-2. Open `https://<your host>/admin/setup`, enter the token, then the email, the display name and a
+2. Open `/admin/setup` on the URL that `dotnet run` prints, enter the token, then the email, the display name and a
    password.
 3. Sign in. The first sign-in enrolls the authenticator app (TOTP) and shows the recovery codes.
    Save the codes.
@@ -167,30 +184,37 @@ When the SuperAdmin is locked out, `admin-kit unlock`, `admin-kit reset-mfa` and
 `admin-kit reset-password` (all with `--email`) are the way back in. All commands:
 [architecture.md](architecture.md#migrations).
 
-## 6. Run the sample
+## 5. Add your own data
 
-In the first terminal, start PostgreSQL and the host. The host keeps running:
+The admin is empty until you register something. Chain the calls on the `AddAdminKit(...)` call
+from step 2. Do not call `AddAdminKit` again.
 
-```bash
-docker compose up -d            # PostgreSQL on 127.0.0.1:5432 (ADMINKIT_PG_PORT changes the port)
-dotnet run --project samples/AdminKit.Sample
+```csharp
+builder.Services.AddAdminKit(/* as in step 2 */)
+    .AddUserStore<CustomerStore>("customer", t => t.DisplayName = "Customers")
+    .AddUserStore<PartnerStore>("partner", t => t.DisplayName = "Partners");
 ```
 
-In a second terminal, while the host runs, create the setup token:
+An app user type is a kind of user of your application (for example `customer`). One store class
+serves one type. The store reads and changes the users; AdminKit adds the list, the detail page,
+the permissions and the audit. A store always implements `IAdminUserStore` (search and find). It
+adds one interface for each capability it supports: `IAdminUserProfileStore` (edit),
+`IAdminUserEmailStore` (email change), `IAdminUserPasswordStore` (password reset) and
+`IAdminUserBlockStore` (block). `CustomerStore` and `PartnerStore` are your classes. The demo host has
+working examples. The rules for stores are in [modules.md](modules.md#user-stores).
 
-```bash
-dotnet run --project samples/AdminKit.Sample -- admin-kit setup-token
-```
+| You want | Guide |
+|---|---|
+| A list and detail pages of your own EF Core entities | [entities.md](entities.md) |
+| Your own pages, tabs, widgets and actions | [modules.md](modules.md) |
+| App users in ASP.NET Core Identity | [ASP.NET Core Identity](#aspnet-core-identity) |
+| Dashboard widgets | [dashboard.md](dashboard.md) |
+| Subscriptions (StoreBilling) | [store-billing.md](store-billing.md) |
+| Files | [files.md](files.md) |
+| Feature flags and remote config | [feature-flags.md](feature-flags.md) |
+| Quizzes | [quiz.md](quiz.md) |
 
-Open `http://localhost:5080/admin` and finish the setup with the token. In Development the sample
-migrates the admin database at start and seeds three customers (`customer` type) and two members
-(`member` type, in ASP.NET Core Identity). The partners are in memory. If port 5432 is in use, set `ADMINKIT_PG_PORT` for `docker compose` and the same port in
-`ConnectionStrings__AdminKit`.
-
-The sample module adds the menu group "Sample" with the page "Orders", the tab "Orders" on a
-customer, the dashboard widget "Open orders" and the action "Flag customer". The permission
-`sample.orders.read` goes to the built-in role Admin. The permission `sample.customers.flag` is
-sensitive and goes to nobody: a SuperAdmin has it, or you give it to a custom role.
+The [demo host](demo.md) uses all of them. Read its `Program.cs` next to these guides.
 
 ## Security notes
 
@@ -208,13 +232,13 @@ sensitive and goes to nobody: a SuperAdmin has it, or you give it to a custom ro
   Development the start fails without them. Use `PersistKeysTo...` on your own storage, or
   `o.StoreDataProtectionKeysInAdminSchema()`. Both need a `ProtectKeysWith...` method (a
   certificate or a key service), so the keys are encrypted at rest: with the keys in the same
-  database, a copy of the database would hold the keys and the secrets. The sample skips this for
-  local use only, and AdminKit logs a warning. See [the key check](architecture.md#data-protection-keys-persistence-check).
+  database, a copy of the database would hold the keys and the secrets. The demo host skips this
+  for local use only, and AdminKit logs a warning. See [the key check](architecture.md#data-protection-keys-persistence-check).
 - **Multi-factor.** MFA is required by default. Sensitive permissions (block, change email,
   reset password, and any permission you mark `sensitive`) need a session that passed a TOTP step.
 - **No secrets in the repository.** Keep the connection string in user secrets or the environment
-  of the host. The `docker-compose.yml` and `appsettings.Development.json` credentials are for the
-  local sample only.
+  of the host. The `docker-compose.yml`, the `appsettings.Development.json` credentials and the demo admin
+  password are for the local demo host only.
 
 The full model: [Security model](architecture.md#security-model).
 
@@ -255,6 +279,6 @@ builder.Services.AddAdminKit(/* as in step 2 */)
   or less). Bearer tokens and JWTs are not checked against the stamp: end them in
   `OnBlockChanged`.
 
-The sample has a `member` type over Identity, with its own tables in the schema `members`
+The demo host has a `member` type over Identity, with its own tables in the schema `members`
 ([`Members.cs`](../samples/AdminKit.Sample/Members.cs)). The full guide:
 [ASP.NET Core Identity users](identity.md).

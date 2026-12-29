@@ -81,6 +81,14 @@ public sealed partial class AdminDataTable<TItem> : ComponentBase, IDisposable
     [Parameter]
     public IReadOnlyList<int> PageSizes { get; set; } = [25, 50, 100];
 
+    /// <summary>
+    /// False to show every row in one list with no pager, for a list that the host holds in memory. The table asks for
+    /// one page of <see cref="MaxPageSize"/> rows and shows all the rows that the callback gives, so the callback must
+    /// ignore the page size. The default is true.
+    /// </summary>
+    [Parameter]
+    public bool Paged { get; set; } = true;
+
     /// <summary>The first page size. Without a value the first size of <see cref="PageSizes"/> is used.</summary>
     [Parameter]
     public int? PageSize { get; set; }
@@ -182,7 +190,7 @@ public sealed partial class AdminDataTable<TItem> : ComponentBase, IDisposable
         if (!_pageSizeSet)
         {
             _pageSizeSet = true;
-            _pageSize = Math.Clamp(PageSize ?? _pageSizes[0], 1, MaxPageSize);
+            _pageSize = Paged ? Math.Clamp(PageSize ?? _pageSizes[0], 1, MaxPageSize) : MaxPageSize;
         }
 
         if (_started && !ReferenceEquals(_lastColumns, Columns))

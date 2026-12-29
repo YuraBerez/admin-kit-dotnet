@@ -92,7 +92,7 @@ public sealed class EntityActionPageTests : ShellTestContext
         Assert.Empty(page.FindAll(".adminkit-entity-select"));
         Assert.Empty(page.FindAll(".adminkit-entities-bulk"));
         Assert.Empty(page.FindAll(".adminkit-entity-actions"));
-        Assert.Empty(page.FindAll(".adminkit-entity-export"));
+        Assert.Empty(page.FindAll("[data-action='export']"));
         Assert.Empty(page.FindAll(".adminkit-entities-deleted"));
     }
 
@@ -156,7 +156,7 @@ public sealed class EntityActionPageTests : ShellTestContext
         var page = List();
         await page.InvokeAsync(() => page.FindComponents<MudTextField<string>>().First(f => f.Instance.Class == "adminkit-entity-search").Instance.ValueChanged.InvokeAsync("lamp"));
 
-        await page.Find("button.adminkit-entity-export").ClickAsync(new());
+        await page.Find("[data-action='export']").ClickAsync(new());
 
         Assert.Equal("lamp", Assert.Single(Rows.Exports).Search);
         Assert.EndsWith("/entities/item/export?t=ticket-1", Navigation.Uri, StringComparison.Ordinal);
@@ -169,7 +169,7 @@ public sealed class EntityActionPageTests : ShellTestContext
         var page = List();
         Rows.WriteThrow = new AdminEntityException("item", "export", timedOut: false);
 
-        await page.Find("button.adminkit-entity-export").ClickAsync(new());
+        await page.Find("[data-action='export']").ClickAsync(new());
 
         Assert.Contains("adminkit-entities-export-error", page.Markup, StringComparison.Ordinal);
         Assert.EndsWith("/entities/item", Navigation.Uri, StringComparison.Ordinal);

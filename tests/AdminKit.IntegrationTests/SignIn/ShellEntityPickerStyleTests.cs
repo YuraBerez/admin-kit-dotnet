@@ -184,7 +184,7 @@ public sealed class ShellEntityPickerStyleTests(PostgresFixture postgres) : ICla
         await page.WaitForFunctionAsync("() => document.querySelector('.adminkit-picker-input').value !== 'Entry 1'");
 
         // A link click on a changed form asks and Stay keeps the form.
-        await page.Locator("a.adminkit-entity-back").ClickAsync();
+        await page.Locator("[data-action='back']").ClickAsync();
         await page.Locator(".mud-dialog").First.WaitForAsync(new LocatorWaitForOptions { Timeout = 10000 });
         if (!(await page.Locator(".mud-dialog").TextContentAsync() ?? string.Empty).Contains("Leave without saving?", StringComparison.Ordinal))
         {
