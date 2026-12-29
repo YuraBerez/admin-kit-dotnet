@@ -73,7 +73,7 @@
             }
             <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" T="string" Value="_reason" ValueChanged="@(v => _reason = v)" Immediate="true" MaxLength="AdminEntityService.MaxReasonLength" Label="@L["EntityReasonOptional"]" Error="@(_reasonError is not null)" ErrorText="@_reasonError" Class="adminkit-entity-reason" />
           </AdminFormSection>
-          <AdminFormActions PrimaryText="@L["Save"]" OnPrimary="SaveAsync" CancelText="@L["Cancel"]" CancelHref="@BackHref()" Busy="_busy"
+          <AdminFormActions PrimaryText="@L["Save"]" OnPrimary="SaveAsync" CancelText="@L["Cancel"]" CancelHref="@BackHref()" Busy="_busy" CancelDisabled="_busy"
                             DisabledReason="@(!Create && !HasChanges() ? L["EntityNoChanges"].Value : null)" />
         </div>
       }

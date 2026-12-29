@@ -36,6 +36,17 @@ public sealed class RoleListTests : ShellTestContext
     }
 
     [Fact]
+    public void A_long_list_shows_every_role_with_no_pager()
+    {
+        _roles.Summaries.AddRange(Enumerable.Range(0, 130).Select(i => new AdminRoleSummary(Guid.NewGuid(), "Role" + i, null, AdminRoleKinds.Custom, 1, 0, 1, false, false)));
+
+        var page = Render<RoleList>();
+
+        Assert.Equal(130, page.FindAll("tbody tr").Count);
+        Assert.Empty(page.FindAll(".adminkit-pager"));
+    }
+
+    [Fact]
     public void An_empty_list_shows_the_empty_text()
     {
         var page = Render<RoleList>();

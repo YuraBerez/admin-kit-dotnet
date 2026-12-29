@@ -32,7 +32,7 @@
       {
         <MudAlert Severity="Severity.Warning" Class="adminkit-role-removed">@L["RoleRemovedWarning", role.Name]</MudAlert>
       }
-      <AdminDataTable TItem="AdminRoleSummary" Caption="@L["RolesTitle"]" Load="LoadAsync" RowKey="r => r.Id.ToString()" PageSizes="@(new[] { 100 })" EmptyText="@L["RolesEmpty"]">
+      <AdminDataTable TItem="AdminRoleSummary" Caption="@L["RolesTitle"]" Load="LoadAsync" RowKey="r => r.Id.ToString()" Paged="false" EmptyText="@L["RolesEmpty"]">
         <Columns>
           <AdminColumn TItem="AdminRoleSummary" Title="@L["RoleName"]" RowHeader="true">
             <Cell>
@@ -59,7 +59,7 @@
         var all = _roles ?? [];
         return Task.FromResult(new AdminDataPage<AdminRoleSummary>
         {
-            Items = [.. all.Skip((request.Page - 1) * request.PageSize).Take(request.PageSize)],
+            Items = all,
             TotalCount = all.Count,
         });
     }

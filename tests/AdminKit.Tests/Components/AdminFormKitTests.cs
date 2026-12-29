@@ -88,6 +88,18 @@ public sealed class AdminFormKitTests : ShellTestContext
     }
 
     [Fact]
+    public void CancelDisabled_disables_the_cancel_button_while_the_primary_one_runs()
+    {
+        var cancelled = false;
+        var bar = Render<AdminFormActions>(p => p.Add(x => x.Busy, true).Add(x => x.CancelDisabled, true).Add(x => x.OnCancel, () => cancelled = true));
+
+        var cancel = bar.Find(".adminkit-button-quiet");
+        Assert.True(cancel.HasAttribute("disabled"));
+        cancel.Click();
+        Assert.False(cancelled);
+    }
+
+    [Fact]
     public void Cancel_shows_only_with_a_target_or_a_handler()
     {
         Assert.Empty(Render<AdminFormActions>().FindAll(".adminkit-button-quiet"));

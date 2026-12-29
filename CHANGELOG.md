@@ -18,6 +18,16 @@ All notable changes are listed here. The format follows
   pages group their forms in `AdminFormSection`s. The public API, the routes and the behavior do not
   change. The stable CSS hooks of the replaced buttons and tables (for example
   `adminkit-role-save`) are replaced by the kit classes and `data-action` attributes.
+  The roles, admins and invitations lists still show every row (no pager). Like every
+  `AdminDataTable`, they start their load after the first render, so the server-rendered HTML holds
+  the page and the loading state and the rows appear on the first circuit render. Cancel stays
+  disabled while a save or a delete runs.
+
+### Added
+
+- `AdminDataTable.Paged` (default `true`): `false` shows every row that the load callback gives, with
+  no pager. `AdminFormActions.CancelDisabled` (default `false`) disables Cancel, for example while
+  the form is busy.
 
 ## [1.1.0] - 2026-12-23
 
