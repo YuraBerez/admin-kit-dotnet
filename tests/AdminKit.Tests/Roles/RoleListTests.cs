@@ -25,14 +25,23 @@ public sealed class RoleListTests : ShellTestContext
 
         var page = Render<RoleList>();
 
-        var rows = page.FindAll(".adminkit-role-row").Select(r => r.QuerySelectorAll("td").Select(c => c.TextContent.Trim()).ToArray()).ToList();
+        var rows = page.FindAll("tbody tr").Select(r => r.QuerySelectorAll("th, td").Select(c => c.TextContent.Trim()).ToArray()).ToList();
         Assert.Equal(
             [["SuperAdmin", "Built in", "5", "1"], ["Auditor", "Defined in code", "2", "0"], ["Support", "Custom", "3", "4"]],
             rows);
-        Assert.Equal("roles/" + custom, page.FindAll(".adminkit-role-row a")[2].GetAttribute("href"));
-        Assert.Equal("roles/new", page.Find("a.adminkit-role-new").GetAttribute("href"));
+        Assert.Equal("roles/" + custom, page.FindAll("tbody tr a")[2].GetAttribute("href"));
+        Assert.Equal("roles/new", page.Find("a[data-action='new-role']").GetAttribute("href"));
         Assert.Empty(page.FindAll(".adminkit-role-conflict"));
         Assert.Empty(page.FindAll(".adminkit-role-removed"));
+    }
+
+    [Fact]
+    public void An_empty_list_shows_the_empty_text()
+    {
+        var page = Render<RoleList>();
+
+        Assert.Equal("There are no roles yet.", page.Find(".adminkit-empty").TextContent.Trim());
+        Assert.Empty(page.FindAll("tbody tr"));
     }
 
     [Fact]

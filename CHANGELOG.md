@@ -6,6 +6,19 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- The Roles, Admins, Entities, Profile, MFA enrollment and sign-in pages use the UI kit instead of
+  their own markup. The roles list and the admins and invitations lists are `AdminDataTable`s (a
+  pager and an empty text). The delete of a role, the revoke of an invitation and the actions of an
+  admin ask in the `AdminConfirmDialog` (the confirm button of a destructive action has the danger
+  look). The forms are `AdminFormSection`s with `AdminFormActions` (a busy spinner, and a reason
+  under a disabled Save). The entity list shows its load, empty and error states with
+  `AdminStateView`, and the header buttons are `AdminButton`s. The Profile, MFA and recovery-code
+  pages group their forms in `AdminFormSection`s. The public API, the routes and the behavior do not
+  change. The stable CSS hooks of the replaced buttons and tables (for example
+  `adminkit-role-save`) are replaced by the kit classes and `data-action` attributes.
+
 ## [1.1.0] - 2026-12-23
 
 This release adds `AdminKit.Quiz`, a new optional package: an admin builds and publishes a quiz

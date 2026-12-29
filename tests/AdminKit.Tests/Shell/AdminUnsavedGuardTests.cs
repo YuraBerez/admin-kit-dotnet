@@ -127,7 +127,7 @@ public sealed class EntityFormGuardTests : ShellTestContext
         await Task.Yield();
 
         // Save clears the guard on the component, so the navigation after the save is not asked.
-        await page.Find("button.adminkit-entity-save").ClickAsync(new());
+        await page.Find(".adminkit-form-actions .adminkit-button-primary").ClickAsync(new());
 
         Assert.EndsWith("entities/tag/details?id=7", Navigation.Uri, StringComparison.Ordinal);
         Assert.DoesNotContain("Leave without saving?", provider.Markup, StringComparison.Ordinal);

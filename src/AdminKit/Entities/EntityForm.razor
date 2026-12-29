@@ -31,7 +31,7 @@
   @Guard()
   <AdminPage Title="@PageTitle()" Subtitle="@Values.Label(_entity, _entity.DisplayName)">
     <Actions>
-      <MudButton Href="@BackHref()" Variant="Variant.Outlined" Class="adminkit-entity-back">@(Create || Id is null ? L["EntitiesBack"] : L["EntityBackToRow"])</MudButton>
+      <AdminButton Href="@BackHref()" AdditionalAttributes="@Attr("back")">@(Create || Id is null ? L["EntitiesBack"] : L["EntityBackToRow"])</AdminButton>
     </Actions>
     <ChildContent>
       @if (_message is not null)
@@ -40,7 +40,7 @@
           @_message
           @if (_offerReload)
           {
-            <MudButton Variant="Variant.Outlined" Size="Size.Small" OnClick="ReloadAsync" Class="adminkit-entity-reload">@L["EntityReload"]</MudButton>
+            <AdminButton OnClick="ReloadAsync" AdditionalAttributes="@Attr("reload")">@L["EntityReload"]</AdminButton>
           }
         </MudAlert>
       }
@@ -48,7 +48,7 @@
       {
         <MudAlert Severity="Severity.Error" Class="adminkit-entity-error">
           @_loadError
-          <MudButton Variant="Variant.Outlined" Size="Size.Small" OnClick="ReloadAsync" Class="adminkit-entity-retry">@L["EntitiesRetry"]</MudButton>
+          <AdminButton OnClick="ReloadAsync" AdditionalAttributes="@Attr("retry")">@L["EntitiesRetry"]</AdminButton>
         </MudAlert>
       }
       else if (!_loaded)
@@ -66,15 +66,15 @@
       else
       {
         <div class="adminkit-entity-form">
-          @foreach (var field in FormFields())
-          {
-            @Input(field)
-          }
-          <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" T="string" Value="_reason" ValueChanged="@(v => _reason = v)" Immediate="true" MaxLength="AdminEntityService.MaxReasonLength" Label="@L["EntityReasonOptional"]" Error="@(_reasonError is not null)" ErrorText="@_reasonError" Class="adminkit-entity-reason" />
-          <div class="mt-2">
-            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync" Disabled="@(_busy || (!Create && !HasChanges()))" Class="adminkit-entity-save mr-2">@L["Save"]</MudButton>
-            <MudButton Variant="Variant.Outlined" Href="@BackHref()" Disabled="_busy" Class="adminkit-entity-cancel">@L["Cancel"]</MudButton>
-          </div>
+          <AdminFormSection Title="@Values.Label(_entity, _entity.DisplayName)">
+            @foreach (var field in FormFields())
+            {
+              @Input(field)
+            }
+            <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" T="string" Value="_reason" ValueChanged="@(v => _reason = v)" Immediate="true" MaxLength="AdminEntityService.MaxReasonLength" Label="@L["EntityReasonOptional"]" Error="@(_reasonError is not null)" ErrorText="@_reasonError" Class="adminkit-entity-reason" />
+          </AdminFormSection>
+          <AdminFormActions PrimaryText="@L["Save"]" OnPrimary="SaveAsync" CancelText="@L["Cancel"]" CancelHref="@BackHref()" Busy="_busy"
+                            DisabledReason="@(!Create && !HasChanges() ? L["EntityNoChanges"].Value : null)" />
         </div>
       }
     </ChildContent>
@@ -82,6 +82,8 @@
 }
 
 @code {
+    private static Dictionary<string, object> Attr(string action) => new() { ["data-action"] = action };
+
     private AdminEntity? _entity;
     private AdminEntityRecord? _record;
     private bool _loaded;

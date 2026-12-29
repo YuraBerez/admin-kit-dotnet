@@ -150,10 +150,10 @@ public sealed class DenyMatrixTests(PostgresFixture postgres) : IClassFixture<Po
         var manager = await (await client.GetAsync("/admin/roles/" + AdminKit.Authorization.AdminBuiltInRoleIds.Manager, cookie)).Content.ReadAsStringAsync();
         var create = await (await client.GetAsync("/admin/roles/new", cookie)).Content.ReadAsStringAsync();
 
-        Assert.Contains("adminkit-role-row", list, StringComparison.Ordinal);
+        Assert.Contains("adminkit-table", list, StringComparison.Ordinal);
         Assert.Contains("SuperAdmin", list, StringComparison.Ordinal);
         Assert.Contains("Built in: AdminKit sets the permissions of this role.", manager, StringComparison.Ordinal);
-        Assert.DoesNotContain("adminkit-role-save", manager, StringComparison.Ordinal);
+        Assert.DoesNotContain("adminkit-form-actions", manager, StringComparison.Ordinal);
         Assert.Contains("data-permission=\"module.read\"", create, StringComparison.Ordinal);
         Assert.DoesNotContain("data-permission=\"roles.manage\"", create, StringComparison.Ordinal);
     }

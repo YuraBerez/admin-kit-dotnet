@@ -52,8 +52,8 @@ public sealed class EntityFormTests : EntityWriteContext
         Assert.Equal("Lamp", page.Find(".adminkit-entity-input-name input").GetAttribute("value"));
         Assert.Equal("12.5", page.Find(".adminkit-entity-input-price input").GetAttribute("value"));
         Assert.NotNull(page.Find(".adminkit-entity-input-pair.adminkit-entity-input-readonly"));
-        Assert.True(page.Find("button.adminkit-entity-save").HasAttribute("disabled"));
-        Assert.Equal("entities/item/details?id=7", page.Find("a.adminkit-entity-back").GetAttribute("href"));
+        Assert.True(page.Find(".adminkit-form-actions .adminkit-button-primary").HasAttribute("disabled"));
+        Assert.Equal("entities/item/details?id=7", page.Find("[data-action='back']").GetAttribute("href"));
     }
 
     [Fact]
@@ -64,7 +64,7 @@ public sealed class EntityFormTests : EntityWriteContext
 
         await page.Find(".adminkit-entity-input-price input").InputAsync(new() { Value = "13" });
         await page.Find(".adminkit-entity-reason input").InputAsync(new() { Value = "price list" });
-        await page.Find("button.adminkit-entity-save").ClickAsync(new());
+        await page.Find(".adminkit-form-actions .adminkit-button-primary").ClickAsync(new());
 
         var write = Assert.Single(Service.Writes);
         Assert.Equal(("update", "7", "price list"), (write.Operation, write.Id, write.Reason));
@@ -82,7 +82,7 @@ public sealed class EntityFormTests : EntityWriteContext
 
         await page.Find(".adminkit-entity-input-price input").InputAsync(new() { Value = "12,5" });
         await page.Find(".adminkit-entity-input-name input").InputAsync(new() { Value = new string('a', 21) });
-        await page.Find("button.adminkit-entity-save").ClickAsync(new());
+        await page.Find(".adminkit-form-actions .adminkit-button-primary").ClickAsync(new());
 
         Assert.Empty(Service.Writes);
         Assert.Contains("Not a valid value.", page.Find(".adminkit-entity-input-price").TextContent, StringComparison.Ordinal);
@@ -98,17 +98,17 @@ public sealed class EntityFormTests : EntityWriteContext
         await page.Find(".adminkit-entity-input-price input").InputAsync(new() { Value = "13" });
 
         Service.WriteResult = AdminEntityWriteResult.Conflict();
-        await page.Find("button.adminkit-entity-save").ClickAsync(new());
+        await page.Find(".adminkit-form-actions .adminkit-button-primary").ClickAsync(new());
         Assert.Contains("Another admin changed this row", page.Find(".adminkit-entity-message").TextContent, StringComparison.Ordinal);
-        Assert.NotNull(page.Find("button.adminkit-entity-reload"));
+        Assert.NotNull(page.Find("[data-action='reload']"));
 
         Service.WriteResult = AdminEntityWriteResult.Invalid(new Dictionary<string, string> { ["price"] = "Too cheap.", [""] = "Row rule." });
-        await page.Find("button.adminkit-entity-save").ClickAsync(new());
+        await page.Find(".adminkit-form-actions .adminkit-button-primary").ClickAsync(new());
         Assert.Contains("Too cheap.", page.Find(".adminkit-entity-input-price").TextContent, StringComparison.Ordinal);
         Assert.Contains("Row rule.", page.Find(".adminkit-entity-message").TextContent, StringComparison.Ordinal);
 
         Service.WriteThrow = new AdminEntityException("item", "update", timedOut: true);
-        await page.Find("button.adminkit-entity-save").ClickAsync(new());
+        await page.Find(".adminkit-form-actions .adminkit-button-primary").ClickAsync(new());
         Assert.Contains("did not answer in time", page.Find(".adminkit-entity-message").TextContent, StringComparison.Ordinal);
     }
 
@@ -122,7 +122,7 @@ public sealed class EntityFormTests : EntityWriteContext
         await page.Find(".adminkit-entity-input-name input").InputAsync(new() { Value = "Chair" });
         await page.Find(".adminkit-entity-input-price input").InputAsync(new() { Value = "80" });
         Service.WriteResult = AdminEntityWriteResult.Success("9");
-        await page.Find("button.adminkit-entity-save").ClickAsync(new());
+        await page.Find(".adminkit-form-actions .adminkit-button-primary").ClickAsync(new());
 
         var write = Assert.Single(Service.Writes);
         Assert.Equal("create", write.Operation);
@@ -139,7 +139,7 @@ public sealed class EntityFormTests : EntityWriteContext
         await page.Find(".adminkit-entity-input-price input").InputAsync(new() { Value = "80" });
         Service.WriteResult = AdminEntityWriteResult.Success(null);
 
-        await page.Find("button.adminkit-entity-save").ClickAsync(new());
+        await page.Find(".adminkit-form-actions .adminkit-button-primary").ClickAsync(new());
 
         Assert.EndsWith("/entities/item", Navigation.Uri, StringComparison.Ordinal);
     }
@@ -149,7 +149,7 @@ public sealed class EntityFormTests : EntityWriteContext
     {
         var page = Render<EntityNew>(p => p.Add(c => c.Entity, "item"));
 
-        await page.Find("button.adminkit-entity-save").ClickAsync(new());
+        await page.Find(".adminkit-form-actions .adminkit-button-primary").ClickAsync(new());
 
         Assert.Empty(Service.Writes);
         Assert.Contains("Enter a value.", page.Find(".adminkit-entity-input-name").TextContent, StringComparison.Ordinal);
@@ -179,14 +179,14 @@ public sealed class EntityDeleteTests : EntityWriteContext
         Service.Record = _ => Lamp();
 
         var reader = Render("7");
-        Assert.Empty(reader.FindAll(".adminkit-entity-edit"));
-        Assert.Empty(reader.FindAll(".adminkit-entity-delete"));
+        Assert.Empty(reader.FindAll("[data-action='edit']"));
+        Assert.Empty(reader.FindAll("[data-action='delete']"));
 
         Access.Allowed.UnionWith(["entities.item.update", "entities.item.delete"]);
         var editor = Render("7");
 
-        Assert.Equal("entities/item/edit?id=7", editor.Find("a.adminkit-entity-edit").GetAttribute("href"));
-        Assert.NotNull(editor.Find("button.adminkit-entity-delete"));
+        Assert.Equal("entities/item/edit?id=7", editor.Find("[data-action='edit']").GetAttribute("href"));
+        Assert.NotNull(editor.Find("[data-action='delete']"));
     }
 
     [Fact]
@@ -196,13 +196,13 @@ public sealed class EntityDeleteTests : EntityWriteContext
         Access.Allowed.Add("entities.item.delete");
         var page = Render("7");
 
-        await page.Find("button.adminkit-entity-delete").ClickAsync(new());
-        await page.Find("button.adminkit-entity-delete-confirm").ClickAsync(new());
+        await page.Find("[data-action='delete']").ClickAsync(new());
+        await page.Find(".adminkit-entity-delete-form .adminkit-button-danger").ClickAsync(new());
         Assert.Empty(Service.Writes);
         Assert.Contains("Enter a reason.", page.Find(".adminkit-entity-delete-reason").TextContent, StringComparison.Ordinal);
 
         await page.Find(".adminkit-entity-delete-reason input").InputAsync(new() { Value = "duplicate row" });
-        await page.Find("button.adminkit-entity-delete-confirm").ClickAsync(new());
+        await page.Find(".adminkit-entity-delete-form .adminkit-button-danger").ClickAsync(new());
 
         var write = Assert.Single(Service.Writes);
         Assert.Equal(("delete", "7", "duplicate row"), (write.Operation, write.Id, write.Reason));
@@ -217,9 +217,9 @@ public sealed class EntityDeleteTests : EntityWriteContext
         Access.Allowed.Add("entities.item.delete");
         var page = Render("7");
 
-        await page.Find("button.adminkit-entity-delete").ClickAsync(new());
+        await page.Find("[data-action='delete']").ClickAsync(new());
         await page.Find(".adminkit-entity-delete-reason input").InputAsync(new() { Value = "cleanup" });
-        await page.Find("button.adminkit-entity-delete-confirm").ClickAsync(new());
+        await page.Find(".adminkit-entity-delete-form .adminkit-button-danger").ClickAsync(new());
 
         Assert.Contains("Other rows refer to this row", page.Find(".adminkit-entity-message").TextContent, StringComparison.Ordinal);
         Assert.EndsWith("/entities/item/details?id=7", Navigation.Uri, StringComparison.Ordinal);
@@ -229,12 +229,12 @@ public sealed class EntityDeleteTests : EntityWriteContext
     public void The_list_shows_New_only_with_the_create_permission()
     {
         var reader = Render<EntityList>(p => p.Add(c => c.Entity, "item"));
-        Assert.Empty(reader.FindAll(".adminkit-entity-new"));
+        Assert.Empty(reader.FindAll("[data-action='new']"));
 
         Access.Allowed.Add("entities.item.create");
         var creator = Render<EntityList>(p => p.Add(c => c.Entity, "item"));
 
-        Assert.Equal("entities/item/new", creator.Find("a.adminkit-entity-new").GetAttribute("href"));
+        Assert.Equal("entities/item/new", creator.Find("[data-action='new']").GetAttribute("href"));
     }
 
     private IRenderedComponent<EntityDetail> Render(string id)
