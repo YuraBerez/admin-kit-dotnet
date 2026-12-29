@@ -14,7 +14,7 @@ through the AdminKit audit log.
 
 ```csharp
 builder.Services.AddAdminKit(o => o.UseNpgsql(connectionString))
-    .AddAdminFiles(o => o.PublicBaseUrl = "https://example.com/uploads")
+    .AddFiles(o => o.PublicBaseUrl = "https://example.com/uploads")
     .UseLocalFileSystem(o => o.RootDirectory = "/var/app/files");
 
 // The local store needs a server for its files. Call it before MapAdminKit.
@@ -38,7 +38,7 @@ You can write your own store: implement `IAdminFileStore` and register it with
 
 ```csharp
 builder.Services.AddAdminKit(o => o.UseNpgsql(connectionString))
-    .AddAdminFiles(o => o.PublicBaseUrl = "https://example.blob.core.windows.net/files")
+    .AddFiles(o => o.PublicBaseUrl = "https://example.blob.core.windows.net/files")
     .UseAzureBlob(o =>
     {
         o.Container = "files";
@@ -152,7 +152,7 @@ same version). It stores the files in a bucket of AWS S3 or of an S3-compatible 
 
 ```csharp
 builder.Services.AddAdminKit(o => o.UseNpgsql(connectionString))
-    .AddAdminFiles(o => o.PublicBaseUrl = "https://files.example.com")
+    .AddFiles(o => o.PublicBaseUrl = "https://files.example.com")
     .UseS3(o =>
     {
         o.Bucket = "example-media";

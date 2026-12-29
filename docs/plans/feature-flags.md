@@ -1,5 +1,7 @@
 # Implementation plan: feature flags and remote config (#95)
 
+> Historical plan; the current name is `AddFiles`. `AddAdminFiles` is deprecated in 1.x. See [api-audit-1x.md](../api-audit-1x.md).
+
 - Issue: #95 (`AdminKit.FeatureFlags`: feature flags and remote config module).
 - Status: round 2. Round 1 (84ed482) got a plan review with four 🟠 and one 🟡 items, and the
   owner added dynamic keys (section 3.4). All items are folded in (revision log at the end). The

@@ -105,4 +105,52 @@ public sealed class AdminSessionValidatorTests
 
         Assert.False((await _fixture.Validator.ValidateAsync(noStamp, null, CancellationToken.None)).IsValid);
     }
+
+    [Fact]
+    public async Task An_ended_session_is_rejected_even_within_the_stamp_interval()
+    {
+        var user = _fixture.Admin(_id);
+        var lastCheck = _fixture.Time.GetUtcNow();
+        _fixture.Sessions.End();
+
+        var check = await _fixture.Validator.ValidateAsync(user, lastCheck, CancellationToken.None);
+
+        Assert.False(check.IsValid);
+        Assert.Equal(0, _fixture.Store.Reads);
+    }
+
+    [Fact]
+    public async Task A_valid_session_ID_paired_with_another_admins_ID_is_rejected()
+    {
+        var session = Guid.NewGuid();
+        var owner = Guid.NewGuid();
+        _fixture.Sessions.Bind(session, owner);
+        _fixture.Store.Set(owner);
+        _fixture.Store.Set(_id);
+
+        Assert.True((await _fixture.Validator.ValidateAsync(_fixture.Admin(owner, sessionId: session), null, CancellationToken.None)).IsValid);
+        Assert.False((await _fixture.Validator.ValidateAsync(_fixture.Admin(_id, sessionId: session), null, CancellationToken.None)).IsValid);
+    }
+
+    [Fact]
+    public async Task The_session_is_looked_up_at_every_check()
+    {
+        var user = _fixture.Admin(_id);
+        var lastCheck = _fixture.Time.GetUtcNow();
+
+        await _fixture.Validator.ValidateAsync(user, lastCheck, CancellationToken.None);
+        await _fixture.Validator.ValidateAsync(user, lastCheck, CancellationToken.None);
+
+        Assert.Equal(2, _fixture.Sessions.Reads);
+    }
+
+    [Fact]
+    public async Task A_cookie_without_a_session_id_is_rejected()
+    {
+        var identity = new ClaimsIdentity(_fixture.Admin(_id).Claims.Where(c => c.Type != AdminClaims.SessionId), AdminKitAuthentication.Scheme);
+
+        var check = await _fixture.Validator.ValidateAsync(new ClaimsPrincipal(identity), null, CancellationToken.None);
+
+        Assert.False(check.IsValid);
+    }
 }

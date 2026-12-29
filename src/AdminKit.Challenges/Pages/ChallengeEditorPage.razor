@@ -12,8 +12,8 @@
 @attribute [AdminPermission(ChallengePermissions.View)]
 @* The editor of one program: the title, the ordered days, publish and unpublish. Every change edits
    the draft in memory and "Save draft" stores it; the published snapshot never changes until the
-   next publish. This editor changes the texts of the default locale only; the texts of other locales
-   stay as they are. The page is public only because the router needs a public type; it is not a contract. *@
+   next publish. The day editor has one tab per locale; the default locale is the source of truth, and a
+   text that is empty in another locale is published as the default text. The page is public only because the router needs a public type; it is not a contract. *@
 <NavigationLock OnBeforeInternalNavigation="LeavingAsync" ConfirmExternalNavigation="@_dirty" />
 <AdminPage Title="@(_program?.Title ?? "Program")" Subtitle="@(_program is null ? null : $"Key: {_program.Key}. Default locale: {_program.DefaultLocale}")" BackHref="adminkit_challenges" BackLabel="All programs">
   <div class="adminkit-visually-hidden" role="status" aria-live="polite" data-challenges="live">@_announcement</div>
@@ -105,17 +105,40 @@
             </MudAlert>
           }
 
-          <MudTextField T="string" Variant="Variant.Outlined" @bind-Value="form.Lesson" Immediate="true" Lines="5" Sizing="InputSizing.Auto" Required="true" AutoFocus="true"
-                        Label="@($"Lesson ({form.DefaultLocale})")" MaxLength="@ChallengeValidator.LessonMaxLength" Counter="@ChallengeValidator.LessonMaxLength" Class="adminkit-challenges-lesson mb-3" />
-          <AdminFormSection Title="Action and cheer" Columns="2">
-            <ChildContent>
-              <MudTextField T="string" Variant="Variant.Outlined" @bind-Value="form.MicroAction" Immediate="true" Required="true" Lines="2" Sizing="InputSizing.Auto"
-                            Label="@($"Micro action ({form.DefaultLocale})")" MaxLength="@ChallengeValidator.ShortTextMaxLength" Class="adminkit-challenges-micro-action" />
-              <MudTextField T="string" Variant="Variant.Outlined" @bind-Value="form.Cheer" Immediate="true" Required="true" Lines="2" Sizing="InputSizing.Auto"
-                            Label="@($"Cheer ({form.DefaultLocale})")" MaxLength="@ChallengeValidator.ShortTextMaxLength" Class="adminkit-challenges-cheer" />
-            </ChildContent>
-          </AdminFormSection>
-          <MudTextField T="string" Variant="Variant.Outlined" @bind-Value="form.ArtKey" Immediate="true" Label="Art key (optional)" MaxLength="@AdminChallengeDay.ArtKeyMaxLength"
+          @if (form.Locales.Count > 1)
+          {
+            <div class="adminkit-row adminkit-row-tight mb-1 adminkit-challenges-locale-tabs" role="group" aria-label="Locales of the day">
+              @foreach (var locale in form.Locales)
+              {
+                var active = locale == form.ActiveLocale;
+                var missing = form.FallbackParts(locale);
+                <AdminButton Kind="@(active ? AdminButtonKind.Primary : AdminButtonKind.Secondary)" OnClick="() => form.Select(locale)" AdditionalAttributes="@TabAttrs(locale, active, missing)">
+                  @locale@(locale == form.DefaultLocale ? " (source)" : missing.Count == 0 ? string.Empty : missing.Count == DayForm.Parts.Count ? " (uses " + form.DefaultLocale + ")" : " (partly " + form.DefaultLocale + ")")
+                </AdminButton>
+              }
+            </div>
+            <MudText Typo="Typo.caption" Class="adminkit-challenges-fallback-note d-block mb-2" data-challenges="fallback-note">
+              @(form.ActiveLocale == form.DefaultLocale
+                ? $"{form.DefaultLocale} is the source of truth: a text that is empty in another locale is published as the {form.DefaultLocale} text."
+                : form.FallbackParts(form.ActiveLocale) is { Count: > 0 } missingParts
+                    ? $"Empty in {form.ActiveLocale}, so the {form.DefaultLocale} text is published for: {string.Join(", ", missingParts)}."
+                    : $"{form.ActiveLocale} has its own text for every part.")
+            </MudText>
+          }
+
+          <div role="group" aria-label="@($"Texts in {form.ActiveLocale}")" @key="form.ActiveLocale">
+            <MudTextField T="string" Variant="Variant.Outlined" @bind-Value="form.Lesson" Immediate="true" Lines="5" Sizing="InputSizing.Auto" Required="@(form.ActiveLocale == form.DefaultLocale)" AutoFocus="true"
+                          Label="@($"Lesson ({form.ActiveLocale})")" Placeholder="@FallbackHint(form, 0)" MaxLength="@ChallengeValidator.LessonMaxLength" Counter="@ChallengeValidator.LessonMaxLength" Class="adminkit-challenges-lesson mb-3" />
+            <AdminFormSection Title="Action and cheer" Columns="2">
+              <ChildContent>
+                <MudTextField T="string" Variant="Variant.Outlined" @bind-Value="form.MicroAction" Immediate="true" Required="@(form.ActiveLocale == form.DefaultLocale)" Lines="2" Sizing="InputSizing.Auto"
+                              Label="@($"Micro action ({form.ActiveLocale})")" Placeholder="@FallbackHint(form, 1)" MaxLength="@ChallengeValidator.ShortTextMaxLength" Class="adminkit-challenges-micro-action" />
+                <MudTextField T="string" Variant="Variant.Outlined" @bind-Value="form.Cheer" Immediate="true" Required="@(form.ActiveLocale == form.DefaultLocale)" Lines="2" Sizing="InputSizing.Auto"
+                              Label="@($"Cheer ({form.ActiveLocale})")" Placeholder="@FallbackHint(form, 2)" MaxLength="@ChallengeValidator.ShortTextMaxLength" Class="adminkit-challenges-cheer" />
+              </ChildContent>
+            </AdminFormSection>
+          </div>
+          <MudTextField T="string" Variant="Variant.Outlined" @bind-Value="form.ArtKey" Immediate="true" Label="Art key (optional, the same in every locale)" MaxLength="@AdminChallengeDay.ArtKeyMaxLength"
                         HelperText="A key that your app maps to an image: lowercase letters, digits, '_' and '-'." Class="adminkit-challenges-art-key mb-3" />
           <div class="adminkit-row mt-3">
             <AdminButton Kind="AdminButtonKind.Primary" OnClick="ApplyDay" AdditionalAttributes="@Attrs("day-apply")">@(_editIndex < 0 ? "Add day" : "Apply changes")</AdminButton>

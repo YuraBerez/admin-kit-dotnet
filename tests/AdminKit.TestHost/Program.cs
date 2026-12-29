@@ -216,7 +216,7 @@ public sealed class Program
         if (!string.IsNullOrEmpty(filesRoot))
         {
             adminKit
-                .AddAdminFiles(o =>
+                .AddFiles(o =>
                 {
                     o.PublicBaseUrl = configuration["AdminKit:FilesPublicBaseUrl"] ?? "http://localhost/uploads";
                     o.MaxFileSize = configuration.GetValue("AdminKit:FilesMaxMegabytes", 25) * 1024L * 1024;

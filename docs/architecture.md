@@ -279,13 +279,32 @@ the IP is the one captured when the circuit started.
   no `//`, `\`, control character, `.` or `..` segment after one percent-decode; else the
   dashboard. It goes into the pending cookie, not into a form field.
 - **Cookie.** A browser session cookie. `ExpireTimeSpan = Session.IdleTimeout`, sliding. Claims:
-  admin ID, name, email, `adminkit:stamp`, `adminkit:auth_time` (Unix seconds) and one `amr` per
-  method. A new value at every sign-in.
+  admin ID, name, email, `adminkit:stamp`, `adminkit:auth_time` (Unix seconds), `adminkit:sid`
+  (the stored session, see "Stored sessions") and one `amr` per method. A new value at every sign-in.
 - **Validation** (`OnValidatePrincipal`, also when AdminKit is the host's implicit default
   scheme and the cookie is read before the branch): `auth_time` older than
   `Session.AbsoluteTimeout`, or `Mfa = Required` without `mfa`, ends the session. Once per
   `Session.SecurityStampValidationInterval` (the check time is a ticket property) the stamp and
   `is_active` are read; a difference ends the session and deletes the cookie.
+- **Stored sessions** (table `admin_sessions`). Every sign-in writes one row: the session ID
+  (the `adminkit:sid` claim), the admin, the sign-in time, the last activity (kept to the minute),
+  the absolute expiry, the security stamp of the session, a device text such as "Firefox on
+  Windows" and the sign-in IP address with its host part cleared (IPv4 `/24`, IPv6 `/48`). The raw
+  user agent and the full address are not stored. At every request the validation asks
+  `IAdminSessionRegistry` whether the row is active (not revoked, not expired). The answer is cached
+  for 10 seconds (`AdminSessionCache`, the same rule as the permission cache); a revoke on this
+  instance drops the answer after its commit, so it ends the session at the next request here, and
+  another instance sees it after at most 10 seconds. A cookie without `adminkit:sid` (from before
+  stored sessions) ends at its first request. A change of the own account moves the row to the new
+  stamp, so the session lives on; a session whose stamp is not the stored stamp of the admin is dead
+  and is not listed. A sign-in removes the ended rows of the admin that are more than a day old;
+  deleting the admin deletes its rows.
+- **Sessions list and forced sign-out.** `/profile/sessions` lists the active sessions of the
+  signed-in admin (the current one is marked) and ends one or all other sessions. `/admins/{id}/sessions`
+  does the same for another admin and needs `admins.manage` (a sensitive permission, so an MFA
+  session); ending another admin's sessions also needs a permission set that covers the target's
+  (rule A3). The current session is never ended from the list: sign out does that. Each end writes
+  `admins.session.revoke` or `admins.session.revoke_all` to the audit log.
 - **401 rules.** Without a valid session, `/_blazor`, `/_session/keepalive` and every request
   that is not GET or HEAD get 401 (403 for access denied) without `Location`; a page GET gets the
   302 to the login page.

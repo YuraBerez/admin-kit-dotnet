@@ -1,0 +1,19 @@
+@page "/admins/{Id:guid}/sessions"
+@using System.ComponentModel
+@using AdminKit.Components
+@using Microsoft.AspNetCore.Components
+@using Microsoft.Extensions.Localization
+@namespace AdminKit.Shell
+@attribute [EditorBrowsable(EditorBrowsableState.Never)]
+@attribute [AdminPermission("admins.manage")]
+@inject IStringLocalizer<AdminKitStrings> L
+@* The sessions of another admin, with the forced sign-out. The service checks admins.manage again. Not a contract. *@
+<AdminPage Title="@L["SessionsTitle"]" Subtitle="@L["AdminSessionsPageSubtitle"]" BackHref="@("admins/" + Id)" BackLabel="@L["AdminsBack"]">
+  <AdminSessionTable AdminId="Id" />
+</AdminPage>
+
+@code {
+    /// <summary>The admin whose sessions to show.</summary>
+    [Parameter]
+    public Guid Id { get; set; }
+}

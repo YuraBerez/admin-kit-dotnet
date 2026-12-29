@@ -44,6 +44,22 @@ public sealed class ChallengePageStyleTests : ChallengePageContext
         Assert.All(page.FindAll(".adminkit-challenges-day-title"), t => Assert.Contains("adminkit-break-word", t.ClassName, StringComparison.Ordinal));
     }
 
+    [Fact]
+    public void The_locale_tabs_are_kit_buttons_with_a_group_role_and_no_inline_width()
+    {
+        Store.Options.Locales.Add("uk");
+        var program = Store.Seed("morning", "Morning", ChallengeFixtures.Day());
+        var page = RenderPage<ChallengeEditorPage>(p => p.Add(x => x.Id, program.Id));
+        page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll("[data-challenges='status']")));
+        page.Find("[data-action='edit']").Click();
+
+        var tabs = page.FindAll(".adminkit-challenges-locale-tabs button[data-action='locale-tab']");
+        Assert.Equal(2, tabs.Count);
+        Assert.All(tabs, t => Assert.Contains("adminkit-button", t.ClassName, StringComparison.Ordinal));
+        Assert.True(page.Find("[role='group'].adminkit-challenges-locale-tabs").HasAttribute("aria-label"));
+        AssertKitControls(page.Markup, page.FindAll("button").Count);
+    }
+
     private static void AssertKitControls(string markup, int controls)
     {
         Assert.True(controls > 0);
