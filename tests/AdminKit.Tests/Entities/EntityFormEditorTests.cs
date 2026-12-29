@@ -96,7 +96,7 @@ public sealed class EntityFormEditorTests : ShellTestContext
 
         Assert.Contains("A GUID, for example", page.Find(".adminkit-entity-input-id").TextContent, StringComparison.Ordinal);
         await page.Find(".adminkit-entity-input-id input").InputAsync(new() { Value = "not-a-guid" });
-        await page.Find("button.adminkit-entity-save").ClickAsync(new());
+        await page.Find(".adminkit-form-actions .adminkit-button-primary").ClickAsync(new());
 
         Assert.Empty(Service.Writes);
         Assert.Contains("Not a valid value.", page.Find(".adminkit-entity-input-id").TextContent, StringComparison.Ordinal);
@@ -114,7 +114,7 @@ public sealed class EntityFormEditorTests : ShellTestContext
 
         await page.InvokeAsync(() => DayField(page).Instance.ValueChanged.InvokeAsync(new DateOnly(2026, 7, 4)));
         await page.Find(".adminkit-entity-input-at input").InputAsync(new() { Value = "18:05" });
-        await page.Find("button.adminkit-entity-save").ClickAsync(new());
+        await page.Find(".adminkit-form-actions .adminkit-button-primary").ClickAsync(new());
 
         var write = Assert.Single(Service.Writes);
         Assert.Equal(new DateOnly(2026, 7, 4), write.Values["day"]);
@@ -136,7 +136,7 @@ public sealed class EntityFormEditorTests : ShellTestContext
         Assert.Equal(new DateOnly(2026, 6, 1), dateField.Instance.Value);
 
         await page.Find(".adminkit-entity-time input").InputAsync(new() { Value = "14:30" });
-        await page.Find("button.adminkit-entity-save").ClickAsync(new());
+        await page.Find(".adminkit-form-actions .adminkit-button-primary").ClickAsync(new());
 
         var write = Assert.Single(Service.Writes);
         Assert.Equal(new DateTime(2026, 6, 1, 11, 30, 0, DateTimeKind.Utc), write.Values["starts"]);

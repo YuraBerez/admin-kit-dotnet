@@ -33,7 +33,7 @@ public sealed class RoleEditorTests : ShellTestContext
         Assert.Contains("Read test data", page.Find($"[data-permission='{EvaluatorKit.Read}']").TextContent, StringComparison.Ordinal);
         Assert.Empty(page.Find($"[data-permission='{EvaluatorKit.Read}']").QuerySelectorAll(".adminkit-picker-sensitive"));
         Assert.Single(page.Find($"[data-permission='{EvaluatorKit.Secret}']").QuerySelectorAll(".adminkit-picker-sensitive"));
-        Assert.Empty(page.FindAll(".adminkit-role-delete"));
+        Assert.Empty(page.FindAll("[data-action='delete']"));
     }
 
     [Fact]
@@ -85,7 +85,7 @@ public sealed class RoleEditorTests : ShellTestContext
 
         page.Find(".adminkit-role-name input").Change("Support");
         page.Find($"[data-permission='{EvaluatorKit.Read}'] input").Change(true);
-        page.Find(".adminkit-role-save").Click();
+        page.Find(".adminkit-form-actions .adminkit-button-primary").Click();
 
         Assert.Equal(["create"], _roles.Calls);
         Assert.Equal("Support", _roles.LastWrite!.Value.Name);
@@ -105,10 +105,10 @@ public sealed class RoleEditorTests : ShellTestContext
         var page = Render<RoleEditor>();
 
         page.Find(".adminkit-role-name input").Change("Support");
-        page.Find(".adminkit-role-save").Click();
+        page.Find(".adminkit-form-actions .adminkit-button-primary").Click();
 
         Assert.Equal(text, page.Find(".adminkit-role-error").TextContent.Trim());
-        Assert.Single(page.FindAll(".adminkit-role-save"));
+        Assert.Single(page.FindAll(".adminkit-form-actions .adminkit-button-primary"));
         Assert.Empty(_roles.Calls);
     }
 
@@ -118,7 +118,7 @@ public sealed class RoleEditorTests : ShellTestContext
         _roles.NextError = new AdminForbiddenException("roles.manage", AdminForbiddenReason.MfaRequired);
         var page = Render<RoleEditor>();
 
-        var thrown = Assert.Throws<AdminForbiddenException>(() => page.Find(".adminkit-role-save").Click());
+        var thrown = Assert.Throws<AdminForbiddenException>(() => page.Find(".adminkit-form-actions .adminkit-button-primary").Click());
 
         Assert.Equal(AdminForbiddenReason.MfaRequired, thrown.Reason);
     }
@@ -136,7 +136,7 @@ public sealed class RoleEditorTests : ShellTestContext
         Assert.Contains("gone.module_permission", page.Find(".adminkit-role-unknown").TextContent, StringComparison.Ordinal);
 
         page.Find($"[data-permission='{EvaluatorKit.Secret}'] input").Change(true);
-        page.Find(".adminkit-role-save").Click();
+        page.Find(".adminkit-form-actions .adminkit-button-primary").Click();
 
         Assert.Equal([$"update {role.Id} v7"], _roles.Calls);
         Assert.Equal([EvaluatorKit.Read, EvaluatorKit.Secret], _roles.LastWrite!.Value.Permissions.Order(StringComparer.Ordinal));
@@ -157,8 +157,8 @@ public sealed class RoleEditorTests : ShellTestContext
             page.Find(".adminkit-role-stronger").TextContent.Trim());
         Assert.Equal([EvaluatorKit.Read, EvaluatorKit.Write], page.FindAll("li[data-permission]").Select(l => l.TextContent.Trim()));
         Assert.Empty(page.FindAll("input"));
-        Assert.Empty(page.FindAll(".adminkit-role-save"));
-        Assert.Empty(page.FindAll(".adminkit-role-delete"));
+        Assert.Empty(page.FindAll(".adminkit-form-actions .adminkit-button-primary"));
+        Assert.Empty(page.FindAll("[data-action='delete']"));
         Assert.Empty(page.FindAll(".adminkit-role-source"));
     }
 
@@ -169,7 +169,7 @@ public sealed class RoleEditorTests : ShellTestContext
 
         var page = Render<RoleEditor>(p => p.Add(e => e.Id, role.Id));
 
-        Assert.Single(page.FindAll(".adminkit-role-save"));
+        Assert.Single(page.FindAll(".adminkit-form-actions .adminkit-button-primary"));
         Assert.Empty(page.FindAll(".adminkit-role-stronger"));
         Assert.EndsWith("roles.manage, gone.module_permission", page.Find(".adminkit-role-unknown").TextContent.Trim(), StringComparison.Ordinal);
     }
@@ -178,18 +178,18 @@ public sealed class RoleEditorTests : ShellTestContext
     public void Delete_asks_first_then_deletes_and_goes_to_the_list()
     {
         var role = Custom(EvaluatorKit.Read);
+        RenderDialogs();
         var page = Render<RoleEditor>(p => p.Add(e => e.Id, role.Id));
 
-        page.Find(".adminkit-role-delete").Click();
-        Assert.Equal("Delete the role Support? This cannot be undone.", page.Find(".adminkit-role-delete-confirm").TextContent.Trim());
-        page.Find(".adminkit-role-delete-no").Click();
-        Assert.Empty(page.FindAll(".adminkit-role-delete-confirm"));
+        page.Find("[data-action='delete']").Click();
+        Assert.Equal("Delete the role Support? This cannot be undone.", DialogText());
+        Answer(false);
         Assert.Empty(_roles.Calls);
 
-        page.Find(".adminkit-role-delete").Click();
-        page.Find(".adminkit-role-delete-yes").Click();
+        page.Find("[data-action='delete']").Click();
+        Answer(true);
 
-        Assert.Equal([$"delete {role.Id} v7"], _roles.Calls);
+        page.WaitForAssertion(() => Assert.Equal([$"delete {role.Id} v7"], _roles.Calls));
         Assert.EndsWith("/roles", Services.GetRequiredService<NavigationManager>().Uri, StringComparison.Ordinal);
     }
 
@@ -198,12 +198,13 @@ public sealed class RoleEditorTests : ShellTestContext
     {
         var role = Custom(EvaluatorKit.Read);
         _roles.NextError = new AdminRoleException(AdminRoleError.Assigned, "x", role.Name, count: 3);
+        RenderDialogs();
         var page = Render<RoleEditor>(p => p.Add(e => e.Id, role.Id));
 
-        page.Find(".adminkit-role-delete").Click();
-        page.Find(".adminkit-role-delete-yes").Click();
+        page.Find("[data-action='delete']").Click();
+        Answer(true);
 
-        Assert.Equal("The role cannot be deleted: 3 admins have it. Remove it from them first.", page.Find(".adminkit-role-error").TextContent.Trim());
+        page.WaitForAssertion(() => Assert.Equal("The role cannot be deleted: 3 admins have it. Remove it from them first.", page.Find(".adminkit-role-error").TextContent.Trim()));
         Assert.EndsWith("/", Services.GetRequiredService<NavigationManager>().Uri, StringComparison.Ordinal);
     }
 
@@ -221,9 +222,9 @@ public sealed class RoleEditorTests : ShellTestContext
         Assert.Equal(["Roles", "test"], page.FindAll(".adminkit-picker-module h3").Select(h => h.TextContent.Trim()));
         Assert.Equal(["roles.manage", EvaluatorKit.Read], page.FindAll("li[data-permission]").Select(l => l.TextContent.Trim()));
         Assert.Empty(page.FindAll("input"));
-        Assert.Empty(page.FindAll(".adminkit-role-save"));
-        Assert.Empty(page.FindAll(".adminkit-role-delete"));
-        Assert.Empty(page.FindAll(".adminkit-role-convert"));
+        Assert.Empty(page.FindAll(".adminkit-form-actions .adminkit-button-primary"));
+        Assert.Empty(page.FindAll("[data-action='delete']"));
+        Assert.Empty(page.FindAll("[data-action='convert']"));
     }
 
     [Fact]
@@ -233,10 +234,10 @@ public sealed class RoleEditorTests : ShellTestContext
         var page = Render<RoleEditor>(p => p.Add(e => e.Id, role.Id));
 
         Assert.Single(page.FindAll(".adminkit-role-removed"));
-        Assert.Single(page.FindAll(".adminkit-role-delete"));
-        Assert.Empty(page.FindAll(".adminkit-role-save"));
+        Assert.Single(page.FindAll("[data-action='delete']"));
+        Assert.Empty(page.FindAll(".adminkit-form-actions .adminkit-button-primary"));
 
-        page.Find(".adminkit-role-convert").Click();
+        page.Find("[data-action='convert']").Click();
 
         Assert.Equal([$"convert {role.Id} v4"], _roles.Calls);
     }
@@ -247,7 +248,7 @@ public sealed class RoleEditorTests : ShellTestContext
         var page = Render<RoleEditor>(p => p.Add(e => e.Id, Guid.NewGuid()));
 
         Assert.Equal("The role does not exist. It was maybe deleted.", page.Find(".adminkit-role-not-found").TextContent.Trim());
-        Assert.Empty(page.FindAll(".adminkit-role-save"));
+        Assert.Empty(page.FindAll(".adminkit-form-actions .adminkit-button-primary"));
     }
 
     private AdminRoleDetails Custom(params string[] permissions) =>
