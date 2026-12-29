@@ -310,9 +310,13 @@ var rows = await Cache.GetOrAddAsync(context.Id, $"per-day:{userType}", ct => Or
 - The cache key is the widget ID plus your key, so two widgets never share a result. The key has no admin in it, so the result must not depend on the admin. Check the permission
   **before** you call the cache. Put everything else that changes the result in the key: a user
   type, a period, a tenant.
-- The cache is in the memory of the process. A host with many instances runs the query once for
-  each instance. `AddAdminKit` registers `IMemoryCache` with `AddMemoryCache`; the cache shares it
-  with the host and uses the key prefix `adminkit.widget:`.
+- The cache is in the memory of the process by default. A host with many instances runs the query
+  once for each instance. `AddAdminKit` registers `IMemoryCache` with `AddMemoryCache`; the cache
+  shares it with the host and uses the key prefix `adminkit.widget:`.
+- To share the results between instances, set `o.Cache.UseDistributedCache = true` and
+  `o.Cache.KeyPrefix = "example-admin:"` and register an `IDistributedCache`. The result is then
+  stored as JSON, so its type must be serializable by System.Text.Json. See
+  [Caches](architecture.md#caches).
 
 ## Use the tiles
 

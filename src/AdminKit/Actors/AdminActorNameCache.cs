@@ -7,7 +7,7 @@ namespace AdminKit.Actors;
 /// The names of admin accounts, 60 seconds, at most 1,000 entries, in a cache of its own. Only admin
 /// account names go in: they do not depend on the caller. A user name is never cached, because it shows
 /// only to a caller who may read that user type. "Not found" is not cached. An instance evicts a name
-/// after the commit of a rename or a deactivation; the other instances keep the old name for the TTL.
+/// after the commit of a rename or a deactivation. In memory, the other instances keep the old name for the TTL; with the distributed cache (<see cref="AdminCacheOptions.UseDistributedCache"/>) the eviction reaches all instances.
 /// </summary>
 internal sealed class AdminActorNameCache : IDisposable
 {
@@ -16,15 +16,45 @@ internal sealed class AdminActorNameCache : IDisposable
     public const int MaxEntries = 1000;
 
     private readonly MemoryCache _cache = new(new MemoryCacheOptions { SizeLimit = MaxEntries });
+    private readonly AdminDistributedStore? _distributed;
+
+    public AdminActorNameCache()
+        : this(null)
+    {
+    }
+
+    /// <param name="distributed">The shared store when the host opts in; the names then are not in this process.</param>
+    public AdminActorNameCache(AdminDistributedStore? distributed) => _distributed = distributed;
 
     public static string Key(Guid adminId) => "adminkit:actor:admin:" + adminId.ToString("D");
 
-    public bool TryGet(Guid adminId, out string? name) => _cache.TryGetValue(Key(adminId), out name);
+    public async Task<string?> TryGetAsync(Guid adminId, CancellationToken cancellationToken)
+    {
+        if (_distributed is not null)
+        {
+            var (hit, value) = await _distributed.TryGetAsync<string>(Key(adminId), cancellationToken).ConfigureAwait(false);
+            return hit ? value : null;
+        }
 
-    public void Set(Guid adminId, string name) =>
+        return _cache.TryGetValue(Key(adminId), out string? name) ? name : null;
+    }
+
+    public async Task SetAsync(Guid adminId, string name, CancellationToken cancellationToken)
+    {
+        if (_distributed is not null)
+        {
+            await _distributed.SetAsync(Key(adminId), name, Ttl, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
         _cache.Set(Key(adminId), name, new MemoryCacheEntryOptions { Size = 1, AbsoluteExpirationRelativeToNow = Ttl });
+    }
 
-    public void Evict(Guid adminId) => _cache.Remove(Key(adminId));
+    public void Evict(Guid adminId)
+    {
+        _cache.Remove(Key(adminId));
+        _distributed?.Remove(Key(adminId));
+    }
 
     /// <summary>Evicts after the commit of the current unit of work, or now when no unit is active. A rollback keeps the name.</summary>
     public void EvictAfterCommit(AdminUnitOfWork unitOfWork, Guid adminId)

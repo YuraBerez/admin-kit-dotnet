@@ -57,9 +57,25 @@ internal sealed class AdminKitOptionsValidator : IValidateOptions<AdminKitOption
         }
 
         ValidateBranding(options, failures);
+        ValidateCache(options.Cache, failures);
         ValidateAuth(options, failures);
 
         return failures.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(failures);
+    }
+
+    private static void ValidateCache(AdminCacheOptions cache, List<string> failures)
+    {
+        if (!cache.UseDistributedCache)
+        {
+            return;
+        }
+
+        if (string.IsNullOrEmpty(cache.KeyPrefix)
+            || cache.KeyPrefix.Length > AdminCacheOptions.MaxKeyPrefixLength
+            || cache.KeyPrefix.Any(c => char.IsWhiteSpace(c) || char.IsControl(c)))
+        {
+            failures.Add($"Cache.KeyPrefix must have 1 to {AdminCacheOptions.MaxKeyPrefixLength} characters without white space when Cache.UseDistributedCache is true, for example o.Cache.KeyPrefix = \"example-admin:\". Two hosts that share one distributed cache need different prefixes.");
+        }
     }
 
     private static void ValidateBranding(AdminKitOptions options, List<string> failures)

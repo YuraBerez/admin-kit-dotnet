@@ -17,6 +17,12 @@ All notable changes are listed here. The format follows
 
 ### Added
 
+- An opt-in distributed cache for the dashboard widget results (`AdminWidgetCache`) and the names of
+  admin accounts: `AdminKitOptions.Cache` (`AdminCacheOptions`) with `UseDistributedCache` (default
+  `false`) and `KeyPrefix` (required when on, so two hosts that share one Redis do not collide). It
+  uses the host's `IDistributedCache`, stores JSON, and an eviction after a rename reaches every
+  instance. A failing distributed cache is a miss, never a failed page. The permission cache and the
+  session cache stay in memory (10 seconds) by design. The default does not change.
 - A theme switch (automatic, light, dark) in the app bar and under the sign-in card. Automatic stays
   the default and follows the system setting; the choice is kept in the browser of the admin.
   `AdminKitOptions.ShowThemeSwitch` (default `true`) hides it. The colour tokens now also apply under

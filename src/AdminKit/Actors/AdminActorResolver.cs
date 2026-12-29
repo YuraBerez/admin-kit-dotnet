@@ -69,7 +69,7 @@ internal sealed class AdminActorResolver(
                 continue;
             }
 
-            if (cache.TryGet(id, out var name) && name is not null)
+            if (await cache.TryGetAsync(id, cancellationToken).ConfigureAwait(false) is { } name)
             {
                 result[actor] = name;
             }
@@ -96,7 +96,7 @@ internal sealed class AdminActorResolver(
                     continue;
                 }
 
-                cache.Set(row.Id, row.DisplayName);
+                await cache.SetAsync(row.Id, row.DisplayName, cancellationToken).ConfigureAwait(false);
                 result[misses[row.Id]] = row.DisplayName;
             }
         }
