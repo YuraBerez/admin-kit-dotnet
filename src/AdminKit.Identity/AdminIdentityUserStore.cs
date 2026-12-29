@@ -33,6 +33,7 @@ internal sealed class AdminIdentityUserStore<TUser, TKey> : IAdminUserProfileSto
         u => u.Email != null && !u.EmailConfirmed;
 
     private const int MaxStatsDays = 62;
+    private const int RangeSlots = 16;
     private const int MaxLatest = 50;
 
     private readonly UserManager<TUser> _userManager;
@@ -124,6 +125,12 @@ internal sealed class AdminIdentityUserStore<TUser, TKey> : IAdminUserProfileSto
         return await CountAsync(BaseQuery().Where(InRange(created, since, before)), cancellationToken).ConfigureAwait(false);
     }
 
+    public async Task<IReadOnlyList<long>> CountCreatedRangesAsync(IReadOnlyList<AdminTimeRange> ranges, CancellationToken cancellationToken) =>
+        await CountRangesAsync(Part(_settings.CreatedAtExpression, AdminUserStatsParts.Created), ranges, cancellationToken).ConfigureAwait(false);
+
+    public async Task<IReadOnlyList<long>> CountActiveRangesAsync(IReadOnlyList<AdminTimeRange> ranges, CancellationToken cancellationToken) =>
+        await CountRangesAsync(Part(_settings.LastSignInAtExpression, AdminUserStatsParts.LastSignIn), ranges, cancellationToken).ConfigureAwait(false);
+
     public async Task<long> CountActiveAsync(DateTimeOffset since, DateTimeOffset before, CancellationToken cancellationToken)
     {
         var lastSignIn = Part(_settings.LastSignInAtExpression, AdminUserStatsParts.LastSignIn);
@@ -197,6 +204,39 @@ internal sealed class AdminIdentityUserStore<TUser, TKey> : IAdminUserProfileSto
         var users = BaseQuery().Where(NotNull(created));
         var page = Order(Order(users, created, descending: true, then: false), Member(nameof(IdentityUser.Id)), descending: true, then: true).Take(count);
         return Summaries(await ToListAsync(page, cancellationToken).ConfigureAwait(false));
+    }
+
+    /// <summary>
+    /// One query for many ranges: <c>SELECT COUNT(*) FILTER (WHERE in range 1), COUNT(*) FILTER (...), ...</c>
+    /// (a conditional aggregate), so the table is read once for up to <see cref="RangeSlots"/> ranges.
+    /// </summary>
+    private async Task<IReadOnlyList<long>> CountRangesAsync(Expression<Func<TUser, DateTimeOffset?>> member, IReadOnlyList<AdminTimeRange> ranges, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(ranges);
+        var counts = new List<long>(ranges.Count);
+        for (var offset = 0; offset < ranges.Count; offset += RangeSlots)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var chunk = ranges.Skip(offset).Take(RangeSlots).ToList();
+            var group = Expression.Parameter(typeof(IGrouping<int, TUser>), "g");
+            var count = typeof(Enumerable).GetMethods().Single(m => m.Name == nameof(Enumerable.Count) && m.GetParameters().Length == 2).MakeGenericMethod(typeof(TUser));
+            var bindings = chunk.Select((range, i) => (MemberBinding)Expression.Bind(
+                typeof(RangeCounts).GetProperty(RangeCounts.Slot(i))!,
+                Expression.Convert(Expression.Call(count, group, InRange(member, range.Since, range.Before)), typeof(long))));
+            var select = Expression.Lambda<Func<IGrouping<int, TUser>, RangeCounts>>(Expression.MemberInit(Expression.New(typeof(RangeCounts)), bindings), group);
+
+            // GroupBy on a constant key: the aggregates of the one group are the conditional counts. An empty table has no group.
+            var query = BaseQuery().GroupBy(_ => 1).Select(select);
+            var row = query.Provider is IAsyncQueryProvider
+                ? await query.FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false)
+                : query.FirstOrDefault();
+            for (var i = 0; i < chunk.Count; i++)
+            {
+                counts.Add(row is null ? 0 : row.Get(i));
+            }
+        }
+
+        return counts;
     }
 
     /// <summary>The mapped expression of a stats part, or <see cref="NotSupportedException"/> when the options map none.</summary>

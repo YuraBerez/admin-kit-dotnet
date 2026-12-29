@@ -98,24 +98,29 @@ internal sealed partial class AdminUserStatsReader(
         var start = zone.StartOfDay(today);
         var elapsed = now > start ? now - start : TimeSpan.Zero;
 
-        async Task<long> SameTimeAsync(DateOnly day)
+        AdminTimeRange SameTime(DateOnly day)
         {
             var from = zone.StartOfDay(day);
-            return await store.CountCreatedAsync(from, SameElapsed(from, zone.StartOfDay(day.AddDays(1)), elapsed), ct).ConfigureAwait(false);
+            return new AdminTimeRange(from, SameElapsed(from, zone.StartOfDay(day.AddDays(1)), elapsed));
         }
 
-        Task<long> Days(int from, int to) => store.CountCreatedAsync(zone.StartOfDay(today.AddDays(from)), zone.StartOfDay(today.AddDays(to)), ct);
+        AdminTimeRange Days(int from, int to) => new(zone.StartOfDay(today.AddDays(from)), zone.StartOfDay(today.AddDays(to)));
 
-        // One store call after the other: a store over one DbContext cannot run two queries at once.
-        var current = await store.CountCreatedAsync(start, now, ct).ConfigureAwait(false);
-        var yesterday = await SameTimeAsync(today.AddDays(-1)).ConfigureAwait(false);
-        var week = await SameTimeAsync(today.AddDays(-7)).ConfigureAwait(false);
-        var month = await SameTimeAsync(today.AddMonths(-1)).ConfigureAwait(false);
-        var last7 = await Days(-7, 0).ConfigureAwait(false);
-        var previous7 = await Days(-14, -7).ConfigureAwait(false);
-        var last30 = await Days(-30, 0).ConfigureAwait(false);
-        var previous30 = await Days(-60, -30).ConfigureAwait(false);
-        var all = await store.CountCreatedAsync(DateTimeOffset.MinValue, now, ct).ConfigureAwait(false);
+        // One store call counts all nine ranges in one pass (a store without a batch override runs one query for each).
+        var counts = await store.CountCreatedRangesAsync(
+            [
+                new AdminTimeRange(start, now),
+                SameTime(today.AddDays(-1)),
+                SameTime(today.AddDays(-7)),
+                SameTime(today.AddMonths(-1)),
+                Days(-7, 0),
+                Days(-14, -7),
+                Days(-30, 0),
+                Days(-60, -30),
+                new AdminTimeRange(DateTimeOffset.MinValue, now),
+            ],
+            ct).ConfigureAwait(false);
+        var (current, yesterday, week, month, last7, previous7, last30, previous30, all) = (counts[0], counts[1], counts[2], counts[3], counts[4], counts[5], counts[6], counts[7], counts[8]);
         var perDay = await store.CountCreatedPerDayAsync(today.AddDays(1 - SparklineDays), SparklineDays, zone.Zone, ct).ConfigureAwait(false);
         return new AdminNewUsersStats(current, yesterday, week, month, last7, previous7, last30, previous30, all, perDay);
     }
@@ -157,9 +162,8 @@ internal sealed partial class AdminUserStatsReader(
     private async Task<AdminActiveUsersStats> LoadActiveAsync(IAdminUserStatsStore store, CancellationToken ct)
     {
         var now = time.GetUtcNow();
-        var day = await store.CountActiveAsync(now.AddDays(-1), now, ct).ConfigureAwait(false);
-        var week = await store.CountActiveAsync(now.AddDays(-7), now, ct).ConfigureAwait(false);
-        var month = await store.CountActiveAsync(now.AddDays(-30), now, ct).ConfigureAwait(false);
+        var counts = await store.CountActiveRangesAsync([new(now.AddDays(-1), now), new(now.AddDays(-7), now), new(now.AddDays(-30), now)], ct).ConfigureAwait(false);
+        var (day, week, month) = (counts[0], counts[1], counts[2]);
         return new AdminActiveUsersStats(day, week, month);
     }
 

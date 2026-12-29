@@ -181,7 +181,8 @@ the type.
   the users). No SQL time zone function is used.
 - "Blocked" is the same as the user list filter: a timed lockout after failed sign-ins is not
   blocked. "Unconfirmed" is a user with an email that is not confirmed.
-- Add an index on the mapped date columns (and on `LockoutEnd`) for a large user table.
+- Add an index on the mapped date columns (and on `LockoutEnd`) for a large user table. The
+  numbers and the recommended indexes are in [performance-1x.md](performance-1x.md).
 - **SQLite:** SQLite stores a `DateTimeOffset` as text and cannot compare or sort it. AdminKit maps
   its own tables itself. For your own user table, call `UseAdminKitSqliteDateTimes()` (package
   `AdminKit.Sqlite`) in `ConfigureConventions` of your context. It stores each `DateTimeOffset`

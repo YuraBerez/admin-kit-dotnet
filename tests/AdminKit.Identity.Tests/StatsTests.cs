@@ -107,6 +107,55 @@ public abstract class StatsTests(IStatsDatabase database) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Range_counts_match_the_single_counts_in_one_call()
+    {
+        AdminTimeRange[] ranges = [new(From, To), new(To, To.AddDays(1)), new(DateTimeOffset.MinValue, DateTimeOffset.MaxValue), new(To, From)];
+
+        Assert.Equal([2, 1, 10, 0], await Stats("customer", s => s.CountCreatedRangesAsync(ranges, default)));
+        Assert.Equal([2, 1], (await Stats("customer", s => s.CountActiveRangesAsync(ranges, default))).Take(2));
+        Assert.Equal([1], await Stats("partner", s => s.CountCreatedRangesAsync([new(From, To)], default)));
+        Assert.Empty(await Stats("customer", s => s.CountCreatedRangesAsync([], default)));
+    }
+
+    [Fact]
+    public async Task Range_counts_equal_the_single_range_calls_for_the_same_ranges()
+    {
+        AdminTimeRange[] ranges = [new(From, To), new(To, To.AddDays(1)), new(DateTimeOffset.MinValue, DateTimeOffset.MaxValue), new(To, From), new(From, From)];
+
+        foreach (var key in new[] { "customer", "partner" })
+        {
+            var created = await Stats(key, s => s.CountCreatedRangesAsync(ranges, default));
+            // The partner type maps no last sign-in, so only the customer type has active counts.
+            var active = key == "customer" ? await Stats(key, s => s.CountActiveRangesAsync(ranges, default)) : null;
+            foreach (var (range, i) in ranges.Select((r, i) => (r, i)))
+            {
+                Assert.Equal(await Stats(key, s => s.CountCreatedAsync(range.Since, range.Before, default)), created[i]);
+                if (active is not null)
+                {
+                    Assert.Equal(await Stats(key, s => s.CountActiveAsync(range.Since, range.Before, default)), active[i]);
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public async Task More_ranges_than_one_pass_holds_are_counted_in_chunks()
+    {
+        var ranges = Enumerable.Range(0, 20).Select(i => i % 2 == 0 ? new AdminTimeRange(From, To) : new AdminTimeRange(To, To.AddDays(1))).ToList();
+
+        var counts = await Stats("customer", s => s.CountCreatedRangesAsync(ranges, default));
+
+        Assert.Equal(ranges.Select((r, i) => i % 2 == 0 ? 2L : 1L), counts);
+    }
+
+    [Fact]
+    public async Task Range_counts_of_a_part_that_is_not_supported_throw()
+    {
+        await Assert.ThrowsAsync<NotSupportedException>(() => Stats("plain", s => s.CountCreatedRangesAsync([new(From, To)], default)));
+        await Assert.ThrowsAsync<NotSupportedException>(() => Stats("partner", s => s.CountActiveRangesAsync([new(From, To)], default)));
+    }
+
+    [Fact]
     public async Task Blocked_counts_a_block_and_not_a_timed_lockout()
     {
         // b-block is blocked; b-timed ends in a year; b-disabled has LockoutEnabled false.
