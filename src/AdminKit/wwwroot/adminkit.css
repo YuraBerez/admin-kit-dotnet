@@ -473,7 +473,8 @@
   color: var(--adminkit-text-secondary);
 }
 
-.adminkit-widget-title.mud-typography {
+.adminkit-page .adminkit-widget-title.mud-typography {
+  margin-top: 0;
   margin-bottom: 0.75rem;
 }
 

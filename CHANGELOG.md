@@ -13,6 +13,7 @@ All notable changes are listed here. The format follows
   visible text. A new browser test runs axe on every admin page that the test host serves (sign-in,
   shell, identity, users, entities, profile, and the Files, FeatureFlags, StoreBilling, Quiz and
   Challenges modules) in light and dark at 1280 and 360 px; no violation remains.
+
 ### Security
 
 - The CSV export keeps at most 5 live tickets for each admin (a new ticket removes the oldest ticket
