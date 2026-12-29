@@ -1,6 +1,6 @@
 # 0020. Compatibility policy of 1.x
 
-- Status: ACCEPTED
+- Status: ACCEPTED. Applies to 1.x; carried over to 2.x by [ADR-0025](0025-2.0-release-scope.md)
 - Date: 2026-12-14
 
 ## Context
