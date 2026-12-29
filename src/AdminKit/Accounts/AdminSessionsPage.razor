@@ -1,5 +1,6 @@
 @page "/admins/{Id:guid}/sessions"
 @using System.ComponentModel
+@using AdminKit.Accounts
 @using AdminKit.Components
 @using Microsoft.AspNetCore.Components
 @using Microsoft.Extensions.Localization
@@ -7,9 +8,14 @@
 @attribute [EditorBrowsable(EditorBrowsableState.Never)]
 @attribute [AdminPermission("admins.manage")]
 @inject IStringLocalizer<AdminKitStrings> L
+@inject IEnumerable<AdminSessionsSection> Sections
 @* The sessions of another admin, with the forced sign-out. The service checks admins.manage again. Not a contract. *@
 <AdminPage Title="@L["SessionsTitle"]" Subtitle="@L["AdminSessionsPageSubtitle"]" BackHref="@("admins/" + Id)" BackLabel="@L["AdminsBack"]">
   <AdminSessionTable AdminId="Id" />
+  @foreach (var section in Sections.OrderBy(s => s.Order))
+  {
+    <DynamicComponent Type="section.Component" Parameters="@(new Dictionary<string, object?> { [AdminSessionsSection.AdminIdParameter] = (Guid?)Id })" />
+  }
 </AdminPage>
 
 @code {

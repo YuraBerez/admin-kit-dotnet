@@ -1,4 +1,6 @@
+using System.Security.Claims;
 using AdminKit.Entities;
+using AdminKit.Security;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Storage;
@@ -41,6 +43,28 @@ public abstract class EntityConcurrencySuite(IAdminDatabase database)
         Assert.Equal("Mine", await fixture.NameAsync());
     }
 
+    [Fact]
+    public async Task The_entity_service_updates_with_the_version_that_its_find_loaded()
+    {
+        await using var fixture = await CreateAsync();
+        var admin = await fixture.Host.CreateAdminAsync();
+        using var scope = fixture.Services.CreateScope();
+        var claims = new[]
+        {
+            new Claim(ClaimTypes.NameIdentifier, admin.ToString()),
+            new Claim(AdminClaims.Amr, AdminClaims.Password),
+            new Claim(AdminClaims.Amr, AdminClaims.Mfa),
+        };
+        scope.ServiceProvider.GetRequiredService<AdminAuthenticationState>().Set(new ClaimsPrincipal(new ClaimsIdentity(claims, AdminKitAuthentication.Scheme)));
+        var rows = scope.ServiceProvider.GetRequiredService<IAdminEntityService>();
+
+        var loaded = (await rows.FindAsync(fixture.Entity, "1", AdminSensitiveRead.Never))!;
+        var result = await rows.UpdateAsync(fixture.Entity, "1", Values("Mine"), loaded.Version, null);
+
+        Assert.Equal(AdminEntityWriteStatus.Succeeded, result.Status);
+        Assert.Equal("Mine", await fixture.NameAsync());
+    }
+
     private static Dictionary<string, object?> Values(string name) => new(StringComparer.Ordinal) { ["name"] = name };
 
     private async Task<Fixture> CreateAsync()
@@ -75,6 +99,8 @@ public abstract class EntityConcurrencySuite(IAdminDatabase database)
 
     private sealed class Fixture(DatabaseHost host, bool sqlServer) : IAsyncDisposable
     {
+        public DatabaseHost Host => host;
+
         public IServiceProvider Services => host.Host.Services;
 
         public AdminEntity Entity => host.Get<AdminEntityCatalog>().Find("stamp_row")!;

@@ -240,7 +240,9 @@ that this ADR takes: it only narrows what a token can do, never widens it, so it
   the test endpoints (`Hosting/AdminKitBranch.cs:131`).
 - `AdminKitDefaultScheme` ignores every AdminKit scheme, not only the cookie scheme
   (`Security/AdminKitDefaultScheme.cs:30`), so the new `AdminKit.Mcp` scheme does not remove the
-  implicit default scheme of a host.
+  implicit default scheme of a host. A host with no scheme of its own keeps the AdminKit login as
+  its challenge, but no default authenticate scheme, so the admin cookie is never authenticated
+  before the branch.
 - `IAdminEntityService.FindAsync` gets an internal overload with an `AdminSensitiveRead`
   argument: `AsUi` (the current rule, `Entities/AdminEntityService.cs:200-201`) or `Never` (every
   sensitive member is `***`). The current overload keeps `AsUi`.

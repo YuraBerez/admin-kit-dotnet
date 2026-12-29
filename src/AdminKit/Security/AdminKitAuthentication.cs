@@ -13,6 +13,9 @@ internal static class AdminKitAuthentication
 
     public const string Policy = "AdminKit";
 
+    /// <summary>The name of the admin cookie; a large ticket is split into chunks <c>__Secure-AdminKitC1</c>, ...</summary>
+    public const string CookieName = "__Secure-AdminKit";
+
     /// <summary>The access-denied page, relative to the branch path base like the login path.</summary>
     public const string AccessDeniedPath = "/access-denied";
 
@@ -21,7 +24,7 @@ internal static class AdminKitAuthentication
 
     public static void ConfigureCookie(CookieAuthenticationOptions options)
     {
-        options.Cookie.Name = "__Secure-AdminKit";
+        options.Cookie.Name = CookieName;
         options.Cookie.HttpOnly = true;
         options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
         options.Cookie.SameSite = SameSiteMode.Strict;

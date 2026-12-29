@@ -44,6 +44,28 @@ public sealed class SqlServerRightsTests(SqlServerServer server)
     }
 
     [Fact]
+    public async Task Grant_gives_the_runtime_user_select_insert_and_update_on_the_mcp_tokens()
+    {
+        var (host, runtime) = await MigratedWithGrantAsync();
+        using (host)
+        {
+            var admin = await host.CreateAdminAsync();
+            var asRuntime = SqlServerServer.As(host.ConnectionString, runtime);
+            var id = Guid.CreateVersion7();
+
+            await SqlServerServer.ExecuteAsync(asRuntime, $"""
+                INSERT INTO admin.mcp_tokens (id, admin_id, name, token_hash, prefix, security_stamp, read_only, created_at, expires_at)
+                VALUES ('{id}', '{admin}', 'Agent', 0x{new string('a', 64)}, 'akmcp_abcdef', 'stamp', 1, SYSDATETIMEOFFSET(), DATEADD(day, 7, SYSDATETIMEOFFSET()))
+                """);
+            await SqlServerServer.ExecuteAsync(asRuntime, $"UPDATE admin.mcp_tokens SET last_used_at = SYSDATETIMEOFFSET() WHERE id = '{id}'");
+            await SqlServerServer.ExecuteAsync(asRuntime, $"SELECT name FROM admin.mcp_tokens WHERE id = '{id}'");
+
+            await using var context = await host.ContextAsync();
+            Assert.NotNull((await context.McpTokens.AsNoTracking().SingleAsync(t => t.Id == id)).LastUsedAt);
+        }
+    }
+
+    [Fact]
     public async Task Runtime_user_cannot_update_truncate_or_block_the_audit_log()
     {
         var (host, runtime) = await MigratedWithGrantAsync();
