@@ -212,7 +212,7 @@ internal sealed partial class AdminEntity<TContext, TEntity>
     /// and returns false when the loaded row already has other values. Without a version (or
     /// without a token) the last write wins.
     /// </summary>
-    private static bool Expect(TContext context, TEntity row, IReadOnlyList<object?>? version)
+    internal static bool Expect(TContext context, TEntity row, IReadOnlyList<object?>? version)
     {
         var tokens = Tokens(context);
         if (version is null || tokens.Count == 0)
@@ -229,7 +229,7 @@ internal sealed partial class AdminEntity<TContext, TEntity>
         for (var i = 0; i < tokens.Count; i++)
         {
             var property = entry.Property(tokens[i].Name);
-            if (!Equals(property.CurrentValue, version[i]))
+            if (!tokens[i].GetValueComparer().Equals(property.CurrentValue, version[i]))
             {
                 return false;
             }
