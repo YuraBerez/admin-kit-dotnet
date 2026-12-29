@@ -2,7 +2,9 @@
 
 | Document | What it contains |
 |---|---|
-| [getting-started.md](getting-started.md) | Install, register, migrate, first SuperAdmin, sample host, security notes |
+| [getting-started.md](getting-started.md) | Install, register, migrate, first SuperAdmin, first data, security notes |
+| [upgrade-to-1.0.md](upgrade-to-1.0.md) | Upgrade a host from 0.x to 1.x: each breaking change with its edit, migrations, StoreBilling 1.1 |
+| [demo.md](demo.md) | The demo host: run it with seeded data and a demo admin |
 | [architecture.md](architecture.md) | Goals, packages, runtime, auth flow, data model, module API, security model, testing |
 | [modules.md](modules.md) | Guide for module authors: rules, trust model, version policy |
 | [entities.md](entities.md) | Host guide of entities from your own EF Core `DbContext`: list, filters, detail page, sensitive members |

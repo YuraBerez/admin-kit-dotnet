@@ -127,8 +127,14 @@ if (await app.RunAdminKitCommandsAsync(args))
 }
 
 // The sample tables, and sample data in Development.
-await SampleData.InitializeAsync(app.Services, seed: app.Environment.IsDevelopment(), app.Lifetime.ApplicationStopping);
+var freshDemo = await SampleData.InitializeAsync(app.Services, seed: app.Environment.IsDevelopment(), app.Lifetime.ApplicationStopping);
 await MemberData.InitializeAsync(app.Services, seed: app.Environment.IsDevelopment(), app.Lifetime.ApplicationStopping);
+
+// Development only, on a new demo database: create the demo SuperAdmin (see docs/getting-started.md).
+if (freshDemo && app.Configuration.GetValue<bool>("Demo:CreateAdmin"))
+{
+    await DemoAdmin.CreateAsync(app, app.Configuration["Demo:AdminEmail"]!, app.Configuration["Demo:AdminPassword"]!);
+}
 
 app.UseAdminLocalFiles("/uploads", SampleFilesDirectory);
 app.MapAdminKit();

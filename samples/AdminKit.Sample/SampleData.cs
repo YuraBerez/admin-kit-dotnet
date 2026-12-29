@@ -10,7 +10,8 @@ internal static class SampleData
     /// products when their table is empty. A real application uses EF Core migrations for its own tables; the sample
     /// uses plain SQL so that it needs no migration files.
     /// </summary>
-    public static async Task InitializeAsync(IServiceProvider services, bool seed, CancellationToken cancellationToken)
+    /// <returns>True when this call seeded the customers, which means a new demo database.</returns>
+    public static async Task<bool> InitializeAsync(IServiceProvider services, bool seed, CancellationToken cancellationToken)
     {
         await using var scope = services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<SampleDbContext>();
@@ -50,32 +51,55 @@ internal static class SampleData
         if (seed && !await db.Products.AnyAsync(cancellationToken).ConfigureAwait(false))
         {
             var updated = DateTimeOffset.UtcNow;
-            db.Products.AddRange(
-                new Product
-                {
-                    Name = "Desk lamp",
-                    Status = ProductStatus.Active,
-                    Price = 39.90m,
-                    PurchasePrice = 21.00m,
-                    UpdatedAt = updated.AddDays(-2),
-                    Attributes = """{"color": "black", "watt": 8}""",
-                    Variants = [new ProductVariant { Sku = "LAMP-BLACK", Stock = 12 }, new ProductVariant { Sku = "LAMP-WHITE", Stock = 0 }],
-                },
-                new Product { Name = "Office chair", Status = ProductStatus.Active, Price = 149m, PurchasePrice = 90m, UpdatedAt = updated.AddDays(-1) },
-                new Product { Name = "Paper tray", Status = ProductStatus.Draft, Price = 9.50m, UpdatedAt = updated });
+            db.Products.AddRange(DemoProducts(updated));
             await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         }
 
         if (!seed || await db.Customers.AnyAsync(cancellationToken).ConfigureAwait(false))
         {
-            return;
+            return false;
         }
 
         var now = DateTimeOffset.UtcNow;
-        db.Customers.AddRange(
-            new Customer { Name = "Alex Example", Email = "alex@example.com", Plan = "pro", Phone = "+15550100", MarketingOptIn = true, CreatedAt = now.AddDays(-40) },
-            new Customer { Name = "Sam Sample", Email = "sam@example.com", Plan = "free", CreatedAt = now.AddDays(-12) },
-            new Customer { Name = "Robin Placeholder", Email = "robin@example.com", Plan = "free", IsBlocked = true, CreatedAt = now.AddDays(-3) });
+        db.Customers.AddRange(DemoCustomers(now));
         await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        return true;
     }
+
+    private static Product[] DemoProducts(DateTimeOffset updated) =>
+    [
+        new()
+        {
+            Name = "Desk lamp",
+            Status = ProductStatus.Active,
+            Price = 39.90m,
+            PurchasePrice = 21.00m,
+            UpdatedAt = updated.AddDays(-2),
+            Attributes = """{"color": "black", "watt": 8}""",
+            Variants = [new ProductVariant { Sku = "LAMP-BLACK", Stock = 12 }, new ProductVariant { Sku = "LAMP-WHITE", Stock = 0 }],
+        },
+        new() { Name = "Office chair", Status = ProductStatus.Active, Price = 149m, PurchasePrice = 90m, UpdatedAt = updated.AddDays(-1), Variants = [new ProductVariant { Sku = "CHAIR-GREY", Stock = 7 }] },
+        new() { Name = "Standing desk", Status = ProductStatus.Active, Price = 389m, PurchasePrice = 240m, UpdatedAt = updated.AddDays(-9), Attributes = """{"width_cm": 160, "motor": "dual"}""", Variants = [new ProductVariant { Sku = "DESK-160", Stock = 4 }, new ProductVariant { Sku = "DESK-140", Stock = 9 }] },
+        new() { Name = "Monitor arm", Status = ProductStatus.Active, Price = 59m, PurchasePrice = 31m, UpdatedAt = updated.AddDays(-14), Variants = [new ProductVariant { Sku = "ARM-1", Stock = 25 }] },
+        new() { Name = "Cable tray", Status = ProductStatus.Active, Price = 18.50m, PurchasePrice = 7m, UpdatedAt = updated.AddDays(-21) },
+        new() { Name = "Desk mat", Status = ProductStatus.Retired, Price = 24m, PurchasePrice = 10m, UpdatedAt = updated.AddDays(-60), Variants = [new ProductVariant { Sku = "MAT-L", Stock = 0 }] },
+        new() { Name = "Footrest", Status = ProductStatus.Draft, Price = 34m, UpdatedAt = updated.AddDays(-3) },
+        new() { Name = "Paper tray", Status = ProductStatus.Draft, Price = 9.50m, UpdatedAt = updated },
+    ];
+
+    private static Customer[] DemoCustomers(DateTimeOffset now) =>
+    [
+        new() { Name = "Alex Example", Email = "alex@example.com", Plan = "pro", Phone = "+15550100", MarketingOptIn = true, CreatedAt = now.AddDays(-40) },
+        new() { Name = "Sam Sample", Email = "sam@example.com", Plan = "free", CreatedAt = now.AddDays(-12) },
+        new() { Name = "Robin Placeholder", Email = "robin@example.com", Plan = "free", IsBlocked = true, CreatedAt = now.AddDays(-3) },
+        new() { Name = "Taylor Demo", Email = "taylor@example.com", Plan = "pro", Phone = "+15550101", CreatedAt = now.AddDays(-75) },
+        new() { Name = "Morgan Test", Email = "morgan@example.com", Plan = "free", MarketingOptIn = true, CreatedAt = now.AddDays(-60) },
+        new() { Name = "Jamie Fictional", Email = "jamie@example.com", Plan = "pro", CreatedAt = now.AddDays(-33) },
+        new() { Name = "Riley Mockup", Email = "riley@example.com", Plan = "free", Phone = "+15550102", CreatedAt = now.AddDays(-21) },
+        new() { Name = "Quinn Fixture", Email = "quinn@example.com", Plan = "pro", MarketingOptIn = true, CreatedAt = now.AddDays(-18) },
+        new() { Name = "Avery Specimen", Email = "avery@example.com", Plan = "free", CreatedAt = now.AddDays(-9) },
+        new() { Name = "Drew Illustrative", Email = "drew@example.com", Plan = "free", IsBlocked = true, CreatedAt = now.AddDays(-7) },
+        new() { Name = "Casey Pattern", Email = "casey.p@example.com", Plan = "pro", Phone = "+15550103", CreatedAt = now.AddDays(-5) },
+        new() { Name = "Jules Prototype", Email = "jules@example.com", Plan = "free", CreatedAt = now.AddDays(-1) },
+    ];
 }

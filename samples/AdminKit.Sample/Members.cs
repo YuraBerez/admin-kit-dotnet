@@ -106,6 +106,12 @@ internal static class MemberData
         [
             new() { UserName = "jordan", Email = "jordan@example.com", EmailConfirmed = true, Country = "de", CreatedAt = now.AddDays(-30) },
             new() { UserName = "casey", Email = "casey@example.com", Country = "fr", CreatedAt = now.AddDays(-2) },
+            new() { UserName = "kai", Email = "kai@example.com", EmailConfirmed = true, Country = "de", CreatedAt = now.AddDays(-50) },
+            new() { UserName = "lou", Email = "lou@example.com", EmailConfirmed = true, Country = "fr", CreatedAt = now.AddDays(-26) },
+            new() { UserName = "noa", Email = "noa@example.com", EmailConfirmed = true, Country = "de", CreatedAt = now.AddDays(-11) },
+            new() { UserName = "sasha", Email = "sasha@example.com", Country = "fr", CreatedAt = now.AddDays(-6) },
+            new() { UserName = "robin.m", Email = "robin.m@example.com", EmailConfirmed = true, Country = "de", CreatedAt = now.AddDays(-4) },
+            new() { UserName = "eden", Email = "eden@example.com", EmailConfirmed = true, Country = "fr", CreatedAt = now.AddDays(-1) },
         ];
         foreach (var member in members)
         {
