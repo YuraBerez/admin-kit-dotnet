@@ -34,6 +34,21 @@ public sealed class AdminAuditWriterTests
         Assert.Equal(0, row.Id);
     }
 
+    [Fact]
+    public void The_via_value_is_stored_and_is_null_by_default()
+    {
+        var entry = new AdminAuditEntry("orders.refund", "order", "1");
+
+        Assert.Null(_writer.CreateRow(Admin, entry, null, "corr").Via);
+        Assert.Equal("mcp", _writer.CreateRow(Admin, entry, null, "corr", "mcp").Via);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("012345678901234567890")]
+    public void A_via_value_outside_1_to_20_characters_is_refused(string via) =>
+        Assert.Throws<ArgumentException>(() => _writer.CreateRow(Admin, new AdminAuditEntry("orders.refund", "order", "1"), null, "corr", via));
+
     [Theory]
     [InlineData("auth")]
     [InlineData("a.b.c.d.e")]

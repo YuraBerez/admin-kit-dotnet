@@ -565,6 +565,14 @@
     <value>Target</value>
     <comment>Audit column: the object of the action.</comment>
   </data>
+  <data name="AuditVia" xml:space="preserve">
+    <value>Via</value>
+    <comment>Audit filter and detail label: the channel that caused the entry.</comment>
+  </data>
+  <data name="AuditViaMcp" xml:space="preserve">
+    <value>via MCP</value>
+    <comment>Audit badge and filter option: the entry was caused by a call over MCP (an AI agent), not by the admin UI.</comment>
+  </data>
   <data name="AuditIpColumn" xml:space="preserve">
     <value>IP</value>
     <comment>Audit column: the client IP address.</comment>

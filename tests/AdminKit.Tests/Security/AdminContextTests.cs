@@ -135,6 +135,26 @@ public sealed class AdminContextTests
         Assert.Same(AdminActor.Anonymous, context.Actor);
     }
 
+    [Fact]
+    public void Via_is_the_claim_of_the_admin_identity_and_null_for_the_ui()
+    {
+        Assert.Null(Context(Admin("a-1", "Ada")).Via);
+        Assert.Equal("mcp", Context(WithVia(Admin("a-1", "Ada"), "mcp")).Via);
+
+        // Not on the AdminKit identity, empty or too long: ignored.
+        var other = new ClaimsPrincipal(new ClaimsIdentity([new Claim(AdminClaims.Via, "mcp")], "Bearer"));
+        var both = new ClaimsPrincipal([Admin("a-1", "Ada").Identity as ClaimsIdentity ?? throw new InvalidOperationException(), (ClaimsIdentity)other.Identity!]);
+        Assert.Null(Context(both).Via);
+        Assert.Null(Context(WithVia(Admin("a-1", "Ada"), string.Empty)).Via);
+        Assert.Null(Context(WithVia(Admin("a-1", "Ada"), new string('x', 21))).Via);
+    }
+
+    private static ClaimsPrincipal WithVia(ClaimsPrincipal user, string via)
+    {
+        ((ClaimsIdentity)user.Identity!).AddClaim(new Claim(AdminClaims.Via, via));
+        return user;
+    }
+
     private static AdminContext Context(ClaimsPrincipal user)
     {
         var context = new AdminContext(new AdminAuthenticationState());

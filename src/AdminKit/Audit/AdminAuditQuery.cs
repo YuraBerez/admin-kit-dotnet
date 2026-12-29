@@ -124,6 +124,9 @@ internal sealed record AdminAuditFilter
     public string? CorrelationId { get; init; }
 
     public AdminAuditIpFilter? Ip { get; init; }
+
+    /// <summary>The channel of the entry, exact (<see cref="AdminAuditValues.ViaMcp"/>).</summary>
+    public string? Via { get; init; }
 }
 
 /// <summary>The direction of a page from its cursor.</summary>
@@ -154,7 +157,8 @@ internal sealed record AdminAuditListItem(
     string TargetType,
     string? TargetId,
     string State,
-    IPAddress? Ip)
+    IPAddress? Ip,
+    string? Via = null)
 {
     public AdminAuditCursor Cursor => new(OccurredAt, Id);
 }

@@ -156,6 +156,29 @@ public abstract class AuditSuite(IAdminDatabase database)
         Assert.InRange(cutoff, DateTimeOffset.UtcNow.AddDays(-90).AddMinutes(-2), DateTimeOffset.UtcNow.AddDays(-90).AddMinutes(2));
     }
 
+    [Fact]
+    public async Task Via_column_stores_the_channel_filters_and_is_null_for_the_ui()
+    {
+        using var host = await DatabaseHost.CreateAsync(database);
+        var (ui, mcp) = await host.InUnitAsync(async (_, ct) =>
+        {
+            var writer = host.Get<AdminAuditWriter>();
+            var uiId = await WriteAsync(host, "tests.ui", null, ct);
+            var mcpId = await writer.WriteAsync(Actor, new AdminAuditEntry("tests.mcp", "test", TargetId: null), null, "correlation", attemptId: null, AdminAuditValues.ViaMcp, ct);
+            return (uiId, mcpId);
+        });
+
+        await using var context = await host.ContextAsync();
+        Assert.Null(await context.AuditEntries.Where(e => e.Id == ui).Select(e => e.Via).SingleAsync());
+        Assert.Equal("mcp", await context.AuditEntries.Where(e => e.Id == mcp).Select(e => e.Via).SingleAsync());
+
+        var request = new AdminAuditPageRequest(new AdminAuditFilter { Via = "mcp" }, 100);
+        var rows = await AdminAuditReader.PageQuery(context, request, DateTimeOffset.UtcNow).ToListAsync();
+        var row = Assert.Single(rows);
+        Assert.Equal((mcp, "mcp"), (row.Id, row.Via));
+        Assert.Equal("mcp", row.ToItem(DateTimeOffset.UtcNow).Via);
+    }
+
     private static Task<long> WriteAsync(DatabaseHost host, string action, IPAddress? ip, CancellationToken cancellationToken) =>
         host.Get<AdminAuditWriter>().WriteAsync(Actor, new AdminAuditEntry(action, "test", TargetId: null), ip, "correlation", cancellationToken);
 }

@@ -10,6 +10,9 @@ internal sealed partial class AdminAuditLog(
     AdminUnitOfWork unitOfWork,
     ILogger<AdminAuditLog> logger) : IAdminAuditLog
 {
+    // IAdminContext does not carry the channel; the scope's own context does.
+    private static string? ViaOf(IAdminContext context) => (context as Security.AdminContext)?.Via;
+
     public Task WriteAsync(AdminAuditEntry entry, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(entry);
@@ -20,7 +23,7 @@ internal sealed partial class AdminAuditLog(
             throw new ArgumentException("WriteAsync does not write an attempted entry. Use Succeeded or Failed.", nameof(entry));
         }
 
-        return writer.WriteAsync(context.Actor, entry, context.RemoteIp, context.CorrelationId, cancellationToken);
+        return writer.WriteAsync(context.Actor, entry, context.RemoteIp, context.CorrelationId, attemptId: null, ViaOf(context), cancellationToken);
     }
 
     public Task<T> WriteAroundAsync<T>(AdminAuditEntry entry, Func<CancellationToken, Task<T>> operation, CancellationToken cancellationToken)
@@ -47,8 +50,9 @@ internal sealed partial class AdminAuditLog(
         var actor = context.Actor;
         var ip = context.RemoteIp;
         var correlationId = context.CorrelationId;
+        var via = ViaOf(context);
         var attempt = entry with { Outcome = AdminAuditOutcome.Attempted };
-        var attemptId = await unitOfWork.ExecuteAsync(ct => writer.WriteAsync(actor, attempt, ip, correlationId, ct), cancellationToken).ConfigureAwait(false);
+        var attemptId = await unitOfWork.ExecuteAsync(ct => writer.WriteAsync(actor, attempt, ip, correlationId, attemptId: null, via, ct), cancellationToken).ConfigureAwait(false);
 
         // The call ran or may have run from here on.
         T value;
@@ -91,7 +95,7 @@ internal sealed partial class AdminAuditLog(
             try
             {
                 await unitOfWork.ExecuteAsync(
-                    ct => writer.WriteAsync(actor, resultEntry, ip, correlationId, attemptId, ct),
+                    ct => writer.WriteAsync(actor, resultEntry, ip, correlationId, attemptId, via, ct),
                     CancellationToken.None).ConfigureAwait(false);
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)

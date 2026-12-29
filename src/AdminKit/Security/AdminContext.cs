@@ -1,6 +1,8 @@
 using System.Diagnostics;
 using System.Net;
 using System.Security.Claims;
+using AdminKit.Audit;
+using AdminKit.Authorization;
 using Microsoft.AspNetCore.Http;
 
 namespace AdminKit.Security;
@@ -16,6 +18,12 @@ internal sealed class AdminContext(AdminAuthenticationState authentication) : IA
 
     /// <summary>True when the admin principal of the scope has the <c>amr</c> value <c>mfa</c>.</summary>
     public bool IsMfaSession => AdminClaims.IsMfa(authentication.User);
+
+    /// <summary>
+    /// The value of the claim <c>adminkit:via</c> on the <c>AdminKit</c> identity of the principal
+    /// (for example <c>mcp</c>); null for the UI. A claim on another identity does not count.
+    /// </summary>
+    public string? Via => AdminSessionClaims.AdminIdentity(authentication.User)?.FindFirst(AdminClaims.Via) is { Value: { Length: > 0 and <= AdminAuditEntryRow.ViaMaxLength } value } ? value : null;
 
     public IPAddress? RemoteIp { get; private set; }
 

@@ -6,6 +6,16 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Audit entries have a nullable column `via` (text, at most 20 characters) that names the channel
+  that caused the entry. It is null for the admin UI (and for every existing row) and `mcp` for an
+  entry that an MCP call causes. `AdminContext` reads it from the claim `adminkit:via` of the
+  `AdminKit` identity, and the audit writer stores it; `IAdminContext` does not change. The audit page
+  shows a "via MCP" badge on the row and in the detail, and has a `via` filter (`?via=mcp`). Each
+  provider package has one migration, `AuditVia`, that adds the nullable column (additive, ADR-0020; no
+  data change and the append-only guard triggers are untouched).
+
 ### Fixed
 
 - Editing a row of an entity whose concurrency token is a `byte[]` (for example a SQL Server `rowversion`)

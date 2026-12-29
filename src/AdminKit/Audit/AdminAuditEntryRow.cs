@@ -18,6 +18,7 @@ internal sealed class AdminAuditEntryRow
     public const int TargetIdMaxLength = 200;
     public const int ReasonMaxLength = 1000;
     public const int CorrelationIdMaxLength = 100;
+    public const int ViaMaxLength = 20;
 
     /// <summary>Set by the database (identity, <c>GENERATED ALWAYS</c>); the order of the log.</summary>
     public long Id { get; set; }
@@ -58,6 +59,9 @@ internal sealed class AdminAuditEntryRow
     public string? Reason { get; set; }
 
     public required string CorrelationId { get; set; }
+
+    /// <summary>The channel that caused the entry: <c>mcp</c> for an MCP call; null for the admin UI (and for entries from before the column existed).</summary>
+    public string? Via { get; set; }
 }
 
 /// <summary>The stored values of <c>actor_kind</c> and <c>outcome</c>.</summary>
@@ -70,6 +74,9 @@ internal static class AdminAuditValues
     public const string Succeeded = "succeeded";
     public const string Failed = "failed";
     public const string Attempted = "attempted";
+
+    /// <summary>The <c>via</c> value of an entry that an MCP call causes.</summary>
+    public const string ViaMcp = "mcp";
 
     /// <summary>The action rule of the check constraint and of the writer: two to four segments.</summary>
     public const string ActionPattern = "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*){1,3}$";

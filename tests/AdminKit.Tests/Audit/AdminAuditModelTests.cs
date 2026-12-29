@@ -29,7 +29,7 @@ public sealed class AdminAuditModelTests : IDisposable
 
         Assert.Equal("audit_entries", entity.GetTableName());
         Assert.Equal(
-            ["action", "actor_id", "actor_kind", "actor_name", "after", "attempt_id", "before", "correlation_id", "id", "ip", "module", "occurred_at", "outcome", "reason", "target_id", "target_type"],
+            ["action", "actor_id", "actor_kind", "actor_name", "after", "attempt_id", "before", "correlation_id", "id", "ip", "module", "occurred_at", "outcome", "reason", "target_id", "target_type", "via"],
             entity.GetProperties().Select(p => p.GetColumnName()).Order(StringComparer.Ordinal));
         Assert.Equal(
             ["actor_id,id", "attempt_id", "correlation_id", "module,action,id", "occurred_at,id", "target_type,target_id,id"],
