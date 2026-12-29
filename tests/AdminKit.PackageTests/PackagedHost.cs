@@ -172,7 +172,7 @@ public sealed class PackagedHost : IAsyncLifetime
                     o.ApplyMigrationsOnStart = true;
                     o.AllowUnpersistedDataProtectionKeys = true;
                 })
-                .AddAdminFiles(o => o.PublicBaseUrl = origin + "/uploads");
+                .AddFiles(o => o.PublicBaseUrl = origin + "/uploads");
             switch (store)
             {
                 case "s3":

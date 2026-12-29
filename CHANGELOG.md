@@ -8,6 +8,7 @@ All notable changes are listed here. The format follows
 
 ### Added
 
+- `AddFiles` adds the Files module. It replaces `AddAdminFiles`.
 - `AdminDataTable.Density` (`AdminDataTableDensity.Comfortable` or `Compact`, default `Comfortable`) for
   denser rows, and `AdminDataTable.StickyHeader` (default `false`) to keep the header row at the top of a
   scrolling box. Both are additive.
@@ -37,6 +38,12 @@ All notable changes are listed here. The format follows
 - `AdminKit.Challenges`, a new optional package (ADR-0023): a challenges builder with programs of days (lesson, micro action, cheer, optional art key) whose texts are kept for each locale, a draft and publish lifecycle with immutable snapshots, a program list and a basic editor, a published read model (`ChallengeDelivery`) for the host, and one `ChallengeTables` migration in each provider.
 
 - Admin sessions: every sign-in is stored (`admin_sessions`, one `AdminSessions` migration in each provider), `/profile/sessions` and `/admins/{id}/sessions` list the active sessions and end one or all of them, and an ended session is rejected at its next request. Existing cookies end once, because they carry no session ID.
+
+### Deprecated
+
+- `AddAdminFiles` is `[Obsolete]`. Use `AddFiles` (same signature, same behavior), the name that
+  `AddFeatureFlags`, `AddQuiz` and `AddStoreBilling` follow. `AddAdminFiles` works in 1.x and 2.0 removes it.
+  The public API audit of 1.x is in [docs/api-audit-1x.md](docs/api-audit-1x.md).
 
 ### Changed
 
