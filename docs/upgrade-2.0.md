@@ -21,27 +21,70 @@ applies to 2.x ([ADR-0020](adr/0020-1x-compatibility-policy.md), carried over by
 
 ### `UseNpgsql` becomes `UsePostgreSql`
 
-What changed: to be filled in.
+What changed: the AdminKit options method of the package `AdminKit.PostgreSql` has the name
+`UsePostgreSql`, as the provider is PostgreSQL. The signature and behavior are the same. `UseNpgsql` is
+removed, with no alias. The method `UseNpgsql` of EF Core (`DbContextOptionsBuilder`) is not part of
+AdminKit and does not change. The start-check messages name `UsePostgreSql`.
 
-Edit: to be filled in.
+Edit:
+
+```csharp
+// 1.x
+builder.Services.AddAdminKit(o => o.UseNpgsql(connectionString));
+// 2.0
+builder.Services.AddAdminKit(o => o.UsePostgreSql(connectionString));
+```
 
 ### The module-pages `AddStoreBilling` has a new name
 
-What changed: to be filled in.
+What changed: `AdminKitBuilder.AddStoreBilling(...)` of the package `AdminKit.StoreBilling` is now
+`AddBilling(...)`. It follows the other module calls (`AddFiles`, `AddQuiz`, `AddFeatureFlags`,
+`AddChallenges`): the name of the module, whose ID is `billing`. It no longer has the name of
+`services.AddStoreBilling()` of the StoreBilling package, which does not change. The start-check
+messages begin with `AddBilling:`.
 
-Edit: to be filled in.
+Edit:
+
+```csharp
+// 1.x
+builder.Services.AddStoreBilling().AddEntitlements(...);
+builder.Services.AddAdminKit(o => o.UseNpgsql(cs))
+    .AddStoreBilling(b => b.MapUserType("customer"));
+// 2.0
+builder.Services.AddStoreBilling().AddEntitlements(...);   // unchanged
+builder.Services.AddAdminKit(o => o.UsePostgreSql(cs))
+    .AddBilling(b => b.MapUserType("customer"));
+```
 
 ### `QuizAnswersRequest` has a new namespace
 
-What changed: to be filled in.
+What changed: the record `QuizAnswersRequest` (the body of the quiz answers request) moves from the
+namespace `Microsoft.AspNetCore.Builder` to `AdminKit.Quiz`. `MapQuizEndpoints` stays in
+`Microsoft.AspNetCore.Builder`.
 
-Edit: to be filled in.
+Edit: add the namespace where your code names the type.
+
+```csharp
+// 1.x: found through using Microsoft.AspNetCore.Builder;
+var body = new QuizAnswersRequest(clientId, 2, answers);
+// 2.0
+using AdminKit.Quiz;
+var body = new QuizAnswersRequest(clientId, 2, answers);
+```
 
 ### `AddAdminFiles` is removed
 
-What changed: to be filled in.
+What changed: `AddAdminFiles`, deprecated in 1.2.0, is removed. `AddFiles` has the same signature and
+behavior.
 
-Edit: to be filled in.
+Edit:
+
+```csharp
+// 1.x
+builder.Services.AddAdminKit(o => o.UseNpgsql(cs)).AddAdminFiles(o => o.PublicBaseUrl = url);
+// 2.0
+builder.Services.AddAdminKit(o => o.UsePostgreSql(cs)).AddFiles(o => o.PublicBaseUrl = url);
+```
 
 ## New: the `AdminKit.Mcp` package
 
