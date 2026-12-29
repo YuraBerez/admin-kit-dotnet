@@ -137,14 +137,12 @@ public sealed class BillingSubscriptionsTests(PostgresFixture postgres) : IClass
         return scope;
     }
 
-    /// <summary>The host with the user stores and the EF Core store; the tables of <see cref="TestBillingDbContext"/> are created here.</summary>
-    private static async Task<TestHostFactory> EfHostAsync(string db)
+    /// <summary>The host with the user stores and the EF Core store; the host creates the tables of <see cref="TestBillingDbContext"/> at start (TestBillingTables).</summary>
+    private static Task<TestHostFactory> EfHostAsync(string db)
     {
         var host = PipelineHost.Create("plain", connectionString: db, extra: new Dictionary<string, string?> { ["AdminKit:Billing"] = "ef", ["AdminKit:UserStores"] = "true" });
         host.CreateClient().Dispose();
-        await using var scope = host.Services.CreateAsyncScope();
-        await scope.ServiceProvider.GetRequiredService<TestBillingDbContext>().GetService<IRelationalDatabaseCreator>().CreateTablesAsync();
-        return host;
+        return Task.FromResult(host);
     }
 
     private static async Task<string> GetAsync(HttpClient client, string url, string cookie)

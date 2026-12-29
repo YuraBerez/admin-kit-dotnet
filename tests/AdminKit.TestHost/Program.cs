@@ -256,6 +256,14 @@ public sealed class Program
                     {
                         services.AddDbContext<TestBillingDbContext>(o => o.UseNpgsql(configuration.GetConnectionString("AdminKit")));
                         e.UsePostgreSqlStore<TestBillingDbContext>();
+                        if (configuration["AdminKit:BillingTables"] == "background")
+                        {
+                            services.AddHostedService<TestBillingTablesInBackground>();
+                        }
+                        else if (configuration.GetValue("AdminKit:BillingTables", true))
+                        {
+                            services.AddHostedService<TestBillingTables>();
+                        }
                     }
                     else
                     {

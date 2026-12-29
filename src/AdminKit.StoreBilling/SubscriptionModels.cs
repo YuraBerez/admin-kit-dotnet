@@ -182,12 +182,6 @@ internal static class GrantInput
     /// <summary>The page size of the lists of the tab.</summary>
     public const int PageSize = 25;
 
-    /// <summary>The page size of the revoke ownership lookup.</summary>
-    public const int LookupPageSize = 100;
-
-    /// <summary>The most pages of the revoke ownership lookup (gap G2: at most 1,000 grants).</summary>
-    public const int LookupPages = 10;
-
     /// <summary>The first invalid field of a grant, or null. A null start means now.</summary>
     public static GrantInputError? CheckGrant(string? entitlement, DateTimeOffset? startsAt, DateTimeOffset? endsAt, string? reason, DateTimeOffset now)
     {

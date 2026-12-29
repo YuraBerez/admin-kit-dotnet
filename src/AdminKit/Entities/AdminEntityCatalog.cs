@@ -104,7 +104,19 @@ internal sealed partial class AdminEntityCatalog
         // A reference to a registered entity of the same context reads through its base scope.
         foreach (var reference in entities.SelectMany(e => e.Fields.Select(f => (Entity: e, f.Reference))).Where(x => x.Reference is not null))
         {
-            reference.Reference!.Target = entities.FirstOrDefault(t => t.EntityType == reference.Reference.TargetType && t.ContextType == reference.Entity.ContextType);
+            var target = entities.FirstOrDefault(t => t.EntityType == reference.Reference!.TargetType && t.ContextType == reference.Entity.ContextType);
+            reference.Reference!.Target = target;
+
+            // E9: the display text shows on the list, the detail page and the export, and the picker
+            // searches it, so it must not read a sensitive member of the target.
+            if (target is not null)
+            {
+                var sensitive = target.Columns.Concat(target.Fields).Where(m => m.Sensitive).Select(m => m.Key).Concat(target.SensitiveKeys).ToHashSet(StringComparer.Ordinal);
+                foreach (var key in reference.Reference.Reads.Where(sensitive.Contains).Order(StringComparer.Ordinal))
+                {
+                    errors.Add($"{reference.Entity.Name}: the display or search expression of Reference<{target.EntityType.Name}> reads the sensitive member '{key}' of {target.Name}. Show and search a member that is not sensitive.");
+                }
+            }
         }
 
         return new AdminEntityCatalog(entities, errors);

@@ -119,11 +119,10 @@ public sealed class BillingWidgetStyleTests(PostgresFixture postgres) : IClassFi
         Assert.True(problems.Count == 0, string.Join(Environment.NewLine, problems));
     }
 
-    /// <summary>Creates the tables of the EF Core store and stores two active subscriptions of two stores.</summary>
+    /// <summary>Stores two active subscriptions of two stores.</summary>
     private static async Task SeedAsync(SignInHost host)
     {
         await using var scope = host.Factory.Services.CreateAsyncScope();
-        await scope.ServiceProvider.GetRequiredService<TestBillingDbContext>().GetService<IRelationalDatabaseCreator>().CreateTablesAsync();
         var store = scope.ServiceProvider.GetRequiredService<IEntitlementStore>();
         var now = host.Time.GetUtcNow();
         foreach (var (kind, key, subject) in new[] { (Store.AppStore, "2000000123456789", "u-1"), (Store.GooglePlay, "gp-token-0123456789012345", "u-2") })

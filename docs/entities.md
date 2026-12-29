@@ -129,7 +129,8 @@ e.Field(p => p.CategoryId).NoReference();               // keep the plain key
   shows "(deleted)" and the short key to an admin who may read the target, and only the short key
   to one who may not. For a registered target, an admin who may read it gets a link to the row.
 - The picker needs `entities.<key>.read` and `.create` or `.update`. It is not audited. Do not
-  show a sensitive value as `display`.
+  show a sensitive value as `display`. When the target is a registered entity, a `display` or a
+  `search` that reads one of its sensitive members stops the start.
 
 A `DateTime` filter value is UTC. For a `timestamp without time zone` column, AdminKit sends it
 without a kind. A date without a time is the start of the day; as the upper limit of a range, it
@@ -171,6 +172,8 @@ every use:
 - The member cannot have `Search()`, `Sort()` or `Filter()`, and the title cannot read it. These
   would let an admin with `read` guess the value. The start stops.
 - A computed value that reads a sensitive member is sensitive too.
+- The `display` and `search` of a `Reference<T>` to a registered entity cannot read a sensitive
+  member of that entity (its text shows on the list and in the export, and the picker searches it).
 - If you register the member two times, mark both registrations, or use `e.Sensitive(...)`.
 
 ### Children
@@ -437,8 +440,8 @@ With `Export` in `e.Operations`, the list has an "Export CSV" button for an admi
 - RFC 4180 quoting; a field with a comma, a semicolon, a quote or a line break is in quotes (Excel
   in a locale with `;` as the list separator splits an opened file on `;`). CSV injection: in a
   text cell (text, enum names, JSON text, a computed string, the display text of a reference, the
-  header) a `=`, `+`, `-`, `@`, tab
-  or carriage return at the start of the value, or right after a `,` or `;` in it, gets a `'`
+  header) a `=`, `+`, `-`, `@`, tab, carriage return, null character or the full-width form of
+  `=`, `+`, `-` or `@` (U+FF1D, U+FF0B, U+FF0D, U+FF20) at the start of the value, or right after a `,` or `;` in it, gets a `'`
   before it (`x;=1+1` becomes `"x;'=1+1"`).
   Numbers, times, Boolean values, Guids and pairs that AdminKit formats itself are not changed, so
   a negative number keeps its sign. Times are ISO 8601 in UTC (`2026-12-01T09:00:00Z`).

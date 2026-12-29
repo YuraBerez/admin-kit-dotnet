@@ -226,6 +226,7 @@ Start checks:
 | V17 | The `userType` of each tab is a registered user type (existing check, no new code) | AdminKit start |
 | B5 | `IEntitlementService` and `IEntitlementStore` are registered (`IServiceProviderIsService`) | host start (an `IValidateOptions<AdminKitOptions>`, with the AdminKit start checks) |
 | B6 | No `IEntitlementCatalogStore`: no failure; an Information log "catalog is read-only in the admin" | host start |
+| B7 | The StoreBilling tables can be read (one empty page of manual grants, store grants and, with the statistics queries, the event history) | after host start (`IHostedLifecycleService.StartedAsync`, after the host's own hosted migrations) |
 
 B5 tells the host to call `services.AddStoreBilling().AddEntitlements(...)` with a store. The
 check needs the built container, so it is an options validator, not a module definition check. It
@@ -337,10 +338,10 @@ its permissions first (module guide rule 8), so a Blazor event handler cannot sk
 
 - **Subject from the mapping.** The service builds the subject from the mapped subject type of
   `AdminUserRef.UserType`. A user type without a mapping is "not found"; it never reaches the SDK.
-- **Revoke ownership check.** `RevokeGrantAsync` takes only a grant ID and revokes the grant of any
-  subject. So the service first reads the subject's manual grants
-  (`ListManualGrantsAsync(subject, skip, 100)`, at most 10 pages) and revokes only when the ID is
-  there. Not there → `not_found`, no SDK write (risk R2, gap G2). `false` from the SDK (already
+- **Revoke ownership check.** The service finds the grant with
+  `IEntitlementStore.FindManualGrantAsync(subject, grantId)` and revokes it with the
+  subject-scoped `RevokeGrantAsync(subject, grantId, ...)`, which refuses a grant of another
+  subject. Not found → `not_found`, no SDK write (risk R2; gap G2 is closed). `false` from the SDK (already
   revoked) → `conflict`. The lookup runs inside the audited operation, so an attempt on another
   subject's grant is audited as `failed` with `not_found`; the grant data goes into the success
   result (section 8).
@@ -492,7 +493,7 @@ No change to the public API of `AdminKit` or `AdminKit.Abstractions`.
 | # | Gap | Effect now | Ask |
 |---|---|---|---|
 | G1 | No list of the products that the store grants contain (distinct `Store`, `ProductId`, `PlanId`, `OfferId`) | No read-only import; manual entry only | `IEntitlementStore.ListObservedProductsAsync(limit)` or a query over store grants |
-| G2 | `RevokeGrantAsync(Guid, ...)` has no subject, and there is no lookup of a manual grant by ID | AdminKit pages through the subject's grants before a revoke (at most 1,000) | `FindManualGrantAsync(Guid)`, or a revoke overload that takes the subject and refuses another subject |
+| G2 | Closed: `FindManualGrantAsync(subject, id)` and the subject-scoped `RevokeGrantAsync` | AdminKit uses both | `FindManualGrantAsync(Guid)`, or a revoke overload that takes the subject and refuses another subject |
 | G3 | No count of manual grants or store grants by entitlement key or product | A remove only warns, without numbers | A count query by entitlement key and by product |
 | G4 | The manual grant reason limit (500) is an internal constant | AdminKit repeats 500 | A public constant (for example `ManualGrantRequest.MaxReasonLength`) |
 | G5 | The EF Core catalog store logs "catalog differs from the seed" (event 6011) once per process after an admin edit when the host keeps a code catalog | One warning per start | A seed-only option without the diff warning, or a guide note |
