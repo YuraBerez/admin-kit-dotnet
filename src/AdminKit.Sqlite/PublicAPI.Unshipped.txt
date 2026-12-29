@@ -1,1 +1,3 @@
 #nullable enable
+Microsoft.EntityFrameworkCore.SqliteModelConfigurationExtensions
+static Microsoft.EntityFrameworkCore.SqliteModelConfigurationExtensions.UseAdminKitSqliteDateTimes(this Microsoft.EntityFrameworkCore.ModelConfigurationBuilder! builder) -> Microsoft.EntityFrameworkCore.ModelConfigurationBuilder!
