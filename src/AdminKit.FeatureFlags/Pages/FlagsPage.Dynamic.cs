@@ -13,7 +13,8 @@ public sealed partial class FlagsPage
         EventCallback.Factory.Create(this, OpenNewKey),
         EventCallback.Factory.Create<FlagDynamicRow>(this, OpenDynamicSet),
         EventCallback.Factory.Create<FlagDynamicRow>(this, OpenSchema),
-        EventCallback.Factory.Create<FlagDynamicRow>(this, OpenDelete));
+        EventCallback.Factory.Create<FlagDynamicRow>(this, OpenDelete),
+        _version);
 
     private void OpenNewKey()
     {

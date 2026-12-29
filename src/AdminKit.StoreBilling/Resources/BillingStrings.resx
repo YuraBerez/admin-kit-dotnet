@@ -680,4 +680,25 @@
     <value>Open the dead letters</value>
     <comment>Link of the dead-letter widget.</comment>
   </data>
+  <data name="BillingFormAddProduct" xml:space="preserve">
+    <value>Add a product</value>
+  </data>
+  <data name="BillingFormAddEntitlement" xml:space="preserve">
+    <value>Add an entitlement</value>
+  </data>
+  <data name="BillingFormAddFeature" xml:space="preserve">
+    <value>Add a feature</value>
+  </data>
+  <data name="BillingFormChange" xml:space="preserve">
+    <value>Change {0}</value>
+  </data>
+  <data name="BillingFormRemove" xml:space="preserve">
+    <value>Remove {0}</value>
+  </data>
+  <data name="BillingRemoveBlocked" xml:space="preserve">
+    <value>Remove the references first.</value>
+  </data>
+  <data name="BillingGrantNoCatalog" xml:space="preserve">
+    <value>The catalog is not loaded yet.</value>
+  </data>
 </root>

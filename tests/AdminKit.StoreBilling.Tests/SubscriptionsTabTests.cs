@@ -59,6 +59,9 @@ public sealed class SubscriptionsTabTests : BunitContext, IAsyncLifetime
         Assert.Contains("This user has no manual grants.", tab.Find(".adminkit-billing-grants").TextContent, StringComparison.Ordinal);
     }
 
+    // The table row (tr) of a hook cell.
+    private static AngleSharp.Dom.IElement Tr(AngleSharp.Dom.IElement cell) => cell.Closest("tr")!;
+
     [Fact]
     public async Task The_cards_show_access_store_purchases_and_manual_grants()
     {
@@ -69,15 +72,15 @@ public sealed class SubscriptionsTabTests : BunitContext, IAsyncLifetime
         var tab = Render();
 
         tab.WaitForAssertion(() => Assert.Single(tab.FindAll(".adminkit-billing-access-row")));
-        var access = tab.Find(".adminkit-billing-access-row");
-        Assert.Equal("premium", access.GetAttribute("data-key"));
+        Assert.Equal("premium", tab.Find(".adminkit-billing-access-row").GetAttribute("data-key"));
+        var access = Tr(tab.Find(".adminkit-billing-access-row"));
         Assert.Contains("2026-12-15 12:00 UTC", access.TextContent, StringComparison.Ordinal);
         Assert.Contains("Manual grant", access.TextContent, StringComparison.Ordinal);
         Assert.Contains("Grants name entitlements that are not in the catalog: legacy", tab.Find(".adminkit-billing-unknown").TextContent, StringComparison.Ordinal);
 
-        var purchase = tab.Find(".adminkit-billing-purchase");
+        var purchase = Tr(tab.Find(".adminkit-billing-purchase"));
         Assert.Equal("Google Play purchase …WXYZ", purchase.QuerySelector(".adminkit-billing-store-key")!.TextContent.Trim());
-        Assert.NotNull(purchase.QuerySelector(".adminkit-billing-sandbox"));
+        Assert.NotNull(purchase.QuerySelector(".adminkit-billing-purchase-sandbox"));
         Assert.DoesNotContain("gp-token-abcdefghijklmnop", tab.Markup, StringComparison.Ordinal);
         Assert.DoesNotContain("acct-0f3c9e", tab.Markup, StringComparison.Ordinal);
         Assert.Contains("premium / yearly", purchase.TextContent, StringComparison.Ordinal);
@@ -104,7 +107,7 @@ public sealed class SubscriptionsTabTests : BunitContext, IAsyncLifetime
         var tab = Render();
 
         tab.WaitForAssertion(() => Assert.Equal(2, tab.FindAll(".adminkit-billing-purchase").Count));
-        var rows = tab.FindAll(".adminkit-billing-purchase");
+        var rows = tab.FindAll(".adminkit-billing-purchase").Select(Tr).ToList();
         Assert.Equal(["sub_1Nabc123XYZ789", "pi_3Nxyz456ABC123"], rows.Select(r => r.QuerySelector(".adminkit-billing-store-key")!.TextContent.Trim()));
         Assert.All(rows, r => Assert.Contains("Stripe", r.TextContent, StringComparison.Ordinal));
         Assert.All(rows, r => Assert.Contains("prod_basic / price_basic_monthly", r.TextContent, StringComparison.Ordinal));
@@ -126,9 +129,10 @@ public sealed class SubscriptionsTabTests : BunitContext, IAsyncLifetime
         var tab = Render();
 
         tab.WaitForAssertion(() => Assert.Equal(4, tab.FindAll(".adminkit-billing-grant").Count));
-        var rows = tab.FindAll(".adminkit-billing-grant");
-        Assert.Equal(["Active", "Scheduled", "Ended", "Revoked"], rows.Select(r => r.GetAttribute("data-state")));
-        Assert.Equal([true, true, false, false], rows.Select(r => r.QuerySelector(".adminkit-billing-revoke-open") is not null));
+        var cells = tab.FindAll(".adminkit-billing-grant");
+        var rows = cells.Select(Tr).ToList();
+        Assert.Equal(["Active", "Scheduled", "Ended", "Revoked"], cells.Select(r => r.GetAttribute("data-state")));
+        Assert.Equal([true, true, false, false], rows.Select(r => r.QuerySelector("[data-action='billing-revoke-open']") is not null));
         Assert.Contains("admin:a-2, 2026-12-05 12:00 UTC: ticket 9", rows[3].TextContent, StringComparison.Ordinal);
     }
 
@@ -141,26 +145,26 @@ public sealed class SubscriptionsTabTests : BunitContext, IAsyncLifetime
         var tab = Render();
 
         tab.WaitForAssertion(() => Assert.Single(tab.FindAll(".adminkit-billing-grant")));
-        Assert.Empty(tab.FindAll(".adminkit-billing-grant-open"));
-        Assert.Empty(tab.FindAll(".adminkit-billing-revoke-open"));
+        Assert.Empty(tab.FindAll("[data-action='billing-grant-open']"));
+        Assert.Empty(tab.FindAll("[data-action='billing-revoke-open']"));
     }
 
     [Fact]
     public void A_grant_with_a_quick_end_choice_grants_reloads_and_audits()
     {
         var tab = Render();
-        tab.WaitForAssertion(() => Assert.Single(tab.FindAll(".adminkit-billing-grant-open")));
-        tab.Find(".adminkit-billing-grant-open").Click();
+        tab.WaitForAssertion(() => Assert.Single(tab.FindAll("[data-action='billing-grant-open']")));
+        tab.Find("[data-action='billing-grant-open']").Click();
 
         tab.WaitForAssertion(() => Assert.Single(tab.FindAll(".adminkit-billing-input-entitlement")));
         SelectEntitlement(tab, "premium");
         tab.Find(".adminkit-billing-input-reason input").Input("ticket 4");
-        tab.Find(".adminkit-billing-grant-run").Click();
+        tab.Find(".adminkit-billing-grant-form .adminkit-form-actions .adminkit-button:not(.adminkit-button-quiet)").Click();
 
         tab.WaitForAssertion(() => Assert.Contains("Access granted.", tab.Find(".adminkit-billing-notice").TextContent, StringComparison.Ordinal));
         Assert.Empty(tab.FindAll(".adminkit-billing-grant-form"));
         Assert.Single(tab.FindAll(".adminkit-billing-grant"));
-        Assert.Contains("2027-01-04 12:00 UTC", tab.Find(".adminkit-billing-access-row").TextContent, StringComparison.Ordinal);
+        Assert.Contains("2027-01-04 12:00 UTC", Tr(tab.Find(".adminkit-billing-access-row")).TextContent, StringComparison.Ordinal);
         Assert.Equal("ticket 4", _audit.Entries[0].Entry.Reason);
     }
 
@@ -172,16 +176,16 @@ public sealed class SubscriptionsTabTests : BunitContext, IAsyncLifetime
         tab.FindComponents<MudBlazor.MudSelect<int>>()[0].InvokeAsync(() => tab.FindComponents<MudBlazor.MudSelect<int>>()[0].Instance.ValueChanged.InvokeAsync(0));
         tab.Find(".adminkit-billing-input-reason input").Input("ticket 5");
 
-        tab.Find(".adminkit-billing-grant-run").Click();
+        tab.Find(".adminkit-billing-grant-form .adminkit-form-actions .adminkit-button:not(.adminkit-button-quiet)").Click();
 
         Assert.Contains("Confirm that this access has no end.", tab.Find(".adminkit-billing-no-end-error").TextContent, StringComparison.Ordinal);
         Assert.Empty(_audit.Entries);
 
         tab.Find(".adminkit-billing-no-end-confirm input").Change(true);
-        tab.Find(".adminkit-billing-grant-run").Click();
+        tab.Find(".adminkit-billing-grant-form .adminkit-form-actions .adminkit-button:not(.adminkit-button-quiet)").Click();
 
         tab.WaitForAssertion(() => Assert.Contains("Access granted.", tab.Find(".adminkit-billing-notice").TextContent, StringComparison.Ordinal));
-        Assert.Contains("No end", tab.Find(".adminkit-billing-access-row").TextContent, StringComparison.Ordinal);
+        Assert.Contains("No end", Tr(tab.Find(".adminkit-billing-access-row")).TextContent, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -199,7 +203,7 @@ public sealed class SubscriptionsTabTests : BunitContext, IAsyncLifetime
 
         tab.Find(".adminkit-billing-input-start input").Input(start);
         tab.Find(".adminkit-billing-input-reason input").Input(reason);
-        tab.Find(".adminkit-billing-grant-run").Click();
+        tab.Find(".adminkit-billing-grant-form .adminkit-form-actions .adminkit-button:not(.adminkit-button-quiet)").Click();
 
         Assert.Contains(error, tab.Find(".adminkit-billing-grant-form").TextContent, StringComparison.Ordinal);
         Assert.Empty(_audit.Entries);
@@ -215,7 +219,7 @@ public sealed class SubscriptionsTabTests : BunitContext, IAsyncLifetime
         tab.Find(".adminkit-billing-input-end input").Input("2026-12-09 00:00");
         tab.Find(".adminkit-billing-input-reason input").Input("ticket");
 
-        tab.Find(".adminkit-billing-grant-run").Click();
+        tab.Find(".adminkit-billing-grant-form .adminkit-form-actions .adminkit-button:not(.adminkit-button-quiet)").Click();
 
         Assert.Contains("Use a time after the start", tab.Find(".adminkit-billing-grant-form").TextContent, StringComparison.Ordinal);
         Assert.Empty(_audit.Entries);
@@ -226,16 +230,16 @@ public sealed class SubscriptionsTabTests : BunitContext, IAsyncLifetime
     {
         await _store.AddManualGrantAsync(Manual("premium", Now.AddDays(-1), null));
         var tab = Render();
-        tab.WaitForAssertion(() => Assert.Single(tab.FindAll(".adminkit-billing-revoke-open")));
-        tab.Find(".adminkit-billing-revoke-open").Click();
+        tab.WaitForAssertion(() => Assert.Single(tab.FindAll("[data-action='billing-revoke-open']")));
+        tab.Find("[data-action='billing-revoke-open']").Click();
 
         Assert.Contains("Revoke the grant of premium?", tab.Find(".adminkit-billing-revoke-form").TextContent, StringComparison.Ordinal);
-        tab.Find(".adminkit-billing-revoke-run").Click();
+        tab.Find(".adminkit-billing-revoke-form .adminkit-form-actions .adminkit-button:not(.adminkit-button-quiet)").Click();
         Assert.Contains("Write a reason of 1 to 500 characters.", tab.Find(".adminkit-billing-revoke-form").TextContent, StringComparison.Ordinal);
         Assert.Empty(_audit.Entries);
 
         tab.Find(".adminkit-billing-revoke-form .adminkit-billing-input-reason input").Input("ticket 8");
-        tab.Find(".adminkit-billing-revoke-run").Click();
+        tab.Find(".adminkit-billing-revoke-form .adminkit-form-actions .adminkit-button:not(.adminkit-button-quiet)").Click();
 
         tab.WaitForAssertion(() => Assert.Contains("The grant is revoked.", tab.Find(".adminkit-billing-notice").TextContent, StringComparison.Ordinal));
         Assert.Equal("Revoked", tab.Find(".adminkit-billing-grant").GetAttribute("data-state"));
@@ -255,7 +259,7 @@ public sealed class SubscriptionsTabTests : BunitContext, IAsyncLifetime
         Assert.Contains("This user has no manual grants.", tab.Find(".adminkit-billing-grants").TextContent, StringComparison.Ordinal);
 
         _switch.FailStoreGrants = false;
-        tab.Find(".adminkit-billing-retry").Click();
+        tab.Find("[data-action='billing-retry']").Click();
         tab.WaitForAssertion(() => Assert.Contains("This user has no store purchases.", tab.Find(".adminkit-billing-purchases").TextContent, StringComparison.Ordinal));
     }
 
@@ -266,9 +270,9 @@ public sealed class SubscriptionsTabTests : BunitContext, IAsyncLifetime
 
         var tab = Render();
 
-        tab.WaitForAssertion(() => Assert.NotNull(tab.Find(".adminkit-billing-purchases .adminkit-billing-loading")));
+        tab.WaitForAssertion(() => Assert.NotNull(tab.Find(".adminkit-billing-purchases .adminkit-state-loading")));
         _switch.Gate.SetResult();
-        tab.WaitForAssertion(() => Assert.Empty(tab.FindAll(".adminkit-billing-loading")));
+        tab.WaitForAssertion(() => Assert.Empty(tab.FindAll(".adminkit-state-loading")));
     }
 
     [Fact]
@@ -279,8 +283,8 @@ public sealed class SubscriptionsTabTests : BunitContext, IAsyncLifetime
         tab.Find(".adminkit-billing-input-reason input").Input("ticket 6");
         _switch.SlowAdd = new TaskCompletionSource();
 
-        tab.Find(".adminkit-billing-grant-run").Click();
-        Assert.True(tab.Find(".adminkit-billing-grant-run").HasAttribute("disabled"));
+        tab.Find(".adminkit-billing-grant-form .adminkit-form-actions .adminkit-button:not(.adminkit-button-quiet)").Click();
+        Assert.True(tab.Find(".adminkit-billing-grant-form .adminkit-form-actions .adminkit-button:not(.adminkit-button-quiet)").HasAttribute("disabled"));
 
         // The timeout timer starts when the call starts, after the permission check and the audit step. Advance
         // the fake clock only once the call hangs, or the timer would start after the jump and never fire.
@@ -290,7 +294,7 @@ public sealed class SubscriptionsTabTests : BunitContext, IAsyncLifetime
         // The grant happened: the reloaded list shows it before the form allows another submit.
         tab.WaitForAssertion(() => Assert.Contains("It may have happened", tab.Find(".adminkit-billing-grant-form").TextContent, StringComparison.Ordinal));
         Assert.Single(tab.FindAll(".adminkit-billing-grant"));
-        Assert.False(tab.Find(".adminkit-billing-grant-run").HasAttribute("disabled"));
+        Assert.False(tab.Find(".adminkit-billing-grant-form .adminkit-form-actions .adminkit-button:not(.adminkit-button-quiet)").HasAttribute("disabled"));
         _switch.SlowAdd.SetResult();
     }
 
@@ -301,6 +305,26 @@ public sealed class SubscriptionsTabTests : BunitContext, IAsyncLifetime
 
         tab.WaitForAssertion(() => Assert.Equal(3, tab.FindAll(".adminkit-billing-not-mapped").Count));
         Assert.Contains("Subscriptions are not set up for this user type.", tab.Markup, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_tab_with_an_open_grant_form_has_no_mud_spacing_classes_and_no_plain_mud_button()
+    {
+        await _store.AddManualGrantAsync(Manual("premium", Now.AddDays(-1), null));
+        var tab = Render();
+        tab.WaitForAssertion(() => Assert.Single(tab.FindAll("[data-action='billing-grant-open']")));
+        tab.Find("[data-action='billing-grant-open']").Click();
+        tab.WaitForAssertion(() => Assert.Single(tab.FindAll(".adminkit-billing-input-entitlement")));
+
+        // Classes on the elements that the page writes (they have an adminkit- class), not on MudBlazor's own markup.
+        var offenders = tab.FindAll("[class]")
+            .Where(e => e.ClassList.Any(c => c.StartsWith("adminkit-", StringComparison.Ordinal)))
+            .SelectMany(e => e.ClassList)
+            .Where(c => System.Text.RegularExpressions.Regex.IsMatch(c, @"^(m|p)[atrblxy]?-\d$|^(d-(none|flex|sm-flex)|align-center|flex-wrap)$"))
+            .Distinct();
+        Assert.Empty(offenders);
+        Assert.Empty(tab.FindAll("button.mud-button-root:not(.mud-icon-button):not(.adminkit-button)"));
+        Assert.Empty(tab.FindAll(".mud-paper-outlined"));
     }
 
     Task IAsyncLifetime.InitializeAsync() => Task.CompletedTask;
@@ -317,8 +341,8 @@ public sealed class SubscriptionsTabTests : BunitContext, IAsyncLifetime
     private IRenderedComponent<SubscriptionsTab> OpenGrantForm()
     {
         var tab = Render();
-        tab.WaitForAssertion(() => Assert.Single(tab.FindAll(".adminkit-billing-grant-open")));
-        tab.Find(".adminkit-billing-grant-open").Click();
+        tab.WaitForAssertion(() => Assert.Single(tab.FindAll("[data-action='billing-grant-open']")));
+        tab.Find("[data-action='billing-grant-open']").Click();
         tab.WaitForAssertion(() => Assert.Single(tab.FindAll(".adminkit-billing-input-entitlement")));
         return tab;
     }

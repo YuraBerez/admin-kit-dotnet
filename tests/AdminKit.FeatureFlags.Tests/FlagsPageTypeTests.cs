@@ -17,6 +17,10 @@ public sealed class FlagsPageTypeTests : BunitContext, IAsyncLifetime
     private PageAccess _access = new(manage: true);
     private IDictionary<string, string?>? _lower;
 
+    // The table row (tr) that holds the cells of one key.
+    private static AngleSharp.Dom.IElement RowOf(IRenderedComponent<FlagsPage> page, string key) =>
+        page.FindAll("tbody tr").Single(r => r.QuerySelector($"[data-flag-key='{key}']") is not null);
+
     public FlagsPageTypeTests()
     {
         JSInterop.Mode = JSRuntimeMode.Loose;
@@ -56,9 +60,9 @@ public sealed class FlagsPageTypeTests : BunitContext, IAsyncLifetime
 
     private static void Reason(IRenderedComponent<FlagsPage> page, string text = "Ticket 42") => page.Find(".adminkit-flags-reason textarea").Input(text);
 
-    private static void Save(IRenderedComponent<FlagsPage> page) => page.Find(".adminkit-flags-save").Click();
+    private static void Save(IRenderedComponent<FlagsPage> page) => page.Find(".adminkit-flags-panel .adminkit-form-actions .adminkit-button:not(.adminkit-button-quiet)").Click();
 
-    private static bool SaveDisabled(IRenderedComponent<FlagsPage> page) => page.Find(".adminkit-flags-save").HasAttribute("disabled");
+    private static bool SaveDisabled(IRenderedComponent<FlagsPage> page) => page.Find(".adminkit-flags-panel .adminkit-form-actions .adminkit-button:not(.adminkit-button-quiet)").HasAttribute("disabled");
 
     // ---- the editors of the value types
 
@@ -90,7 +94,7 @@ public sealed class FlagsPageTypeTests : BunitContext, IAsyncLifetime
         var page = RenderPage(f => f.AddString("Banner:Text"));
 
         Assert.Equal(new string('x', 200) + "...", page.Find(".adminkit-flags-value").TextContent);
-        page.Find(".adminkit-flags-edit").Click();
+        page.Find("[data-action='flags-edit']").Click();
         Assert.Equal(text, page.Find(".adminkit-flags-text textarea").GetAttribute("value") ?? page.Find(".adminkit-flags-text textarea").TextContent);
     }
 
@@ -98,7 +102,7 @@ public sealed class FlagsPageTypeTests : BunitContext, IAsyncLifetime
     public void A_string_shows_its_error_as_the_admin_types_and_saves_the_value_when_it_passes()
     {
         var page = RenderPage(f => f.AddString("Banner:Text", d => { d.Pattern = "^[a-z]+$"; d.MaxLength = 10; }));
-        page.Find(".adminkit-flags-edit").Click();
+        page.Find("[data-action='flags-edit']").Click();
         Reason(page);
 
         page.Find(".adminkit-flags-text textarea").Input("ABC");
@@ -119,16 +123,16 @@ public sealed class FlagsPageTypeTests : BunitContext, IAsyncLifetime
     {
         var page = RenderPage(f => f.AddInteger("Search:PageSize", d => { d.Min = 10; d.Max = 100; }).AddNumber("Pricing:Discount", d => d.Max = 0.5m));
 
-        page.Find("[data-flag-key='Search:PageSize'] .adminkit-flags-edit").Click();
+        page.Find("[data-flag-key='Search:PageSize'] [data-action='flags-edit']").Click();
         page.Find(".adminkit-flags-number input").Input("9");
         Assert.Contains("The value must be at least 10.", page.Find(".adminkit-flags-number").TextContent, StringComparison.Ordinal);
         Reason(page);
         Assert.True(SaveDisabled(page));
         page.Find(".adminkit-flags-number input").Input("1.5");
         Assert.Contains("The value must be a whole number.", page.Find(".adminkit-flags-number").TextContent, StringComparison.Ordinal);
-        page.Find(".adminkit-flags-cancel").Click();
+        page.Find(".adminkit-flags-panel .adminkit-form-actions .adminkit-button-quiet").Click();
 
-        page.Find("[data-flag-key='Pricing:Discount'] .adminkit-flags-edit").Click();
+        page.Find("[data-flag-key='Pricing:Discount'] [data-action='flags-edit']").Click();
         page.Find(".adminkit-flags-number input").Input("0.250");
         Reason(page);
         Save(page);
@@ -140,7 +144,7 @@ public sealed class FlagsPageTypeTests : BunitContext, IAsyncLifetime
     public void JSON_shows_the_parse_error_under_the_field_in_a_monospace_area_and_saves_it_without_white_space()
     {
         var page = RenderPage(f => f.AddJson("Home:Sections", d => d.MaxBytes = 100));
-        page.Find(".adminkit-flags-edit").Click();
+        page.Find("[data-action='flags-edit']").Click();
         Reason(page);
 
         page.Find(".adminkit-flags-json textarea").Input("{ \"a\": ");
@@ -162,7 +166,7 @@ public sealed class FlagsPageTypeTests : BunitContext, IAsyncLifetime
         var page = RenderPage(f => f.AddFlag("Checkout:NewFlow"));
 
         Assert.Empty(page.FindAll(".adminkit-flags-dynamic"));
-        Assert.Empty(page.FindAll(".adminkit-flags-new-key"));
+        Assert.Empty(page.FindAll("[data-action='flags-new-key']"));
     }
 
     [Fact]
@@ -177,7 +181,7 @@ public sealed class FlagsPageTypeTests : BunitContext, IAsyncLifetime
 
         Assert.Equal("Dynamic keys (RemoteConfig)", page.Find(".adminkit-flags-dynamic-title").TextContent);
         Assert.Equal("3 of 200 keys, 1 KB of 1 MB", page.Find(".adminkit-flags-dynamic-count").TextContent);
-        var promo = page.Find($"[data-flag-key='{Prefix}Promo:Text']");
+        var promo = RowOf(page, Prefix + "Promo:Text");
         Assert.Equal(("Promo:Text", "String", "Hello", "Public"), (
             promo.QuerySelector(".adminkit-flags-key")!.TextContent,
             promo.QuerySelector(".adminkit-flags-dynamic-type")!.TextContent,
@@ -185,7 +189,7 @@ public sealed class FlagsPageTypeTests : BunitContext, IAsyncLifetime
             promo.QuerySelector(".adminkit-flags-public-badge")!.TextContent));
         Assert.Equal("Promo banner", promo.QuerySelector(".adminkit-flags-description")!.TextContent);
         Assert.Equal(3, promo.QuerySelectorAll("button").Length);
-        var shadowed = page.Find($"[data-flag-key='{Prefix}Shadowed']");
+        var shadowed = RowOf(page, Prefix + "Shadowed");
         Assert.Equal("Ignored (shadows configuration)", shadowed.QuerySelector(".adminkit-flags-source")!.TextContent);
         Assert.Equal(["Delete"], shadowed.QuerySelectorAll("button").Select(b => b.TextContent.Trim()));
     }
@@ -195,7 +199,7 @@ public sealed class FlagsPageTypeTests : BunitContext, IAsyncLifetime
     {
         var page = RenderPage(f => f.AllowDynamicKeys(d => d.MaxKeys = 1), DynamicRow("Only", "x"));
 
-        Assert.True(page.Find(".adminkit-flags-new-key").HasAttribute("disabled"));
+        Assert.True(page.Find("[data-action='flags-new-key']").HasAttribute("disabled"));
         Assert.Equal("The limit of 1 keys is reached.", page.Find(".adminkit-flags-quota").TextContent);
     }
 
@@ -206,7 +210,7 @@ public sealed class FlagsPageTypeTests : BunitContext, IAsyncLifetime
         var page = RenderPage(f => f.AllowDynamicKeys(), DynamicRow("Promo", "x"));
 
         Assert.Single(page.FindAll(".adminkit-flags-dynamic-row"));
-        Assert.Empty(page.FindAll(".adminkit-flags-new-key"));
+        Assert.Empty(page.FindAll("[data-action='flags-new-key']"));
         Assert.Empty(page.FindAll(".adminkit-flags-dynamic button"));
     }
 
@@ -226,7 +230,7 @@ public sealed class FlagsPageTypeTests : BunitContext, IAsyncLifetime
         _access = new PageAccess(manage: true, mfa: false);
         var page = RenderPage(f => f.AllowDynamicKeys());
 
-        page.Find(".adminkit-flags-new-key").Click();
+        page.Find("[data-action='flags-new-key']").Click();
 
         Assert.Single(page.FindAll(".adminkit-flags-step-up"));
         Assert.Empty(page.FindAll(".adminkit-flags-panel"));
@@ -237,7 +241,7 @@ public sealed class FlagsPageTypeTests : BunitContext, IAsyncLifetime
     public void New_key_makes_a_key_with_its_type_its_limit_and_its_first_value()
     {
         var page = RenderPage(f => f.AllowDynamicKeys());
-        page.Find(".adminkit-flags-new-key").Click();
+        page.Find("[data-action='flags-new-key']").Click();
 
         page.Find(".adminkit-flags-name input").Input("Promo:Text");
         page.Find(".adminkit-flags-max-length input").Input("100");
@@ -260,7 +264,7 @@ public sealed class FlagsPageTypeTests : BunitContext, IAsyncLifetime
     public async Task The_type_select_changes_the_limit_fields_and_the_value_editor()
     {
         var page = RenderPage(f => f.AllowDynamicKeys());
-        page.Find(".adminkit-flags-new-key").Click();
+        page.Find("[data-action='flags-new-key']").Click();
 
         Assert.NotEmpty(page.FindAll(".adminkit-flags-max-length"));
         await page.InvokeAsync(() => page.FindComponent<MudSelect<string>>().Instance.ValueChanged.InvokeAsync("integer"));
@@ -286,7 +290,7 @@ public sealed class FlagsPageTypeTests : BunitContext, IAsyncLifetime
     public void The_name_shows_its_error_at_once_and_Save_stays_off()
     {
         var page = RenderPage(f => f.AllowDynamicKeys(), DynamicRow("Promo", "x"));
-        page.Find(".adminkit-flags-new-key").Click();
+        page.Find("[data-action='flags-new-key']").Click();
         Reason(page);
         page.Find(".adminkit-flags-text textarea").Input("v");
 
@@ -313,7 +317,7 @@ public sealed class FlagsPageTypeTests : BunitContext, IAsyncLifetime
     {
         _lower = new Dictionary<string, string?> { ["RemoteConfig:Used"] = "deploy" };
         var page = RenderPage(f => f.AllowDynamicKeys());
-        page.Find(".adminkit-flags-new-key").Click();
+        page.Find("[data-action='flags-new-key']").Click();
 
         page.Find(".adminkit-flags-name input").Input("Used");
 
@@ -324,7 +328,7 @@ public sealed class FlagsPageTypeTests : BunitContext, IAsyncLifetime
     public void A_service_refusal_of_a_create_shows_above_Save_and_Cancel_closes_the_panel()
     {
         var page = RenderPage(f => f.AllowDynamicKeys().AddRule<RefuseRule>());
-        page.Find(".adminkit-flags-new-key").Click();
+        page.Find("[data-action='flags-new-key']").Click();
         page.Find(".adminkit-flags-name input").Input("Promo");
         page.Find(".adminkit-flags-text textarea").Input("v");
         Reason(page);
@@ -334,7 +338,7 @@ public sealed class FlagsPageTypeTests : BunitContext, IAsyncLifetime
         Assert.Equal("Not this one.", page.Find(".adminkit-flags-panel-error").TextContent);
         Assert.True(SaveDisabled(page));
         Assert.Empty(_store.Writes);
-        page.Find(".adminkit-flags-cancel").Click();
+        page.Find(".adminkit-flags-panel .adminkit-form-actions .adminkit-button-quiet").Click();
         Assert.Empty(page.FindAll(".adminkit-flags-panel"));
     }
 
@@ -343,7 +347,7 @@ public sealed class FlagsPageTypeTests : BunitContext, IAsyncLifetime
     {
         var schema = new DynamicSchema(FlagValueType.Integer, new FlagLimits(0, 10), null, false);
         var page = RenderPage(f => f.AllowDynamicKeys(), DynamicRow("Count", "5", "integer", schema));
-        page.Find($"[data-flag-key='{Prefix}Count'] .adminkit-flags-edit").Click();
+        page.Find($"[data-flag-key='{Prefix}Count'] [data-action='flags-edit']").Click();
         Reason(page);
 
         Assert.Equal("Applies now: 5 (Override)", page.Find(".adminkit-flags-panel-state").TextContent);
@@ -363,7 +367,7 @@ public sealed class FlagsPageTypeTests : BunitContext, IAsyncLifetime
     {
         var schema = new DynamicSchema(FlagValueType.Integer, new FlagLimits(0, 100), null, false);
         var page = RenderPage(f => f.AllowDynamicKeys(), DynamicRow("Count", "80", "integer", schema));
-        page.Find(".adminkit-flags-edit-schema").Click();
+        page.Find("[data-action='flags-edit-schema']").Click();
         Reason(page);
 
         Assert.Empty(page.FindAll(".adminkit-flags-type"));
@@ -387,7 +391,7 @@ public sealed class FlagsPageTypeTests : BunitContext, IAsyncLifetime
     public void Edit_schema_shows_a_limit_that_is_not_a_number_on_its_field()
     {
         var page = RenderPage(f => f.AllowDynamicKeys(), DynamicRow("Count", "5", "integer"));
-        page.Find(".adminkit-flags-edit-schema").Click();
+        page.Find("[data-action='flags-edit-schema']").Click();
 
         page.Find(".adminkit-flags-min input").Input("abc");
 
@@ -399,7 +403,7 @@ public sealed class FlagsPageTypeTests : BunitContext, IAsyncLifetime
     public void Delete_shows_the_key_the_value_and_the_public_note_and_removes_the_key_with_a_reason()
     {
         var page = RenderPage(f => f.AllowDynamicKeys(), DynamicRow("Promo", "Hello", schema: new DynamicSchema(FlagValueType.String, FlagLimits.None, null, true)));
-        page.Find(".adminkit-flags-delete").Click();
+        page.Find("[data-action='flags-delete']").Click();
 
         Assert.Contains(Prefix + "Promo", page.Find(".adminkit-flags-panel").GetAttribute("aria-label"), StringComparison.Ordinal);
         Assert.Equal("Current value: Hello", page.Find(".adminkit-flags-panel-state").TextContent);
@@ -417,7 +421,7 @@ public sealed class FlagsPageTypeTests : BunitContext, IAsyncLifetime
     public void A_conflict_on_a_dynamic_key_loads_the_row_again_and_keeps_the_typed_text()
     {
         var page = RenderPage(f => f.AllowDynamicKeys(), DynamicRow("Promo", "old", version: 1));
-        page.Find($"[data-flag-key='{Prefix}Promo'] .adminkit-flags-edit").Click();
+        page.Find($"[data-flag-key='{Prefix}Promo'] [data-action='flags-edit']").Click();
         page.Find(".adminkit-flags-text textarea").Input("mine");
         Reason(page);
         _store.ConflictNext = true;
@@ -433,7 +437,7 @@ public sealed class FlagsPageTypeTests : BunitContext, IAsyncLifetime
     public void A_save_of_a_key_that_is_gone_shows_the_not_found_text_and_loads_the_list_again()
     {
         var page = RenderPage(f => f.AllowDynamicKeys(), DynamicRow("Promo", "old"));
-        page.Find(".adminkit-flags-delete").Click();
+        page.Find("[data-action='flags-delete']").Click();
         Reason(page);
         _store.Clear();
 

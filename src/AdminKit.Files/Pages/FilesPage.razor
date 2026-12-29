@@ -14,212 +14,184 @@
 @attribute [AdminPermission(FilesPermissions.View)]
 @implements IAsyncDisposable
 @inject FilesService Files
+@inject AdminConfirmDialog Confirm
 @inject IAdminAuthorization Access
 @inject IStringLocalizer<FilesStrings> L
 @inject NavigationManager Navigation
 @inject IJSRuntime JS
 @* The Files page (docs/plans/files.md, section 7): the list of a folder, the upload panel, the
    preview and delete panels. Every value from the store is text with Razor encoding. The page is
-   public only because the router needs a public type; it is not a contract. The layout uses the
-   MudBlazor grid, so it needs no stylesheet of its own (the shell loads only the AdminKit one). *@
+   public only because the router needs a public type; it is not a contract. The page uses the UI
+   kit (AdminDataTable in cursor mode, AdminButton, AdminConfirmDialog, AdminStatusChip) and the
+   AdminKit layout classes, so it needs no stylesheet of its own. *@
 <AdminPage Title="@L["FilesTitle"]">
-  <MudAlert Severity="Severity.Info" Dense="true" Class="adminkit-files-banner mb-3">@L["FilesPublicBanner"]</MudAlert>
+  <div class="adminkit-stack">
+    <MudAlert Severity="Severity.Info" Dense="true" Class="adminkit-files-banner">@L["FilesPublicBanner"]</MudAlert>
 
-  <div class="adminkit-files-breadcrumb d-flex flex-wrap align-center mb-3" aria-label="@L["FilesBreadcrumb"]">
-    <MudLink Href="@FolderHref(null)" Class="adminkit-files-crumb">@L["FilesRoot"]</MudLink>
-    @foreach (var crumb in Crumbs())
-    {
-      <span class="mx-1" aria-hidden="true">/</span>
-      <MudLink Href="@FolderHref(crumb.Path)" Class="adminkit-files-crumb">@crumb.Name</MudLink>
-    }
-  </div>
-
-  @if (_canUpload)
-  {
-    <div class="adminkit-row mb-3">
-      <AdminButton Kind="AdminButtonKind.Secondary" Icon="@Icons.Material.Outlined.CreateNewFolder" OnClick="() => _newFolder = !_newFolder">@L["FilesNewFolder"]</AdminButton>
-    </div>
-    @if (_newFolder)
-    {
-      <MudPaper Outlined="true" Class="pa-3 mb-3 adminkit-files-folder-form">
-        <MudTextField T="string" @bind-Value="_folderName" Label="@L["FilesFolderName"]" MaxLength="100" Immediate="true" Class="adminkit-files-folder-name" />
-        <AdminFormActions PrimaryText="@L["FilesCreate"]" OnPrimary="CreateFolderAsync" CancelText="@L["FilesCancel"]" OnCancel="() => _newFolder = false"
-                          DisabledReason="@(string.IsNullOrWhiteSpace(_folderName) ? L["FilesFolderNameRequired"].Value : null)" />
-      </MudPaper>
-    }
-
-    <div class="mb-3 adminkit-files-dropzone">
-      <AdminFileInput @ref="_picker" Multiple="true" Accept="@AcceptList()" MaxFileSize="Files.Settings.MaxFileSize" MaxFiles="Files.Settings.MaxFilesPerUpload"
-                      DropText="@L["FilesDropZone"]" HintText="@L["FilesDropHint", FormatSize(Files.Settings.MaxFileSize), AllowedList()]"
-                      ShowResult="false" OnRejected="OnRejected" OnFiles="OnFilesAsync" />
-    </div>
-  }
-
-  @if (_rows.Count > 0)
-  {
-    <MudPaper Outlined="true" Class="pa-3 mb-3 adminkit-files-uploads">
-      @foreach (var row in _rows)
+    <div class="adminkit-files-breadcrumb adminkit-row" aria-label="@L["FilesBreadcrumb"]">
+      <MudLink Href="@FolderHref(null)" Class="adminkit-files-crumb">@L["FilesRoot"]</MudLink>
+      @foreach (var crumb in Crumbs())
       {
-        <div class="adminkit-files-upload-row mb-2">
-          <div class="adminkit-row">
-            <MudText Typo="Typo.body2" Class="adminkit-files-upload-name adminkit-break-all">@row.Name</MudText>
-            <MudText Typo="Typo.caption" Class="adminkit-files-upload-status">@StatusText(row)</MudText>
-            @if (row.Status == UploadStatus.Saved && row.Url is not null)
+        <span aria-hidden="true">/</span>
+        <MudLink Href="@FolderHref(crumb.Path)" Class="adminkit-files-crumb">@crumb.Name</MudLink>
+      }
+    </div>
+
+    @if (_canUpload)
+    {
+      <div class="adminkit-row">
+        <AdminButton Kind="AdminButtonKind.Secondary" Icon="@Icons.Material.Outlined.CreateNewFolder" OnClick="() => _newFolder = !_newFolder" data-action="files-new-folder">@L["FilesNewFolder"]</AdminButton>
+      </div>
+      @if (_newFolder)
+      {
+        <section class="adminkit-card adminkit-stack adminkit-files-folder-form">
+          <MudTextField T="string" @bind-Value="_folderName" Label="@L["FilesFolderName"]" MaxLength="100" Immediate="true" Class="adminkit-files-folder-name" />
+          <AdminFormActions PrimaryText="@L["FilesCreate"]" OnPrimary="CreateFolderAsync" CancelText="@L["FilesCancel"]" OnCancel="() => _newFolder = false"
+                            DisabledReason="@(string.IsNullOrWhiteSpace(_folderName) ? L["FilesFolderNameRequired"].Value : null)" />
+        </section>
+      }
+
+      <div class="adminkit-files-dropzone">
+        <AdminFileInput @ref="_picker" Multiple="true" Accept="@AcceptList()" MaxFileSize="Files.Settings.MaxFileSize" MaxFiles="Files.Settings.MaxFilesPerUpload"
+                        DropText="@L["FilesDropZone"]" HintText="@L["FilesDropHint", FormatSize(Files.Settings.MaxFileSize), AllowedList()]"
+                        ShowResult="false" OnRejected="OnRejected" OnFiles="OnFilesAsync" />
+      </div>
+    }
+
+    @if (_rows.Count > 0)
+    {
+      <section class="adminkit-card adminkit-stack adminkit-files-uploads">
+        @foreach (var row in _rows)
+        {
+          <div class="adminkit-files-upload-row adminkit-stack-tight">
+            <div class="adminkit-row">
+              <MudText Typo="Typo.body2" Class="adminkit-files-upload-name adminkit-break-all">@row.Name</MudText>
+              <span class="adminkit-files-upload-status"><AdminStatusChip Text="@StatusText(row)" Tone="@StatusTone(row)" /></span>
+              @if (row.Status == UploadStatus.Saved && row.Url is not null)
+              {
+                <AdminButton Kind="AdminButtonKind.Quiet" OnClick="() => CopyAsync(row.Url)" data-action="files-copy">@L["FilesCopyUrl"]</AdminButton>
+              }
+            </div>
+            @if (row.Status == UploadStatus.Uploading)
             {
-              <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="() => CopyAsync(row.Url)" Class="adminkit-files-copy">@L["FilesCopyUrl"]</MudButton>
+              <MudProgressLinear Value="@row.Percent" Color="Color.Primary" Class="adminkit-files-progress" aria-label="@L["FilesUploading"]" />
             }
           </div>
-          @if (row.Status == UploadStatus.Uploading)
+        }
+        <div class="adminkit-row">
+          @if (_uploading)
           {
-            <MudProgressLinear Value="@row.Percent" Color="Color.Primary" Class="adminkit-files-progress mt-1" aria-label="@L["FilesUploading"]" />
+            <AdminButton Kind="AdminButtonKind.Secondary" OnClick="CancelUploads" data-action="files-cancel-uploads">@L["FilesCancelUpload"]</AdminButton>
+          }
+          else
+          {
+            <AdminButton Kind="AdminButtonKind.Quiet" OnClick="ClearRows" data-action="files-clear">@L["FilesClear"]</AdminButton>
           }
         </div>
-      }
-      <div class="adminkit-row">
-        @if (_uploading)
+      </section>
+    }
+
+    @if (_message is not null)
+    {
+      <MudAlert Severity="Severity.Success" Dense="true" Class="adminkit-files-message" ShowCloseIcon="true" CloseIconClicked="() => _message = null">@_message</MudAlert>
+    }
+
+    @if (_copyField is not null)
+    {
+      <section class="adminkit-card adminkit-stack-tight adminkit-files-copy-field">
+        <MudText Typo="Typo.body2">@L["FilesCopyManually"]</MudText>
+        <input id="adminkit-files-url-field" type="text" readonly="readonly" value="@_copyField" class="mud-input-slot adminkit-full-width" />
+      </section>
+    }
+
+    @if (_preview is { } preview)
+    {
+      <section class="adminkit-card adminkit-stack-tight adminkit-files-preview">
+        <MudText Typo="Typo.subtitle2" Class="adminkit-break-all">@preview.Entry.Path.Value</MudText>
+        @if (IsImage(preview.Entry))
         {
-          <MudButton Size="Size.Small" Variant="Variant.Outlined" OnClick="CancelUploads" Class="adminkit-files-cancel-uploads">@L["FilesCancelUpload"]</MudButton>
+          <img src="@preview.Url" alt="@preview.Entry.Path.Name" loading="lazy" class="adminkit-files-preview-image adminkit-media-fit" />
         }
         else
         {
-          <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="ClearRows" Class="adminkit-files-clear">@L["FilesClear"]</MudButton>
+          <MudLink Href="@preview.Url" Target="_blank" rel="noopener noreferrer" Class="adminkit-files-preview-link">@L["FilesOpenInTab"]</MudLink>
         }
-      </div>
-    </MudPaper>
-  }
-
-  @if (_message is not null)
-  {
-    <MudAlert Severity="Severity.Success" Dense="true" Class="adminkit-files-message mb-3" ShowCloseIcon="true" CloseIconClicked="() => _message = null">@_message</MudAlert>
-  }
-
-  @if (_copyField is not null)
-  {
-    <MudPaper Outlined="true" Class="pa-3 mb-3 adminkit-files-copy-field">
-      <MudText Typo="Typo.body2">@L["FilesCopyManually"]</MudText>
-      <input id="adminkit-files-url-field" type="text" readonly="readonly" value="@_copyField" class="mud-input-slot adminkit-full-width" />
-    </MudPaper>
-  }
-
-  @if (_preview is { } preview)
-  {
-    <MudPaper Outlined="true" Class="pa-3 mb-3 adminkit-files-preview">
-      <MudText Typo="Typo.subtitle2" Class="adminkit-break-all">@preview.Entry.Path.Value</MudText>
-      @if (IsImage(preview.Entry))
-      {
-        <img src="@preview.Url" alt="@preview.Entry.Path.Name" loading="lazy" class="adminkit-files-preview-image adminkit-media-fit" />
-      }
-      else
-      {
-        <MudLink Href="@preview.Url" Target="_blank" rel="noopener noreferrer" Class="adminkit-files-preview-link">@L["FilesOpenInTab"]</MudLink>
-      }
-      <MudText Typo="Typo.body2" Class="adminkit-files-preview-url adminkit-break-all mt-1">@preview.Url</MudText>
-      <div class="adminkit-row mt-2">
-        <MudButton Size="Size.Small" Variant="Variant.Outlined" OnClick="() => CopyAsync(preview.Url!)">@L["FilesCopyUrl"]</MudButton>
-        <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="() => _preview = null">@L["FilesClose"]</MudButton>
-      </div>
-    </MudPaper>
-  }
-
-  @if (_delete is { } doomed)
-  {
-    <MudPaper Outlined="true" Class="pa-3 mb-3 adminkit-files-delete" role="alertdialog" aria-label="@L["FilesDeleteTitle"]">
-      <MudText Typo="Typo.subtitle1">@(doomed.Entry.IsFolder ? L["FilesDeleteFolderTitle"] : L["FilesDeleteTitle"])</MudText>
-      <MudText Typo="Typo.body2" Class="adminkit-break-all">@doomed.Entry.Path.Value</MudText>
-      @if (doomed.Url is not null)
-      {
-        <MudText Typo="Typo.body2" Class="adminkit-break-all">@doomed.Url</MudText>
-        <MudText Typo="Typo.body2" Class="mt-1">@L["FilesDeleteText"]</MudText>
-      }
-      <div class="adminkit-row mt-2">
-        <MudButton Variant="Variant.Text" OnClick="() => _delete = null" Class="adminkit-files-delete-cancel">@L["FilesCancel"]</MudButton>
-        <MudButton Variant="Variant.Filled" Color="Color.Error" OnClick="DeleteAsync" Class="adminkit-files-delete-confirm">@L["FilesDelete"]</MudButton>
-      </div>
-    </MudPaper>
-  }
-
-  @if (_error is not null)
-  {
-    <MudAlert Severity="Severity.Error" Class="adminkit-files-error mb-3">
-      @_error
-      @if (_canRetry)
-      {
-        <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="LoadAsync" Class="adminkit-files-retry">@L["FilesRetry"]</MudButton>
-      }
-    </MudAlert>
-  }
-
-  @if (_loading)
-  {
-    <MudProgressLinear Indeterminate="true" Class="adminkit-files-loading" aria-label="@L["FilesLoading"]" />
-  }
-  else if (_items.Count == 0 && _error is null)
-  {
-    <MudText Typo="Typo.body1" Class="adminkit-files-empty mt-2">@(_folder is null ? L["FilesEmptyRoot"] : L["FilesEmptyFolder"])</MudText>
-    @if (_folder is not null && _canDelete)
-    {
-      <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Error" OnClick="() => _delete = new FileItem(new AdminFileEntry(_folder.Value, true, null, null, null), null, false)" Class="adminkit-files-delete-folder mt-2">@L["FilesDeleteFolderTitle"]</MudButton>
+        <MudText Typo="Typo.body2" Class="adminkit-files-preview-url adminkit-break-all">@preview.Url</MudText>
+        <div class="adminkit-row">
+          <AdminButton Kind="AdminButtonKind.Secondary" OnClick="() => CopyAsync(preview.Url!)" data-action="files-preview-copy">@L["FilesCopyUrl"]</AdminButton>
+          <AdminButton Kind="AdminButtonKind.Quiet" OnClick="() => _preview = null" data-action="files-preview-close">@L["FilesClose"]</AdminButton>
+        </div>
+      </section>
     }
-  }
-  else
-  {
-    <MudGrid Spacing="1" Class="adminkit-files-header d-none d-sm-flex">
-      <MudItem sm="5"><MudText Typo="Typo.caption">@L["FilesColName"]</MudText></MudItem>
-      <MudItem sm="2"><MudText Typo="Typo.caption">@L["FilesColSize"]</MudText></MudItem>
-      <MudItem sm="3"><MudText Typo="Typo.caption">@L["FilesColModified"]</MudText></MudItem>
-      <MudItem sm="2" />
-    </MudGrid>
-    @foreach (var item in _items)
+
+    @if (ShownError is not null)
     {
-      var entry = item.Entry;
-      <MudGrid Spacing="1" Class="adminkit-files-row adminkit-list-row align-center">
-        <MudItem xs="12" sm="5">
-          <div class="adminkit-row">
-            @if (entry.IsFolder)
-            {
-              <MudIcon Icon="@Icons.Material.Outlined.Folder" />
-              <MudLink Href="@FolderHref(entry.Path)" Class="adminkit-files-folder-link adminkit-break-all">@entry.Path.Name</MudLink>
-            }
-            else
-            {
-              @if (item.ShowThumbnail)
-              {
-                <img src="@item.Url" alt="" loading="lazy" width="40" height="40" class="adminkit-files-thumb adminkit-thumb" />
-              }
-              else
-              {
-                <MudIcon Icon="@Icons.Material.Outlined.InsertDriveFile" />
-              }
-              <MudText Typo="Typo.body2" Class="adminkit-break-all">@entry.Path.Name</MudText>
-            }
-          </div>
-        </MudItem>
-        <MudItem xs="6" sm="2"><MudText Typo="Typo.body2">@(entry.Size is { } size ? FormatSize(size) : string.Empty)</MudText></MudItem>
-        <MudItem xs="6" sm="3"><MudText Typo="Typo.body2">@(entry.LastModified is { } time ? time.UtcDateTime.ToString("yyyy-MM-dd HH:mm 'UTC'", CultureInfo.InvariantCulture) : string.Empty)</MudText></MudItem>
-        <MudItem xs="12" sm="2">
-          <div class="adminkit-row adminkit-row-tight">
-            @if (!entry.IsFolder)
-            {
-              <MudIconButton Icon="@Icons.Material.Outlined.Visibility" Size="Size.Small" OnClick="() => _preview = item" aria-label="@L["FilesPreview"]" Class="adminkit-files-preview-button" />
-              <MudIconButton Icon="@Icons.Material.Outlined.ContentCopy" Size="Size.Small" OnClick="() => CopyAsync(item.Url!)" aria-label="@L["FilesCopyUrl"]" Class="adminkit-files-copy-button" />
+      <MudAlert Severity="Severity.Error" Class="adminkit-files-error">
+        @ShownError
+        @if (_canRetry)
+        {
+          <AdminButton Kind="AdminButtonKind.Quiet" OnClick="RetryAsync" data-action="files-retry">@L["FilesRetry"]</AdminButton>
+        }
+      </MudAlert>
+    }
+
+    @if (!_loadFailed)
+    {
+      <AdminDataTable @key="_tableKey" TItem="FileItem" Caption="@L["FilesTitle"]" Load="LoadPageAsync" RowKey="i => i.Entry.Path.Value" PageSizes="@PageSizes"
+                      EmptyText="@(_folder is null ? L["FilesEmptyRoot"] : L["FilesEmptyFolder"])">
+        <Columns>
+          <AdminColumn TItem="FileItem" Title="@L["FilesColName"]" RowHeader="true">
+            <Cell>
+              <div class="adminkit-row">
+                @if (context.Entry.IsFolder)
+                {
+                  <MudIcon Icon="@Icons.Material.Outlined.Folder" />
+                  <MudLink Href="@FolderHref(context.Entry.Path)" Class="adminkit-files-folder-link adminkit-break-all">@context.Entry.Path.Name</MudLink>
+                }
+                else
+                {
+                  @if (context.ShowThumbnail)
+                  {
+                    <img src="@context.Url" alt="" loading="lazy" width="40" height="40" class="adminkit-files-thumb adminkit-thumb" />
+                  }
+                  else
+                  {
+                    <MudIcon Icon="@Icons.Material.Outlined.InsertDriveFile" />
+                  }
+                  <MudText Typo="Typo.body2" Class="adminkit-break-all">@context.Entry.Path.Name</MudText>
+                }
+              </div>
+            </Cell>
+          </AdminColumn>
+          <AdminColumn TItem="FileItem" Title="@L["FilesColSize"]" Value="i => i.Entry.Size is { } size ? FormatSize(size) : string.Empty" Priority="AdminColumnPriority.Low" />
+          <AdminColumn TItem="FileItem" Title="@L["FilesColModified"]" Value="ModifiedText" Priority="AdminColumnPriority.Low" />
+        </Columns>
+        <RowActions>
+          @if (!context.Entry.IsFolder)
+          {
+            <div class="adminkit-row adminkit-row-tight">
+              <MudIconButton Icon="@Icons.Material.Outlined.Visibility" OnClick="() => _preview = context" aria-label="@L["FilesPreview"]" Class="adminkit-files-preview-button" />
+              <MudIconButton Icon="@Icons.Material.Outlined.ContentCopy" OnClick="() => CopyAsync(context.Url!)" aria-label="@L["FilesCopyUrl"]" Class="adminkit-files-copy-button" />
               @if (_canDelete)
               {
-                <MudIconButton Icon="@Icons.Material.Outlined.Delete" Size="Size.Small" OnClick="() => _delete = item" aria-label="@L["FilesDelete"]" Class="adminkit-files-delete-button" />
+                <MudIconButton Icon="@Icons.Material.Outlined.Delete" Color="Color.Error" OnClick="() => AskDeleteAsync(context)" aria-label="@L["FilesDelete"]" Class="adminkit-files-delete-button" />
               }
-            }
-          </div>
-        </MudItem>
-      </MudGrid>
+            </div>
+          }
+        </RowActions>
+      </AdminDataTable>
     }
 
-    @if (_continuation is not null)
+    @if (_empty && _folder is not null && _canDelete && !_loadFailed)
     {
-      <MudButton Variant="Variant.Outlined" OnClick="LoadMoreAsync" Class="adminkit-files-more mt-3">@L["FilesLoadMore"]</MudButton>
+      <div class="adminkit-row">
+        <AdminButton Kind="AdminButtonKind.Danger" OnClick="() => AskDeleteAsync(new FileItem(new AdminFileEntry(_folder.Value, true, null, null, null), null, false))" data-action="files-delete-folder">@L["FilesDeleteFolderTitle"]</AdminButton>
+      </div>
     }
-  }
 
-  @if (_skipped > 0)
-  {
-    <MudText Typo="Typo.caption" Class="adminkit-files-hidden mt-2">@L["FilesHidden", _skipped]</MudText>
-  }
+    @if (_skipped > 0)
+    {
+      <MudText Typo="Typo.caption" Class="adminkit-files-hidden">@L["FilesHidden", _skipped]</MudText>
+    }
+  </div>
 </AdminPage>

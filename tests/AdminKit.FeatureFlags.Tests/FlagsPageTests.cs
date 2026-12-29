@@ -55,13 +55,17 @@ public sealed class FlagsPageTests : BunitContext, IAsyncLifetime
         Services.AddScoped(sp => sp.GetRequiredService<FlagParts>().Dynamic);
     }
 
+    // The table row (tr) that holds the cells of one key.
+    private static AngleSharp.Dom.IElement RowOf(IRenderedComponent<FlagsPage> page, string key) =>
+        page.FindAll("tbody tr").Single(r => r.QuerySelector($"[data-flag-key='{key}']") is not null);
+
     private static void Type(IRenderedComponent<FlagsPage> page, string reason) =>
         page.Find(".adminkit-flags-reason textarea").Input(reason);
 
     private static void Row(IRenderedComponent<FlagsPage> page, string key, string button) =>
-        page.Find($"[data-flag-key='{key}'] .adminkit-flags-{button}").Click();
+        page.Find($"[data-flag-key='{key}'] [data-action='flags-{button}']").Click();
 
-    private static void Save(IRenderedComponent<FlagsPage> page) => page.Find(".adminkit-flags-save").Click();
+    private static void Save(IRenderedComponent<FlagsPage> page) => page.Find(".adminkit-flags-panel .adminkit-form-actions .adminkit-button:not(.adminkit-button-quiet)").Click();
 
     // FF1
     [Fact]
@@ -75,7 +79,7 @@ public sealed class FlagsPageTests : BunitContext, IAsyncLifetime
 
         var page = RenderPage();
 
-        var flow = page.Find($"[data-flag-key='{Flow}']");
+        var flow = RowOf(page, Flow);
         Assert.Equal("Off", flow.QuerySelector(".adminkit-flags-value")!.TextContent);
         Assert.Equal("Configuration", flow.QuerySelector(".adminkit-flags-source")!.TextContent);
         Assert.Equal("New checkout pages", flow.QuerySelector(".adminkit-flags-description")!.TextContent);
@@ -122,9 +126,9 @@ public sealed class FlagsPageTests : BunitContext, IAsyncLifetime
         var page = Render<FlagsPage>();
 
         Assert.Single(page.FindAll(".adminkit-flags-loading"));
-        Assert.Empty(page.FindAll(".adminkit-flags-row"));
+        Assert.Empty(page.FindAll("tbody tr"));
         _store.Gate.SetResult();
-        await page.WaitForStateAsync(() => page.FindAll(".adminkit-flags-row").Count == 1);
+        await page.WaitForStateAsync(() => page.FindAll("tbody tr").Count == 1);
         Assert.Empty(page.FindAll(".adminkit-flags-loading"));
     }
 
@@ -139,14 +143,14 @@ public sealed class FlagsPageTests : BunitContext, IAsyncLifetime
 
         Assert.Contains("The overrides cannot be read", page.Find(".adminkit-flags-not-readable").TextContent, StringComparison.Ordinal);
         Assert.Equal("On", page.Find(".adminkit-flags-value").TextContent);
-        Assert.Empty(page.FindAll(".adminkit-flags-edit"));
-        Assert.Empty(page.FindAll(".adminkit-flags-reset"));
+        Assert.Empty(page.FindAll("[data-action='flags-edit']"));
+        Assert.Empty(page.FindAll("[data-action='flags-reset']"));
 
         _store.Unreadable = false;
-        page.Find(".adminkit-flags-retry").Click();
+        page.Find("[data-action='flags-retry']").Click();
 
         Assert.Empty(page.FindAll(".adminkit-flags-not-readable"));
-        Assert.Single(page.FindAll(".adminkit-flags-edit"));
+        Assert.Single(page.FindAll("[data-action='flags-edit']"));
     }
 
     [Fact]
@@ -158,7 +162,7 @@ public sealed class FlagsPageTests : BunitContext, IAsyncLifetime
 
         var page = RenderPage();
 
-        var row = page.Find($"[data-flag-key='{Flow}']");
+        var row = RowOf(page, Flow);
         Assert.Equal("Override", row.QuerySelector(".adminkit-flags-source")!.TextContent);
         Assert.Equal("Configuration: Off", row.QuerySelector(".adminkit-flags-lower")!.TextContent);
         Assert.Equal("admin-1 at 1970-01-01 00:00 UTC", row.QuerySelector(".adminkit-flags-changed")!.TextContent);
@@ -176,14 +180,14 @@ public sealed class FlagsPageTests : BunitContext, IAsyncLifetime
 
         Assert.Equal("Ignored (type changed)", page.Find($"[data-flag-key='{Flow}'] .adminkit-flags-source").TextContent);
         Assert.Equal("Ignored (value not valid)", page.Find($"[data-flag-key='{Suggestions}'] .adminkit-flags-source").TextContent);
-        Assert.Empty(page.FindAll(".adminkit-flags-edit"));
+        Assert.Empty(page.FindAll("[data-action='flags-edit']"));
         Row(page, Flow, "reset");
         Type(page, "Clean up");
         Save(page);
 
         var write = Assert.Single(_store.Writes);
         Assert.Equal((Flow, (string?)null), (write.StoredKey, write.Value));
-        Assert.Empty(page.FindAll($"[data-flag-key='{Flow}'] .adminkit-flags-reset"));
+        Assert.Empty(page.FindAll($"[data-flag-key='{Flow}'] [data-action='flags-reset']"));
     }
 
     [Fact]
@@ -219,13 +223,13 @@ public sealed class FlagsPageTests : BunitContext, IAsyncLifetime
         var page = RenderPage();
 
         Assert.Contains("not declared", page.Find(".adminkit-flags-removed-title").TextContent, StringComparison.Ordinal);
-        Assert.Contains("Old:Flag", page.Find(".adminkit-flags-removed-row").TextContent, StringComparison.Ordinal);
-        Assert.Empty(page.FindAll(".adminkit-flags-removed-row .adminkit-flags-edit"));
-        page.Find(".adminkit-flags-removed-reset").Click();
+        Assert.Contains("Old:Flag", page.Find(".adminkit-flags-removed tbody tr").TextContent, StringComparison.Ordinal);
+        Assert.Empty(page.FindAll(".adminkit-flags-removed tbody tr [data-action='flags-edit']"));
+        page.Find("[data-action='flags-removed-reset']").Click();
         Type(page, "Removed flag");
         Save(page);
 
-        Assert.Empty(page.FindAll(".adminkit-flags-removed-row"));
+        Assert.Empty(page.FindAll(".adminkit-flags-removed tbody tr"));
         Assert.Equal("Old:Flag", Assert.Single(_store.Writes).Audit.TargetId);
     }
 
@@ -240,10 +244,10 @@ public sealed class FlagsPageTests : BunitContext, IAsyncLifetime
 
         var page = RenderPage();
 
-        Assert.Single(page.FindAll(".adminkit-flags-row"));
-        Assert.Empty(page.FindAll(".adminkit-flags-edit"));
-        Assert.Empty(page.FindAll(".adminkit-flags-reset"));
-        Assert.Empty(page.FindAll(".adminkit-flags-removed-reset"));
+        Assert.Single(page.FindAll(".adminkit-flags-key"));
+        Assert.Empty(page.FindAll("[data-action='flags-edit']"));
+        Assert.Empty(page.FindAll("[data-action='flags-reset']"));
+        Assert.Empty(page.FindAll("[data-action='flags-removed-reset']"));
         Assert.Empty(page.FindAll(".adminkit-flags-step-up"));
     }
 
@@ -256,7 +260,7 @@ public sealed class FlagsPageTests : BunitContext, IAsyncLifetime
 
         var page = RenderPage();
 
-        Assert.Single(page.FindAll(".adminkit-flags-edit"));
+        Assert.Single(page.FindAll("[data-action='flags-edit']"));
         Assert.Empty(page.FindAll(".adminkit-flags-step-up"));
         Row(page, Flow, "edit");
 
@@ -274,11 +278,11 @@ public sealed class FlagsPageTests : BunitContext, IAsyncLifetime
 
         Row(page, Flow, "edit");
         Assert.Contains("Applies now: Off (Configuration)", page.Find(".adminkit-flags-panel-state").TextContent, StringComparison.Ordinal);
-        Assert.True(page.Find(".adminkit-flags-save").HasAttribute("disabled"));
+        Assert.True(page.Find(".adminkit-flags-panel .adminkit-form-actions .adminkit-button:not(.adminkit-button-quiet)").HasAttribute("disabled"));
         page.Find(".adminkit-flags-switch input").Change(true);
-        Assert.True(page.Find(".adminkit-flags-save").HasAttribute("disabled"));
+        Assert.True(page.Find(".adminkit-flags-panel .adminkit-form-actions .adminkit-button:not(.adminkit-button-quiet)").HasAttribute("disabled"));
         Type(page, "  Launch  ");
-        Assert.False(page.Find(".adminkit-flags-save").HasAttribute("disabled"));
+        Assert.False(page.Find(".adminkit-flags-panel .adminkit-form-actions .adminkit-button:not(.adminkit-button-quiet)").HasAttribute("disabled"));
         Save(page);
 
         var write = Assert.Single(_store.Writes);
@@ -296,7 +300,7 @@ public sealed class FlagsPageTests : BunitContext, IAsyncLifetime
         var page = RenderPage();
 
         Row(page, Flow, "edit");
-        page.Find(".adminkit-flags-cancel").Click();
+        page.Find(".adminkit-flags-panel .adminkit-form-actions .adminkit-button-quiet").Click();
 
         Assert.Empty(page.FindAll(".adminkit-flags-panel"));
         Assert.Empty(_store.Writes);
@@ -335,11 +339,11 @@ public sealed class FlagsPageTests : BunitContext, IAsyncLifetime
         Save(page);
 
         Assert.Contains("needs", page.Find(".adminkit-flags-panel-error").TextContent, StringComparison.Ordinal);
-        Assert.True(page.Find(".adminkit-flags-save").HasAttribute("disabled"));
+        Assert.True(page.Find(".adminkit-flags-panel .adminkit-form-actions .adminkit-button:not(.adminkit-button-quiet)").HasAttribute("disabled"));
         Assert.Empty(_store.Writes);
         page.Find(".adminkit-flags-switch input").Change(false);
         Assert.Empty(page.FindAll(".adminkit-flags-panel-error"));
-        Assert.False(page.Find(".adminkit-flags-save").HasAttribute("disabled"));
+        Assert.False(page.Find(".adminkit-flags-panel .adminkit-form-actions .adminkit-button:not(.adminkit-button-quiet)").HasAttribute("disabled"));
     }
 
     // FF7
@@ -355,9 +359,9 @@ public sealed class FlagsPageTests : BunitContext, IAsyncLifetime
         Save(page);
 
         Assert.Equal("Check the payment page.", page.Find(".adminkit-flags-panel-warning").TextContent);
-        Assert.True(page.Find(".adminkit-flags-save").HasAttribute("disabled"));
+        Assert.True(page.Find(".adminkit-flags-panel .adminkit-form-actions .adminkit-button:not(.adminkit-button-quiet)").HasAttribute("disabled"));
         page.Find(".adminkit-flags-understand input").Change(true);
-        Assert.False(page.Find(".adminkit-flags-save").HasAttribute("disabled"));
+        Assert.False(page.Find(".adminkit-flags-panel .adminkit-form-actions .adminkit-button:not(.adminkit-button-quiet)").HasAttribute("disabled"));
         Save(page);
 
         var write = Assert.Single(_store.Writes);
@@ -418,7 +422,7 @@ public sealed class FlagsPageTests : BunitContext, IAsyncLifetime
 
         Assert.Contains("Another admin changed", page.Find(".adminkit-flags-panel-notice").TextContent, StringComparison.Ordinal);
         Assert.Single(page.FindAll(".adminkit-flags-panel"));
-        Assert.False(page.Find(".adminkit-flags-save").HasAttribute("disabled"));
+        Assert.False(page.Find(".adminkit-flags-panel .adminkit-form-actions .adminkit-button:not(.adminkit-button-quiet)").HasAttribute("disabled"));
     }
 
     [Fact]
@@ -540,5 +544,38 @@ public sealed class FlagsPageTests : BunitContext, IAsyncLifetime
 
             return ValueTask.CompletedTask;
         }
+    }
+
+    [Fact]
+    public void The_page_has_no_mud_spacing_classes_and_no_plain_mud_button()
+    {
+        Declare(f => f.AddFlag(Flow).AddFlag(Suggestions));
+        _store.Add(TestFlags.Row(Flow, "true"));
+        _store.Add(TestFlags.Row("Old:Flag", "true"));
+        var page = RenderPage();
+        Row(page, Flow, "edit");
+
+        // Classes on the elements that the page writes (they have an adminkit- class), not on MudBlazor's own markup.
+        var offenders = page.FindAll("[class]")
+            .Where(e => e.ClassList.Any(c => c.StartsWith("adminkit-", StringComparison.Ordinal)))
+            .SelectMany(e => e.ClassList)
+            .Where(c => System.Text.RegularExpressions.Regex.IsMatch(c, @"^(m|p)[atrblxy]?-\d$|^(d-(none|flex|sm-flex)|align-center|flex-wrap)$"))
+            .Distinct();
+        Assert.Empty(offenders);
+        Assert.Empty(page.FindAll("button.mud-button-root:not(.mud-icon-button):not(.adminkit-button)"));
+        Assert.Empty(page.FindAll(".mud-paper-outlined"));
+    }
+
+    [Fact]
+    public void A_disabled_save_says_what_is_missing()
+    {
+        Declare(f => f.AddFlag(Flow));
+        var page = RenderPage();
+        Row(page, Flow, "edit");
+
+        Assert.Equal("Enter a reason to save.", page.Find(".adminkit-form-actions-reason").TextContent.Trim());
+        Assert.True(page.Find(".adminkit-flags-panel .adminkit-form-actions .adminkit-button:not(.adminkit-button-quiet)").HasAttribute("disabled"));
+        Type(page, "Because");
+        Assert.Empty(page.FindAll(".adminkit-form-actions-reason"));
     }
 }

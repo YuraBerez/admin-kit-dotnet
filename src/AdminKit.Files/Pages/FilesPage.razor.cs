@@ -12,21 +12,24 @@ public sealed partial class FilesPage
     private const string ModulePath = "./_content/AdminKit.Files/files.js";
 
     private readonly CancellationTokenSource _disposed = new();
-    private readonly List<FileItem> _items = [];
+    private static readonly IReadOnlyList<int> PageSizes = [25];
     private readonly List<UploadRow> _rows = [];
     private IJSObjectReference? _module;
     private CancellationTokenSource? _batch;
     private AdminFilePath? _folder;
     private string? _loadedKey;
-    private string? _continuation;
     private string? _error;
+    private string? _folderError;
     private string? _message;
     private string? _copyField;
     private string _folderName = string.Empty;
+    private readonly Dictionary<string, int> _skippedByPage = [];
     private int _skipped;
     private AdminFileInput? _picker;
     private IReadOnlyList<AdminFileRejection> _rejected = [];
-    private bool _loading = true;
+    private bool _loadFailed;
+    private bool _empty;
+    private int _tableKey;
     private bool _canRetry;
     private bool _canUpload;
     private bool _canDelete;
@@ -34,7 +37,6 @@ public sealed partial class FilesPage
     private bool _uploading;
     private bool _selectField;
     private FileItem? _preview;
-    private FileItem? _delete;
 
     /// <summary>The folder to show (query value <c>folder</c>); empty for the root.</summary>
     [Parameter]
@@ -53,8 +55,8 @@ public sealed partial class FilesPage
         _loadedKey = key;
         _folder = null;
         _preview = null;
-        _delete = null;
         _error = null;
+        _folderError = null;
         var invalid = false;
         if (key.Length > 0)
         {
@@ -73,10 +75,12 @@ public sealed partial class FilesPage
         await LoadAsync();
         if (invalid)
         {
-            _error = L["FilesInvalidFolder"];
+            _folderError = L["FilesInvalidFolder"];
             _canRetry = false;
         }
     }
+
+    private string? ShownError => _error ?? _folderError;
 
     /// <inheritdoc/>
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -108,44 +112,49 @@ public sealed partial class FilesPage
         _disposed.Dispose();
     }
 
-    private async Task LoadAsync()
+    // The table is made again, so it asks for the first page of the folder.
+    private Task LoadAsync()
     {
-        _loading = true;
-        _items.Clear();
-        _continuation = null;
+        _loadFailed = false;
+        _error = null;
+        _empty = false;
         _skipped = 0;
-        if (!await FetchAsync(null))
-        {
-            _items.Clear();
-        }
-
-        _loading = false;
+        _skippedByPage.Clear();
+        _tableKey++;
+        return Task.CompletedTask;
     }
 
-    private async Task LoadMoreAsync() => await FetchAsync(_continuation);
+    private Task RetryAsync() => LoadAsync();
 
-    private async Task<bool> FetchAsync(string? continuation)
+    private async Task<AdminDataPage<FileItem>> LoadPageAsync(AdminDataRequest request, CancellationToken cancellationToken)
     {
         try
         {
-            var listing = await Files.ListAsync(_folder, continuation, _disposed.Token);
-            _items.AddRange(listing.Items);
-            _continuation = listing.Continuation;
-            _skipped += listing.SkippedCount;
-            _error = null;
-            return true;
+            var listing = await Files.ListAsync(_folder, request.Cursor, cancellationToken);
+            _skippedByPage[request.Cursor ?? string.Empty] = listing.SkippedCount;
+            _skipped = _skippedByPage.Values.Sum();
+            _empty = request.Cursor is null && listing.Items.Count == 0;
+            await InvokeAsync(StateHasChanged);
+            return new AdminDataPage<FileItem>
+            {
+                Items = listing.Items,
+                HasNext = listing.Continuation is not null,
+                NextCursor = listing.Continuation,
+            };
         }
         catch (FilesException e)
         {
             _error = ErrorText(e.Error);
             _canRetry = e.Error is FilesError.Unavailable;
-            return false;
         }
         catch (AdminForbiddenException)
         {
             await DeniedAsync();
-            return false;
         }
+
+        _loadFailed = true;
+        await InvokeAsync(StateHasChanged);
+        return new AdminDataPage<FileItem>();
     }
 
     // A permission can be removed while the page is open. Show the text, and read the permissions again.
@@ -154,7 +163,6 @@ public sealed partial class FilesPage
         _error = ErrorText(FilesError.Forbidden);
         _canRetry = false;
         _preview = null;
-        _delete = null;
         _canUpload = await Access.HasPermissionAsync(FilesPermissions.Upload, _disposed.Token);
         _canDelete = await Access.HasPermissionAsync(FilesPermissions.Delete, _disposed.Token);
     }
@@ -179,14 +187,20 @@ public sealed partial class FilesPage
         }
     }
 
-    private async Task DeleteAsync()
+    private async Task AskDeleteAsync(FileItem item)
     {
-        if (_delete is not { } doomed)
+        var text = item.Url is null
+            ? item.Entry.Path.Value
+            : $"{item.Entry.Path.Value} {item.Url} {L["FilesDeleteText"]}";
+        var title = item.Entry.IsFolder ? L["FilesDeleteFolderTitle"] : L["FilesDeleteTitle"];
+        if (await Confirm.ConfirmAsync(title, text, L["FilesDelete"], destructive: true))
         {
-            return;
+            await DeleteAsync(item);
         }
+    }
 
-        _delete = null;
+    private async Task DeleteAsync(FileItem doomed)
+    {
         try
         {
             if (doomed.Entry.IsFolder)
@@ -326,6 +340,14 @@ public sealed partial class FilesPage
 
     private void CancelUploads() => _batch?.Cancel();
 
+    private static AdminStatusTone StatusTone(UploadRow row) => row.Status switch
+    {
+        UploadStatus.Saved => AdminStatusTone.Success,
+        UploadStatus.Failed => AdminStatusTone.Error,
+        UploadStatus.Canceled => AdminStatusTone.Warning,
+        _ => AdminStatusTone.Neutral,
+    };
+
     private void ClearRows() => _rows.Clear();
 
     private async Task CopyAsync(string url)
@@ -368,6 +390,9 @@ public sealed partial class FilesPage
     private string AcceptList() => string.Join(',', Files.Settings.AllowedRules.SelectMany(r => r.Extensions.Select(e => "." + e)));
 
     private string AllowedList() => string.Join(", ", Files.Settings.AllowedRules.Select(r => r.Extensions[0]));
+
+    private static string ModifiedText(FileItem item) =>
+        item.Entry.LastModified is { } time ? time.UtcDateTime.ToString("yyyy-MM-dd HH:mm 'UTC'", CultureInfo.InvariantCulture) : string.Empty;
 
     private static string FormatSize(long bytes) => bytes switch
     {

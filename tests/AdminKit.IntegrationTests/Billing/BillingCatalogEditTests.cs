@@ -96,13 +96,13 @@ public sealed class BillingCatalogEditTests(PostgresFixture postgres) : IClassFi
         var edit = await GetAsync(client, "/admin/billing/catalog", host.AdminCookie(holder, mfa: true));
         var read = await GetAsync(client, "/admin/billing/catalog", host.AdminCookie(reader, mfa: true));
 
-        Assert.Contains("data-product=\"com.example.premium.monthly\"", edit, StringComparison.Ordinal);
-        Assert.Contains("adminkit-billing-add-product", edit, StringComparison.Ordinal);
-        Assert.Contains("adminkit-billing-remove", edit, StringComparison.Ordinal);
+        // AdminDataTable starts its load after the first render, so the prerender holds the catalog version and the
+        // Add buttons, not the rows and their Change and Remove buttons (the page unit tests check those).
+        Assert.Contains("adminkit-billing-version", edit, StringComparison.Ordinal);
+        Assert.Contains("data-action=\"billing-add-product\"", edit, StringComparison.Ordinal);
         Assert.DoesNotContain("adminkit-billing-readonly", edit, StringComparison.Ordinal);
-        Assert.Contains("data-product=\"com.example.premium.monthly\"", read, StringComparison.Ordinal);
-        Assert.DoesNotContain("adminkit-billing-add-product", read, StringComparison.Ordinal);
-        Assert.DoesNotContain("adminkit-billing-edit", read, StringComparison.Ordinal);
+        Assert.Contains("adminkit-billing-version", read, StringComparison.Ordinal);
+        Assert.DoesNotContain("data-action=\"billing-add-product\"", read, StringComparison.Ordinal);
     }
 
     /// <summary>A DI scope with a signed-in admin, as a circuit.</summary>

@@ -1,7 +1,9 @@
+using AdminKit.Components;
 using AdminKit.Files.Pages;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Localization;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using MudBlazor;
@@ -9,7 +11,7 @@ using MudBlazor.Services;
 
 namespace AdminKit.Files.Tests;
 
-public sealed class FilesPageTests : BunitContext, IDisposable
+public sealed class FilesPageTests : BunitContext, IAsyncLifetime
 {
     private const string ModulePath = "./_content/AdminKit.Files/files.js";
     private readonly string _temp = Path.Combine(Path.GetTempPath(), "adminkit-files-page-" + Guid.NewGuid().ToString("N"));
@@ -24,6 +26,7 @@ public sealed class FilesPageTests : BunitContext, IDisposable
         Services.AddMudServices();
         Services.AddSupplyValueFromQueryProvider();
         Services.AddLocalization();
+        Services.AddScoped(sp => new AdminConfirmDialog(sp.GetRequiredService<IDialogService>(), sp.GetRequiredService<IStringLocalizer<AdminKitStrings>>()));
         Services.AddOptions<AdminKitOptions>();
         Services.AddSingleton(typeof(ILogger<>), typeof(NullLogger<>));
         Services.AddSingleton<IAdminFileStore>(_store);
@@ -34,10 +37,13 @@ public sealed class FilesPageTests : BunitContext, IDisposable
         Services.AddScoped<FilesService>();
     }
 
-    protected override void Dispose(bool disposing)
+    public Task InitializeAsync() => Task.CompletedTask;
+
+    // MudBlazor services are async-disposable; the synchronous dispose of the container refuses them.
+    async Task IAsyncLifetime.DisposeAsync()
     {
-        base.Dispose(disposing);
-        if (disposing && Directory.Exists(_temp))
+        await base.DisposeAsync();
+        if (Directory.Exists(_temp))
         {
             Directory.Delete(_temp, recursive: true);
         }
@@ -59,11 +65,27 @@ public sealed class FilesPageTests : BunitContext, IDisposable
             null,
             default);
 
+    private IRenderedComponent<MudDialogProvider> _dialogs = null!;
+
     private IRenderedComponent<FilesPage> RenderPage(string? folder = null)
     {
+        Render<MudPopoverProvider>();
+        _dialogs = Render<MudDialogProvider>();
         var navigation = Services.GetRequiredService<NavigationManager>();
         navigation.NavigateTo(folder is null ? "/files" : navigation.GetUriWithQueryParameter("folder", folder));
         return Render<FilesPage>();
+    }
+
+    private string DialogText()
+    {
+        _dialogs.WaitForAssertion(() => Assert.NotEmpty(_dialogs.FindAll(".adminkit-confirm-message")));
+        return _dialogs.Find(".adminkit-confirm-message").TextContent.Trim();
+    }
+
+    private void Answer(bool confirm)
+    {
+        _dialogs.WaitForAssertion(() => Assert.NotEmpty(_dialogs.FindAll(".adminkit-confirm-message")));
+        _dialogs.Find(confirm ? ".adminkit-button-primary, .adminkit-button-danger" : ".adminkit-button-quiet").Click();
     }
 
     private static void Upload(IRenderedComponent<FilesPage> page, params (string Name, byte[] Bytes)[] files) =>
@@ -74,7 +96,7 @@ public sealed class FilesPageTests : BunitContext, IDisposable
     {
         var page = RenderPage();
 
-        Assert.Contains("No files yet.", page.Find(".adminkit-files-empty").TextContent, StringComparison.Ordinal);
+        Assert.Contains("No files yet.", page.Find(".adminkit-empty").TextContent, StringComparison.Ordinal);
         Assert.Contains("Files are public", page.Find(".adminkit-files-banner").TextContent, StringComparison.Ordinal);
         Assert.Contains("Up to 25 MB", page.Find(".adminkit-dropzone-hint").TextContent, StringComparison.Ordinal);
         Assert.NotNull(page.Find(".adminkit-dropzone-input"));
@@ -90,7 +112,7 @@ public sealed class FilesPageTests : BunitContext, IDisposable
 
         var page = RenderPage();
 
-        Assert.Equal(3, page.FindAll(".adminkit-files-row").Count);
+        Assert.Equal(3, page.FindAll("tbody tr").Count);
         Assert.Contains("docs", page.Find(".adminkit-files-folder-link").TextContent, StringComparison.Ordinal);
         Assert.Equal("https://cdn.example.com/files/logo.png", page.Find("img.adminkit-files-thumb").GetAttribute("src"));
         Assert.Single(page.FindAll("img.adminkit-files-thumb"));
@@ -115,8 +137,8 @@ public sealed class FilesPageTests : BunitContext, IDisposable
 
         var page = RenderPage("docs");
 
-        Assert.Contains("This folder is empty.", page.Find(".adminkit-files-empty").TextContent, StringComparison.Ordinal);
-        Assert.NotNull(page.Find(".adminkit-files-delete-folder"));
+        Assert.Contains("This folder is empty.", page.Find(".adminkit-empty").TextContent, StringComparison.Ordinal);
+        Assert.NotNull(page.Find("[data-action='files-delete-folder']"));
     }
 
     [Fact]
@@ -138,7 +160,7 @@ public sealed class FilesPageTests : BunitContext, IDisposable
         Assert.Contains("The file store is not reachable.", alert, StringComparison.Ordinal);
         Assert.DoesNotContain("secret-host-name", page.Markup, StringComparison.Ordinal);
         _store.Fail = null;
-        page.Find(".adminkit-files-retry").Click();
+        page.Find("[data-action='files-retry']").Click();
         Assert.Contains("No files yet.", page.Markup, StringComparison.Ordinal);
     }
 
@@ -150,7 +172,7 @@ public sealed class FilesPageTests : BunitContext, IDisposable
         var page = RenderPage();
 
         Assert.Contains("Check its credentials", page.Find(".adminkit-files-error").TextContent, StringComparison.Ordinal);
-        Assert.Empty(page.FindAll(".adminkit-files-retry"));
+        Assert.Empty(page.FindAll("[data-action='files-retry']"));
     }
 
     [Fact]
@@ -162,11 +184,11 @@ public sealed class FilesPageTests : BunitContext, IDisposable
         var page = RenderPage();
 
         Assert.Contains("2 items are hidden", page.Find(".adminkit-files-hidden").TextContent, StringComparison.Ordinal);
-        Assert.Single(page.FindAll(".adminkit-files-row"));
+        Assert.Single(page.FindAll("tbody tr"));
     }
 
     [Fact]
-    public async Task Load_more_shows_with_a_continuation_and_appends_the_next_page()
+    public async Task The_next_page_is_offered_with_a_continuation_and_shows_the_next_rows()
     {
         await SeedAsync("a.png", Samples.Png);
         _store.NextToken = "t";
@@ -174,10 +196,13 @@ public sealed class FilesPageTests : BunitContext, IDisposable
         var page = RenderPage();
         _store.NextToken = null;
         await SeedAsync("b.png", Samples.Png);
-        page.Find(".adminkit-files-more").Click();
+        page.Find(".adminkit-pager-next").Click();
 
-        Assert.Empty(page.FindAll(".adminkit-files-more"));
-        Assert.True(page.FindAll(".adminkit-files-row").Count >= 2);
+        page.WaitForAssertion(() =>
+        {
+            Assert.True(page.FindAll("tbody tr").Count >= 2);
+            Assert.True(page.Find(".adminkit-pager-next").HasAttribute("disabled"));
+        });
     }
 
     [Fact]
@@ -207,8 +232,8 @@ public sealed class FilesPageTests : BunitContext, IDisposable
             Assert.Equal(2, rows.Count);
             Assert.Contains("Saved as my-logo.png", rows[0].TextContent, StringComparison.Ordinal);
             Assert.Contains("Saved as notes.txt", rows[1].TextContent, StringComparison.Ordinal);
-            Assert.Equal(2, page.FindAll(".adminkit-files-copy").Count);
-            Assert.Equal(2, page.FindAll(".adminkit-files-row").Count);
+            Assert.Equal(2, page.FindAll("[data-action='files-copy']").Count);
+            Assert.Equal(2, page.FindAll("tbody tr").Count);
         });
     }
 
@@ -272,12 +297,12 @@ public sealed class FilesPageTests : BunitContext, IDisposable
 
         page.Find(".adminkit-files-delete-button").Click();
 
-        var panel = page.Find(".adminkit-files-delete").TextContent;
+        var panel = DialogText();
         Assert.Contains("a.png", panel, StringComparison.Ordinal);
         Assert.Contains("https://cdn.example.com/files/a.png", panel, StringComparison.Ordinal);
         Assert.Contains("link stops working", panel, StringComparison.Ordinal);
-        page.Find(".adminkit-files-delete-cancel").Click();
-        Assert.Empty(page.FindAll(".adminkit-files-delete"));
+        Answer(confirm: false);
+        _dialogs.WaitForAssertion(() => Assert.Empty(_dialogs.FindAll(".adminkit-confirm-message")));
         Assert.Single(_store.Files);
     }
 
@@ -288,7 +313,7 @@ public sealed class FilesPageTests : BunitContext, IDisposable
         var page = RenderPage();
 
         page.Find(".adminkit-files-delete-button").Click();
-        page.Find(".adminkit-files-delete-confirm").Click();
+        Answer(confirm: true);
 
         page.WaitForAssertion(() => Assert.Contains("No files yet.", page.Markup, StringComparison.Ordinal));
         Assert.Empty(_store.Files);
@@ -302,7 +327,7 @@ public sealed class FilesPageTests : BunitContext, IDisposable
         page.Find(".adminkit-files-delete-button").Click();
         _store.Files.Clear();
 
-        page.Find(".adminkit-files-delete-confirm").Click();
+        Answer(confirm: true);
 
         page.WaitForAssertion(() => Assert.Contains("does not exist any more", page.Find(".adminkit-files-error").TextContent, StringComparison.Ordinal));
     }
@@ -391,13 +416,12 @@ public sealed class FilesPageTests : BunitContext, IDisposable
         page.Find(".adminkit-files-delete-button").Click();
         _access.Revoke(FilesPermissions.Delete);
 
-        page.Find(".adminkit-files-delete-confirm").Click();
+        Answer(confirm: true);
 
         page.WaitForAssertion(() =>
         {
             Assert.Contains("You do not have permission for this action.", page.Find(".adminkit-files-error").TextContent, StringComparison.Ordinal);
             Assert.Empty(page.FindAll(".adminkit-files-delete-button"));
-            Assert.Empty(page.FindAll(".adminkit-files-delete"));
         });
         Assert.Single(_store.Files);
     }
@@ -440,7 +464,7 @@ public sealed class FilesPageTests : BunitContext, IDisposable
         var page = RenderPage();
         _access.Revoke(FilesPermissions.View);
 
-        page.Find(".adminkit-files-more").Click();
+        page.Find(".adminkit-pager-next").Click();
 
         page.WaitForAssertion(() => Assert.Contains("You do not have permission for this action.", page.Find(".adminkit-files-error").TextContent, StringComparison.Ordinal));
     }
@@ -455,8 +479,26 @@ public sealed class FilesPageTests : BunitContext, IDisposable
         _store.NextToken = null;
         _store.Skipped = 2;
 
-        page.Find(".adminkit-files-more").Click();
+        page.Find(".adminkit-pager-next").Click();
 
         page.WaitForAssertion(() => Assert.Contains("3 items are hidden", page.Find(".adminkit-files-hidden").TextContent, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task The_page_has_no_mud_spacing_classes_and_no_plain_mud_button()
+    {
+        await SeedAsync("a.png", Samples.Png);
+        var page = RenderPage();
+        page.Find("[data-action='files-new-folder']").Click();
+        page.Find(".adminkit-files-delete-button").Click();
+
+        // Classes on the elements that the page writes (they have an adminkit- class), not on MudBlazor's own markup.
+        var offenders = page.FindAll("[class]")
+            .Where(e => e.ClassList.Any(c => c.StartsWith("adminkit-", StringComparison.Ordinal)))
+            .SelectMany(e => e.ClassList)
+            .Where(c => System.Text.RegularExpressions.Regex.IsMatch(c, @"^(m|p)[atrblxy]?-\d$|^(d-(none|flex|sm-flex)|align-center|flex-wrap)$"))
+            .Distinct();
+        Assert.Empty(offenders);
+        Assert.Empty(page.FindAll("button.mud-button-root:not(.mud-icon-button):not(.adminkit-button)"));
     }
 }

@@ -22,6 +22,11 @@ All notable changes are listed here. The format follows
   `AdminDataTable`, they start their load after the first render, so the server-rendered HTML holds
   the page and the loading state and the rows appear on the first circuit render. Cancel stays
   disabled while a save or a delete runs.
+- The Feature flags, Files and Store billing pages use the UI kit: lists are `AdminDataTable`s, the
+  file delete asks in the `AdminConfirmDialog`, forms use `AdminFormSection` and `AdminFormActions`
+  (the destructive confirm has the danger look), and the pages use no MudBlazor spacing classes or
+  plain `MudButton`. The public API does not change. The Files list pages with Next and Previous
+  instead of "Load more".
 
 ### Added
 

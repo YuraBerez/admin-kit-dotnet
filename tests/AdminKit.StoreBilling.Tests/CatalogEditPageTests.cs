@@ -40,24 +40,24 @@ public sealed class CatalogEditPageTests : BunitContext, IAsyncLifetime
     {
         var page = RenderPage();
 
-        Assert.Single(page.FindAll(".adminkit-billing-add-product"));
-        Assert.Single(page.FindAll(".adminkit-billing-add-entitlement"));
-        Assert.Single(page.FindAll(".adminkit-billing-add-feature"));
-        Assert.Equal(7, page.FindAll(".adminkit-billing-edit").Count);
-        Assert.Equal(7, page.FindAll(".adminkit-billing-remove").Count);
+        Assert.Single(page.FindAll("[data-action='billing-add-product']"));
+        Assert.Single(page.FindAll("[data-action='billing-add-entitlement']"));
+        Assert.Single(page.FindAll("[data-action='billing-add-feature']"));
+        Assert.Equal(7, page.FindAll("[data-action='billing-edit']").Count);
+        Assert.Equal(7, page.FindAll("[data-action='billing-remove']").Count);
     }
 
     [Fact]
     public void A_feature_add_saves_shows_the_saved_text_and_the_new_row()
     {
         var page = RenderPage();
-        page.Find(".adminkit-billing-add-feature").Click();
+        page.Find("[data-action='billing-add-feature']").Click();
 
         Assert.Contains("This changes access for every user with a matching purchase.", page.Find(".adminkit-billing-warning").TextContent, StringComparison.Ordinal);
         page.Find(".adminkit-billing-input-key input").Input("export");
         page.Find(".adminkit-billing-input-name input").Input("Export");
         page.Find(".adminkit-billing-input-reason input").Input("ticket 4");
-        page.Find(".adminkit-billing-save").Click();
+        page.Find(".adminkit-billing-form .adminkit-form-actions .adminkit-button:not(.adminkit-button-quiet)").Click();
 
         page.WaitForAssertion(() => Assert.Contains("Saved. Other application instances use the change within the catalog cache time", page.Find(".adminkit-billing-notice").TextContent, StringComparison.Ordinal));
         Assert.Contains(page.FindAll(".adminkit-billing-feature"), r => r.GetAttribute("data-key") == "export");
@@ -70,10 +70,10 @@ public sealed class CatalogEditPageTests : BunitContext, IAsyncLifetime
     public void An_invalid_key_shows_a_field_error_and_saves_nothing()
     {
         var page = RenderPage();
-        page.Find(".adminkit-billing-add-feature").Click();
+        page.Find("[data-action='billing-add-feature']").Click();
 
         page.Find(".adminkit-billing-input-key input").Input("Export Data");
-        page.Find(".adminkit-billing-save").Click();
+        page.Find(".adminkit-billing-form .adminkit-form-actions .adminkit-button:not(.adminkit-button-quiet)").Click();
 
         Assert.Contains("Use 1 to 64 lower-case letters", page.Find(".adminkit-billing-form").TextContent, StringComparison.Ordinal);
         Assert.Empty(_audit.Entries);
@@ -85,13 +85,13 @@ public sealed class CatalogEditPageTests : BunitContext, IAsyncLifetime
     {
         Render<MudPopoverProvider>();
         var page = RenderPage();
-        page.Find(".adminkit-billing-add-product").Click();
+        page.Find("[data-action='billing-add-product']").Click();
 
         await page.InvokeAsync(() => page.FindComponent<MudSelect<Store>>().Instance.ValueChanged.InvokeAsync(Store.GooglePlay));
         page.Find(".adminkit-billing-input-product input").Input(" com.example.pro ");
         page.Find(".adminkit-billing-input-offer input").Input("intro");
         page.Find(".adminkit-billing-ref[data-ref=basic] input").Change(true);
-        page.Find(".adminkit-billing-save").Click();
+        page.Find(".adminkit-billing-form .adminkit-form-actions .adminkit-button:not(.adminkit-button-quiet)").Click();
 
         page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll(".adminkit-billing-notice")));
         var product = (await _store.GetCatalogAsync()).Products.Single(p => p.Product.ProductId == "com.example.pro");
@@ -104,7 +104,7 @@ public sealed class CatalogEditPageTests : BunitContext, IAsyncLifetime
     {
         Render<MudPopoverProvider>();
         var page = RenderPage();
-        page.Find(".adminkit-billing-add-product").Click();
+        page.Find("[data-action='billing-add-product']").Click();
 
         await page.InvokeAsync(() => page.FindComponent<MudSelect<Store>>().Instance.ValueChanged.InvokeAsync(Store.Stripe));
 
@@ -114,7 +114,7 @@ public sealed class CatalogEditPageTests : BunitContext, IAsyncLifetime
         page.Find(".adminkit-billing-input-product input").Input("prod_A");
         page.Find(".adminkit-billing-input-plan input").Input("price_M");
         page.Find(".adminkit-billing-ref[data-ref=basic] input").Change(true);
-        page.Find(".adminkit-billing-save").Click();
+        page.Find(".adminkit-billing-form .adminkit-form-actions .adminkit-button:not(.adminkit-button-quiet)").Click();
 
         page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll(".adminkit-billing-notice")));
         var product = (await _store.GetCatalogAsync()).Products.Single(p => p.Product.ProductId == "prod_A");
@@ -126,11 +126,11 @@ public sealed class CatalogEditPageTests : BunitContext, IAsyncLifetime
     {
         Render<MudPopoverProvider>();
         var page = RenderPage();
-        page.Find(".adminkit-billing-add-product").Click();
+        page.Find("[data-action='billing-add-product']").Click();
         await page.InvokeAsync(() => page.FindComponent<MudSelect<Store>>().Instance.ValueChanged.InvokeAsync(Store.Stripe));
 
         page.Find(".adminkit-billing-input-product input").Input("price_M");
-        page.Find(".adminkit-billing-save").Click();
+        page.Find(".adminkit-billing-form .adminkit-form-actions .adminkit-button:not(.adminkit-button-quiet)").Click();
 
         Assert.Contains("This is a price ID. Enter the product ID (prod_", page.Find(".adminkit-billing-form").TextContent, StringComparison.Ordinal);
         Assert.Equal(0, _store.Saves);
@@ -141,14 +141,14 @@ public sealed class CatalogEditPageTests : BunitContext, IAsyncLifetime
     {
         Render<MudPopoverProvider>();
         var page = RenderPage();
-        page.Find(".adminkit-billing-add-product").Click();
+        page.Find("[data-action='billing-add-product']").Click();
         await page.InvokeAsync(() => page.FindComponent<MudSelect<Store>>().Instance.ValueChanged.InvokeAsync(Store.GooglePlay));
         page.Find(".adminkit-billing-input-product input").Input("prod_A");
         page.Find(".adminkit-billing-input-offer input").Input("intro");
 
         await page.InvokeAsync(() => page.FindComponent<MudSelect<Store>>().Instance.ValueChanged.InvokeAsync(Store.Stripe));
         page.Find(".adminkit-billing-ref[data-ref=basic] input").Change(true);
-        page.Find(".adminkit-billing-save").Click();
+        page.Find(".adminkit-billing-form .adminkit-form-actions .adminkit-button:not(.adminkit-button-quiet)").Click();
 
         page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll(".adminkit-billing-notice")));
         Assert.Null((await _store.GetCatalogAsync()).Products.Single(p => p.Product.ProductId == "prod_A").Product.OfferId);
@@ -163,7 +163,7 @@ public sealed class CatalogEditPageTests : BunitContext, IAsyncLifetime
         Assert.True(page.Find(".adminkit-billing-input-key input").HasAttribute("disabled"));
         Assert.Contains("grants of the old key then stop giving access", page.Find(".adminkit-billing-fixed").TextContent, StringComparison.Ordinal);
         page.Find(".adminkit-billing-ref[data-ref=offline_maps] input").Change(true);
-        page.Find(".adminkit-billing-save").Click();
+        page.Find(".adminkit-billing-form .adminkit-form-actions .adminkit-button:not(.adminkit-button-quiet)").Click();
 
         page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll(".adminkit-billing-notice")));
         Assert.Equal(["no_ads", "offline_maps"], (await _store.GetCatalogAsync()).Entitlements.Single(e => e.Key == "basic").FeatureKeys);
@@ -173,7 +173,7 @@ public sealed class CatalogEditPageTests : BunitContext, IAsyncLifetime
     public void A_product_change_keeps_the_tuple()
     {
         var page = RenderPage();
-        page.FindAll(".adminkit-billing-product")[1].QuerySelector(".adminkit-billing-edit")!.Click();
+        page.FindAll(".adminkit-billing-product")[1].Closest("tr")!.QuerySelector("[data-action='billing-edit']")!.Click();
 
         Assert.True(page.Find(".adminkit-billing-input-product input").HasAttribute("disabled"));
         Assert.Equal("premium", page.Find(".adminkit-billing-input-product input").GetAttribute("value"));
@@ -188,7 +188,7 @@ public sealed class CatalogEditPageTests : BunitContext, IAsyncLifetime
         Remove(page, ".adminkit-billing-feature", "no_ads");
 
         Assert.Contains("Used by entitlement premium, basic.", page.Find(".adminkit-billing-in-use").TextContent, StringComparison.Ordinal);
-        Assert.True(page.Find(".adminkit-billing-remove-run").HasAttribute("disabled"));
+        Assert.True(page.Find(".adminkit-billing-remove-confirm .adminkit-form-actions .adminkit-button:not(.adminkit-button-quiet)").HasAttribute("disabled"));
     }
 
     [Fact]
@@ -205,10 +205,10 @@ public sealed class CatalogEditPageTests : BunitContext, IAsyncLifetime
     public void A_product_remove_removes_the_row()
     {
         var page = RenderPage();
-        page.FindAll(".adminkit-billing-product")[2].QuerySelector(".adminkit-billing-remove")!.Click();
+        page.FindAll(".adminkit-billing-product")[2].Closest("tr")!.QuerySelector("[data-action='billing-remove']")!.Click();
 
         Assert.Contains("Remove prod_basic?", page.Find(".adminkit-billing-remove-confirm").TextContent, StringComparison.Ordinal);
-        page.Find(".adminkit-billing-remove-run").Click();
+        page.Find(".adminkit-billing-remove-confirm .adminkit-form-actions .adminkit-button:not(.adminkit-button-quiet)").Click();
 
         page.WaitForAssertion(() => Assert.Equal(2, page.FindAll(".adminkit-billing-product").Count));
     }
@@ -217,11 +217,11 @@ public sealed class CatalogEditPageTests : BunitContext, IAsyncLifetime
     public async Task A_save_from_a_stale_version_shows_the_stale_text_and_loads_the_catalog_again()
     {
         var page = RenderPage();
-        page.Find(".adminkit-billing-add-feature").Click();
+        page.Find("[data-action='billing-add-feature']").Click();
         page.Find(".adminkit-billing-input-key input").Input("export");
         await _store.Inner.SaveCatalogAsync(BillingTestKit.Catalog(), "v-7");
 
-        page.Find(".adminkit-billing-save").Click();
+        page.Find(".adminkit-billing-form .adminkit-form-actions .adminkit-button:not(.adminkit-button-quiet)").Click();
 
         page.WaitForAssertion(() => Assert.Contains("The catalog changed. It was loaded again; make your change again.", page.Find(".adminkit-billing-notice").TextContent, StringComparison.Ordinal));
         Assert.Empty(page.FindAll(".adminkit-billing-form"));
@@ -234,10 +234,10 @@ public sealed class CatalogEditPageTests : BunitContext, IAsyncLifetime
     public void A_duplicate_key_shows_an_error_in_the_form()
     {
         var page = RenderPage();
-        page.Find(".adminkit-billing-add-feature").Click();
+        page.Find("[data-action='billing-add-feature']").Click();
         page.Find(".adminkit-billing-input-key input").Input("no_ads");
 
-        page.Find(".adminkit-billing-save").Click();
+        page.Find(".adminkit-billing-form .adminkit-form-actions .adminkit-button:not(.adminkit-button-quiet)").Click();
 
         page.WaitForAssertion(() => Assert.Contains("This key is already in the catalog.", page.Find(".adminkit-billing-form-error").TextContent, StringComparison.Ordinal));
     }
@@ -246,11 +246,11 @@ public sealed class CatalogEditPageTests : BunitContext, IAsyncLifetime
     public void A_denied_save_shows_the_permission_text()
     {
         var page = RenderPage();
-        page.Find(".adminkit-billing-add-feature").Click();
+        page.Find("[data-action='billing-add-feature']").Click();
         page.Find(".adminkit-billing-input-key input").Input("export");
         _access.Granted.Remove("billing.catalog");
 
-        page.Find(".adminkit-billing-save").Click();
+        page.Find(".adminkit-billing-form .adminkit-form-actions .adminkit-button:not(.adminkit-button-quiet)").Click();
 
         page.WaitForAssertion(() => Assert.Contains("You do not have the permission to change the catalog.", page.Find(".adminkit-billing-form-error").TextContent, StringComparison.Ordinal));
         Assert.Empty(_audit.Entries);
@@ -261,10 +261,10 @@ public sealed class CatalogEditPageTests : BunitContext, IAsyncLifetime
     {
         _store.Save = _ => Task.FromException<bool>(new InvalidOperationException("The catalog row is locked."));
         var page = RenderPage();
-        page.Find(".adminkit-billing-add-feature").Click();
+        page.Find("[data-action='billing-add-feature']").Click();
         page.Find(".adminkit-billing-input-key input").Input("export");
 
-        page.Find(".adminkit-billing-save").Click();
+        page.Find(".adminkit-billing-form .adminkit-form-actions .adminkit-button:not(.adminkit-button-quiet)").Click();
 
         page.WaitForAssertion(() => Assert.Contains("The change failed. Try again.", page.Find(".adminkit-billing-form-error").TextContent, StringComparison.Ordinal));
         Assert.DoesNotContain("row is locked", page.Markup, StringComparison.Ordinal);
@@ -275,9 +275,9 @@ public sealed class CatalogEditPageTests : BunitContext, IAsyncLifetime
     {
         _store.Save = _ => new TaskCompletionSource<bool>().Task;
         var page = RenderPage();
-        page.Find(".adminkit-billing-add-feature").Click();
+        page.Find("[data-action='billing-add-feature']").Click();
         page.Find(".adminkit-billing-input-key input").Input("export");
-        page.Find(".adminkit-billing-save").Click();
+        page.Find(".adminkit-billing-form .adminkit-form-actions .adminkit-button:not(.adminkit-button-quiet)").Click();
 
         _time.Advance(TimeSpan.FromSeconds(5));
 
@@ -288,14 +288,31 @@ public sealed class CatalogEditPageTests : BunitContext, IAsyncLifetime
     public void Cancel_closes_the_form_without_a_save()
     {
         var page = RenderPage();
-        page.Find(".adminkit-billing-add-entitlement").Click();
+        page.Find("[data-action='billing-add-entitlement']").Click();
         Assert.NotEmpty(page.FindAll(".adminkit-billing-form"));
-        Assert.True(page.Find(".adminkit-billing-add-feature").HasAttribute("disabled"));
+        Assert.True(page.Find("[data-action='billing-add-feature']").HasAttribute("disabled"));
 
-        page.Find(".adminkit-billing-cancel").Click();
+        page.Find(".adminkit-form-actions .adminkit-button-quiet").Click();
 
         Assert.Empty(page.FindAll(".adminkit-billing-form"));
         Assert.Equal(0, _store.Saves);
+    }
+
+    [Fact]
+    public void The_page_with_an_open_form_has_no_mud_spacing_classes_and_no_plain_mud_button()
+    {
+        var page = RenderPage();
+        page.Find("[data-action='billing-add-feature']").Click();
+
+        // Classes on the elements that the page writes (they have an adminkit- class), not on MudBlazor's own markup.
+        var offenders = page.FindAll("[class]")
+            .Where(e => e.ClassList.Any(c => c.StartsWith("adminkit-", StringComparison.Ordinal)))
+            .SelectMany(e => e.ClassList)
+            .Where(c => System.Text.RegularExpressions.Regex.IsMatch(c, @"^(m|p)[atrblxy]?-\d$|^(d-(none|flex|sm-flex)|align-center|flex-wrap)$"))
+            .Distinct();
+        Assert.Empty(offenders);
+        Assert.Empty(page.FindAll("button.mud-button-root:not(.mud-icon-button):not(.adminkit-button)"));
+        Assert.Empty(page.FindAll(".mud-paper-outlined"));
     }
 
     Task IAsyncLifetime.InitializeAsync() => Task.CompletedTask;
@@ -304,15 +321,15 @@ public sealed class CatalogEditPageTests : BunitContext, IAsyncLifetime
     Task IAsyncLifetime.DisposeAsync() => DisposeAsync().AsTask();
 
     private static void Edit(IRenderedComponent<CatalogPage> page, string rows, string key) =>
-        page.FindAll(rows).Single(r => r.GetAttribute("data-key") == key).QuerySelector(".adminkit-billing-edit")!.Click();
+        page.FindAll(rows).Single(r => r.GetAttribute("data-key") == key).Closest("tr")!.QuerySelector("[data-action='billing-edit']")!.Click();
 
     private static void Remove(IRenderedComponent<CatalogPage> page, string rows, string key) =>
-        page.FindAll(rows).Single(r => r.GetAttribute("data-key") == key).QuerySelector(".adminkit-billing-remove")!.Click();
+        page.FindAll(rows).Single(r => r.GetAttribute("data-key") == key).Closest("tr")!.QuerySelector("[data-action='billing-remove']")!.Click();
 
     private IRenderedComponent<CatalogPage> RenderPage()
     {
         var page = Render<CatalogPage>();
-        page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll(".adminkit-billing-add-feature")));
+        page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll("[data-action='billing-add-feature']")));
         return page;
     }
 
