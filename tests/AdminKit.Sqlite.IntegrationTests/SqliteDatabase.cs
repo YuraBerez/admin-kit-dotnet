@@ -59,3 +59,5 @@ public sealed class SqliteUpgradeTests(SqliteDatabase database) : UpgradeSuite(d
     {
     }
 }
+
+public sealed class SqliteEntityConcurrencyTests(SqliteDatabase database) : EntityConcurrencySuite(database), IClassFixture<SqliteDatabase>;

@@ -24,9 +24,10 @@ internal sealed class DatabaseHost : IDisposable
         IAdminDatabase database,
         Action<AdminKitOptions>? configure = null,
         bool migrate = true,
-        Action<HostApplicationBuilder, AdminKitBuilder>? extend = null)
+        Action<HostApplicationBuilder, AdminKitBuilder>? extend = null,
+        string? connectionString = null)
     {
-        var connectionString = await database.CreateDatabaseAsync();
+        connectionString ??= await database.CreateDatabaseAsync();
         var host = Build(database, connectionString, configure, extend);
         if (migrate)
         {

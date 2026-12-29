@@ -95,6 +95,9 @@ public sealed class SqlServerUnitOfWorkTests(SqlServerServer server) : UnitOfWor
 public sealed class SqlServerUnitOfWorkWithoutSnapshotTests(SqlServerServer server) : UnitOfWorkSuite(server.NoSnapshot);
 
 [Collection(SqlServerTestGroup.Name)]
+public sealed class SqlServerEntityConcurrencyTests(SqlServerServer server) : EntityConcurrencySuite(server.Snapshot);
+
+[Collection(SqlServerTestGroup.Name)]
 public sealed class SqlServerAuditTests(SqlServerServer server) : AuditSuite(server.Snapshot);
 
 [Collection(SqlServerTestGroup.Name)]
