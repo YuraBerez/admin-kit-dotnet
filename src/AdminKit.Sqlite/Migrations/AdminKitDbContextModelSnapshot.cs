@@ -104,6 +104,11 @@ namespace AdminKit.Data.Migrations
                         .HasColumnType("TEXT")
                         .HasColumnName("target_type");
 
+                    b.Property<string>("Via")
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("via");
+
                     b.HasKey("Id")
                         .HasName("pk_admin_audit_entries");
 
