@@ -10,7 +10,7 @@ public sealed class AdminKitOptionsValidatorTests
     [Fact]
     public void Valid_options_pass()
     {
-        var options = new AdminKitOptions { MigrationsConnectionString = Valid, MigrationsGrantTo = "runtime", ApplyMigrationsOnStart = true, TotpIssuer = "Example Admin" }.UseNpgsql(Valid);
+        var options = new AdminKitOptions { MigrationsConnectionString = Valid, MigrationsGrantTo = "runtime", ApplyMigrationsOnStart = true, TotpIssuer = "Example Admin" }.UsePostgreSql(Valid);
 
         Assert.True(_validator.Validate(null, options).Succeeded);
     }
@@ -21,7 +21,7 @@ public sealed class AdminKitOptionsValidatorTests
         var result = _validator.Validate(null, new AdminKitOptions());
 
         Assert.True(result.Failed);
-        Assert.Contains("UseNpgsql", result.FailureMessage, StringComparison.Ordinal);
+        Assert.Contains("UsePostgreSql", result.FailureMessage, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -29,17 +29,17 @@ public sealed class AdminKitOptionsValidatorTests
     [InlineData("Host=localhost;NoSuchKeyword=1")]
     public void Connection_string_that_does_not_parse_fails(string connectionString)
     {
-        var result = _validator.Validate(null, new AdminKitOptions().UseNpgsql(connectionString));
+        var result = _validator.Validate(null, new AdminKitOptions().UsePostgreSql(connectionString));
 
         Assert.True(result.Failed);
-        Assert.Contains("UseNpgsql", result.FailureMessage, StringComparison.Ordinal);
+        Assert.Contains("UsePostgreSql", result.FailureMessage, StringComparison.Ordinal);
         Assert.DoesNotContain(connectionString, result.FailureMessage, StringComparison.Ordinal);
     }
 
     [Fact]
     public void Migrations_connection_string_that_does_not_parse_fails()
     {
-        var result = _validator.Validate(null, new AdminKitOptions { MigrationsConnectionString = "nonsense" }.UseNpgsql(Valid));
+        var result = _validator.Validate(null, new AdminKitOptions { MigrationsConnectionString = "nonsense" }.UsePostgreSql(Valid));
 
         Assert.True(result.Failed);
         Assert.Contains(nameof(AdminKitOptions.MigrationsConnectionString), result.FailureMessage, StringComparison.Ordinal);
@@ -52,7 +52,7 @@ public sealed class AdminKitOptionsValidatorTests
     [InlineData("")]
     public void MigrationsGrantTo_rejects_names_that_are_not_allowed(string role)
     {
-        var result = _validator.Validate(null, new AdminKitOptions { MigrationsConnectionString = Valid, MigrationsGrantTo = role }.UseNpgsql(Valid));
+        var result = _validator.Validate(null, new AdminKitOptions { MigrationsConnectionString = Valid, MigrationsGrantTo = role }.UsePostgreSql(Valid));
 
         Assert.True(result.Failed);
         Assert.Contains(nameof(AdminKitOptions.MigrationsGrantTo), result.FailureMessage, StringComparison.Ordinal);
@@ -61,7 +61,7 @@ public sealed class AdminKitOptionsValidatorTests
     [Fact]
     public void MigrationsGrantTo_needs_a_migrations_connection_string()
     {
-        var result = _validator.Validate(null, new AdminKitOptions { MigrationsGrantTo = "runtime" }.UseNpgsql(Valid));
+        var result = _validator.Validate(null, new AdminKitOptions { MigrationsGrantTo = "runtime" }.UsePostgreSql(Valid));
 
         Assert.True(result.Failed);
         Assert.Contains(nameof(AdminKitOptions.MigrationsConnectionString), result.FailureMessage, StringComparison.Ordinal);
@@ -70,7 +70,7 @@ public sealed class AdminKitOptionsValidatorTests
     [Fact]
     public void MigrationsGrantTo_cannot_be_the_migration_user()
     {
-        var options = new AdminKitOptions { MigrationsConnectionString = "Host=localhost;Username=owner", MigrationsGrantTo = "owner" }.UseNpgsql(Valid);
+        var options = new AdminKitOptions { MigrationsConnectionString = "Host=localhost;Username=owner", MigrationsGrantTo = "owner" }.UsePostgreSql(Valid);
 
         var result = _validator.Validate(null, options);
 
@@ -84,7 +84,7 @@ public sealed class AdminKitOptionsValidatorTests
     [InlineData(" ")]
     public void UseNpgsql_needs_a_value(string? connectionString)
     {
-        Assert.ThrowsAny<ArgumentException>(() => new AdminKitOptions().UseNpgsql(connectionString!));
+        Assert.ThrowsAny<ArgumentException>(() => new AdminKitOptions().UsePostgreSql(connectionString!));
     }
 
     [Theory]
@@ -93,7 +93,7 @@ public sealed class AdminKitOptionsValidatorTests
     [InlineData("  ")]
     public void TotpIssuer_is_required(string? issuer)
     {
-        var result = _validator.Validate(null, new AdminKitOptions { TotpIssuer = issuer }.UseNpgsql(Valid));
+        var result = _validator.Validate(null, new AdminKitOptions { TotpIssuer = issuer }.UsePostgreSql(Valid));
 
         Assert.True(result.Failed);
         Assert.Contains(nameof(AdminKitOptions.TotpIssuer), result.FailureMessage, StringComparison.Ordinal);
@@ -259,14 +259,14 @@ public sealed class AdminKitOptionsValidatorTests
         Assert.Contains("Audit.RetentionDays", result.FailureMessage, StringComparison.Ordinal);
     }
 
-    private static AdminKitOptions Auth() => new AdminKitOptions { TotpIssuer = "Example Admin" }.UseNpgsql(Valid);
+    private static AdminKitOptions Auth() => new AdminKitOptions { TotpIssuer = "Example Admin" }.UsePostgreSql(Valid);
 
     [Theory]
     [InlineData("")]
     [InlineData("   ")]
     public void An_empty_product_name_fails(string name)
     {
-        var result = _validator.Validate(null, new AdminKitOptions { TotpIssuer = "Example Admin", ProductName = name }.UseNpgsql(Valid));
+        var result = _validator.Validate(null, new AdminKitOptions { TotpIssuer = "Example Admin", ProductName = name }.UsePostgreSql(Valid));
 
         Assert.True(result.Failed);
         Assert.Contains(nameof(AdminKitOptions.ProductName), result.FailureMessage, StringComparison.Ordinal);
@@ -275,7 +275,7 @@ public sealed class AdminKitOptionsValidatorTests
     [Fact]
     public void A_product_name_over_100_characters_fails()
     {
-        var result = _validator.Validate(null, new AdminKitOptions { TotpIssuer = "Example Admin", ProductName = new string('a', 101) }.UseNpgsql(Valid));
+        var result = _validator.Validate(null, new AdminKitOptions { TotpIssuer = "Example Admin", ProductName = new string('a', 101) }.UsePostgreSql(Valid));
 
         Assert.True(result.Failed);
     }
@@ -286,7 +286,7 @@ public sealed class AdminKitOptionsValidatorTests
     [InlineData("data:image/svg+xml;base64,PHN2Zy8+")]
     public void A_logo_on_the_own_origin_or_a_data_image_passes(string url)
     {
-        var options = new AdminKitOptions { TotpIssuer = "Example Admin", ProductName = "Acme Admin", LogoUrl = url }.UseNpgsql(Valid);
+        var options = new AdminKitOptions { TotpIssuer = "Example Admin", ProductName = "Acme Admin", LogoUrl = url }.UsePostgreSql(Valid);
 
         Assert.True(_validator.Validate(null, options).Succeeded);
     }
@@ -302,7 +302,7 @@ public sealed class AdminKitOptionsValidatorTests
     [InlineData("/logo .svg")]
     public void A_logo_that_the_csp_blocks_fails(string url)
     {
-        var result = _validator.Validate(null, new AdminKitOptions { TotpIssuer = "Example Admin", LogoUrl = url }.UseNpgsql(Valid));
+        var result = _validator.Validate(null, new AdminKitOptions { TotpIssuer = "Example Admin", LogoUrl = url }.UsePostgreSql(Valid));
 
         Assert.True(result.Failed);
         Assert.Contains(nameof(AdminKitOptions.LogoUrl), result.FailureMessage, StringComparison.Ordinal);
@@ -313,7 +313,7 @@ public sealed class AdminKitOptionsValidatorTests
     [InlineData("#abcdef")]
     public void A_primary_color_in_hex_passes(string color)
     {
-        var options = new AdminKitOptions { TotpIssuer = "Example Admin", PrimaryColor = color }.UseNpgsql(Valid);
+        var options = new AdminKitOptions { TotpIssuer = "Example Admin", PrimaryColor = color }.UsePostgreSql(Valid);
 
         Assert.True(_validator.Validate(null, options).Succeeded);
     }
@@ -328,7 +328,7 @@ public sealed class AdminKitOptionsValidatorTests
     [InlineData("")]
     public void A_primary_color_that_is_not_hex_fails(string color)
     {
-        var result = _validator.Validate(null, new AdminKitOptions { TotpIssuer = "Example Admin", PrimaryColor = color }.UseNpgsql(Valid));
+        var result = _validator.Validate(null, new AdminKitOptions { TotpIssuer = "Example Admin", PrimaryColor = color }.UsePostgreSql(Valid));
 
         Assert.True(result.Failed);
         Assert.Contains(nameof(AdminKitOptions.PrimaryColor), result.FailureMessage, StringComparison.Ordinal);

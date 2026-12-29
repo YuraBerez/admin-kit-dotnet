@@ -186,7 +186,7 @@ public sealed class PerformanceTests(PerfDatabase database, ITestOutputHelper ou
         services.AddIdentityCore<PerfUser>().AddEntityFrameworkStores<PerfDbContext>();
         services.AddAdminKit(o =>
         {
-            o.UseNpgsql(database.ConnectionString);
+            o.UsePostgreSql(database.ConnectionString);
             o.TotpIssuer = "Example Admin";
         })
             .AddIdentityUsers<PerfUser>("customer", u => true, o =>

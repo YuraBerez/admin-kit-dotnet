@@ -46,7 +46,7 @@ internal sealed class AccountsHost : IDisposable
         var host = AdminKitHosts.Build(
             o =>
             {
-                o.UseNpgsql(database);
+                o.UsePostgreSql(database);
                 configure?.Invoke(o);
             },
             services =>

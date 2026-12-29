@@ -14,7 +14,7 @@ public static class AdminKitOptionsPostgreSqlExtensions
     /// <exception cref="ArgumentNullException"><paramref name="options"/> is null.</exception>
     /// <exception cref="ArgumentException"><paramref name="connectionString"/> is null, empty or white space.</exception>
     /// <exception cref="InvalidOperationException">Another database was selected already, or the AdminKit packages have different versions.</exception>
-    public static AdminKitOptions UseNpgsql(this AdminKitOptions options, string connectionString)
+    public static AdminKitOptions UsePostgreSql(this AdminKitOptions options, string connectionString)
     {
         ArgumentNullException.ThrowIfNull(options);
         return options.UseDatabase(PostgreSqlDialect.Instance, connectionString);

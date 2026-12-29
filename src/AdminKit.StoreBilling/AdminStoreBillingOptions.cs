@@ -5,7 +5,7 @@ using StoreBilling.Entitlements;
 namespace AdminKit;
 
 /// <summary>
-/// The options of the billing module (<see cref="AdminKitBuilderStoreBillingExtensions.AddStoreBilling"/>).
+/// The options of the billing module (<see cref="AdminKitBuilderStoreBillingExtensions.AddBilling"/>).
 /// Every method checks its arguments at the call.
 /// </summary>
 public sealed partial class AdminStoreBillingOptions

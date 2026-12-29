@@ -33,7 +33,7 @@ builder.Services.AddOptions<CheckoutOptions>().BindConfiguration("Checkout");
 
 builder.Services.AddAdminKit(o =>
 {
-    o.UseNpgsql(ConnectionString());
+    o.UsePostgreSql(ConnectionString());
     o.TotpIssuer = "AdminKit Sample";
 
     // Development only: the sample applies its AdminKit migrations at start. In production, run
@@ -109,7 +109,7 @@ builder.Services.AddAdminKit(o =>
     })
     // The billing module: the catalog page, the dead-letter page, and the "Subscriptions" tab on
     // the customer detail page (customers are StoreBilling subjects of type "user").
-    .AddStoreBilling(b => b.MapUserType("customer").UseDeadLetters<SampleDeadLetterStore>())
+    .AddBilling(b => b.MapUserType("customer").UseDeadLetters<SampleDeadLetterStore>())
     // Feature flags and remote config: the declared keys are in SampleFlags.cs; an admin with
     // flags.manage changes them on the page, and every process applies the change (docs/feature-flags.md).
     .AddFeatureFlags(builder.Configuration, f => SampleFlags.Declare(f))

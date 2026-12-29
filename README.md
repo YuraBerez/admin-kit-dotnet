@@ -28,7 +28,7 @@ PostgreSQL, SQL Server or SQLite database, behind its own authentication.
 | Package | For |
 |---|---|
 | `AdminKit` | The host: `AddAdminKit`, `MapAdminKit`, the admin UI. No database driver: add one provider package |
-| `AdminKit.PostgreSql` | The database: PostgreSQL 16 or later (`o.UseNpgsql(...)`) |
+| `AdminKit.PostgreSql` | The database: PostgreSQL 16 or later (`o.UsePostgreSql(...)`) |
 | `AdminKit.SqlServer` | The database: SQL Server 2019 or later, Azure SQL Database (`o.UseSqlServer(...)`) |
 | `AdminKit.Sqlite` | The database: SQLite, for small or local hosts (`o.UseSqlite(...)`) |
 | `AdminKit.Abstractions` | Host libraries and modules: contracts only, no package dependencies |
@@ -54,7 +54,7 @@ Add `AdminKit` and one provider package, and select the database in the options.
 packages have the same version as `AdminKit`.
 
 ```csharp
-builder.Services.AddAdminKit(o => o.UseNpgsql(connectionString));      // AdminKit.PostgreSql
+builder.Services.AddAdminKit(o => o.UsePostgreSql(connectionString));      // AdminKit.PostgreSql
 builder.Services.AddAdminKit(o => o.UseSqlServer(connectionString));   // AdminKit.SqlServer
 builder.Services.AddAdminKit(o => o.UseSqlite("Data Source=app.db"));  // AdminKit.Sqlite
 ```
@@ -88,7 +88,8 @@ The package move is a breaking change:
 
 1. Add the package `AdminKit.PostgreSql` with the same version as `AdminKit`.
 2. Build. `o.UseNpgsql(connectionString)` compiles without a change: it is now an extension method
-   of the new package, in the namespace of `AddAdminKit`.
+   of the new package, in the namespace of `AddAdminKit`. (2.0 renames it to `UsePostgreSql`; see
+   [Upgrade to 2.0](docs/upgrade-2.0.md).)
 3. Run the migrations before or at the deploy (`admin-kit migrate`, or the migrate step of your host).
    0.5.0 adds the table `feature_flag_overrides` to every provider. The switch to the provider
    package changes no migration ID, history table or schema, but this new table must be created.

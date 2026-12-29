@@ -167,7 +167,7 @@ public sealed class ModuleActionTests(PostgresFixture postgres) : IClassFixture<
     public async Task Every_catalog_action_is_denied_without_its_permission_and_runs_with_it()
     {
         var db = await AuditDatabase.CreateAsync(postgres);
-        using var host = AdminKitHosts.Build(o => o.UseNpgsql(db.Runtime), modules: m => m.AddModule<TestAdminModule>());
+        using var host = AdminKitHosts.Build(o => o.UsePostgreSql(db.Runtime), modules: m => m.AddModule<TestAdminModule>());
         var catalog = host.Services.GetRequiredService<AdminModuleCatalog>();
         Assert.NotEmpty(catalog.Actions);
         foreach (var action in catalog.Actions)
@@ -195,7 +195,7 @@ public sealed class ModuleActionTests(PostgresFixture postgres) : IClassFixture<
     private async Task<(AuditDatabase Db, IHost Host, Guid AdminId, Guid RoleId)> SetUpAsync(params AdminActionDefinition<AdminUserRef>[] actions)
     {
         var db = await AuditDatabase.CreateAsync(postgres);
-        var host = AdminKitHosts.Build(o => o.UseNpgsql(db.Runtime), modules: m => m.AddModule(new Module("acts", b =>
+        var host = AdminKitHosts.Build(o => o.UsePostgreSql(db.Runtime), modules: m => m.AddModule(new Module("acts", b =>
         {
             b.AddPermission(Read, "Read", AdminBuiltInRoles.None);
             foreach (var action in actions)

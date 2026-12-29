@@ -11,7 +11,7 @@ publishes the program; the host serves the published version to its clients. Dec
 ## Add the module
 
 ```csharp
-builder.Services.AddAdminKit(o => o.UseNpgsql(connectionString))
+builder.Services.AddAdminKit(o => o.UsePostgreSql(connectionString))
     .AddChallenges(o => o.Locales.Add("uk"));
 ```
 

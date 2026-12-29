@@ -21,7 +21,7 @@ public sealed class AuditWriteAroundTests(PostgresFixture postgres) : IClassFixt
     public async Task Success_commits_the_attempt_before_the_call_and_a_paired_succeeded_entry_after_it()
     {
         var db = await AuditDatabase.CreateAsync(postgres);
-        using var host = AdminKitHosts.Build(o => o.UseNpgsql(db.Runtime));
+        using var host = AdminKitHosts.Build(o => o.UsePostgreSql(db.Runtime));
         object? seenDuringCall = null;
 
         var result = await LogOf(host).WriteAroundAsync(
@@ -48,7 +48,7 @@ public sealed class AuditWriteAroundTests(PostgresFixture postgres) : IClassFixt
     public async Task A_call_that_throws_gives_a_failed_entry_with_the_exception_type_and_the_exception_reaches_the_caller()
     {
         var db = await AuditDatabase.CreateAsync(postgres);
-        using var host = AdminKitHosts.Build(o => o.UseNpgsql(db.Runtime));
+        using var host = AdminKitHosts.Build(o => o.UsePostgreSql(db.Runtime));
 
         var ex = await Assert.ThrowsAsync<TimeoutException>(() => LogOf(host).WriteAroundAsync<int>(
             new AdminAuditEntry("orders.refund", "order", "42", Reason: "customer request"),
@@ -64,7 +64,7 @@ public sealed class AuditWriteAroundTests(PostgresFixture postgres) : IClassFixt
     public async Task A_canceled_call_keeps_the_attempted_entry_and_writes_a_failed_result()
     {
         var db = await AuditDatabase.CreateAsync(postgres);
-        using var host = AdminKitHosts.Build(o => o.UseNpgsql(db.Runtime));
+        using var host = AdminKitHosts.Build(o => o.UsePostgreSql(db.Runtime));
         using var cancel = new CancellationTokenSource();
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => LogOf(host).WriteAroundAsync(
@@ -85,7 +85,7 @@ public sealed class AuditWriteAroundTests(PostgresFixture postgres) : IClassFixt
     public async Task A_returned_failure_is_recorded_as_failed_with_its_message_and_its_after_snapshot()
     {
         var db = await AuditDatabase.CreateAsync(postgres);
-        using var host = AdminKitHosts.Build(o => o.UseNpgsql(db.Runtime));
+        using var host = AdminKitHosts.Build(o => o.UsePostgreSql(db.Runtime));
 
         var result = await LogOf(host).WriteAroundAsync(
             new AdminAuditEntry("orders.refund", "order", "42", new { Status = "paid" }),
@@ -102,7 +102,7 @@ public sealed class AuditWriteAroundTests(PostgresFixture postgres) : IClassFixt
     public async Task The_after_snapshot_is_taken_after_the_call()
     {
         var db = await AuditDatabase.CreateAsync(postgres);
-        using var host = AdminKitHosts.Build(o => o.UseNpgsql(db.Runtime));
+        using var host = AdminKitHosts.Build(o => o.UsePostgreSql(db.Runtime));
         var order = new Order { Status = "paid" };
 
         await LogOf(host).WriteAroundAsync(
@@ -125,7 +125,7 @@ public sealed class AuditWriteAroundTests(PostgresFixture postgres) : IClassFixt
     public async Task A_mapper_that_throws_after_a_successful_call_writes_no_result_and_returns_the_result()
     {
         var db = await AuditDatabase.CreateAsync(postgres);
-        using var host = AdminKitHosts.Build(o => o.UseNpgsql(db.Runtime));
+        using var host = AdminKitHosts.Build(o => o.UsePostgreSql(db.Runtime));
         var calls = 0;
 
         var result = await LogOf(host).WriteAroundAsync(
@@ -142,7 +142,7 @@ public sealed class AuditWriteAroundTests(PostgresFixture postgres) : IClassFixt
     public async Task A_mapper_that_returns_null_after_a_successful_call_writes_no_result_and_returns_the_result()
     {
         var db = await AuditDatabase.CreateAsync(postgres);
-        using var host = AdminKitHosts.Build(o => o.UseNpgsql(db.Runtime));
+        using var host = AdminKitHosts.Build(o => o.UsePostgreSql(db.Runtime));
 
         var result = await LogOf(host).WriteAroundAsync(new AdminAuditEntry("orders.refund", "order", "42"), _ => Task.FromResult("done"), _ => null!);
 
@@ -155,7 +155,7 @@ public sealed class AuditWriteAroundTests(PostgresFixture postgres) : IClassFixt
     public async Task A_result_entry_that_cannot_be_written_leaves_the_attempt_and_returns_the_result()
     {
         var db = await AuditDatabase.CreateAsync(postgres);
-        using var host = AdminKitHosts.Build(o => o.UseNpgsql(db.Runtime));
+        using var host = AdminKitHosts.Build(o => o.UsePostgreSql(db.Runtime));
 
         var result = await LogOf(host).WriteAroundAsync(new AdminAuditEntry("orders.refund", "order", "42"), async _ =>
         {
@@ -172,7 +172,7 @@ public sealed class AuditWriteAroundTests(PostgresFixture postgres) : IClassFixt
     {
         var db = await AuditDatabase.CreateAsync(postgres);
         await Sql.ExecAsync(db.Owner, $"REVOKE INSERT ON admin.audit_entries FROM \"{db.RuntimeRole}\"");
-        using var host = AdminKitHosts.Build(o => o.UseNpgsql(db.Runtime));
+        using var host = AdminKitHosts.Build(o => o.UsePostgreSql(db.Runtime));
         var called = false;
 
         await Assert.ThrowsAnyAsync<Exception>(() => LogOf(host).WriteAroundAsync(new AdminAuditEntry("orders.refund", "order", "42"), _ =>
@@ -188,7 +188,7 @@ public sealed class AuditWriteAroundTests(PostgresFixture postgres) : IClassFixt
     public async Task Inside_a_unit_or_with_an_entry_that_is_not_valid_it_throws_and_the_call_does_not_run()
     {
         var db = await AuditDatabase.CreateAsync(postgres);
-        using var host = AdminKitHosts.Build(o => o.UseNpgsql(db.Runtime));
+        using var host = AdminKitHosts.Build(o => o.UsePostgreSql(db.Runtime));
         var log = LogOf(host);
         var called = false;
         Func<CancellationToken, Task<int>> call = _ =>
@@ -209,7 +209,7 @@ public sealed class AuditWriteAroundTests(PostgresFixture postgres) : IClassFixt
     public async Task The_outcome_of_the_entry_is_ignored()
     {
         var db = await AuditDatabase.CreateAsync(postgres);
-        using var host = AdminKitHosts.Build(o => o.UseNpgsql(db.Runtime));
+        using var host = AdminKitHosts.Build(o => o.UsePostgreSql(db.Runtime));
 
         await LogOf(host).WriteAroundAsync(new AdminAuditEntry("orders.refund", "order", "42") { Outcome = AdminAuditOutcome.Failed }, _ => Task.FromResult(1), CancellationToken.None);
 

@@ -24,7 +24,7 @@ role by hand must grant the new table too; `admin-kit migrate --grant-to` does i
 ## Add the module
 
 ```csharp
-builder.Services.AddAdminKit(o => o.UseNpgsql(connectionString))
+builder.Services.AddAdminKit(o => o.UsePostgreSql(connectionString))
     .AddFeatureFlags(builder.Configuration, f => f
         .AddFlag("Checkout:NewFlow", d => { d.Description = "New checkout pages"; d.Group = "Checkout"; })
         .AddFlag("Search:Suggestions", d => d.Default = true)
@@ -56,7 +56,7 @@ static class Flags
         .AddString("Banner:Text", d => d.Public = true);
 }
 
-builder.Services.AddAdminKit(o => o.UseNpgsql(connectionString))
+builder.Services.AddAdminKit(o => o.UsePostgreSql(connectionString))
     .AddFeatureFlags(builder.Configuration, Flags.Declare);
 ```
 
@@ -205,7 +205,7 @@ the Public switch) by their full keys:
 
 ```csharp
 builder.Services.AddOptions<CheckoutOptions>().BindConfiguration("Checkout");
-builder.Services.AddAdminKit(o => o.UseNpgsql(connectionString))
+builder.Services.AddAdminKit(o => o.UsePostgreSql(connectionString))
     .AddFeatureFlags(builder.Configuration, f => f
         .AddFlag("Checkout:NewFlow")
         .AddInteger("Checkout:MaxItems", d => { d.Min = 1; d.Max = 100; })
@@ -231,7 +231,7 @@ A worker or a second web host that has no admin reads the same values with
 // Worker Program.cs: no admin pages, no sign-in, no writes.
 builder.Services.AddAdminKitFeatureFlagReader(
     builder.Configuration,
-    o => o.UseNpgsql(connectionString),
+    o => o.UsePostgreSql(connectionString),
     Flags.Declare);
 ```
 

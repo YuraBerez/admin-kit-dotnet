@@ -20,7 +20,7 @@
 
   <ItemGroup>
     <Using Include="Xunit" />
-    <!-- UseNpgsql, UseSqlServer and UseSqlite are in the namespace of AddAdminKit (ADR-0012). -->
+    <!-- UsePostgreSql, UseSqlServer and UseSqlite are in the namespace of AddAdminKit (ADR-0012). -->
     <Using Include="Microsoft.Extensions.DependencyInjection" />
   </ItemGroup>
 

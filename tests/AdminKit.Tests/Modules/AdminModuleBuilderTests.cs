@@ -181,7 +181,7 @@ public sealed class AdminModuleBuilderTests
     {
         var services = new ServiceCollection();
         services.AddSingleton(typeof(Microsoft.Extensions.Logging.ILogger<>), typeof(NullLogger<>));
-        return services.AddAdminKit(o => o.UseNpgsql("Host=localhost"));
+        return services.AddAdminKit(o => o.UsePostgreSql("Host=localhost"));
     }
 
     private sealed class ShopService;

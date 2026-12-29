@@ -13,7 +13,7 @@ builder.Services.AddIdentityCore<AppUser>()
     .AddEntityFrameworkStores<AppDbContext>()
     .AddDefaultTokenProviders();
 
-builder.Services.AddAdminKit(o => o.UseNpgsql(connectionString)) // or UseSqlServer, UseSqlite
+builder.Services.AddAdminKit(o => o.UsePostgreSql(connectionString)) // or UseSqlServer, UseSqlite
     .AddIdentityUsers<AppUser>("customer", filter: u => u.Kind == "customer", configure: o =>
     {
         o.Type.DisplayName = "Customers";

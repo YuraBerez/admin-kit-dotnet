@@ -19,7 +19,7 @@ public sealed class AuditRightsTests(PostgresFixture postgres) : IClassFixture<P
         await postgres.GrantMembershipAsync(owner, member, inherit);
         var db = await postgres.CreateDatabaseAsync(owner);
 
-        var result = await AdminKitHosts.RunAsync(o => o.UseNpgsql(postgres.As(db, owner)), "admin-kit", "migrate", "--grant-to", member);
+        var result = await AdminKitHosts.RunAsync(o => o.UsePostgreSql(postgres.As(db, owner)), "admin-kit", "migrate", "--grant-to", member);
 
         Assert.Equal(2, result.ExitCode);
         Assert.Contains("member of the owner role", result.Error, StringComparison.Ordinal);
@@ -33,10 +33,10 @@ public sealed class AuditRightsTests(PostgresFixture postgres) : IClassFixture<P
         var member = await postgres.CreateRoleAsync("member");
         await postgres.GrantMembershipAsync(owner, member);
         var db = await postgres.CreateDatabaseAsync(owner);
-        Assert.Equal(0, (await AdminKitHosts.RunAsync(o => o.UseNpgsql(postgres.As(db, owner)), "admin-kit", "migrate")).ExitCode);
+        Assert.Equal(0, (await AdminKitHosts.RunAsync(o => o.UsePostgreSql(postgres.As(db, owner)), "admin-kit", "migrate")).ExitCode);
 
         // The superuser migrates now; the member is a member of the schema owner, not of the superuser.
-        var result = await AdminKitHosts.RunAsync(o => o.UseNpgsql(db), "admin-kit", "migrate", "--grant-to", member);
+        var result = await AdminKitHosts.RunAsync(o => o.UsePostgreSql(db), "admin-kit", "migrate", "--grant-to", member);
 
         Assert.Equal(2, result.ExitCode);
         Assert.Contains("member of the owner role", result.Error, StringComparison.Ordinal);
@@ -49,7 +49,7 @@ public sealed class AuditRightsTests(PostgresFixture postgres) : IClassFixture<P
         var super = await postgres.CreateRoleAsync("super", superuser: true);
         var db = await postgres.CreateDatabaseAsync(owner);
 
-        var result = await AdminKitHosts.RunAsync(o => o.UseNpgsql(postgres.As(db, owner)), "admin-kit", "migrate", "--grant-to", super);
+        var result = await AdminKitHosts.RunAsync(o => o.UsePostgreSql(postgres.As(db, owner)), "admin-kit", "migrate", "--grant-to", super);
 
         Assert.Equal(2, result.ExitCode);
         Assert.Contains("superuser", result.Error, StringComparison.Ordinal);
@@ -65,7 +65,7 @@ public sealed class AuditRightsTests(PostgresFixture postgres) : IClassFixture<P
         var creator = await postgres.CreateRoleAsync("creator", createRole: true);
         var db = await postgres.CreateDatabaseAsync(owner);
 
-        var result = await AdminKitHosts.RunAsync(o => o.UseNpgsql(postgres.As(db, owner)), "admin-kit", "migrate", "--grant-to", creator);
+        var result = await AdminKitHosts.RunAsync(o => o.UsePostgreSql(postgres.As(db, owner)), "admin-kit", "migrate", "--grant-to", creator);
 
         Assert.Equal(2, result.ExitCode);
         Assert.Contains("CREATEROLE", result.Error, StringComparison.Ordinal);
@@ -122,7 +122,7 @@ public sealed class AuditRightsTests(PostgresFixture postgres) : IClassFixture<P
         var owner = await postgres.CreateRoleAsync("owner");
         var runtime = await postgres.CreateRoleAsync("runtime");
         var db = await postgres.CreateDatabaseAsync(owner);
-        Assert.Equal(0, (await AdminKitHosts.RunAsync(o => o.UseNpgsql(postgres.As(db, owner)), "admin-kit", "migrate")).ExitCode);
+        Assert.Equal(0, (await AdminKitHosts.RunAsync(o => o.UsePostgreSql(postgres.As(db, owner)), "admin-kit", "migrate")).ExitCode);
 
         var ex = Assert.Throws<InvalidOperationException>(() => StartRuntimeHost(postgres.As(db, runtime), out _));
 

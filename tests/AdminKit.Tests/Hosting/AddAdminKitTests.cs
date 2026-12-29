@@ -10,9 +10,9 @@ public sealed class AddAdminKitTests
     [Fact]
     public void Second_call_throws()
     {
-        var services = new ServiceCollection().AddAdminKit(o => o.UseNpgsql("Host=localhost")).Services;
+        var services = new ServiceCollection().AddAdminKit(o => o.UsePostgreSql("Host=localhost")).Services;
 
-        var ex = Assert.Throws<InvalidOperationException>(() => services.AddAdminKit(o => o.UseNpgsql("Host=localhost")));
+        var ex = Assert.Throws<InvalidOperationException>(() => services.AddAdminKit(o => o.UsePostgreSql("Host=localhost")));
         Assert.Contains("more than once", ex.Message, StringComparison.Ordinal);
     }
 
@@ -24,7 +24,7 @@ public sealed class AddAdminKitTests
             .AddSingleton<Microsoft.Extensions.Logging.ILoggerFactory>(NullLoggerFactory.Instance)
             .AddAdminKit(o =>
             {
-                o.UseNpgsql("Host=localhost");
+                o.UsePostgreSql("Host=localhost");
                 o.TotpIssuer = "Example Admin";
             })
             .Services

@@ -106,7 +106,7 @@ public sealed class AdminCodeRoleTests
         services.AddLogging();
         services.AddAdminKit(o =>
         {
-            o.UseNpgsql("Host=localhost;Database=unused");
+            o.UsePostgreSql("Host=localhost;Database=unused");
             o.TotpIssuer = "Example Admin";
             o.AddRole("Support", "orders.refund");
         });
@@ -157,7 +157,7 @@ public sealed class AdminCodeRoleTests
         var source = new AdminKitDataSource(() => dataSource);
         var unitOfWork = new AdminUnitOfWork(source, NullLogger<AdminUnitOfWork>.Instance);
         var logger = new ListLogger<AdminCodeRoleSync>();
-        var options = Options.Create(new AdminKitOptions().AddRole("Support", EvaluatorKit.Read).UseNpgsql("Host=localhost"));
+        var options = Options.Create(new AdminKitOptions().AddRole("Support", EvaluatorKit.Read).UsePostgreSql("Host=localhost"));
         using var sync = new AdminCodeRoleSync(
             options,
             unitOfWork,

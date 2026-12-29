@@ -45,7 +45,7 @@ internal sealed class RoleHost : IDisposable
     public static async Task<RoleHost> CreateAsync(PostgresFixture postgres, bool open = false, Action<AdminKitOptions>? configure = null, bool recordAudit = true)
     {
         var db = await postgres.CreateDatabaseAsync();
-        Assert.Equal(0, (await AdminKitHosts.RunAsync(o => o.UseNpgsql(db), "admin-kit", "migrate")).ExitCode);
+        Assert.Equal(0, (await AdminKitHosts.RunAsync(o => o.UsePostgreSql(db), "admin-kit", "migrate")).ExitCode);
         return On(db, open, configure, recordAudit: recordAudit);
     }
 
@@ -54,7 +54,7 @@ internal sealed class RoleHost : IDisposable
         new(db, AdminKitHosts.Build(
             o =>
             {
-                o.UseNpgsql(db);
+                o.UsePostgreSql(db);
                 configure?.Invoke(o);
             },
             services =>

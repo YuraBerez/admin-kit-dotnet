@@ -379,14 +379,14 @@ public sealed class CodeRoleSyncTests(PostgresFixture postgres) : IClassFixture<
     private async Task<string> MigratedAsync()
     {
         var db = await postgres.CreateDatabaseAsync();
-        Assert.Equal(0, (await AdminKitHosts.RunAsync(o => o.UseNpgsql(db), "admin-kit", "migrate")).ExitCode);
+        Assert.Equal(0, (await AdminKitHosts.RunAsync(o => o.UsePostgreSql(db), "admin-kit", "migrate")).ExitCode);
         return db;
     }
 
     private static IHost Host(string db, Action<AdminKitOptions>? configure = null, LogSink? log = null, TimeProvider? time = null) => AdminKitHosts.Build(
         o =>
         {
-            o.UseNpgsql(db);
+            o.UsePostgreSql(db);
             configure?.Invoke(o);
         },
         services =>

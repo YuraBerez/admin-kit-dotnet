@@ -87,7 +87,7 @@ internal sealed class UserTestKit : IAsyncDisposable
         services.AddSingleton(Data);
         var builder = services.AddAdminKit(o =>
         {
-            o.UseNpgsql("Host=localhost");
+            o.UsePostgreSql("Host=localhost");
             o.TotpIssuer = "Example Admin";
         });
         if (configure is not null)

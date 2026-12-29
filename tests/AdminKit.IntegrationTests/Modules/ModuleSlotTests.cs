@@ -65,7 +65,7 @@ public sealed class ModuleSlotTests(PostgresFixture postgres) : IClassFixture<Po
     public async Task The_host_options_disable_reorder_and_resize_keyed_widgets_on_the_dashboard()
     {
         var db = await postgres.CreateDatabaseAsync();
-        Assert.Equal(0, (await AdminKitHosts.RunAsync(o => o.UseNpgsql(db), "admin-kit", "migrate")).ExitCode);
+        Assert.Equal(0, (await AdminKitHosts.RunAsync(o => o.UsePostgreSql(db), "admin-kit", "migrate")).ExitCode);
         await using var host = PipelineHost.Create("plain", connectionString: db, services: s =>
         {
             s.AddAdminModule(new Module("slots", b => b
@@ -91,7 +91,7 @@ public sealed class ModuleSlotTests(PostgresFixture postgres) : IClassFixture<Po
     public async Task The_dashboard_renders_the_allowed_widgets_in_order_and_isolates_a_failing_widget()
     {
         var db = await postgres.CreateDatabaseAsync();
-        Assert.Equal(0, (await AdminKitHosts.RunAsync(o => o.UseNpgsql(db), "admin-kit", "migrate")).ExitCode);
+        Assert.Equal(0, (await AdminKitHosts.RunAsync(o => o.UsePostgreSql(db), "admin-kit", "migrate")).ExitCode);
         await using var host = PipelineHost.Create("plain", connectionString: db, testModule: true, services: s => s.AddAdminModule(new Module("slots", b => b
             .AddPermission(Slots, "Read slots", AdminBuiltInRoles.None)
             .AddDashboardWidget<LastWidget>("Last", Slots, order: 5)

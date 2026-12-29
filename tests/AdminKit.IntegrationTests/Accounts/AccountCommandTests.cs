@@ -266,7 +266,7 @@ public sealed class AccountCommandTests(PostgresFixture postgres) : IClassFixtur
     {
         var hook = new RecordingAuditHook();
         var db = await postgres.CreateDatabaseAsync();
-        using var host = AdminKitHosts.Build(o => o.UseNpgsql(db), s => s.AddSingleton<IAdminAuthAuditHook>(hook));
+        using var host = AdminKitHosts.Build(o => o.UsePostgreSql(db), s => s.AddSingleton<IAdminAuthAuditHook>(hook));
         Assert.Equal(0, (await AdminKitHosts.RunAsync(host, TestInput.None, "admin-kit", "migrate")).ExitCode);
 
         Assert.Equal(0, (await AdminKitHosts.RunAsync(host, TestInput.None, "admin-kit", "setup-token")).ExitCode);
@@ -289,7 +289,7 @@ public sealed class AccountCommandTests(PostgresFixture postgres) : IClassFixtur
     public async Task Host_executable_reads_the_password_from_redirected_standard_input()
     {
         var db = await postgres.CreateDatabaseAsync();
-        Assert.Equal(0, (await AdminKitHosts.RunAsync(o => o.UseNpgsql(db), "admin-kit", "migrate")).ExitCode);
+        Assert.Equal(0, (await AdminKitHosts.RunAsync(o => o.UsePostgreSql(db), "admin-kit", "migrate")).ExitCode);
 
         var (code, output, error) = await RunTestHostAsync(db, AccountsHost.Password + "\n", "admin-kit", "create-superadmin", "--email", Email);
 

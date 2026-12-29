@@ -18,7 +18,7 @@ public sealed class AuditWriteTests(PostgresFixture postgres) : IClassFixture<Po
     public async Task Entry_commits_with_its_change_and_stores_the_redacted_values()
     {
         var db = await AuditDatabase.CreateAsync(postgres);
-        using var host = AdminKitHosts.Build(o => o.UseNpgsql(db.Runtime));
+        using var host = AdminKitHosts.Build(o => o.UsePostgreSql(db.Runtime));
 
         await InUnitAsync(host, async (log, ct) =>
         {
@@ -43,7 +43,7 @@ public sealed class AuditWriteTests(PostgresFixture postgres) : IClassFixture<Po
     public async Task Work_that_throws_after_the_write_leaves_no_entry_and_no_change()
     {
         var db = await AuditDatabase.CreateAsync(postgres);
-        using var host = AdminKitHosts.Build(o => o.UseNpgsql(db.Runtime));
+        using var host = AdminKitHosts.Build(o => o.UsePostgreSql(db.Runtime));
 
         await Assert.ThrowsAsync<TimeoutException>(() => InUnitAsync(host, async (log, ct) =>
         {
@@ -61,7 +61,7 @@ public sealed class AuditWriteTests(PostgresFixture postgres) : IClassFixture<Po
     {
         var db = await AuditDatabase.CreateAsync(postgres);
         await Sql.ExecAsync(db.Owner, $"REVOKE INSERT ON admin.audit_entries FROM \"{db.RuntimeRole}\"");
-        using var host = AdminKitHosts.Build(o => o.UseNpgsql(db.Runtime));
+        using var host = AdminKitHosts.Build(o => o.UsePostgreSql(db.Runtime));
 
         var ex = await Assert.ThrowsAsync<DbUpdateException>(() => InUnitAsync(host, async (log, ct) =>
         {
@@ -77,7 +77,7 @@ public sealed class AuditWriteTests(PostgresFixture postgres) : IClassFixture<Po
     public async Task Entry_that_is_not_valid_rolls_back_the_change()
     {
         var db = await AuditDatabase.CreateAsync(postgres);
-        using var host = AdminKitHosts.Build(o => o.UseNpgsql(db.Runtime));
+        using var host = AdminKitHosts.Build(o => o.UsePostgreSql(db.Runtime));
 
         await Assert.ThrowsAsync<ArgumentException>(() => InUnitAsync(host, async (log, ct) =>
         {
@@ -92,7 +92,7 @@ public sealed class AuditWriteTests(PostgresFixture postgres) : IClassFixture<Po
     public async Task Write_without_a_unit_throws_and_writes_nothing()
     {
         var db = await AuditDatabase.CreateAsync(postgres);
-        using var host = AdminKitHosts.Build(o => o.UseNpgsql(db.Runtime));
+        using var host = AdminKitHosts.Build(o => o.UsePostgreSql(db.Runtime));
         using var scope = host.Services.CreateScope();
         var log = scope.ServiceProvider.GetRequiredService<IAdminAuditLog>();
 
@@ -107,7 +107,7 @@ public sealed class AuditWriteTests(PostgresFixture postgres) : IClassFixture<Po
     public async Task Insert_sends_no_id_and_reads_the_database_id_and_time_back()
     {
         var db = await AuditDatabase.CreateAsync(postgres);
-        using var host = AdminKitHosts.Build(o => o.UseNpgsql(db.Runtime));
+        using var host = AdminKitHosts.Build(o => o.UsePostgreSql(db.Runtime));
         var unit = host.Services.GetRequiredService<IAdminUnitOfWork>();
         var factory = host.Services.GetRequiredService<AdminDbContextFactory>();
         var row = new AdminAuditEntryRow
@@ -138,7 +138,7 @@ public sealed class AuditWriteTests(PostgresFixture postgres) : IClassFixture<Po
     public async Task Down_removes_the_triggers_the_function_and_the_table()
     {
         var db = await postgres.CreateDatabaseAsync();
-        Assert.Equal(0, (await AdminKitHosts.RunAsync(o => o.UseNpgsql(db), "admin-kit", "migrate")).ExitCode);
+        Assert.Equal(0, (await AdminKitHosts.RunAsync(o => o.UsePostgreSql(db), "admin-kit", "migrate")).ExitCode);
         await using var context = new AdminKitDbContext(AdminKitDbContextOptions.Create(PostgreSqlDialect.Instance, db, null));
         var migrations = context.Database.GetMigrations().ToList();
         var before = migrations[migrations.FindIndex(m => m.EndsWith("_Audit", StringComparison.Ordinal)) - 1];

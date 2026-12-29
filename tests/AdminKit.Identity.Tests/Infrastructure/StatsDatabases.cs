@@ -60,7 +60,7 @@ public sealed class PostgresStatsDatabase(PostgresFixture postgres) : IStatsData
 
     public void UseHost(DbContextOptionsBuilder builder, string connectionString) => builder.UseNpgsql(connectionString);
 
-    public void UseAdminKit(AdminKitOptions options, string connectionString) => options.UseNpgsql(connectionString);
+    public void UseAdminKit(AdminKitOptions options, string connectionString) => options.UsePostgreSql(connectionString);
 
     public void Release() => NpgsqlConnection.ClearAllPools();
 }

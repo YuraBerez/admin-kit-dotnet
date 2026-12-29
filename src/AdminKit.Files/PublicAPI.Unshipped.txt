@@ -1,1 +1,2 @@
 #nullable enable
+*REMOVED*static AdminKit.AdminKitBuilderFilesExtensions.AddAdminFiles(this AdminKit.AdminKitBuilder! builder, System.Action<AdminKit.AdminFilesOptions!>! configure) -> AdminKit.AdminFilesBuilder!

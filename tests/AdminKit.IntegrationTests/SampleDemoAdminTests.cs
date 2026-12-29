@@ -29,7 +29,7 @@ public sealed class SampleDemoAdminTests(PostgresFixture postgres) : IClassFixtu
     public async Task Outside_Development_the_demo_admin_is_not_created_even_when_the_setting_is_true()
     {
         var db = await postgres.CreateDatabaseAsync();
-        var migrate = await AdminKitHosts.RunAsync(o => o.UseNpgsql(db), "admin-kit", "migrate");
+        var migrate = await AdminKitHosts.RunAsync(o => o.UsePostgreSql(db), "admin-kit", "migrate");
         Assert.Equal(0, migrate.ExitCode);
 
         await using (var production = new DemoHostFactory("Production", DemoSettings(db)))

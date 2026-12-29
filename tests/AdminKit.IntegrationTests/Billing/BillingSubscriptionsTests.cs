@@ -116,7 +116,7 @@ public sealed class BillingSubscriptionsTests(PostgresFixture postgres) : IClass
     [Fact]
     public void A_mapped_user_type_that_is_not_registered_stops_the_start()
     {
-        using var host = AdminKitHosts.Build(o => o.UseNpgsql("Host=localhost;Database=unused"), modules: b => b.AddStoreBilling(s => s.MapUserType("customer")));
+        using var host = AdminKitHosts.Build(o => o.UsePostgreSql("Host=localhost;Database=unused"), modules: b => b.AddBilling(s => s.MapUserType("customer")));
 
         var errors = host.Services.GetRequiredService<AdminUserTypeCatalog>().Errors;
 
@@ -155,7 +155,7 @@ public sealed class BillingSubscriptionsTests(PostgresFixture postgres) : IClass
     private async Task<string> MigratedDatabaseAsync()
     {
         var db = await postgres.CreateDatabaseAsync();
-        Assert.Equal(0, (await AdminKitHosts.RunAsync(o => o.UseNpgsql(db), "admin-kit", "migrate")).ExitCode);
+        Assert.Equal(0, (await AdminKitHosts.RunAsync(o => o.UsePostgreSql(db), "admin-kit", "migrate")).ExitCode);
         return db;
     }
 }

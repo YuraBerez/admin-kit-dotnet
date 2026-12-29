@@ -26,7 +26,7 @@ public sealed class MapValidationTests
         builder.WebHost.UseTestServer();
         builder.Services.AddAdminKit(o =>
         {
-            o.UseNpgsql("Host=localhost;Database=unused");
+            o.UsePostgreSql("Host=localhost;Database=unused");
             o.TotpIssuer = "AdminKit Test";
             o.AllowUnpersistedDataProtectionKeys = true;
         });

@@ -12,7 +12,7 @@ public sealed class MigrationTests(PostgresFixture postgres) : IClassFixture<Pos
     {
         var db = await postgres.CreateDatabaseAsync();
 
-        var result = await AdminKitHosts.RunAsync(o => o.UseNpgsql(db), "admin-kit", "migrate");
+        var result = await AdminKitHosts.RunAsync(o => o.UsePostgreSql(db), "admin-kit", "migrate");
 
         Assert.Equal(0, result.ExitCode);
         Assert.True(await Sql.TableExistsAsync(db, "admin.__migrations_history"));
@@ -32,7 +32,7 @@ public sealed class MigrationTests(PostgresFixture postgres) : IClassFixture<Pos
     public async Task Parallel_first_migrations_on_an_empty_database_all_succeed()
     {
         var reference = await postgres.CreateDatabaseAsync();
-        await AdminKitHosts.RunAsync(o => o.UseNpgsql(reference), "admin-kit", "migrate");
+        await AdminKitHosts.RunAsync(o => o.UsePostgreSql(reference), "admin-kit", "migrate");
         var migrationCount = await Sql.ScalarAsync(reference, "SELECT count(*) FROM admin.__migrations_history");
 
         const int Rounds = 10;
@@ -44,7 +44,7 @@ public sealed class MigrationTests(PostgresFixture postgres) : IClassFixture<Pos
 
             var results = await Task.WhenAll(Enumerable.Range(0, Runs).Select(_ => Task.Run(async () =>
             {
-                using var host = AdminKitHosts.Build(o => o.UseNpgsql(db));
+                using var host = AdminKitHosts.Build(o => o.UsePostgreSql(db));
                 using var output = new StringWriter();
                 using var error = new StringWriter();
                 barrier.SignalAndWait();
@@ -63,9 +63,9 @@ public sealed class MigrationTests(PostgresFixture postgres) : IClassFixture<Pos
     public async Task Second_run_changes_nothing()
     {
         var db = await postgres.CreateDatabaseAsync();
-        await AdminKitHosts.RunAsync(o => o.UseNpgsql(db), "admin-kit", "migrate");
+        await AdminKitHosts.RunAsync(o => o.UsePostgreSql(db), "admin-kit", "migrate");
 
-        var result = await AdminKitHosts.RunAsync(o => o.UseNpgsql(db), "admin-kit", "migrate");
+        var result = await AdminKitHosts.RunAsync(o => o.UsePostgreSql(db), "admin-kit", "migrate");
 
         Assert.Equal(0, result.ExitCode);
         Assert.Equal(Sql.MigrationCount, await Sql.ScalarAsync(db, "SELECT count(*) FROM admin.__migrations_history"));
@@ -75,7 +75,7 @@ public sealed class MigrationTests(PostgresFixture postgres) : IClassFixture<Pos
     public async Task Host_context_with_the_default_history_table_migrates_in_the_same_database()
     {
         var db = await postgres.CreateDatabaseAsync();
-        await AdminKitHosts.RunAsync(o => o.UseNpgsql(db), "admin-kit", "migrate");
+        await AdminKitHosts.RunAsync(o => o.UsePostgreSql(db), "admin-kit", "migrate");
 
         await using (var host = new HostDbContext(new DbContextOptionsBuilder<HostDbContext>().UseNpgsql(db).Options))
         {

@@ -3,7 +3,7 @@
 AdminKit is an embeddable admin panel for ASP.NET Core backends. The host adds it with two calls:
 
 ```csharp
-builder.Services.AddAdminKit(o => o.UseNpgsql(builder.Configuration.GetConnectionString("Main")!))
+builder.Services.AddAdminKit(o => o.UsePostgreSql(builder.Configuration.GetConnectionString("Main")!))
     .AddUserStore<CustomerStore>("customer")   // #8; the other parameters are set by #8
     .AddModule<SupportModule>();
 
@@ -83,7 +83,7 @@ not change. Dependabot ignores the ranged packages; change a range by hand.
 ```
 
 Database provider packages (ADR-0012), one for each host: `AdminKit.PostgreSql`
-(`o.UseNpgsql`), `AdminKit.SqlServer` (`o.UseSqlServer`), `AdminKit.Sqlite` (`o.UseSqlite`). Each
+(`o.UsePostgreSql`), `AdminKit.SqlServer` (`o.UseSqlServer`), `AdminKit.Sqlite` (`o.UseSqlite`). Each
 has the internal dialect of its database and its own migrations, and references its EF Core
 provider and the core with an exact version. See [Database providers](#database-providers).
 
@@ -1114,7 +1114,7 @@ public sealed class AdminKitBuilder   // returned by AddAdminKit
   `admins`, `settings`, `audit`, `users`, `entities`, `system`, in this order) and returns `AdminKitBuilder`. `AddModule` creates the
   module and calls `Configure` at once, exactly one time, so the module adds its services before
   the container is built. Host modules follow in call order. A package extends the builder
-  (`builder.AddStoreBilling(...)`), as authentication handlers extend `AuthenticationBuilder`.
+  (`builder.AddBilling(...)`), as authentication handlers extend `AuthenticationBuilder`.
   The options have no module member.
 - **Errors.** An exception from `Configure` stops `AddModule` (`InvalidOperationException` with
   the module ID and type; the original is the inner exception). A builder used after `Configure`
@@ -1332,7 +1332,7 @@ public sealed class AdminAuditRedactAttribute : Attribute;
 
 The host registers modules on the builder that `AddAdminKit` returns:
 `AddAdminKit(...).AddModule<SupportModule>()`. Packages add an extension method to the builder:
-`builder.AddStoreBilling(b => ...)`. The public event bus is not in 0.1 (follow-up #38); the
+`builder.AddBilling(b => ...)`. The public event bus is not in 0.1 (follow-up #38); the
 internal after-commit callback stays.
 
 ### Later: client endpoints and segments
@@ -1372,7 +1372,7 @@ public interface IAdminUserStore                       // required
 The host registers a store on the builder:
 
 ```csharp
-builder.Services.AddAdminKit(o => o.UseNpgsql(cs))
+builder.Services.AddAdminKit(o => o.UsePostgreSql(cs))
     .AddUserStore<CustomerStore>("customer", t =>
     {
         t.DisplayName = "Customers";
@@ -1482,7 +1482,7 @@ the write handler `IAdminEntityHandler<TEntity>`, the reference field and the la
 PR 4 has the actions on entity rows, the deleted rows with restore, and the CSV export.
 
 ```csharp
-builder.Services.AddAdminKit(o => o.UseNpgsql(cs))
+builder.Services.AddAdminKit(o => o.UsePostgreSql(cs))
     .AddEntity<ShopDbContext, Product>("product", e =>
     {
         e.DisplayName = "Products";

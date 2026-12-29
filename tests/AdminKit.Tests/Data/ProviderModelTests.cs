@@ -131,12 +131,12 @@ public sealed partial class ProviderModelTests
     [Fact]
     public void A_second_provider_is_refused_and_the_same_provider_is_allowed_again()
     {
-        var options = new AdminKitOptions().UseNpgsql("Host=a").UseNpgsql("Host=b");
+        var options = new AdminKitOptions().UsePostgreSql("Host=a").UsePostgreSql("Host=b");
 
         var error = Assert.Throws<InvalidOperationException>(() => options.UseSqlServer("Server=a"));
 
         Assert.Equal("Host=b", options.ConnectionString);
-        Assert.Contains("UseNpgsql", error.Message, StringComparison.Ordinal);
+        Assert.Contains("UsePostgreSql", error.Message, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -218,7 +218,7 @@ public sealed partial class ProviderModelTests
             TotpIssuer = "x",
             MigrationsConnectionString = "Host=localhost;Username=mig",
             MigrationsGrantTo = new string('r', 64),
-        }.UseNpgsql("Host=localhost;Username=run"));
+        }.UsePostgreSql("Host=localhost;Username=run"));
 
         Assert.Contains(result.Failures!, f => f.Contains("63 bytes", StringComparison.Ordinal));
     }

@@ -11,7 +11,7 @@ receives their answers. Decision: [ADR-0021](adr/0021-quiz-module.md).
 ## Add the module
 
 ```csharp
-builder.Services.AddAdminKit(o => o.UseNpgsql(connectionString))
+builder.Services.AddAdminKit(o => o.UsePostgreSql(connectionString))
     .AddQuiz();
 builder.Services.AddScoped<IQuizAnswersHandler, ProfileAnswersHandler>();   // optional, see "Receive the answers"
 

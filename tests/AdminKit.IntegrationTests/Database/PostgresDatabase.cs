@@ -21,7 +21,7 @@ public sealed class PostgresDatabase : IAdminDatabase, IAsyncLifetime
 
     public Task<string> CreateDatabaseAsync() => _postgres.CreateDatabaseAsync();
 
-    public void Use(AdminKitOptions options, string connectionString) => options.UseNpgsql(connectionString);
+    public void Use(AdminKitOptions options, string connectionString) => options.UsePostgreSql(connectionString);
 
     public void UseHost(DbContextOptionsBuilder builder, string connectionString) => builder.UseNpgsql(connectionString);
 }

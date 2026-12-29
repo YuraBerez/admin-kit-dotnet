@@ -45,7 +45,7 @@ Set the widgets by ID in `AddAdminKit`:
 ```csharp
 services.AddAdminKit(o =>
 {
-    o.UseNpgsql(connectionString);
+    o.UsePostgreSql(connectionString);
     o.Dashboard.TimeZone = "Europe/Kyiv";                 // default "UTC"
     o.Dashboard.CacheDuration = TimeSpan.FromMinutes(5);  // 1 to 5 minutes, default 2
 
@@ -115,7 +115,7 @@ The first line shows the worst status and the total time. The AdminKit version i
 
 ```csharp
 services.AddHealthChecks().AddNpgSql(connectionString);   // the widget shows when this is registered
-services.AddAdminKit(o => o.UseNpgsql(connectionString));
+services.AddAdminKit(o => o.UsePostgreSql(connectionString));
 
 // Optional: change the widget.
 o.Dashboard.Widget("system.health", w => { w.Width = AdminWidgetWidth.Full; w.Order = 100; });

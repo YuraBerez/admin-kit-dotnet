@@ -108,7 +108,7 @@ public sealed class AdminUserRegistrationTests
     public async Task A_call_after_the_container_is_built_throws()
     {
         var services = new ServiceCollection();
-        var builder = services.AddAdminKit(o => o.UseNpgsql("Host=localhost"));
+        var builder = services.AddAdminKit(o => o.UsePostgreSql("Host=localhost"));
         await using var provider = services.BuildServiceProvider();
         _ = provider.GetRequiredService<AdminModuleCatalog>();
 
@@ -119,7 +119,7 @@ public sealed class AdminUserRegistrationTests
     [Fact]
     public void A_configure_that_throws_is_wrapped_and_the_arguments_are_required()
     {
-        var builder = new ServiceCollection().AddAdminKit(o => o.UseNpgsql("Host=localhost"));
+        var builder = new ServiceCollection().AddAdminKit(o => o.UsePostgreSql("Host=localhost"));
 
         var ex = Assert.Throws<InvalidOperationException>(() => builder.AddUserStore<FakeUserStore>("customer", _ => throw new FormatException("bad")));
 
