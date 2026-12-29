@@ -100,6 +100,9 @@ The review of the registration names found these differences. Each has a decisio
 
 ## Candidates for 2.0
 
+> Superseded by [ADR-0025](adr/0025-2.0-release-scope.md), which sets the 2.0 scope and waives the
+> deprecation step for these items.
+
 These changes break hosts, so they wait for 2.0.0. None is scheduled; each needs its own issue
 and a 1.x deprecation first, where a deprecation is possible.
 

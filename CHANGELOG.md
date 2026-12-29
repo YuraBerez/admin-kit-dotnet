@@ -6,6 +6,12 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Documentation: the next release is 2.0.0. It contains the `AdminKit.Mcp` package and the breaking API
+  cleanup. 1.x stays at 1.2.1 and gets critical fixes only ([ADR-0025](docs/adr/0025-2.0-release-scope.md),
+  [upgrade guide](docs/upgrade-2.0.md)).
+
 ## [1.2.1] - 2026-12-29
 
 This patch release fixes two bugs. Editing a row of an entity with a SQL Server `rowversion` token no longer
