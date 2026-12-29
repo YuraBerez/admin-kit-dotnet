@@ -87,15 +87,16 @@ full list and the steps are in the [CHANGELOG](CHANGELOG.md#060---2026-12-14).
 The package move is a breaking change:
 
 1. Add the package `AdminKit.PostgreSql` with the same version as `AdminKit`.
-2. Build. `o.UsePostgreSql(connectionString)` compiles without a change: it is now an extension method
-   of the new package, in the namespace of `AddAdminKit`.
+2. Build. `o.UseNpgsql(connectionString)` compiles without a change: it is now an extension method
+   of the new package, in the namespace of `AddAdminKit`. (2.0 renames it to `UsePostgreSql`; see
+   [Upgrade to 2.0](docs/upgrade-2.0.md).)
 3. Run the migrations before or at the deploy (`admin-kit migrate`, or the migrate step of your host).
    0.5.0 adds the table `feature_flag_overrides` to every provider. The switch to the provider
    package changes no migration ID, history table or schema, but this new table must be created.
    A host that grants the runtime role by hand must grant the new table (`admin-kit migrate
    --grant-to` does it).
 
-A library that was compiled against 0.4 and calls `UsePostgreSql` must be compiled again.
+A library that was compiled against 0.4 and calls `UseNpgsql` must be compiled again.
 
 ## Documentation
 
