@@ -6,6 +6,18 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- A visual baseline of the sample UI kit page: a browser test takes screenshots of it in light and dark
+  at 360 and 1280 px (into `artifacts/uikit/`) and runs an axe accessibility scan. The violations that
+  exist today are recorded in `tests/AdminKit.IntegrationTests/Baselines/uikit-axe.txt`; a new violation
+  or a stale line fails the test. The sample page also shows all four chip tones, stat tiles and a trend chart.
+- Catalog form: Paddle rows get the same courtesy checks as Stripe. An add needs a price ID (`pri_...`)
+  as the product ID and no offer ID.
+- `AdminDataTable.Paged` (default `true`): `false` shows every row that the load callback gives, with
+  no pager. `AdminFormActions.CancelDisabled` (default `false`) disables Cancel, for example while
+  the form is busy.
+
 ### Changed
 
 - The Roles, Admins, Entities, Profile, MFA enrollment and sign-in pages use the UI kit instead of
@@ -22,12 +34,8 @@ All notable changes are listed here. The format follows
   `AdminDataTable`, they start their load after the first render, so the server-rendered HTML holds
   the page and the loading state and the rows appear on the first circuit render. Cancel stays
   disabled while a save or a delete runs.
-
-### Added
-
-- `AdminDataTable.Paged` (default `true`): `false` shows every row that the load callback gives, with
-  no pager. `AdminFormActions.CancelDisabled` (default `false`) disables Cancel, for example while
-  the form is busy.
+- `AdminKit.StoreBilling` requires `StoreBilling.Entitlements` 1.2.0 or later (the range is `[1.2.0, 2.0.0)`).
+  A host on StoreBilling 1.1 must upgrade StoreBilling to 1.2.0 first.
 
 ## [1.1.0] - 2026-12-23
 

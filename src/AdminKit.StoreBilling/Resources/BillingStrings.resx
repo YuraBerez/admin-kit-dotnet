@@ -200,6 +200,18 @@
     <value>Stripe has no offers. Remove the offer ID.</value>
     <comment>Form error: a Stripe add has an offer ID. The offer field is hidden for Stripe, so this shows only if a value stays from another store.</comment>
   </data>
+  <data name="BillingPaddleProductId" xml:space="preserve">
+    <value>Price ID (pri_…)</value>
+    <comment>Field label for a Paddle product. Paddle rows use the price ID. Keep the pri_ prefix.</comment>
+  </data>
+  <data name="BillingInvalidPaddleProductId" xml:space="preserve">
+    <value>Enter the Paddle price ID (pri_…), not a product or transaction ID.</value>
+    <comment>Field error: a Paddle add has a product ID that does not start with pri_.</comment>
+  </data>
+  <data name="BillingInvalidPaddleOffer" xml:space="preserve">
+    <value>Paddle has no offers. Remove the offer ID.</value>
+    <comment>Form error: a Paddle add has an offer ID. The offer field is hidden for Paddle, so this shows only if a value stays from another store.</comment>
+  </data>
   <data name="BillingInvalidLength" xml:space="preserve">
     <value>Use at most 200 characters.</value>
     <comment>Field error.</comment>
