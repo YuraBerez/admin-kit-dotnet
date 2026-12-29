@@ -32,6 +32,7 @@
     <ProjectReference Include="..\..\src\AdminKit.FeatureFlags\AdminKit.FeatureFlags.csproj" />
     <ProjectReference Include="..\..\src\AdminKit.Quiz\AdminKit.Quiz.csproj" />
     <ProjectReference Include="..\..\src\AdminKit.Challenges\AdminKit.Challenges.csproj" />
+    <ProjectReference Include="..\..\src\AdminKit.Mcp\AdminKit.Mcp.csproj" />
     <ProjectReference Include="..\..\samples\AdminKit.Sample\AdminKit.Sample.csproj" />
     <ProjectReference Include="..\AdminKit.TestHost\AdminKit.TestHost.csproj" />
   </ItemGroup>

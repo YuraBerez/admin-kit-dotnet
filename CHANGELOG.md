@@ -32,9 +32,24 @@ AdminKit 2.0.0 collects these breaks ([admin-kit-dotnet#165](https://github.com/
   .AllowActions(ids).RevealSensitive())`, `ExcludeEntity`), `FeatureFlags.AllowWrites`,
   `MaxTokenLifetime`, `TokenIdleTimeout`, `RowBudgetPerHour` and `RateLimits`; the start fails for an
   opt-in that the entity does not support. The endpoint is isolated from a host MCP server in the same
-  process, which must be stateless. The server has no tools yet and accepts no token yet. Dependency:
+  process, which must be stateless. The server has no tools yet. Dependency:
   `ModelContextProtocol.AspNetCore` `[2.4.1, 3.0.0)` (ADR-0008 amendment). Guide:
   [docs/mcp.md](docs/mcp.md). The release now publishes 14 packages.
+- `AdminKit.Mcp` tokens (ADR-0024): an admin with `adminkit_mcp.use` issues a personal bearer token
+  (`akmcp_` and 32 random bytes; only the SHA-256 hash and a 12-character prefix are stored; 1, 7 or 30
+  days up to `MaxTokenLifetime`; read only by default; at most 10 usable tokens; MFA-grade until
+  `Session.AbsoluteTimeout` after an issue in an MFA session). The endpoint now authenticates these
+  tokens and checks `adminkit_mcp.use` on every call (`403` without it). A token stops when it expires,
+  is revoked, is idle for `TokenIdleTimeout`, when the admin is deactivated, or when the token stamp of
+  the admin changes (password change or reset, "sign out everywhere", role change, deactivate and
+  reactivate, 2FA reset or enrollment, new recovery codes); a normal sign-out does not stop it. Each
+  client address can fail 10 authentications a minute (`429` with `Retry-After`). Audit actions
+  `adminkit_mcp.token.create`, `.revoke` and `.rejected`. Rows that ended more than 30 days ago are
+  deleted daily. The token UI comes later. Guide: [docs/mcp.md](docs/mcp.md#tokens).
+- Admins have a nullable column `token_stamp` (migration `AdminTokenStamp` on PostgreSQL, SQL Server and
+  SQLite; add-only, no backfill). Apply the migration before the new version runs, as for every
+  AdminKit migration. A plain sign-out now renews only the security stamp; every other action that
+  renewed the security stamp also renews the token stamp.
 - Audit entries have a nullable column `via` (text, at most 20 characters) that names the channel
   that caused the entry. It is null for the admin UI (and for every existing row) and `mcp` for an
   entry that an MCP call causes. `AdminContext` reads it from the claim `adminkit:via` of the

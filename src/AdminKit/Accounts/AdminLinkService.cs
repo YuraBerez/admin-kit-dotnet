@@ -328,6 +328,7 @@ internal sealed class AdminLinkService(
         PasswordHash = passwordHash,
         PasswordChangedAt = now,
         SecurityStamp = AdminSecrets.CreateSecurityStamp(),
+        TokenStamp = AdminSecrets.CreateSecurityStamp(),
         IsActive = true,
         CreatedAt = now,
         CreatedBy = createdBy,

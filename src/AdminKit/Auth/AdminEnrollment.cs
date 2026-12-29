@@ -127,6 +127,9 @@ internal sealed class AdminEnrollmentService(
         var now = time.GetUtcNow();
         var step = match.Step;
         var stamp = AdminSecrets.CreateSecurityStamp();
+
+        // A new authenticator and new recovery codes also end the MCP tokens (ADR-0024).
+        var tokenStamp = AdminSecrets.CreateSecurityStamp();
         var codes = NewRecoveryCodes();
         var accepted = await unitOfWork.ExecuteAsync(
             async ct =>
@@ -141,7 +144,7 @@ internal sealed class AdminEnrollmentService(
                                 s => s.SetProperty(a => a.TotpSecret, a => a.TotpPendingSecret).SetProperty(a => a.TotpPendingSecret, (byte[]?)null)
                                     .SetProperty(a => a.TotpLastTimeStep, step).SetProperty(a => a.MfaEnabled, true)
                                     .SetProperty(a => a.AccessFailedCount, 0).SetProperty(a => a.LockoutEnd, (DateTimeOffset?)null)
-                                    .SetProperty(a => a.SecurityStamp, stamp).SetProperty(a => a.Version, a => a.Version + 1),
+                                    .SetProperty(a => a.SecurityStamp, stamp).SetProperty(a => a.TokenStamp, tokenStamp).SetProperty(a => a.Version, a => a.Version + 1),
                                 ct).ConfigureAwait(false)
                         : await context.Admins
                             .Where(a => a.Id == adminId && a.PendingSignInHash == pendingNonceHash && a.TotpPendingSecret == stored)
@@ -151,7 +154,7 @@ internal sealed class AdminEnrollmentService(
                                     .SetProperty(a => a.AccessFailedCount, 0).SetProperty(a => a.LockoutEnd, (DateTimeOffset?)null)
                                     .SetProperty(a => a.PendingSignInHash, (byte[]?)null).SetProperty(a => a.PendingSignInStep, (string?)null)
                                     .SetProperty(a => a.LastSignInAt, now)
-                                    .SetProperty(a => a.SecurityStamp, stamp).SetProperty(a => a.Version, a => a.Version + 1),
+                                    .SetProperty(a => a.SecurityStamp, stamp).SetProperty(a => a.TokenStamp, tokenStamp).SetProperty(a => a.Version, a => a.Version + 1),
                                 ct).ConfigureAwait(false);
                     if (rows != 1)
                     {

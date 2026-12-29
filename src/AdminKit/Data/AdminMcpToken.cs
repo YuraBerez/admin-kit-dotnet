@@ -28,8 +28,11 @@ internal sealed class AdminMcpToken
     /// <summary>The first characters of the token, for display only.</summary>
     public required string Prefix { get; set; }
 
-    /// <summary>The security stamp of the admin at issue.</summary>
-    public required string SecurityStamp { get; set; }
+    /// <summary>
+    /// The token stamp of the admin (<see cref="AdminAccount.TokenStamp"/>) at issue. The column keeps its
+    /// first name, <c>security_stamp</c>.
+    /// </summary>
+    public required string TokenStamp { get; set; }
 
     public bool ReadOnly { get; set; }
 

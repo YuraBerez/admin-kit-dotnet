@@ -68,6 +68,7 @@ internal sealed class AdminAccountCommands(
                             PasswordHash = hash,
                             PasswordChangedAt = now,
                             SecurityStamp = AdminSecrets.CreateSecurityStamp(),
+                            TokenStamp = AdminSecrets.CreateSecurityStamp(),
                             IsActive = true,
                             CreatedAt = now,
                             CreatedBy = Cli.Id,

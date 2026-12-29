@@ -174,6 +174,7 @@ internal sealed class AdminKitDbContext(DbContextOptions<AdminKitDbContext> opti
             token.Property(x => x.Prefix).HasMaxLength(AdminMcpToken.PrefixLength);
             token.Property(x => x.LastUsedIp).HasMaxLength(AdminMcpToken.IpMaxLength);
             token.Property(x => x.RevokedBy).HasMaxLength(64);
+            token.Property(x => x.TokenStamp).HasColumnName("security_stamp");
             token.HasIndex(x => x.TokenHash).IsUnique();
             token.HasIndex(x => new { x.AdminId, x.ExpiresAt });
             token.HasOne<AdminAccount>().WithMany().HasForeignKey(x => x.AdminId).OnDelete(DeleteBehavior.Cascade);

@@ -374,6 +374,11 @@ the IP is the one captured when the circuit started.
   another origin is signed in, but does not extend the session.
 - **Sign-out** (POST) deletes both cookies and renews the security stamp, so the other tabs and
   circuits of the browser (and other devices) end at their next stamp check.
+- **Two stamps.** An admin has a security stamp (the sessions) and a token stamp (the MCP tokens of
+  ADR-0024). `IAdminSecurityStamp.RenewAsync` renews both in one write: a password change or reset,
+  "sign out everywhere", a role change, deactivate and reactivate, an MFA reset, and new recovery
+  codes end the sessions and the tokens. The MFA enrollment writes both inline. Only the plain
+  sign-out calls `RenewSessionsAsync`, which renews the security stamp only.
 - **Cookie path.** The branch sets the authentication feature (`{host PathBase}{prefix}`) in its
   first step, so a cookie renewal from the host's implicit authentication on a 403 or 429 of an
   early branch step keeps the admin cookie path.
@@ -466,11 +471,11 @@ the SQL Server and SQLite types.
 
 | Table | Purpose | Key columns |
 |---|---|---|
-| `admins` | Admin accounts | `id`, `email`, `normalized_email` (unique; trimmed, upper case), `display_name`, `password_hash`, `password_changed_at`, `security_stamp`, `totp_secret` and `totp_pending_secret` (encrypted with Data Protection), `totp_last_time_step`, `mfa_enabled`, `pending_sign_in_hash`, `pending_sign_in_step`, `access_failed_count`, `lockout_end`, `is_active`, `deactivated_at`, `created_at`, `created_by` (`text`: an admin ID or a system actor), `last_sign_in_at`, `version` (concurrency token) |
+| `admins` | Admin accounts | `id`, `email`, `normalized_email` (unique; trimmed, upper case), `display_name`, `password_hash`, `password_changed_at`, `security_stamp`, `token_stamp` (null until the first MCP token; a new value ends the MCP tokens, ADR-0024), `totp_secret` and `totp_pending_secret` (encrypted with Data Protection), `totp_last_time_step`, `mfa_enabled`, `pending_sign_in_hash`, `pending_sign_in_step`, `access_failed_count`, `lockout_end`, `is_active`, `deactivated_at`, `created_at`, `created_by` (`text`: an admin ID or a system actor), `last_sign_in_at`, `version` (concurrency token) |
 | `admin_recovery_codes` | MFA recovery codes | `id`, `admin_id` (cascade delete), `code_hash` (unique per admin), `created_at`, `used_at` |
 | `admin_invitations` | Invite links | `id`, `email`, `normalized_email` (one open invite per email: partial unique index), `role_ids` (`uuid[]`), `token_hash` (unique), `created_at`, `expires_at`, `created_by` (set null when the inviter is deleted), `accepted_at`, `accepted_admin_id`, `revoked_at`, `revoked_by` |
 | `admin_tokens` | Single-use setup and password reset tokens | `id`, `purpose` (`setup`, `password_reset`), `admin_id` (null for `setup`; cascade delete), `token_hash` (unique), `created_at`, `created_by`, `expires_at`, `used_at` |
-| `mcp_tokens` | Bearer tokens of the optional package AdminKit.Mcp (ADR-0024). Every provider ships the table; no code of `AdminKit` reads or writes it | `id` (UUID v7), `admin_id` (cascade delete), `name` (at most 100), `token_hash` (SHA-256, unique), `prefix` (12 characters, display only), `security_stamp` (the stamp at issue), `read_only`, `mfa_until` (null: never MFA-grade), `created_at`, `expires_at`, `last_used_at` (to the minute), `last_used_ip` (host part cleared), `revoked_at`, `revoked_by` (no foreign key); index (`admin_id`, `expires_at`) |
+| `mcp_tokens` | Bearer tokens of the optional package AdminKit.Mcp (ADR-0024). Every provider ships the table; only AdminKit.Mcp reads or writes it | `id` (UUID v7), `admin_id` (cascade delete), `name` (at most 100), `token_hash` (SHA-256, unique), `prefix` (12 characters, display only), `security_stamp` (the token stamp of the admin at issue; mapped to `AdminMcpToken.TokenStamp`), `read_only`, `mfa_until` (null: never MFA-grade), `created_at`, `expires_at`, `last_used_at` (to the minute), `last_used_ip` (host part cleared), `revoked_at`, `revoked_by` (no foreign key); index (`admin_id`, `expires_at`) |
 | `roles` | Built-in, code and custom roles | `id`, `name`, `normalized_name` (unique, upper invariant), `description`, `kind` (`built_in`, `code`, `custom`, check constraint), `created_at`, `updated_at`, `updated_by` (`text`), `version` (concurrency token), `code_removed_at` |
 | `role_permissions` | Permissions of a custom or code role | `role_id` (cascade delete), `permission` |
 | `admin_roles` | Role assignment | `admin_id` (cascade delete with the admin), `role_id` (restrict delete), `assigned_at`, `assigned_by` |

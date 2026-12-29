@@ -1,4 +1,6 @@
+using System.Globalization;
 using System.Text.Encodings.Web;
+using AdminKit.Mcp.Tokens;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
@@ -17,10 +19,7 @@ internal static class AdminMcpAuthentication
     public const string Policy = "AdminKit.Mcp";
 }
 
-/// <summary>
-/// Reads the bearer token of a request on the MCP endpoint. The token work replaces the default, which
-/// authenticates no request.
-/// </summary>
+/// <summary>Reads the bearer token of a request on the MCP endpoint (<c>McpTokenAuthenticator</c>).</summary>
 internal interface IAdminMcpTokenAuthenticator
 {
     /// <summary>
@@ -31,18 +30,13 @@ internal interface IAdminMcpTokenAuthenticator
     Task<AuthenticateResult> AuthenticateAsync(HttpContext context, CancellationToken cancellationToken);
 }
 
-/// <summary>The default before the token work: no request is authenticated, so every request gets 401.</summary>
-internal sealed class NoTokenAuthenticator : IAdminMcpTokenAuthenticator
-{
-    public Task<AuthenticateResult> AuthenticateAsync(HttpContext context, CancellationToken cancellationToken) =>
-        Task.FromResult(AuthenticateResult.NoResult());
-}
-
 /// <summary>
 /// The handler of <see cref="AdminMcpAuthentication.Scheme"/>. It derives from
 /// <see cref="AuthenticationHandler{TOptions}"/>, so it keeps its result for the request: the branch step
 /// and the authorization step see the same principal. The challenge is <c>401</c> with
-/// <c>WWW-Authenticate: Bearer</c>, never a redirect.
+/// <c>WWW-Authenticate: Bearer</c>, never a redirect, or <c>429</c> with <c>Retry-After</c> when the
+/// failed-authentication limit of the client address refused the request. The forbid is <c>403</c>
+/// with no <c>Location</c> and no cookie.
 /// </summary>
 internal sealed class AdminMcpBearerHandler(IOptionsMonitor<AuthenticationSchemeOptions> options, ILoggerFactory logger, UrlEncoder encoder)
     : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
@@ -52,6 +46,13 @@ internal sealed class AdminMcpBearerHandler(IOptionsMonitor<AuthenticationScheme
 
     protected override Task HandleChallengeAsync(AuthenticationProperties properties)
     {
+        if (Context.Items.TryGetValue(McpTokenAuthenticator.RateLimitedKey, out var value) && value is TimeSpan wait)
+        {
+            Response.StatusCode = StatusCodes.Status429TooManyRequests;
+            Response.Headers.RetryAfter = Math.Max(1, (int)Math.Ceiling(wait.TotalSeconds)).ToString(CultureInfo.InvariantCulture);
+            return Task.CompletedTask;
+        }
+
         Response.StatusCode = StatusCodes.Status401Unauthorized;
         Response.Headers.WWWAuthenticate = "Bearer";
         return Task.CompletedTask;

@@ -234,6 +234,7 @@ internal sealed class AdminSignInService(
     /// Deletes the <c>AdminKit</c> cookie and the pending cookie, and renews the security stamp: every
     /// other session of the admin (other tabs and circuits of this browser, and other devices) ends
     /// at its next stamp check, at most one <see cref="AdminSessionOptions.SecurityStampValidationInterval"/> later.
+    /// The token stamp does not change, so the MCP tokens of the admin stay valid (ADR-0024).
     /// </summary>
     public async Task SignOutAsync(HttpContext http)
     {
@@ -243,7 +244,7 @@ internal sealed class AdminSignInService(
             await unitOfWork.ExecuteAsync(
                 async ct =>
                 {
-                    await securityStamp.RenewAsync(adminId, ct).ConfigureAwait(false);
+                    await securityStamp.RenewSessionsAsync(adminId, ct).ConfigureAwait(false);
                     await audit.WriteAsync(new AdminAuthAuditEntry("auth.sign_out", AdminAuthAuditEntry.Succeeded, AdminContext.ActorOf(http.User), "admin", adminId.ToString()), ct).ConfigureAwait(false);
                     return true;
                 },

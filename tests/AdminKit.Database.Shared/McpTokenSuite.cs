@@ -1,10 +1,20 @@
+using System.Net;
 using System.Security.Cryptography;
 using AdminKit.Data;
+using AdminKit.Mcp;
+using AdminKit.Mcp.Tokens;
+using AdminKit.Security;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 
 namespace AdminKit.Database.Tests;
 
-/// <summary>The table <c>mcp_tokens</c> on one provider: every column, the unique hash and the cascade delete.</summary>
+/// <summary>
+/// The table <c>mcp_tokens</c> on one provider: every column, the unique hash and the cascade delete; and the
+/// token flow of AdminKit.Mcp (issue, the byte hash lookup, the conditional last-use write, revoke, cleanup, and
+/// the 10-token limit under parallel issues).
+/// </summary>
 public abstract class McpTokenSuite(IAdminDatabase database)
 {
     private static readonly DateTimeOffset Created = new(2026, 12, 29, 10, 15, 30, TimeSpan.Zero);
@@ -33,7 +43,7 @@ public abstract class McpTokenSuite(IAdminDatabase database)
         Assert.Equal(row.Name, read.Name);
         Assert.Equal(row.TokenHash, read.TokenHash);
         Assert.Equal(row.Prefix, read.Prefix);
-        Assert.Equal(row.SecurityStamp, read.SecurityStamp);
+        Assert.Equal(row.TokenStamp, read.TokenStamp);
         Assert.True(read.ReadOnly);
         Assert.Equal(row.MfaUntil, read.MfaUntil);
         Assert.Equal(row.CreatedAt, read.CreatedAt);
@@ -110,6 +120,130 @@ public abstract class McpTokenSuite(IAdminDatabase database)
         Assert.Equal([other], await context.McpTokens.Select(t => t.AdminId).ToListAsync());
     }
 
+    [Fact]
+    public async Task A_token_goes_through_issue_authenticate_last_use_revoke_and_cleanup()
+    {
+        var time = new SuiteTime(Created);
+        using var host = await McpHostAsync(time);
+        var admin = await host.CreateAdminAsync();
+        Assert.NotNull((await AdminRowAsync(host, admin)).TokenStamp);
+
+        var issued = await IssueAsync(host, admin);
+        var first = await AuthAsync(host, issued.Token);
+        var second = await AuthAsync(host, issued.Token);
+
+        Assert.True(first.Succeeded);
+        Assert.True(second.Succeeded);
+        var row = await TokenRowAsync(host, issued.Id);
+        Assert.Equal(new DateTimeOffset(2026, 12, 29, 10, 15, 0, TimeSpan.Zero), row.LastUsedAt);
+        Assert.Equal("203.0.113.0", row.LastUsedIp);
+
+        time.Advance(TimeSpan.FromSeconds(75));
+        Assert.True((await AuthAsync(host, issued.Token)).Succeeded);
+        Assert.Equal(new DateTimeOffset(2026, 12, 29, 10, 16, 0, TimeSpan.Zero), (await TokenRowAsync(host, issued.Id)).LastUsedAt);
+
+        await using (var scope = Scope(host, await CookieAsync(host, admin)))
+        {
+            await scope.ServiceProvider.GetRequiredService<IMcpTokenService>().RevokeAsync(issued.Id, default);
+        }
+
+        Assert.Equal(McpTokenReasons.Revoked, (await AuthAsync(host, issued.Token)).Failure?.Message);
+        Assert.Equal(McpTokenReasons.Unknown, (await AuthAsync(host, McpTokenFormat.Create().Token)).Failure?.Message);
+
+        time.Advance(TimeSpan.FromDays(31));
+        Assert.Equal(1, await host.Get<McpTokenCleanupService>().RunOnceAsync(default));
+        await using var context = await host.ContextAsync();
+        Assert.Equal(0, await context.McpTokens.CountAsync());
+    }
+
+    [Fact]
+    public async Task Two_parallel_issues_at_9_tokens_give_one_token_and_one_too_many_tokens()
+    {
+        var time = new SuiteTime(Created);
+        using var host = await McpHostAsync(time);
+        var admin = await host.CreateAdminAsync();
+        for (var i = 0; i < 9; i++)
+        {
+            await IssueAsync(host, admin);
+        }
+
+        using var start = new Barrier(2);
+        var results = await Task.WhenAll(Enumerable.Range(0, 2).Select(_ => Task.Run(async () =>
+        {
+            start.SignalAndWait();
+            try
+            {
+                await IssueAsync(host, admin);
+                return "ok";
+            }
+            catch (McpTokenException ex)
+            {
+                return ex.Code;
+            }
+        })));
+
+        Assert.Equal(["ok", McpTokenException.TooManyTokens], results.Order(StringComparer.Ordinal));
+        await using var context = await host.ContextAsync();
+        Assert.Equal(10, await context.McpTokens.CountAsync(t => t.AdminId == admin));
+    }
+
+    private Task<DatabaseHost> McpHostAsync(SuiteTime time) =>
+        DatabaseHost.CreateAsync(database, extend: (builder, kit) =>
+        {
+            kit.AddMcp();
+            builder.Services.AddSingleton<TimeProvider>(time);
+        });
+
+    private static async Task<McpTokenIssued> IssueAsync(DatabaseHost host, Guid admin)
+    {
+        await using var scope = Scope(host, await CookieAsync(host, admin));
+        return await scope.ServiceProvider.GetRequiredService<IMcpTokenService>().IssueAsync(new McpTokenRequest("Agent", McpTokenLifetime.SevenDays), default);
+    }
+
+    private static async Task<AuthenticateResult> AuthAsync(DatabaseHost host, string token)
+    {
+        await using var scope = host.Host.Services.CreateAsyncScope();
+        var http = new DefaultHttpContext { RequestServices = scope.ServiceProvider };
+        http.Request.Headers.Authorization = "Bearer " + token;
+        http.Connection.RemoteIpAddress = IPAddress.Parse("203.0.113.7");
+        return await scope.ServiceProvider.GetRequiredService<IAdminMcpTokenAuthenticator>().AuthenticateAsync(http, default);
+    }
+
+    private static async Task<System.Security.Claims.ClaimsPrincipal> CookieAsync(DatabaseHost host, Guid admin)
+    {
+        var row = await AdminRowAsync(host, admin);
+        return AdminClaims.Create(admin, row.DisplayName, row.Email, row.SecurityStamp, Created, mfa: true, Guid.NewGuid());
+    }
+
+    private static AsyncServiceScope Scope(DatabaseHost host, System.Security.Claims.ClaimsPrincipal user)
+    {
+        var scope = host.Host.Services.CreateAsyncScope();
+        scope.ServiceProvider.GetRequiredService<AdminAuthenticationState>().Set(user);
+        return scope;
+    }
+
+    private static async Task<AdminAccount> AdminRowAsync(DatabaseHost host, Guid admin)
+    {
+        await using var context = await host.ContextAsync();
+        return await context.Admins.AsNoTracking().SingleAsync(a => a.Id == admin);
+    }
+
+    private static async Task<AdminMcpToken> TokenRowAsync(DatabaseHost host, Guid id)
+    {
+        await using var context = await host.ContextAsync();
+        return await context.McpTokens.AsNoTracking().SingleAsync(t => t.Id == id);
+    }
+
+    /// <summary>A clock that moves only when the test moves it.</summary>
+    private sealed class SuiteTime(DateTimeOffset start) : TimeProvider
+    {
+        private long _ticks = start.UtcTicks;
+
+        public override DateTimeOffset GetUtcNow() => new(Interlocked.Read(ref _ticks), TimeSpan.Zero);
+
+        public void Advance(TimeSpan by) => Interlocked.Add(ref _ticks, by.Ticks);
+    }
+
     internal static AdminMcpToken Token(Guid admin) => new()
     {
         Id = Guid.CreateVersion7(),
@@ -117,7 +251,7 @@ public abstract class McpTokenSuite(IAdminDatabase database)
         Name = "Agent on the build machine",
         TokenHash = SHA256.HashData(RandomNumberGenerator.GetBytes(32)),
         Prefix = "akmcp_abcdef",
-        SecurityStamp = "stamp-at-issue",
+        TokenStamp = "stamp-at-issue",
         ReadOnly = true,
         CreatedAt = Created,
         ExpiresAt = Created.AddDays(7),

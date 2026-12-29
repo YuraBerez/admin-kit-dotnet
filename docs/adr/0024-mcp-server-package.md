@@ -321,7 +321,8 @@ principal on the MCP path.
   once, at issue. The row keeps the SHA-256 hash of the token (a unique index) and the first 12
   characters as a display prefix. A random 256-bit token does not need a slow hash.
 - Row `mcp_tokens`: `id` (UUID v7), `admin_id`, `name` (the label of the admin, at most 100
-  characters), `token_hash`, `prefix`, `security_stamp` (the stamp at issue), `read_only` (bool),
+  characters), `token_hash`, `prefix`, `security_stamp` (the token stamp of the admin at issue,
+  `admins.token_stamp`; the column keeps its first name), `read_only` (bool),
   `mfa_until` (nullable time), `created_at`, `expires_at`, `last_used_at` (to the minute),
   `last_used_ip` (host part cleared, as in `admin_sessions`), `revoked_at`, `revoked_by`.
 - Issue (D4, D6; ACCEPTED (2026-12-29)): on the sessions page of the admin, with `adminkit_mcp.use`.
@@ -336,23 +337,33 @@ principal on the MCP path.
 - Use: `Authorization: Bearer <token>` only, through the branch step above.
 - Each request: find the row by hash; refuse a token that is revoked, expired, idle (the last use,
   or the creation for a token that was never used, is more than `TokenIdleTimeout` ago: 7 days by
-  default, 1 to 7 days), a token whose stamp is not the stored stamp of the admin (password change,
-  "sign out everywhere"), and an inactive admin. The answer is cached for a few seconds, as the
+  default, 1 to 7 days), a token whose token stamp is not the stored token stamp of the admin, and an
+  inactive admin. The token stamp (`admins.token_stamp`) is separate from the security stamp of the
+  sessions. It changes on a password change or reset (own, reset link, CLI), "sign out everywhere"
+  (own and by an admin), a role assignment change, deactivate and reactivate, an MFA reset (by an
+  admin and CLI), an MFA (re-)enrollment and a new recovery code set. A plain sign-out renews only
+  the security stamp, so it does not end the tokens. A lockout does not refuse a token (as for
+  cookie sessions). The answer is cached for a few seconds, as the
   session registry does: a revoke works at once on this instance and within the cache lifetime on
   the others. `last_used_at` is written at most once a minute.
 - Write calls do not use the cache: before a write (and before a reveal), the tool reads the
   token row and the admin's stamp on the database path again. A revoked token cannot write in the
   cache window on another instance.
-- Principal: `NameIdentifier` (admin ID), `Name`, the stamp, `adminkit:tid` (token ID),
+- Principal: `NameIdentifier` (admin ID), `Name`, `adminkit:tid` (token ID),
   `adminkit:via = mcp`, `adminkit:ro` when the token is read only, and `amr = mfa` only when
   `mfa_until` is not null and is later than now (checked on each request, also from the cache).
-  The `NameIdentifier` claim is always set (see GHSA-x863-g495-4cjc).
+  The `NameIdentifier` claim is always set (see GHSA-x863-g495-4cjc). It has no stamp claim
+  (`adminkit:stamp`), no `amr = pwd` and no session ID. Every core reader of the stamp claim
+  refuses it, because `SameStamp(null)` is false and a ticket needs the claim:
+  `AdminEntityExport:42` and `:98` (export tickets: `Create` returns null),
+  `AdminProfileService:164`, `:198`, `:247`, `:287` and `:314` (profile changes, re-enrollment),
+  `AdminSignInService:383` (`SessionStamp`) and `AdminSessionValidator:85` (cookie scheme only).
 - Each tool call checks `adminkit_mcp.use` again. It is not a sensitive permission (see
   Permissions), so the check does not need MFA. A role change that removes it stops all tokens of
   the role at the next call. Each tool then checks the permission of its service. A sensitive
   permission (for example `audit.read`, `flags.manage`, `entities.<key>.export`) passes only
   inside the `mfa_until` window; a non-sensitive permission passes without MFA.
-- Revoke: the admin revokes own tokens; an admin with `adminkit_mcp.tokens.manage` revokes the
+- Revoke: the admin revokes own tokens with no permission (a revoke only removes access); an admin with `adminkit_mcp.tokens.manage` revokes the
   tokens of another admin (rule A3: the caller's permissions cover the target's). Audited as
   `adminkit_mcp.token.revoke`. A token in use after revoke or expiry is refused and audited as
   `adminkit_mcp.token.rejected` (with the admin as the target, not as the actor).
@@ -364,9 +375,10 @@ principal on the MCP path.
 
 | Permission | Granted to | Sensitive | Use |
 |---|---|---|---|
-| `adminkit_mcp.use` | None (SuperAdmin and the roles that list it) | no | Issue, list and revoke own tokens; every MCP call |
+| `adminkit_mcp.use` | None (SuperAdmin and the roles that list it) | no | Issue and list own tokens; every MCP call |
 | `adminkit_mcp.tokens.manage` | None (SuperAdmin) | yes | List and revoke the tokens of other admins |
 
+An admin revokes own tokens with no permission: a revoke only removes access.
 `adminkit_mcp.use` is not sensitive because it is checked on every call (D4). The MFA grade of a
 token comes from the issue (`mfa_until`), not from this permission. Every tool then needs the
 permission of the service it calls, as in the UI.
@@ -491,6 +503,10 @@ read to another place.
   shared framework). Answer `429` with `Retry-After` before the MCP handler runs.
 - For each token: 120 calls a minute; of these at most 20 write calls a minute. For each IP
   address: 10 failed authentications a minute. The host can change the three numbers.
+- The failed-authentication limit counts failures only, and the token authenticator owns it (it
+  must count before the hash lookup). A cached valid token passes also from a blocked address; an
+  uncached valid token from a blocked address gets `429` until the window ends (at most one
+  minute). The key is `RemoteIpAddress` after the host's `UseForwardedHeaders`.
 - A bulk action over MCP has at most 20 targets (the UI allows 100).
 
 ### Prompt-injection posture
@@ -589,7 +605,9 @@ own endpoint instead:
   - no token, a bad token, a revoked token, an expired token, an idle token: `401`;
   - a revoked token on a second instance inside the cache window: reads may pass, a write and a
     reveal are refused;
-  - a stamp change (password change, "sign out everywhere"): `401`;
+  - a token stamp change (password change, "sign out everywhere", a role change and the other
+    actions in "Each request"): `401` after the cache lifetime, a write and a reveal are refused at
+    once; a plain sign-out: the token still passes;
   - a token outside its `mfa_until` window: `mfa_required` for `audit.read`, a non-sensitive read
     passes;
   - a sensitive value on an entity without `RevealSensitive()`, for an admin with `.update`: `***`;
@@ -715,3 +733,27 @@ SDK facts are checked in the source at tags `v2.4.1` and `v2.5.0`.
 - **Pins.** A test lists every public member of `McpServerOptions` and of
   `HttpServerTransportOptions`, each with its disposition (reset, checked, warned, or ignored with
   the reason). It runs on both SDK legs of CI.
+
+## Amendment: tokens (2026-12-30)
+
+The token work changes these points of the design.
+
+- **Token stamp (decision A of the maintainer).** Tokens bind to `admins.token_stamp`, not to the
+  security stamp. `IAdminSecurityStamp.RenewAsync` renews both stamps in one write, so a new caller
+  ends the tokens by default (fail closed). `RenewSessionsAsync` renews only the security stamp; only
+  the plain sign-out calls it. The MFA enrollment writes both stamps inline. A new admin gets a token
+  stamp at insert; an older row with null gets one at its first issue, under the row lock, and a null
+  row matches no token. Migration `AdminTokenStamp` (one nullable column, add-only) on the three
+  providers.
+- **Issue under the row lock.** The issue locks the admin row (`ForUpdate`), refuses a session whose
+  stamp claim is not the stored security stamp or an inactive admin (`session_ended`, nothing
+  written), and counts the usable tokens under the lock, so two parallel issues at 9 tokens give one
+  token.
+- **Permission on every call.** `adminkit_mcp.use` is a requirement of the `AdminKit.Mcp` policy,
+  not an `[AdminPermission]` attribute (the attribute adds the cookie scheme). A failure is `403`
+  from the bearer handler, with no redirect and no cookie.
+- **Limiter.** The check of a free permit before the database read of an uncached token and the
+  later take of a permit are not one atomic step. K parallel misses from one address can each read
+  the database once before a permit is taken; the extra reads are at most the requests in flight.
+- **Cache.** The cache keeps found rows only (never an unknown hash), for 10 seconds. A revoke on
+  the same instance removes the entry after its commit.

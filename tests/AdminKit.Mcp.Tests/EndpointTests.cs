@@ -28,9 +28,9 @@ public sealed class EndpointTests
     }
 
     [Fact]
-    public async Task The_default_authenticator_refuses_every_token()
+    public async Task The_package_authenticator_refuses_a_token_that_is_not_a_token()
     {
-        await using var host = await McpHost.StartAsync(services: s => s.AddScoped<IAdminMcpTokenAuthenticator, NoTokenAuthenticator>());
+        await using var host = await McpHost.StartAsync(realTokens: true);
         using var client = host.Client();
         using var request = new HttpRequestMessage(HttpMethod.Post, McpHost.Endpoint) { Content = Json("{}") };
         request.Headers.TryAddWithoutValidation("Authorization", "Bearer " + McpHost.Token);

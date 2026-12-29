@@ -216,4 +216,10 @@ internal sealed class CountingStamp(Auth.IAdminSecurityStamp inner) : Auth.IAdmi
         await inner.RenewAsync(adminId, cancellationToken);
         Interlocked.Increment(ref _count);
     }
+
+    public async Task RenewSessionsAsync(Guid adminId, CancellationToken cancellationToken)
+    {
+        await inner.RenewSessionsAsync(adminId, cancellationToken);
+        Interlocked.Increment(ref _count);
+    }
 }

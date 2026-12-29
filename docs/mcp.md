@@ -3,10 +3,9 @@
 `AdminKit.Mcp` lets an AI agent (an MCP client) read and change admin data through the admin
 services. Decision: [ADR-0024](adr/0024-mcp-server-package.md).
 
-> **Status.** This version has the package skeleton only: the module, the options and their start
-> checks, the endpoint with its own bearer scheme, and the isolation from a host MCP server. The
-> server has no tools yet, and no token is accepted yet: every request gets `401`. The tokens, the
-> request pipeline and the tools come in later versions of 2.0.
+> **Status.** This version has the module, the options and their start checks, the endpoint with its
+> own bearer scheme, the isolation from a host MCP server, and the personal tokens. The server has no
+> tools yet. The token pages, the request pipeline and the tools come in later versions of 2.0.
 
 ## Install
 
@@ -38,8 +37,10 @@ to a role on the roles page.
 
 | Permission | Sensitive | Use |
 |---|---|---|
-| `adminkit_mcp.use` | no | Issue, list and revoke own tokens; every MCP call |
+| `adminkit_mcp.use` | no | Issue and list own tokens; every MCP call |
 | `adminkit_mcp.tokens.manage` | yes | List and revoke the tokens of other admins |
+
+An admin revokes own tokens with no permission: a revoke only removes access.
 
 ## Options
 
@@ -83,6 +84,65 @@ apply to it. It is stateless Streamable HTTP: the SDK maps `POST` only.
   `WWW-Authenticate: Bearer error="invalid_request"`, also with a token.
 - A request with an `Origin` header gets `403`. MCP clients are not browsers.
 - `GET` and `DELETE` reach a marked catch-all, never the MCP handler: `401` without a token.
+
+## Tokens
+
+An admin issues a personal token for an agent. The token is `akmcp_` and 32 random bytes in
+base64url (49 characters). It shows once, at issue. AdminKit keeps only its SHA-256 hash and the
+first 12 characters (a display prefix), and never logs or audits the token.
+
+- **Issue** needs `adminkit_mcp.use` and an admin cookie session (a token cannot issue a token). The
+  admin gives a name (1 to 100 characters), a lifetime of 1, 7 or 30 days (only the lifetimes up to
+  `MaxTokenLifetime`; a longer one is refused, not cut) and the "read only" flag (on by default). An
+  admin has at most 10 usable tokens. A token issued in an MFA session is MFA-grade until
+  `Session.AbsoluteTimeout` after the issue (8 hours by default), but not after its expiry. This
+  time is stored; a later change of the option does not change it.
+- **Use**: `Authorization: Bearer <token>` on `POST {prefix}/adminkit_mcp`. Every call also needs
+  `adminkit_mcp.use` (`403` without it). A sensitive permission passes only while the token is
+  MFA-grade.
+- **Revoke**: an admin revokes own tokens. An admin with `adminkit_mcp.tokens.manage` (MFA session)
+  revokes the tokens of another admin whose permissions the own permissions cover.
+
+### What ends a token
+
+A token stops when:
+
+- it expires, or it is revoked;
+- it is not used for `TokenIdleTimeout` (7 days by default; from the creation for a token that was
+  never used);
+- the admin is deactivated;
+- the token stamp of the admin changes. These actions change it: a password change or reset (own,
+  by a reset link, or `admin-kit reset-password`), "sign out everywhere" (own or by an admin), a
+  role change, deactivate and reactivate, a 2FA reset (by an admin or `admin-kit reset-mfa`), a new
+  2FA enrollment or re-enrollment, and a new set of recovery codes.
+
+A normal sign-out does not stop the tokens. "End other sessions" on the sessions page does not stop
+them either. A lockout after wrong passwords does not stop them (as for cookie sessions).
+
+The token UI shows this text at issue: "This token stops when you change or reset your password,
+sign out everywhere, get a role change, are deactivated or reactivated, reset or re-enroll
+two-factor authentication, or make new recovery codes. A normal sign-out does not stop it."
+
+Each instance keeps the state of a found token for 10 seconds. A revoke works at once on the
+instance that revoked; another instance, and the actions above, stop reads within 10 seconds. A
+write and a reveal read the token and the admin from the database again, so they stop at once.
+AdminKit writes the last use (to the minute, with the address with its host part cleared) at most
+once a minute for each token. Rows that expired or were revoked more than 30 days ago are deleted
+once a day; the audit log keeps their history (`adminkit_mcp.token.create`, `.revoke`, and
+`.rejected` for a known token that was refused, at most once a minute for each token and reason).
+
+### Failed authentications
+
+Each client address (an IPv6 address counts as its /64) can fail 10 authentications a minute
+(`RateLimits.FailedAuthenticationsPerMinute`); then the endpoint answers `429` with `Retry-After`
+and does no database read. Only failures count, so many valid calls from one address pass. A valid
+token that the instance found in the last 10 seconds passes also from a blocked address; another
+valid token from that address can get `429` until the minute ends. Many requests in flight at the
+same time can each read the database once before the limit counts them.
+
+The address is `HttpContext.Connection.RemoteIpAddress`. Behind a proxy, call `UseForwardedHeaders`
+with `KnownProxies` or `KnownNetworks` before `MapAdminKit`, as for the sign-in limit. Without it,
+all clients share the partition of the proxy.
 
 ## A host MCP server in the same process
 
