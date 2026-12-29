@@ -94,6 +94,8 @@ internal sealed class SqliteDialect : AdminDbDialect
         builder.Entity<AdminQuizStep>().ToTable(t => t.HasCheckConstraint("ck_quiz_steps_payload_json", "json_valid(payload)"));
         builder.Entity<AdminQuizSnapshot>().ToTable(t => t.HasCheckConstraint("ck_quiz_snapshots_content_json", "json_valid(content)"));
         builder.Entity<AdminQuizSession>().ToTable(t => t.HasCheckConstraint("ck_quiz_sessions_answers_json", "json_valid(answers)"));
+        builder.Entity<AdminChallengeDay>().ToTable(t => t.HasCheckConstraint("ck_challenge_days_payload_json", "json_valid(payload)"));
+        builder.Entity<AdminChallengeSnapshot>().ToTable(t => t.HasCheckConstraint("ck_challenge_snapshots_content_json", "json_valid(content)"));
         builder.Entity<AdminAuditEntryRow>(audit =>
         {
             audit.ToTable(t =>

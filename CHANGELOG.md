@@ -6,6 +6,10 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `AdminKit.Challenges`, a new optional package (ADR-0022): a challenges builder with programs of days (lesson, micro action, cheer, optional art key) whose texts are kept for each locale, a draft and publish lifecycle with immutable snapshots, a program list and a basic editor, a published read model (`ChallengeDelivery`) for the host, and one `ChallengeTables` migration in each provider.
+
 ## [1.1.0] - 2026-12-23
 
 This release adds `AdminKit.Quiz`, a new optional package: an admin builds and publishes a quiz
