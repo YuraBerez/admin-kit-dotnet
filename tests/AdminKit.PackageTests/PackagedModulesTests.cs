@@ -39,6 +39,8 @@ public sealed class PackagedModulesTests(PackagedHost packages) : IClassFixture<
             // Billing: the catalog (the version line shows after the load).
             await OpenAsync(page, origin + "/admin/billing/catalog", ".adminkit-billing-version");
             found.AddRange(await PackagedBrowser.StyleProblemsAsync(page, "billing catalog", KitProblems));
+            await OpenAsync(page, origin + "/admin/billing/dead-letters", ".adminkit-billing-dead-letters, .adminkit-billing-not-set-up");
+            found.AddRange(await PackagedBrowser.StyleProblemsAsync(page, "billing dead letters", KitProblems));
 
             // Identity: the users list of the Identity user type, with its seeded member.
             await OpenAsync(page, origin + "/admin/users/member", "[data-users=list] tbody tr");

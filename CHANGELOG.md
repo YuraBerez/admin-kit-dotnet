@@ -30,9 +30,6 @@ All notable changes are listed here. The format follows
 
 ### Added
 
-- The packed-host tests now also pack `AdminKit.StoreBilling`, `AdminKit.Quiz`, `AdminKit.Identity` and
-  `AdminKit.Challenges`. A host that uses the packed packages loads the billing catalog, the Identity users list,
-  and the quiz and challenges lists and editors, and checks their style at 360 and 1280 px.
 - `IAdminUserStatsStore.CountCreatedRangesAsync` and `CountActiveRangesAsync` (default interface
   members, so an existing store keeps working) with the new `AdminTimeRange` type. The Identity
   store counts all ranges in one conditional aggregate query.
@@ -179,6 +176,13 @@ All notable changes are listed here. The format follows
 ### Docs
 
 - A new getting-started guide for 1.x (new host on SQLite or PostgreSQL), the upgrade guide [docs/upgrade-to-1.0.md](docs/upgrade-to-1.0.md) from 0.x, and a demo host: the sample host now seeds more data and a demo SuperAdmin in Development ([docs/demo.md](docs/demo.md)).
+
+### Tests
+
+- The packed-host tests now also pack `AdminKit.StoreBilling`, `AdminKit.Quiz`, `AdminKit.Identity` and
+  `AdminKit.Challenges`. A host that uses the packed packages loads the billing catalog and dead-letter page,
+  the Identity users list, and the quiz and challenges lists and editors, and checks their style at 360 and
+  1280 px.
 
 ## [1.1.0] - 2026-12-23
 

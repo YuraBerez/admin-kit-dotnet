@@ -281,8 +281,8 @@ public sealed class PackagedHost : IAsyncLifetime
 
     /// <summary>
     /// Builds a PostgreSQL host with the billing, quiz, challenges and identity packages from the packed
-    /// packages: the billing module (in-memory entitlements store) and the three app user pages of one
-    /// Identity user type <c>member</c> (one seeded member). One host serves all four page groups, so the
+    /// packages: the billing module (in-memory entitlements store) and the users list of one Identity user
+    /// type <c>member</c> (one seeded member). One host serves all four page groups, so the
     /// tests pay for one build.
     /// </summary>
     public async Task<string> BuildModulesHostAsync(string name)
