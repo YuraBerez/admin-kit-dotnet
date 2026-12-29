@@ -95,7 +95,11 @@ public sealed class UiKitBaselineTests(PostgresFixture postgres) : IClassFixture
         // The page is prerendered first: wait for the circuit, then for the data tables to load.
         await page.WaitForFunctionAsync("() => window.Blazor !== undefined", null, new PageWaitForFunctionOptions { Timeout = 30000 });
         await page.Locator("[data-sample=orders] tbody tr, [data-sample=orders] .adminkit-card").First.WaitForAsync();
-        await page.WaitForTimeoutAsync(700);
+        await page.Locator("[data-sample=activity] tbody tr, [data-sample=activity] .adminkit-card").First.WaitForAsync();
+        // The tables have finished loading (their progress bar is gone), and the last new section (the Metrics
+        // trend chart) is drawn. The page's own Loading state sample is static and stays on purpose.
+        await page.Locator("[data-sample] .adminkit-datatable-progress").First.WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Detached });
+        await page.Locator(".sample-metrics svg").First.WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Visible });
     }
 
     private static string FindRepositoryRoot()

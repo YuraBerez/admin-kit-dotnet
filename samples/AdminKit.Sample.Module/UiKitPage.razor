@@ -98,6 +98,12 @@
   <AdminFormActions PrimaryText="Ship the order" Sticky="true" CancelHref="sample/orders" OnPrimary="Ship" DisabledReason="@(_shipOn is null ? "Choose a ship date first." : null)" />
 </AdminPage>
 
+@* Sample layout only: the status chips in a row, and the metric tiles in a grid. The package does not ship these. *@
+<style>
+  .sample-chips { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+  .sample-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 1rem; }
+</style>
+
 @code {
     private string? _customer;
 
