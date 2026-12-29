@@ -166,22 +166,22 @@ that this ADR takes: it only narrows what a token can do, never widens it, so it
   allows), the audit log (read) and feature flags. Billing and experiments come in a later
   version.
 
-### Decisions D4 to D8 (recommended defaults, owner to confirm)
+### Decisions D4 to D8 (recommended defaults, ACCEPTED (2026-12-29))
 
-- **D4. Token lifetime and MFA grade (owner to confirm).** Default lifetime 7 days, maximum 30
+- **D4. Token lifetime and MFA grade (ACCEPTED (2026-12-29)).** Default lifetime 7 days, maximum 30
   days. A token that is not used for 7 days is refused (idle limit). A token is MFA-grade only
   when it is issued in an MFA session, and only until `created_at + Session.AbsoluteTimeout` (the
   absolute limit of a UI session). Outside that window it cannot use a sensitive permission. The
   per-call check of `adminkit_mcp.use` does not need MFA. The `mfa` column becomes `mfa_until`.
-- **D5. Masking (owner to confirm).** A sensitive member is always `***` over MCP. An entity can
+- **D5. Masking (ACCEPTED (2026-12-29)).** A sensitive member is always `***` over MCP. An entity can
   opt in to reveal (`RevealSensitive()`) only together with `AllowUpdate()`. Each reveal is
   audited with the row ID.
-- **D6. Read-only tokens (owner to confirm).** Each token has a "read only" flag, on by default at
+- **D6. Read-only tokens (ACCEPTED (2026-12-29)).** Each token has a "read only" flag, on by default at
   issue. A read-only token cannot write and cannot reveal.
-- **D7. Writes (owner to confirm).** `AllowUpdate()` over MCP fails at start for an entity without
+- **D7. Writes (ACCEPTED (2026-12-29)).** `AllowUpdate()` over MCP fails at start for an entity without
   an EF concurrency token. The version is decoded to the CLR type of each token and compared as
   that type, not as JSON text. The flag tools require `expected_version`.
-- **D8. Read limits and read audit (owner to confirm).** Each token has a row budget for each
+- **D8. Read limits and read audit (ACCEPTED (2026-12-29)).** Each token has a row budget for each
   entity, unless the admin has `entities.<key>.export`. Read audit entries are aggregated for each
   token, tool and entity per minute, with the row IDs.
 
@@ -316,7 +316,7 @@ principal on the MCP path.
   characters), `token_hash`, `prefix`, `security_stamp` (the stamp at issue), `read_only` (bool),
   `mfa_until` (nullable time), `created_at`, `expires_at`, `last_used_at` (to the minute),
   `last_used_ip` (host part cleared, as in `admin_sessions`), `revoked_at`, `revoked_by`.
-- Issue (D4, D6; owner to confirm): on the sessions page of the admin, with `adminkit_mcp.use`.
+- Issue (D4, D6; ACCEPTED (2026-12-29)): on the sessions page of the admin, with `adminkit_mcp.use`.
   The admin gives a name, a lifetime (1, 7 (default) or 30 days) and the "read only" flag (on by
   default). The host option `MaxTokenLifetime` is 30 days by default and cannot be more than 30
   days; the choices above it are not shown. At most 10 active tokens for each admin. When the
@@ -403,7 +403,7 @@ Rules for all tools:
   `read_only_token`, `row_budget_exceeded`); the denial is logged as in the UI. A service error
   gives a general text; the log has the details (an `McpException` carries only safe text).
 
-### Writes and versions (D7, owner to confirm)
+### Writes and versions (D7, ACCEPTED (2026-12-29))
 
 - `update_row` needs `version`. `get_row` returns it as an opaque text: `v1.` and the base64url
   of a typed encoding of `AdminEntityRecord.Version` (`Entities/AdminEntityQuery.cs:50`), one part
@@ -421,7 +421,7 @@ Rules for all tools:
 - `create_row` and `run_row_action` have no version. An action has its own checks in
   `AdminActionRunner`.
 
-### Masking (D5, owner to confirm)
+### Masking (D5, ACCEPTED (2026-12-29))
 
 Over MCP, masking is stricter than in the UI. In the UI, an admin who can edit a row sees its
 sensitive values. Over MCP the reader is an agent that also reads text that other people wrote
@@ -446,7 +446,7 @@ read to another place.
 - No tool returns a password hash, a TOTP secret, a recovery code or a token hash: these are not
   registered members and not in the audit JSON.
 
-### Read limits (D8, owner to confirm)
+### Read limits (D8, ACCEPTED (2026-12-29))
 
 - Each token has a row budget for each entity: the rows that `search_rows` and `get_row` return,
   at most 1,000 rows an hour by default (host option, 50 to 10,000). When the budget is used, the
@@ -456,7 +456,7 @@ read to another place.
   `ExportMaxRows` does not apply: no tool returns more than 50 rows in one call.
 - The budget is in process, for each instance, as the rate limits.
 
-### Audit (D8, owner to confirm)
+### Audit (D8, ACCEPTED (2026-12-29))
 
 - One entry for each call, at once, in its own unit of work after the call, for: every write tool
   (`adminkit_mcp.tool.call`, then the entries of the write with `via = mcp`), every reveal
