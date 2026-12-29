@@ -6,8 +6,18 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Catalog form: Paddle rows get the same courtesy checks as Stripe. An add needs a price ID (`pri_...`)
+  as the product ID and no offer ID.
+- `AdminDataTable.Paged` (default `true`): `false` shows every row that the load callback gives, with
+  no pager. `AdminFormActions.CancelDisabled` (default `false`) disables Cancel, for example while
+  the form is busy.
+
 ### Changed
 
+- `AdminKit.StoreBilling` requires `StoreBilling.Entitlements` 1.2.0 or later (the range is `[1.2.0, 2.0.0)`).
+  A host on StoreBilling 1.1 must upgrade StoreBilling to 1.2.0 first.
 - The Roles, Admins, Entities, Profile, MFA enrollment and sign-in pages use the UI kit instead of
   their own markup. The roles list and the admins and invitations lists are `AdminDataTable`s (a
   pager and an empty text). The delete of a role, the revoke of an invitation and the actions of an
@@ -27,12 +37,6 @@ All notable changes are listed here. The format follows
   (the destructive confirm has the danger look), and the pages use no MudBlazor spacing classes or
   plain `MudButton`. The public API does not change. The Files list pages with Next and Previous
   instead of "Load more".
-
-### Added
-
-- `AdminDataTable.Paged` (default `true`): `false` shows every row that the load callback gives, with
-  no pager. `AdminFormActions.CancelDisabled` (default `false`) disables Cancel, for example while
-  the form is busy.
 
 ## [1.1.0] - 2026-12-23
 

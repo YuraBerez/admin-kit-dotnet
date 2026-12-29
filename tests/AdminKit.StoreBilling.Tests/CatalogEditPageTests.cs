@@ -155,6 +155,59 @@ public sealed class CatalogEditPageTests : BunitContext, IAsyncLifetime
     }
 
     [Fact]
+    public async Task Paddle_shows_the_price_ID_label_and_no_offer_field_and_saves_the_product_with_no_offer()
+    {
+        Render<MudPopoverProvider>();
+        var page = RenderPage();
+        page.Find("[data-action='billing-add-product']").Click();
+
+        await page.InvokeAsync(() => page.FindComponent<MudSelect<Store>>().Instance.ValueChanged.InvokeAsync(Store.Paddle));
+
+        Assert.Contains("Price ID (pri_", page.Find(".adminkit-billing-input-product").TextContent, StringComparison.Ordinal);
+        Assert.Empty(page.FindAll(".adminkit-billing-input-offer"));
+        page.Find(".adminkit-billing-input-product input").Input("pri_A");
+        page.Find(".adminkit-billing-ref[data-ref=basic] input").Change(true);
+        page.Find(".adminkit-billing-form .adminkit-form-actions .adminkit-button:not(.adminkit-button-quiet)").Click();
+
+        page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll(".adminkit-billing-notice")));
+        var product = (await _store.GetCatalogAsync()).Products.Single(p => p.Product.ProductId == "pri_A");
+        Assert.Equal(new ProductRef { Store = Store.Paddle, ProductId = "pri_A", OfferId = null }, product.Product);
+    }
+
+    [Fact]
+    public async Task A_Paddle_add_with_a_wrong_prefix_shows_the_pri_hint_and_saves_nothing()
+    {
+        Render<MudPopoverProvider>();
+        var page = RenderPage();
+        page.Find("[data-action='billing-add-product']").Click();
+        await page.InvokeAsync(() => page.FindComponent<MudSelect<Store>>().Instance.ValueChanged.InvokeAsync(Store.Paddle));
+
+        page.Find(".adminkit-billing-input-product input").Input("txn_A");
+        page.Find(".adminkit-billing-form .adminkit-form-actions .adminkit-button:not(.adminkit-button-quiet)").Click();
+
+        Assert.Contains("Enter the Paddle price ID (pri_", page.Find(".adminkit-billing-form").TextContent, StringComparison.Ordinal);
+        Assert.Equal(0, _store.Saves);
+    }
+
+    [Fact]
+    public async Task A_switch_to_Paddle_clears_the_offer_so_the_add_is_not_refused()
+    {
+        Render<MudPopoverProvider>();
+        var page = RenderPage();
+        page.Find("[data-action='billing-add-product']").Click();
+        await page.InvokeAsync(() => page.FindComponent<MudSelect<Store>>().Instance.ValueChanged.InvokeAsync(Store.GooglePlay));
+        page.Find(".adminkit-billing-input-product input").Input("pri_A");
+        page.Find(".adminkit-billing-input-offer input").Input("intro");
+
+        await page.InvokeAsync(() => page.FindComponent<MudSelect<Store>>().Instance.ValueChanged.InvokeAsync(Store.Paddle));
+        page.Find(".adminkit-billing-ref[data-ref=basic] input").Change(true);
+        page.Find(".adminkit-billing-form .adminkit-form-actions .adminkit-button:not(.adminkit-button-quiet)").Click();
+
+        page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll(".adminkit-billing-notice")));
+        Assert.Null((await _store.GetCatalogAsync()).Products.Single(p => p.Product.ProductId == "pri_A").Product.OfferId);
+    }
+
+    [Fact]
     public async Task An_entitlement_change_keeps_the_key_and_saves_the_features()
     {
         var page = RenderPage();

@@ -212,6 +212,29 @@ public sealed class CatalogChangeTests
     }
 
     [Fact]
+    public void A_Paddle_add_needs_a_price_ID_as_the_product_ID()
+    {
+        Assert.Equal(CatalogInputError.PaddleNotPriceId, CatalogChanges.Check(Product(CatalogChangeOp.Add, Store.Paddle, "pro_A", null, null), null));
+        Assert.Equal(CatalogInputError.PaddleNotPriceId, CatalogChanges.Check(Product(CatalogChangeOp.Add, Store.Paddle, "txn_A", null, null), null));
+        Assert.Null(CatalogChanges.Check(Product(CatalogChangeOp.Add, Store.Paddle, " pri_A", null, null), null));
+        Assert.Null(CatalogChanges.Check(Product(CatalogChangeOp.Add, Store.AppStore, "pro_A", null, null), null));
+    }
+
+    [Fact]
+    public void A_Paddle_add_with_an_offer_ID_is_refused()
+    {
+        Assert.Equal(CatalogInputError.PaddleOffer, CatalogChanges.Check(Product(CatalogChangeOp.Add, Store.Paddle, "pri_A", null, "intro"), null));
+        Assert.Null(CatalogChanges.Check(Product(CatalogChangeOp.Add, Store.Paddle, "pri_A", null, "  "), null));
+    }
+
+    [Fact]
+    public void A_Paddle_row_with_another_product_ID_can_still_change_and_be_removed()
+    {
+        Assert.Null(CatalogChanges.Check(Product(CatalogChangeOp.Change, Store.Paddle, "pro_old", null, null, "basic") with { DisplayName = "Old" }, null));
+        Assert.Null(CatalogChanges.Check(Product(CatalogChangeOp.Remove, Store.Paddle, "pro_old", null, null), null));
+    }
+
+    [Fact]
     public void A_Stripe_row_with_a_price_ID_as_product_ID_can_still_change_and_be_removed()
     {
         var legacy = EntitlementCatalog.Create([new FeatureDefinition("f")], [new EntitlementDefinition("basic") { FeatureKeys = ["f"] }], [new ProductMapping(new ProductRef { Store = Store.Stripe, ProductId = "price_old" }) { EntitlementKeys = ["basic"] }]);
