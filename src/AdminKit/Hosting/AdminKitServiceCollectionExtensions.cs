@@ -117,10 +117,13 @@ public static class AdminKitServiceCollectionExtensions
         services.AddSingleton(sp => AdminMenu.Create(sp.GetRequiredService<AdminModuleCatalog>()));
         services.AddSingleton<AdminModuleStrings>();
         services.AddMemoryCache();
-        services.AddSingleton<AdminWidgetCache>();
+        services.AddSingleton(sp => new AdminWidgetCache(
+            sp.GetRequiredService<Microsoft.Extensions.Caching.Memory.IMemoryCache>(),
+            sp.GetRequiredService<IOptions<AdminKitOptions>>(),
+            AdminDistributedStore.Create(sp, "AdminKit.AdminWidgetCache")));
         services.AddScoped<AdminDashboardTimeZone>();
         services.AddScoped(sp => new AdminFormat(sp.GetRequiredService<AdminDashboardTimeZone>()));
-        services.AddSingleton<AdminActorNameCache>();
+        services.AddSingleton(sp => new AdminActorNameCache(AdminDistributedStore.Create(sp, "AdminKit.AdminActorNameCache")));
         services.TryAddScoped<IAdminActorResolver, AdminActorResolver>();
         services.AddScoped<AdminActorLookup>();
         services.AddScoped<AdminActorDirectory>();

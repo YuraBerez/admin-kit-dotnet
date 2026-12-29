@@ -38,6 +38,12 @@ internal sealed partial class AdminKitStartupService(
             throw new OptionsValidationException(Options.DefaultName, typeof(AdminKitOptions), replaced);
         }
 
+        if (value.Cache.UseDistributedCache && services.GetService(typeof(Microsoft.Extensions.Caching.Distributed.IDistributedCache)) is null)
+        {
+            throw new InvalidOperationException(
+                "AdminKitOptions.Cache.UseDistributedCache is true, but the host has no IDistributedCache. Register one, for example services.AddStackExchangeRedisCache(...), or set UseDistributedCache to false.");
+        }
+
         if (value.ApplyMigrationsOnStart)
         {
             if (value.MigrationsConnectionString is not null && value.MigrationsGrantTo is null)

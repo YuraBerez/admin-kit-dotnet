@@ -66,36 +66,35 @@ public sealed class AdminActorResolverTests
     }
 
     [Fact]
-    public void The_admin_name_cache_evicts_one_admin_and_has_the_documented_key_and_ttl()
+    public async Task The_admin_name_cache_evicts_one_admin_and_has_the_documented_key_and_ttl()
     {
         using var cache = new AdminActorNameCache();
         var id = Guid.NewGuid();
         var other = Guid.NewGuid();
-        cache.Set(id, "Ada");
-        cache.Set(other, "Bob");
+        await cache.SetAsync(id, "Ada", default);
+        await cache.SetAsync(other, "Bob", default);
 
-        Assert.True(cache.TryGet(id, out var name));
-        Assert.Equal("Ada", name);
+        Assert.Equal("Ada", await cache.TryGetAsync(id, default));
         cache.Evict(id);
 
-        Assert.False(cache.TryGet(id, out _));
-        Assert.True(cache.TryGet(other, out _));
+        Assert.Null(await cache.TryGetAsync(id, default));
+        Assert.NotNull(await cache.TryGetAsync(other, default));
         Assert.Equal("adminkit:actor:admin:" + id.ToString("D"), AdminActorNameCache.Key(id));
         Assert.Equal(TimeSpan.FromSeconds(60), AdminActorNameCache.Ttl);
         Assert.Equal(1000, AdminActorNameCache.MaxEntries);
     }
 
     [Fact]
-    public void An_eviction_after_commit_waits_for_the_commit_and_a_rollback_keeps_the_name()
+    public async Task An_eviction_after_commit_waits_for_the_commit_and_a_rollback_keeps_the_name()
     {
         using var cache = new AdminActorNameCache();
         var id = Guid.NewGuid();
-        cache.Set(id, "Ada");
+        await cache.SetAsync(id, "Ada", default);
         var unit = new AdminUnitOfWork(new AdminKitDataSource(() => new AdminKit.Tests.Data.FakeDataSource()), Microsoft.Extensions.Logging.Abstractions.NullLogger<AdminUnitOfWork>.Instance);
 
         // No unit is active: evicts now.
         cache.EvictAfterCommit(unit, id);
 
-        Assert.False(cache.TryGet(id, out _));
+        Assert.Null(await cache.TryGetAsync(id, default));
     }
 }
