@@ -6,6 +6,13 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- A visual baseline of the sample UI kit page: a browser test takes screenshots of it in light and dark
+  at 360 and 1280 px (into `artifacts/uikit/`) and runs an axe accessibility scan. The violations that
+  exist today are recorded in `tests/AdminKit.IntegrationTests/Baselines/uikit-axe.txt`; a new violation
+  or a stale line fails the test. The sample page also shows all four chip tones, stat tiles and a trend chart.
+
 ## [1.1.0] - 2026-12-23
 
 This release adds `AdminKit.Quiz`, a new optional package: an admin builds and publishes a quiz

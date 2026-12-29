@@ -27,6 +27,26 @@
   <AdminStateView State="AdminViewState.Loading" />
   <AdminStateView State="AdminViewState.Empty" EmptyText="No orders yet." EmptyAction="Open the orders" EmptyHref="sample/orders" />
   <AdminStateView State="AdminViewState.Error" ErrorText="Could not load the orders." Reference="0123abcd" OnRetry="Retry" />
+  <AdminFormSection Title="Statuses" Help="The four tones of a status chip.">
+    <ChildContent>
+      <div class="sample-chips">
+        <AdminStatusChip Text="Draft" Tone="AdminStatusTone.Neutral" />
+        <AdminStatusChip Text="Paid" Tone="AdminStatusTone.Success" />
+        <AdminStatusChip Text="Pending" Tone="AdminStatusTone.Warning" />
+        <AdminStatusChip Text="Failed" Tone="AdminStatusTone.Error" />
+      </div>
+    </ChildContent>
+  </AdminFormSection>
+  <AdminFormSection Title="Metrics" Help="Stat tiles with a change against the last period, and a trend chart.">
+    <ChildContent>
+      <div class="sample-metrics">
+        <AdminStatTile Label="Revenue" Value="1250m" Previous="1000m" PeriodLabel="vs last week" Trend="@_trend" />
+        <AdminStatTile Label="Refunds" Value="40m" Previous="50m" PeriodLabel="vs last week" />
+        <AdminStatTile Label="Visits" Value="300m" Previous="300m" />
+        <AdminTrendChart Label="Orders a day" Points="@_points" />
+      </div>
+    </ChildContent>
+  </AdminFormSection>
   <AdminFormSection Title="Shipping" Help="When and how the order goes out." Columns="2">
     <ChildContent>
       <AdminDateField Label="Ship on" @bind-Value="_shipOn" Min="new DateOnly(2000, 1, 1)" HelperText="Format yyyy-MM-dd" />
@@ -80,6 +100,13 @@
 
 @code {
     private string? _customer;
+
+    private static readonly IReadOnlyList<decimal> _trend = [10m, 14m, 9m, 20m, 18m, 25m, 30m];
+
+    private static readonly IReadOnlyList<AdminTrendPoint> _points =
+    [
+        .. _trend.Select((v, i) => new AdminTrendPoint(new DateOnly(2026, 12, 1).AddDays(i), v)),
+    ];
 
     // 120 fake customers, so that the list has more than one page.
     private static Task<AdminPickerPage> SearchCustomers(AdminPickerRequest request, CancellationToken cancellationToken)
