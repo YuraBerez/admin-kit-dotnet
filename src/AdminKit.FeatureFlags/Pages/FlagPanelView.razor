@@ -2,6 +2,7 @@
 @using AdminKit.FeatureFlags
 @using Microsoft.AspNetCore.Components
 @using Microsoft.Extensions.Localization
+@using AdminKit.Components
 @using MudBlazor
 @namespace AdminKit.FeatureFlags.Pages
 @attribute [EditorBrowsable(EditorBrowsableState.Never)]
@@ -13,76 +14,82 @@
 @if (Context is { } context)
 {
   var panel = context.Panel;
-  <MudPaper Outlined="true" Class="pa-3 mb-3 adminkit-flags-panel" role="alertdialog" aria-label="@Title(panel)">
-    <MudText Class="adminkit-break-all" Typo="Typo.subtitle1">@Title(panel)</MudText>
-    @if (panel.Kind == FlagPanelKind.Create)
-    {
-      <MudTextField T="string" Variant="Variant.Outlined" Value="panel.Name" ValueChanged="v => NameChangedAsync(context, v)" Immediate="true" Label="@L["FlagsName"]"
-                    MaxLength="@DynamicKeyNames.MaxLength" Error="@(panel.NameError is not null)" ErrorText="@panel.NameError" Class="adminkit-flags-name" />
-      @if (!string.IsNullOrEmpty(panel.Name))
-      {
-        <MudText Typo="Typo.caption" Class="adminkit-flags-fullkey mb-2 adminkit-break-all">@L["FlagsFullKey", context.DynamicPrefix + ":" + panel.Name.Trim()]</MudText>
-      }
-      <FlagSchemaFields />
-      <FlagValueEditor />
-    }
-    else if (panel.Kind == FlagPanelKind.Schema)
-    {
-      <MudText Typo="Typo.body2" Class="adminkit-flags-panel-state mb-2 adminkit-break-all">@L["FlagsDeleteValue", Display(panel.CurrentValue)]</MudText>
-      <FlagSchemaFields />
-    }
-    else if (panel.Kind == FlagPanelKind.Delete)
-    {
-      <MudText Typo="Typo.body2" Class="adminkit-flags-panel-state mb-2 adminkit-break-all">@L["FlagsDeleteValue", Display(panel.CurrentValue)]</MudText>
-      @if (panel.WasPublic)
-      {
-        <MudText Typo="Typo.body2" Class="adminkit-flags-delete-public mb-2">@L["FlagsDeletePublic"]</MudText>
-      }
-    }
-    else
-    {
-      <MudText Typo="Typo.body2" Class="adminkit-flags-panel-state mb-2">@State(panel)</MudText>
-      @if (panel.Kind == FlagPanelKind.Set)
-      {
-        <FlagValueEditor />
-      }
-    }
-    <MudTextField T="string" Variant="Variant.Outlined" @bind-Value="panel.Reason" Label="@L["FlagsReason"]" HelperText="@L["FlagsReasonHelp"]" MaxLength="@FlagsService.ReasonMaxLength"
-                  Counter="@FlagsService.ReasonMaxLength" Immediate="true" Lines="2" Class="adminkit-flags-reason" />
-    @if (panel.Errors.Count > 0)
-    {
-      <MudAlert Severity="Severity.Error" Dense="true" Class="adminkit-flags-panel-errors mt-2">
-        @foreach (var message in panel.Errors)
+  <div class="adminkit-stack adminkit-flags-panel" role="alertdialog" aria-label="@Title(panel)">
+    <AdminFormSection Title="@Title(panel)">
+      <ChildContent>
+        @if (panel.Kind == FlagPanelKind.Create)
         {
-          <div class="adminkit-flags-panel-error adminkit-break-word">@message</div>
+          <MudTextField T="string" Variant="Variant.Outlined" Value="panel.Name" ValueChanged="v => NameChangedAsync(context, v)" Immediate="true" Label="@L["FlagsName"]"
+                        MaxLength="@DynamicKeyNames.MaxLength" Error="@(panel.NameError is not null)" ErrorText="@panel.NameError" Class="adminkit-flags-name" />
+          @if (!string.IsNullOrEmpty(panel.Name))
+          {
+            <MudText Typo="Typo.caption" Class="adminkit-flags-fullkey adminkit-break-all">@L["FlagsFullKey", context.DynamicPrefix + ":" + panel.Name.Trim()]</MudText>
+          }
+          <FlagSchemaFields />
+          <FlagValueEditor />
         }
-      </MudAlert>
-    }
-    @if (panel.Notices.Count > 0)
-    {
-      <MudAlert Severity="Severity.Warning" Dense="true" Class="adminkit-flags-panel-notices mt-2">
-        @foreach (var message in panel.Notices)
+        else if (panel.Kind == FlagPanelKind.Schema)
         {
-          <div class="adminkit-flags-panel-notice adminkit-break-word">@message</div>
+          <MudText Typo="Typo.body2" Class="adminkit-flags-panel-state adminkit-break-all">@L["FlagsDeleteValue", Display(panel.CurrentValue)]</MudText>
+          <FlagSchemaFields />
         }
-      </MudAlert>
-    }
-    @if (panel.Warnings.Count > 0)
-    {
-      <MudAlert Severity="Severity.Warning" Dense="true" Class="adminkit-flags-panel-warnings mt-2">
-        <div>@L["FlagsWarningsTitle"]</div>
-        @foreach (var message in panel.Warnings)
+        else if (panel.Kind == FlagPanelKind.Delete)
         {
-          <div class="adminkit-flags-panel-warning adminkit-break-word">@message</div>
+          <MudText Typo="Typo.body2" Class="adminkit-flags-panel-state adminkit-break-all">@L["FlagsDeleteValue", Display(panel.CurrentValue)]</MudText>
+          @if (panel.WasPublic)
+          {
+            <MudText Typo="Typo.body2" Class="adminkit-flags-delete-public">@L["FlagsDeletePublic"]</MudText>
+          }
         }
-      </MudAlert>
-      <MudCheckBox T="bool" @bind-Value="panel.Confirmed" Label="@L["FlagsUnderstand"]" Class="adminkit-flags-understand" />
-    }
-    <div class="adminkit-row mt-2">
-      <MudButton Variant="Variant.Outlined" OnClick="context.Cancel" Class="adminkit-flags-cancel">@L["FlagsCancel"]</MudButton>
-      <MudButton Variant="Variant.Filled" Color="@(panel.Kind is FlagPanelKind.Reset or FlagPanelKind.Delete ? Color.Error : Color.Primary)" OnClick="context.Save" Disabled="@CannotSave(panel)" Class="adminkit-flags-save">@SaveText(panel)</MudButton>
-    </div>
-  </MudPaper>
+        else
+        {
+          <MudText Typo="Typo.body2" Class="adminkit-flags-panel-state">@State(panel)</MudText>
+          @if (panel.Kind == FlagPanelKind.Set)
+          {
+            <FlagValueEditor />
+          }
+        }
+        <MudTextField T="string" Variant="Variant.Outlined" @bind-Value="panel.Reason" Label="@L["FlagsReason"]" HelperText="@L["FlagsReasonHelp"]" MaxLength="@FlagsService.ReasonMaxLength"
+                      Counter="@FlagsService.ReasonMaxLength" Immediate="true" Lines="2" Class="adminkit-flags-reason" />
+      </ChildContent>
+      <Footer>
+        <div class="adminkit-stack-tight">
+          @if (panel.Errors.Count > 0)
+          {
+            <MudAlert Severity="Severity.Error" Dense="true" Class="adminkit-flags-panel-errors">
+              @foreach (var message in panel.Errors)
+              {
+                <div class="adminkit-flags-panel-error adminkit-break-word">@message</div>
+              }
+            </MudAlert>
+          }
+          @if (panel.Notices.Count > 0)
+          {
+            <MudAlert Severity="Severity.Warning" Dense="true" Class="adminkit-flags-panel-notices">
+              @foreach (var message in panel.Notices)
+              {
+                <div class="adminkit-flags-panel-notice adminkit-break-word">@message</div>
+              }
+            </MudAlert>
+          }
+          @if (panel.Warnings.Count > 0)
+          {
+            <MudAlert Severity="Severity.Warning" Dense="true" Class="adminkit-flags-panel-warnings">
+              <div>@L["FlagsWarningsTitle"]</div>
+              @foreach (var message in panel.Warnings)
+              {
+                <div class="adminkit-flags-panel-warning adminkit-break-word">@message</div>
+              }
+            </MudAlert>
+            <MudCheckBox T="bool" @bind-Value="panel.Confirmed" Label="@L["FlagsUnderstand"]" Class="adminkit-flags-understand" />
+          }
+        </div>
+      </Footer>
+    </AdminFormSection>
+    <AdminFormActions PrimaryText="@SaveText(panel)" PrimaryKind="@(panel.Kind is FlagPanelKind.Reset or FlagPanelKind.Delete ? AdminButtonKind.Danger : AdminButtonKind.Primary)"
+                      OnPrimary="context.Save" OnCancel="context.Cancel" CancelText="@L["FlagsCancel"]" Busy="panel.Saving" CancelDisabled="panel.Saving"
+                      DisabledReason="@DisabledReason(panel)" />
+  </div>
 }
 
 @code {
@@ -112,17 +119,34 @@
 
     private string Display(string value) => value.Length == 0 ? L["FlagsValueEmpty"].Value : value.Length > 500 ? value[..500] + "..." : value;
 
-    private static bool CannotSave(FlagPanel panel)
+    // The text under a disabled Save: the first thing that blocks it.
+    private string? DisabledReason(FlagPanel panel)
     {
-        var invalid = panel.Kind switch
+        if (panel.Saving)
         {
-            FlagPanelKind.Create => panel.NameError is not null || panel.Name.Trim().Length == 0 || panel.ValueError is not null || panel.SchemaErrors().Count > 0,
-            FlagPanelKind.Schema => panel.SchemaErrors().Count > 0,
-            FlagPanelKind.Set => panel.ValueError is not null,
-            _ => false,
-        };
-        return invalid || panel.Saving || string.IsNullOrWhiteSpace(panel.Reason) || panel.Errors.Count > 0 || (panel.Warnings.Count > 0 && !panel.Confirmed);
+            return null;
+        }
+
+        if (panel.Errors.Count > 0 || InvalidFields(panel))
+        {
+            return L["FlagsDisabledFix"].Value;
+        }
+
+        if (string.IsNullOrWhiteSpace(panel.Reason))
+        {
+            return L["FlagsDisabledReason"].Value;
+        }
+
+        return panel.Warnings.Count > 0 && !panel.Confirmed ? L["FlagsDisabledConfirm"].Value : null;
     }
+
+    private static bool InvalidFields(FlagPanel panel) => panel.Kind switch
+    {
+        FlagPanelKind.Create => panel.NameError is not null || panel.Name.Trim().Length == 0 || panel.ValueError is not null || panel.SchemaErrors().Count > 0,
+        FlagPanelKind.Schema => panel.SchemaErrors().Count > 0,
+        FlagPanelKind.Set => panel.ValueError is not null,
+        _ => false,
+    };
 
     private static Task NameChangedAsync(FlagPanelContext context, string? name)
     {

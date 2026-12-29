@@ -277,8 +277,8 @@ public sealed class DeadLettersPageTests : BunitContext, IAsyncLifetime
         var page = Render<DeadLettersPage>();
 
         page.WaitForAssertion(() => Assert.Equal(3, page.FindAll(".adminkit-billing-dead-letter").Count));
-        var first = page.FindAll(".adminkit-billing-dead-letter")[0];
-        Assert.Equal("dl-1", first.GetAttribute("data-id"));
+        var first = page.FindAll(".adminkit-billing-dead-letters tbody tr")[0];
+        Assert.Equal("dl-1", first.QuerySelector(".adminkit-billing-dead-letter")!.GetAttribute("data-id"));
         Assert.Contains("AppStore", first.TextContent, StringComparison.Ordinal);
         Assert.Contains("Sandbox", first.TextContent, StringComparison.Ordinal);
         Assert.Contains("SubscriptionRenewed", first.TextContent, StringComparison.Ordinal);
@@ -287,8 +287,8 @@ public sealed class DeadLettersPageTests : BunitContext, IAsyncLifetime
         Assert.Contains("2026-12-01 09:01 UTC", first.TextContent, StringComparison.Ordinal);
         Assert.Contains("Timeout 1", first.TextContent, StringComparison.Ordinal);
         Assert.Contains("requeue", page.Find(".adminkit-billing-dead-letters-hint").TextContent, StringComparison.Ordinal);
-        Assert.Contains("1 of 1", page.Find(".adminkit-billing-page").TextContent, StringComparison.Ordinal);
-        Assert.True(page.Find(".adminkit-billing-next").HasAttribute("disabled"));
+        Assert.Contains("of 3", page.Find(".adminkit-pager-range").TextContent, StringComparison.Ordinal);
+        Assert.True(page.Find(".adminkit-pager-next").HasAttribute("disabled"));
     }
 
     [Fact]
@@ -302,7 +302,7 @@ public sealed class DeadLettersPageTests : BunitContext, IAsyncLifetime
 
         var page = Render<DeadLettersPage>();
 
-        page.WaitForAssertion(() => Assert.Contains("&lt;b&gt;bad&lt;/b&gt;", page.Find(".adminkit-billing-dead-letter").InnerHtml, StringComparison.Ordinal));
+        page.WaitForAssertion(() => Assert.Contains("&lt;b&gt;bad&lt;/b&gt;", page.Find(".adminkit-billing-dead-letters tbody tr").InnerHtml, StringComparison.Ordinal));
     }
 
     [Fact]
@@ -313,7 +313,7 @@ public sealed class DeadLettersPageTests : BunitContext, IAsyncLifetime
 
         var page = Render<DeadLettersPage>();
 
-        page.WaitForAssertion(() => page.Find(".adminkit-billing-empty"));
+        page.WaitForAssertion(() => page.Find(".adminkit-empty"));
         Assert.Empty(page.FindAll(".adminkit-billing-dead-letter"));
     }
 
@@ -334,16 +334,15 @@ public sealed class DeadLettersPageTests : BunitContext, IAsyncLifetime
 
         var page = Render<DeadLettersPage>();
 
-        page.WaitForAssertion(() => Assert.Contains("Page 1", page.Find(".adminkit-billing-page").TextContent, StringComparison.Ordinal));
-        Assert.True(page.Find(".adminkit-billing-previous").HasAttribute("disabled"));
-        page.Find(".adminkit-billing-next").Click();
+        page.WaitForAssertion(() => Assert.Equal("dl-1", page.Find(".adminkit-billing-dead-letter").GetAttribute("data-id")));
+        Assert.True(page.Find(".adminkit-pager-previous").HasAttribute("disabled"));
+        page.Find(".adminkit-pager-next").Click();
 
         page.WaitForAssertion(() => Assert.Equal("dl-2", page.Find(".adminkit-billing-dead-letter").GetAttribute("data-id")));
-        Assert.Contains("Page 2", page.Find(".adminkit-billing-page").TextContent, StringComparison.Ordinal);
-        Assert.True(page.Find(".adminkit-billing-next").HasAttribute("disabled"));
+        Assert.True(page.Find(".adminkit-pager-next").HasAttribute("disabled"));
         Assert.Equal([0, 1], _source.Queries.Select(q => q.PageIndex));
 
-        page.Find(".adminkit-billing-previous").Click();
+        page.Find(".adminkit-pager-previous").Click();
         page.WaitForAssertion(() => Assert.Equal("dl-1", page.Find(".adminkit-billing-dead-letter").GetAttribute("data-id")));
     }
 
@@ -355,30 +354,25 @@ public sealed class DeadLettersPageTests : BunitContext, IAsyncLifetime
 
         var page = Render<DeadLettersPage>();
 
-        page.WaitForAssertion(() => Assert.Contains("1 of 3", page.Find(".adminkit-billing-page").TextContent, StringComparison.Ordinal));
-        Assert.False(page.Find(".adminkit-billing-next").HasAttribute("disabled"));
+        page.WaitForAssertion(() => Assert.Contains("of 60", page.Find(".adminkit-pager-range").TextContent, StringComparison.Ordinal));
+        Assert.False(page.Find(".adminkit-pager-next").HasAttribute("disabled"));
     }
 
     [Fact]
-    public async Task The_store_filter_and_the_page_size_load_the_first_page_again()
+    public async Task The_store_filter_loads_the_first_page_again()
     {
         Services.AddScoped<IAdminBillingDeadLetterStore, FakeDeadLetterStore>();
         _source.Result = (q, _) => Task.FromResult(new AdminBillingDeadLetterList { Items = [FakeDeadLetterSource.Letter(1)], HasMore = true });
         var page = Render<DeadLettersPage>();
         page.WaitForAssertion(() => page.Find(".adminkit-billing-dead-letter"));
-        page.Find(".adminkit-billing-next").Click();
+        page.Find(".adminkit-pager-next").Click();
         page.WaitForAssertion(() => Assert.Equal(2, _source.Queries.Count));
 
         await page.InvokeAsync(() => page.Instance.StoreChangedAsync(Store.GooglePlay));
         page.WaitForAssertion(() => Assert.Equal(3, _source.Queries.Count));
-        await page.InvokeAsync(() => page.Instance.SizeChangedAsync(100));
-        page.WaitForAssertion(() => Assert.Equal(4, _source.Queries.Count));
 
         Assert.Equal(Store.GooglePlay, _source.Queries[2].Store);
         Assert.Equal(0, _source.Queries[2].PageIndex);
-        Assert.Equal(100, _source.Queries[3].PageSize);
-        Assert.Equal(Store.GooglePlay, _source.Queries[3].Store);
-        Assert.Equal(0, _source.Queries[3].PageIndex);
     }
 
     [Fact]
@@ -393,7 +387,7 @@ public sealed class DeadLettersPageTests : BunitContext, IAsyncLifetime
         var page = Render<DeadLettersPage>();
 
         page.WaitForAssertion(() => page.Find(".adminkit-billing-error"));
-        page.Find(".adminkit-billing-retry").Click();
+        page.Find("[data-action='billing-retry']").Click();
         page.WaitForAssertion(() => page.Find(".adminkit-billing-dead-letter"));
     }
 
@@ -428,8 +422,19 @@ public sealed class DeadLettersPageTests : BunitContext, IAsyncLifetime
         var page = Render<DeadLettersPage>();
 
         page.WaitForAssertion(() => page.Find(".adminkit-billing-error"));
-        Assert.Empty(page.FindAll(".adminkit-billing-retry"));
+        Assert.Empty(page.FindAll("[data-action='billing-retry']"));
         Assert.Empty(_source.Queries);
+    }
+
+    [Fact]
+    public void The_page_has_no_mud_spacing_classes_and_no_plain_mud_button()
+    {
+        Services.AddScoped<IAdminBillingDeadLetterStore, FakeDeadLetterStore>();
+        var page = Render<DeadLettersPage>();
+        page.WaitForAssertion(() => Assert.Equal(3, page.FindAll(".adminkit-billing-dead-letter").Count));
+
+        Assert.Empty(page.FindAll("button.mud-button-root:not(.mud-icon-button):not(.adminkit-button)"));
+        Assert.Empty(page.FindAll(".mud-paper-outlined"));
     }
 
     Task IAsyncLifetime.InitializeAsync() => Task.CompletedTask;

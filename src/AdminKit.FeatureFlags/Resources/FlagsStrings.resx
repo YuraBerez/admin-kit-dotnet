@@ -298,4 +298,13 @@
   <data name="FlagsIgnoredDuplicate" xml:space="preserve">
     <value>Ignored (same name as another key, differing in case)</value>
   </data>
+  <data name="FlagsDisabledFix" xml:space="preserve">
+    <value>Fix the fields that show an error to save.</value>
+  </data>
+  <data name="FlagsDisabledReason" xml:space="preserve">
+    <value>Enter a reason to save.</value>
+  </data>
+  <data name="FlagsDisabledConfirm" xml:space="preserve">
+    <value>Tick the box to confirm that you understand the warnings.</value>
+  </data>
 </root>

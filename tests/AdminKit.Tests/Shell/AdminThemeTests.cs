@@ -40,13 +40,14 @@ public sealed class AdminThemeTests
     }
 
     [Fact]
-    public void The_sign_in_style_sets_the_light_and_dark_primary_tokens()
+    public void The_token_style_sets_the_light_tokens_on_root_and_the_dark_tokens_under_the_colour_scheme()
     {
         var theme = new AdminTheme("#0F766E");
 
-        Assert.StartsWith("<style>.adminkit-signin{--adminkit-primary:#0F766E;", theme.SignInStyle, StringComparison.Ordinal);
-        Assert.Contains("@media (prefers-color-scheme: dark){.adminkit-signin{--adminkit-primary:" + theme.DarkPrimary + ";", theme.SignInStyle, StringComparison.Ordinal);
-        Assert.EndsWith("}}</style>", theme.SignInStyle, StringComparison.Ordinal);
+        Assert.StartsWith("<style>:root{--adminkit-radius-sm:4px;", theme.TokenStyle, StringComparison.Ordinal);
+        Assert.Contains("--adminkit-primary:#0F766E;", theme.TokenStyle, StringComparison.Ordinal);
+        Assert.Contains("@media (prefers-color-scheme: dark){:root{--adminkit-primary:" + theme.DarkPrimary + ";", theme.TokenStyle, StringComparison.Ordinal);
+        Assert.EndsWith("}}</style>", theme.TokenStyle, StringComparison.Ordinal);
     }
 
     [Fact]

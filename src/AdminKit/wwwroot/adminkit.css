@@ -1,15 +1,17 @@
-/* AdminKit styles. The shell colours come from the MudBlazor theme that AdminKit builds
-   (AdminTheme: --mud-palette-* variables, light and dark under prefers-color-scheme); the static
-   sign-in pages use the --adminkit-* tokens below, with the same neutral colours. */
+/* AdminKit styles. Every colour, radius, font size, shadow and the focus ring is a --adminkit-* token.
+   The tokens are generated from AdminTheme (a <style> element that the shell layout and the sign-in
+   layout render: light values on :root, dark values under prefers-color-scheme), so the colours are
+   defined once in C# and are the same as the MudBlazor palette. Do not write a colour literal here;
+   add a token to AdminTheme instead (ADR-0022). The spacing tokens are at the form kit below. */
 
 /* ---- Shell: app bar, drawer, content ---- */
 
 .adminkit-shell {
-  background: var(--mud-palette-background);
+  background: var(--adminkit-background);
 }
 
 .adminkit-appbar.mud-appbar {
-  border-bottom: 1px solid var(--mud-palette-lines-default);
+  border-bottom: 1px solid var(--adminkit-line);
   box-shadow: none;
 }
 
@@ -29,7 +31,7 @@
 
 .adminkit-brand .adminkit-product {
   overflow: hidden;
-  font-size: 0.9375rem;
+  font-size: var(--adminkit-font-lg);
   font-weight: 600;
   letter-spacing: -0.01em;
   text-overflow: ellipsis;
@@ -37,9 +39,9 @@
 }
 
 .adminkit-brand:focus-visible {
-  outline: 2px solid var(--mud-palette-primary);
+  outline: var(--adminkit-focus-ring);
   outline-offset: 4px;
-  border-radius: 4px;
+  border-radius: var(--adminkit-radius-sm);
 }
 
 .adminkit-user .adminkit-user-name {
@@ -66,7 +68,7 @@
 }
 
 .adminkit-drawer.mud-drawer {
-  border-right: 1px solid var(--mud-palette-lines-default);
+  border-right: 1px solid var(--adminkit-line);
   box-shadow: none;
 }
 
@@ -78,28 +80,28 @@
   min-height: 2.25rem;
   margin: 1px 0;
   padding: 0.375rem 0.75rem;
-  border-radius: 6px;
+  border-radius: var(--adminkit-radius-md);
   align-items: center;
-  font-size: 0.875rem;
+  font-size: var(--adminkit-font-md);
   line-height: 1.5;
 }
 
 .adminkit-nav .mud-nav-link .mud-nav-link-icon {
-  font-size: 1.25rem;
-  color: var(--mud-palette-drawer-icon);
+  font-size: var(--adminkit-font-xl);
+  color: var(--adminkit-icon);
 }
 
 .adminkit-nav a.mud-nav-link:hover:not(.active) {
-  background: var(--mud-palette-action-default-hover);
+  background: var(--adminkit-hover);
 }
 
 .adminkit-nav a.mud-nav-link.active {
-  background: color-mix(in srgb, var(--mud-palette-primary) 12%, transparent);
-  color: var(--mud-palette-primary);
+  background: color-mix(in srgb, var(--adminkit-primary) 12%, transparent);
+  color: var(--adminkit-primary);
 }
 
 .adminkit-nav a.mud-nav-link.active .mud-nav-link-icon {
-  color: var(--mud-palette-primary);
+  color: var(--adminkit-primary);
 }
 
 .adminkit-content {
@@ -134,7 +136,7 @@
 
 .adminkit-page-subtitle.mud-typography {
   margin-top: 0.25rem;
-  color: var(--mud-palette-text-secondary);
+  color: var(--adminkit-text-secondary);
 }
 
 .adminkit-page-actions,
@@ -163,9 +165,9 @@
 .adminkit-page .mud-paper:not(.mud-alert),
 .adminkit-page .mud-table,
 .adminkit-card {
-  border: 1px solid var(--mud-palette-lines-default);
-  border-radius: 10px;
-  background: var(--mud-palette-surface);
+  border: 1px solid var(--adminkit-line);
+  border-radius: var(--adminkit-radius-lg);
+  background: var(--adminkit-surface);
   box-shadow: none;
 }
 
@@ -188,10 +190,10 @@
 .adminkit-count {
   flex: none;
   padding: 0 0.5rem;
-  border-radius: 999px;
-  background: var(--mud-palette-background-gray);
-  color: var(--mud-palette-text-secondary);
-  font-size: 0.75rem;
+  border-radius: var(--adminkit-radius-pill);
+  background: var(--adminkit-background-gray);
+  color: var(--adminkit-text-secondary);
+  font-size: var(--adminkit-font-xs);
   font-weight: 500;
   line-height: 1.5rem;
 }
@@ -201,9 +203,9 @@
 }
 
 .adminkit-page .mud-simple-table table thead th {
-  background: var(--mud-palette-background);
-  color: var(--mud-palette-text-secondary);
-  font-size: 0.75rem;
+  background: var(--adminkit-background);
+  color: var(--adminkit-text-secondary);
+  font-size: var(--adminkit-font-xs);
   font-weight: 600;
   letter-spacing: 0.02em;
   white-space: nowrap;
@@ -239,7 +241,7 @@
 /* Secondary buttons: a neutral border instead of the text colour. */
 .adminkit-page .mud-button-outlined:not(.mud-button-outlined-primary, .mud-button-outlined-secondary, .mud-button-outlined-tertiary, .mud-button-outlined-info, .mud-button-outlined-success, .mud-button-outlined-warning, .mud-button-outlined-error),
 .adminkit-appbar .mud-button-outlined {
-  border-color: var(--mud-palette-lines-inputs);
+  border-color: var(--adminkit-border);
 }
 
 /* A disabled button: a muted fill, a dashed border and a not-allowed cursor, so it is not a flat
@@ -247,9 +249,9 @@
    events, and a disabled button gets no click anyway. */
 .adminkit-shell .mud-button-root:disabled,
 .adminkit-shell .mud-button-root.mud-disabled {
-  border: 1px dashed var(--mud-palette-lines-inputs) !important;
-  background-color: var(--mud-palette-action-disabled-background);
-  color: var(--mud-palette-action-disabled) !important;
+  border: 1px dashed var(--adminkit-border) !important;
+  background-color: var(--adminkit-disabled-background);
+  color: var(--adminkit-disabled) !important;
   cursor: not-allowed;
   pointer-events: auto;
 }
@@ -257,7 +259,7 @@
 .adminkit-state .adminkit-state-reference {
   display: block;
   margin-top: 0.25rem;
-  font-size: 0.8125rem;
+  font-size: var(--adminkit-font-sm);
 }
 
 .adminkit-state .adminkit-button {
@@ -266,7 +268,7 @@
 
 .adminkit-page .mud-alert {
   margin-bottom: 1rem;
-  border-radius: 8px;
+  border-radius: var(--adminkit-radius-md);
 }
 
 .adminkit-page .mud-input-control {
@@ -275,16 +277,16 @@
 
 .adminkit-empty {
   padding: 2.5rem 1rem;
-  border: 1px dashed var(--mud-palette-lines-inputs);
-  border-radius: 10px;
-  color: var(--mud-palette-text-secondary);
+  border: 1px dashed var(--adminkit-border);
+  border-radius: var(--adminkit-radius-lg);
+  color: var(--adminkit-text-secondary);
   text-align: center;
 }
 
 .adminkit-version.mud-typography {
   display: block;
   margin-top: 2rem;
-  color: var(--mud-palette-text-secondary);
+  color: var(--adminkit-text-secondary);
 }
 
 .adminkit-widget-title.mud-typography {
@@ -312,7 +314,7 @@
   gap: 0.25rem 0.75rem;
   align-items: baseline;
   padding: 0.5rem 0;
-  border-top: 1px solid var(--mud-palette-lines-default);
+  border-top: 1px solid var(--adminkit-line);
   min-width: 0;
 }
 
@@ -324,29 +326,29 @@
 .adminkit-health-status {
   padding: 0.0625rem 0.5rem;
   border: 1px solid currentColor;
-  border-radius: 999px;
-  font-size: 0.8125rem;
+  border-radius: var(--adminkit-radius-pill);
+  font-size: var(--adminkit-font-sm);
   font-weight: 600;
 }
 
 .adminkit-health-healthy {
   /* A mix with the text colour keeps 4.5:1 on the card in both schemes (the plain green is 3.3:1 on white). */
-  color: color-mix(in srgb, var(--mud-palette-success) 70%, var(--mud-palette-text-primary));
+  color: color-mix(in srgb, var(--adminkit-success) 70%, var(--adminkit-text));
 }
 
 .adminkit-health-degraded {
-  color: color-mix(in srgb, var(--mud-palette-warning) 70%, var(--mud-palette-text-primary));
+  color: color-mix(in srgb, var(--adminkit-warning) 70%, var(--adminkit-text));
 }
 
 .adminkit-health-unhealthy {
-  color: color-mix(in srgb, var(--mud-palette-error) 70%, var(--mud-palette-text-primary));
+  color: color-mix(in srgb, var(--adminkit-danger) 70%, var(--adminkit-text));
 }
 
 .adminkit-health-duration,
 .adminkit-health-version {
   min-width: 0;
-  color: var(--mud-palette-text-secondary);
-  font-size: 0.875rem;
+  color: var(--adminkit-text-secondary);
+  font-size: var(--adminkit-font-md);
 }
 
 .adminkit-health-description {
@@ -365,19 +367,19 @@
   flex-direction: column;
   gap: 0.25rem;
   padding: 0.75rem 1rem;
-  border: 1px solid var(--mud-palette-lines-default);
-  border-radius: 10px;
-  background: var(--mud-palette-surface);
+  border: 1px solid var(--adminkit-line);
+  border-radius: var(--adminkit-radius-lg);
+  background: var(--adminkit-surface);
   min-width: 0;
 }
 
 .adminkit-stat-label {
-  color: var(--mud-palette-text-secondary);
-  font-size: 0.875rem;
+  color: var(--adminkit-text-secondary);
+  font-size: var(--adminkit-font-md);
 }
 
 .adminkit-stat-value {
-  font-size: 1.75rem;
+  font-size: var(--adminkit-font-2xl);
   font-weight: 600;
   line-height: 1.2;
   overflow-wrap: anywhere;
@@ -388,16 +390,16 @@
   flex-wrap: wrap;
   gap: 0.375rem;
   align-items: baseline;
-  color: var(--mud-palette-text-secondary);
-  font-size: 0.875rem;
+  color: var(--adminkit-text-secondary);
+  font-size: var(--adminkit-font-md);
 }
 
 .adminkit-stat-delta-up .adminkit-stat-arrow {
-  color: var(--mud-palette-success);
+  color: var(--adminkit-success);
 }
 
 .adminkit-stat-delta-down .adminkit-stat-arrow {
-  color: var(--mud-palette-error);
+  color: var(--adminkit-danger);
 }
 
 .adminkit-stat-spark {
@@ -409,7 +411,7 @@
 
 .adminkit-stat-spark polyline,
 .adminkit-trend-line {
-  stroke: var(--mud-palette-primary);
+  stroke: var(--adminkit-primary);
   stroke-width: 2;
   stroke-linejoin: round;
 }
@@ -425,7 +427,7 @@
 }
 
 .adminkit-trend-area {
-  fill: color-mix(in srgb, var(--mud-palette-primary) 14%, transparent);
+  fill: color-mix(in srgb, var(--adminkit-primary) 14%, transparent);
   stroke: none;
 }
 
@@ -435,8 +437,8 @@
   justify-content: space-between;
   gap: 0.25rem 1rem;
   margin-top: 0.25rem;
-  color: var(--mud-palette-text-secondary);
-  font-size: 0.8125rem;
+  color: var(--adminkit-text-secondary);
+  font-size: var(--adminkit-font-sm);
 }
 
 .adminkit-sr-only {
@@ -455,17 +457,17 @@
 .adminkit-badge {
   display: inline-block;
   padding: 0 0.5rem;
-  border-radius: 999px;
-  font-size: 0.6875rem;
+  border-radius: var(--adminkit-radius-pill);
+  font-size: var(--adminkit-font-xs);
   font-weight: 600;
   line-height: 1.25rem;
   white-space: nowrap;
 }
 
 .adminkit-badge-warning {
-  background: color-mix(in srgb, var(--mud-palette-warning) 16%, transparent);
+  background: color-mix(in srgb, var(--adminkit-warning) 16%, transparent);
   /* The label mixes the warning colour with the text colour, so it keeps 4.5:1 on the tint in both schemes. */
-  color: color-mix(in srgb, var(--mud-palette-warning) 70%, var(--mud-palette-text-primary));
+  color: color-mix(in srgb, var(--adminkit-warning) 70%, var(--adminkit-text));
 }
 
 /* ---- Role editor: one card per module ---- */
@@ -484,12 +486,12 @@
   display: flex;
   flex-direction: column;
   padding: 0.375rem 0;
-  border-top: 1px solid var(--mud-palette-lines-default);
+  border-top: 1px solid var(--adminkit-line);
 }
 
 .adminkit-picker-permission .mud-checkbox .mud-typography {
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 0.8125rem;
+  font-size: var(--adminkit-font-sm);
   overflow-wrap: anywhere;
 }
 
@@ -499,7 +501,7 @@
   align-items: center;
   gap: 0.5rem;
   padding-left: 2.25rem;
-  color: var(--mud-palette-text-secondary);
+  color: var(--adminkit-text-secondary);
 }
 
 /* The permissions of a read-only role: chips, not a bulleted list. */
@@ -515,18 +517,18 @@
 .adminkit-role-permissions li {
   max-width: 100%;
   padding: 0.125rem 0.625rem;
-  border: 1px solid var(--mud-palette-lines-default);
-  border-radius: 999px;
-  background: var(--mud-palette-background);
+  border: 1px solid var(--adminkit-line);
+  border-radius: var(--adminkit-radius-pill);
+  background: var(--adminkit-background);
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 0.75rem;
+  font-size: var(--adminkit-font-xs);
   line-height: 1.5rem;
   overflow-wrap: anywhere;
 }
 
 .adminkit-role-description,
 .adminkit-role-admins {
-  color: var(--mud-palette-text-secondary);
+  color: var(--adminkit-text-secondary);
 }
 
 /* Reconnect UI: Blazor sets the components-reconnect-* classes on #components-reconnect-modal. */
@@ -544,8 +546,8 @@
   inset: auto 0 0 0;
   z-index: 2000;
   padding: 0.75rem 1rem;
-  background: #18181b;
-  color: #fafafa;
+  background: var(--adminkit-inverse-background);
+  color: var(--adminkit-inverse-text);
   text-align: center;
 }
 
@@ -572,27 +574,10 @@
 }
 
 /* Static sign-in pages: plain HTML forms, no MudBlazor inputs. MudBlazor.min.css resets inputs and
-   buttons (no border, no background), so every control gets its full style here. The neutral
-   colours are the ones of the shell theme; the primary tokens come from AdminKitOptions.PrimaryColor
-   (a <style> element of the sign-in layout; the values here are the defaults). Dark mode follows
+   buttons (no border, no background), so every control gets its full style here. The colours are the
+   --adminkit-* tokens of the sign-in layout's <style> element (AdminTheme); dark mode follows
    prefers-color-scheme. */
 .adminkit-signin {
-  --adminkit-primary: #4f46e5;
-  --adminkit-primary-hover: #463eca;
-  --adminkit-on-primary: #ffffff;
-  --adminkit-background: #fafafa;
-  --adminkit-surface: #ffffff;
-  --adminkit-text: #18181b;
-  --adminkit-text-secondary: #52525b;
-  --adminkit-border: #8a8a93;
-  --adminkit-border-hover: #3f3f46;
-  --adminkit-card-border: #e4e4e7;
-  --adminkit-readonly: #f4f4f5;
-  --adminkit-error: #b91c1c;
-  --adminkit-error-background: #fef2f2;
-  --adminkit-notice: #1d4ed8;
-  --adminkit-notice-background: #eff6ff;
-  --adminkit-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 8px 24px rgba(0, 0, 0, 0.06);
   box-sizing: border-box;
   min-height: 100vh;
   display: flex;
@@ -603,29 +588,8 @@
   background: var(--adminkit-background);
   color: var(--adminkit-text);
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-  font-size: 0.9375rem;
+  font-size: var(--adminkit-font-lg);
   line-height: 1.5;
-}
-
-@media (prefers-color-scheme: dark) {
-  .adminkit-signin {
-    --adminkit-primary: #7b74ec;
-    --adminkit-primary-hover: #8f89ef;
-    --adminkit-on-primary: #09090b;
-    --adminkit-background: #0f0f11;
-    --adminkit-surface: #18181b;
-    --adminkit-text: #f4f4f5;
-    --adminkit-text-secondary: #a1a1aa;
-    --adminkit-border: #71717a;
-    --adminkit-border-hover: #d4d4d8;
-    --adminkit-card-border: #27272a;
-    --adminkit-readonly: #27272a;
-    --adminkit-error: #fca5a5;
-    --adminkit-error-background: #3b1515;
-    --adminkit-notice: #93c5fd;
-    --adminkit-notice-background: #172554;
-    --adminkit-shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 24px rgba(0, 0, 0, 0.4);
-  }
 }
 
 .adminkit-signin *,
@@ -640,7 +604,7 @@
   justify-content: center;
   max-width: 100%;
   margin-bottom: 1.5rem;
-  font-size: 1.25rem;
+  font-size: var(--adminkit-font-xl);
   font-weight: 600;
   letter-spacing: -0.01em;
   overflow-wrap: anywhere;
@@ -652,7 +616,7 @@
   padding: 2rem;
   background: var(--adminkit-surface);
   border: 1px solid var(--adminkit-card-border);
-  border-radius: 12px;
+  border-radius: var(--adminkit-radius-lg);
   box-shadow: var(--adminkit-shadow);
   overflow-wrap: anywhere;
 }
@@ -670,7 +634,7 @@
 
 .adminkit-signin-card h1 {
   margin: 0 0 0.5rem;
-  font-size: 1.375rem;
+  font-size: var(--adminkit-font-xl);
   font-weight: 600;
   letter-spacing: -0.01em;
   line-height: 1.3;
@@ -689,7 +653,7 @@
 
 .adminkit-signin-card label {
   margin: 0 0 0.375rem;
-  font-size: 0.875rem;
+  font-size: var(--adminkit-font-md);
   font-weight: 500;
   color: var(--adminkit-text);
 }
@@ -700,7 +664,7 @@
   margin: 0 0 1rem;
   padding: 0.625rem 0.75rem;
   border: 1px solid var(--adminkit-border);
-  border-radius: 6px;
+  border-radius: var(--adminkit-radius-md);
   background: var(--adminkit-surface);
   color: var(--adminkit-text);
   font: inherit;
@@ -714,7 +678,7 @@
 
 .adminkit-signin-card input:not([type="hidden"]):focus {
   border-color: var(--adminkit-primary);
-  outline: 2px solid var(--adminkit-primary);
+  outline: var(--adminkit-focus-ring);
   outline-offset: 0;
 }
 
@@ -729,7 +693,7 @@
   margin: 0.5rem 0 0;
   padding: 0.625rem 1rem;
   border: 1px solid var(--adminkit-primary);
-  border-radius: 6px;
+  border-radius: var(--adminkit-radius-md);
   background: var(--adminkit-primary);
   color: var(--adminkit-on-primary);
   font: inherit;
@@ -744,8 +708,8 @@
 }
 
 .adminkit-signin-card button:focus-visible {
-  outline: 2px solid var(--adminkit-primary);
-  outline-offset: 2px;
+  outline: var(--adminkit-focus-ring);
+  outline-offset: var(--adminkit-focus-offset);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -766,9 +730,9 @@
 }
 
 .adminkit-signin-card a:focus-visible {
-  outline: 2px solid var(--adminkit-primary);
-  outline-offset: 2px;
-  border-radius: 2px;
+  outline: var(--adminkit-focus-ring);
+  outline-offset: var(--adminkit-focus-offset);
+  border-radius: var(--adminkit-radius-sm);
 }
 
 /* The kit form section inside the sign-in card: a plain block, not a card inside a card. */
@@ -781,7 +745,30 @@
 
 .adminkit-signin-card .adminkit-form-section-title {
   margin: 0 0 0.5rem;
-  font-size: 1.0625rem;
+  font-size: var(--adminkit-font-lg);
+  font-weight: 600;
+}
+
+.adminkit-signin-card .adminkit-form-section-help {
+  margin: 0 0 0.75rem;
+  color: var(--adminkit-text-secondary);
+}
+
+.adminkit-signin-card .adminkit-form-section form {
+  margin: 0;
+}
+
+/* The kit form section inside the sign-in card: a plain block, not a card inside a card. */
+.adminkit-signin-card .adminkit-form-section {
+  margin: 1.5rem 0 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.adminkit-signin-card .adminkit-form-section-title {
+  margin: 0 0 0.5rem;
+  font-size: var(--adminkit-font-lg);
   font-weight: 600;
 }
 
@@ -804,8 +791,8 @@
   margin: 0 0 1rem;
   padding: 0.75rem 1rem;
   border-left: 4px solid currentColor;
-  border-radius: 6px;
-  font-size: 0.875rem;
+  border-radius: var(--adminkit-radius-md);
+  font-size: var(--adminkit-font-md);
 }
 
 .adminkit-signin-card .adminkit-signin-error {
@@ -825,8 +812,8 @@
   width: fit-content;
   margin: 0 auto 1rem;
   padding: 0.5rem;
-  background: #ffffff;
-  border-radius: 8px;
+  background: var(--adminkit-qr-background);
+  border-radius: var(--adminkit-radius-md);
 }
 
 .adminkit-qr svg {
@@ -840,7 +827,7 @@
 }
 
 .adminkit-enroll-details dt {
-  font-size: 0.875rem;
+  font-size: var(--adminkit-font-md);
   font-weight: 500;
 }
 
@@ -860,7 +847,7 @@
 .adminkit-totp-key,
 .adminkit-recovery-codes code {
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 1.05rem;
+  font-size: var(--adminkit-font-lg);
 }
 
 /* ---- Entities ---- */
@@ -869,7 +856,7 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 0.8125rem;
+  font-size: var(--adminkit-font-sm);
 }
 
 .adminkit-entities-paging .adminkit-entities-size {
@@ -902,13 +889,13 @@
 }
 
 .adminkit-entity-id-label {
-  color: var(--mud-palette-text-secondary);
-  font-size: 0.875rem;
+  color: var(--adminkit-text-secondary);
+  font-size: var(--adminkit-font-md);
 }
 
 /* A reference whose target row was not found: muted, so it does not look like a name. */
 .adminkit-entity-ref-deleted {
-  color: var(--mud-palette-text-secondary);
+  color: var(--adminkit-text-secondary);
   font-style: italic;
 }
 
@@ -923,32 +910,32 @@
 .adminkit-picker-label {
   display: block;
   margin-bottom: 0.25rem;
-  color: var(--mud-palette-text-secondary);
-  font-size: 0.875rem;
+  color: var(--adminkit-text-secondary);
+  font-size: var(--adminkit-font-md);
 }
 
 .adminkit-picker-box {
   position: relative;
   display: flex;
   align-items: center;
-  border: 1px solid var(--mud-palette-lines-inputs);
-  border-radius: var(--mud-default-borderradius, 4px);
-  background: var(--mud-palette-surface);
+  border: 1px solid var(--adminkit-border);
+  border-radius: var(--adminkit-radius-sm);
+  background: var(--adminkit-surface);
 }
 
 .adminkit-picker-box:hover {
-  border-color: var(--mud-palette-text-primary);
+  border-color: var(--adminkit-text);
 }
 
 .adminkit-picker-box:focus-within {
-  border-color: var(--mud-palette-primary);
-  outline: 2px solid var(--mud-palette-primary);
+  border-color: var(--adminkit-primary);
+  outline: var(--adminkit-focus-ring);
   outline-offset: -1px;
 }
 
 .adminkit-picker-invalid,
 .adminkit-picker-invalid:hover {
-  border-color: var(--mud-palette-error);
+  border-color: var(--adminkit-danger);
 }
 
 .adminkit-picker-input {
@@ -958,12 +945,12 @@
   border: 0;
   outline: 0;
   background: transparent;
-  color: var(--mud-palette-text-primary);
+  color: var(--adminkit-text);
   font: inherit;
 }
 
 .adminkit-picker-disabled .adminkit-picker-box {
-  background: var(--mud-palette-background-gray);
+  background: var(--adminkit-background-gray);
   opacity: 0.7;
 }
 
@@ -978,13 +965,13 @@
   border: 0;
   border-radius: 50%;
   background: transparent;
-  color: var(--mud-palette-text-secondary);
+  color: var(--adminkit-text-secondary);
   cursor: pointer;
 }
 
 .adminkit-picker-clear:hover,
 .adminkit-picker-clear:focus-visible {
-  background: var(--mud-palette-action-default-hover);
+  background: var(--adminkit-hover);
 }
 
 .adminkit-picker-list {
@@ -997,10 +984,10 @@
   margin: 0.25rem 0 0;
   padding: 0.25rem 0;
   overflow-y: auto;
-  border: 1px solid var(--mud-palette-lines-default);
-  border-radius: var(--mud-default-borderradius, 4px);
-  background: var(--mud-palette-surface);
-  box-shadow: var(--mud-elevation-8);
+  border: 1px solid var(--adminkit-line);
+  border-radius: var(--adminkit-radius-sm);
+  background: var(--adminkit-surface);
+  box-shadow: var(--adminkit-shadow-lg);
   list-style: none;
 }
 
@@ -1013,38 +1000,38 @@
 
 .adminkit-picker-option:hover,
 .adminkit-picker-active {
-  background: var(--mud-palette-action-default-hover);
+  background: var(--adminkit-hover);
 }
 
 .adminkit-picker-option[aria-selected="true"] .adminkit-picker-text {
-  color: var(--mud-palette-primary);
+  color: var(--adminkit-primary);
   font-weight: 600;
 }
 
 .adminkit-picker-description {
-  color: var(--mud-palette-text-secondary);
-  font-size: 0.8125rem;
+  color: var(--adminkit-text-secondary);
+  font-size: var(--adminkit-font-sm);
 }
 
 .adminkit-picker-more {
-  color: var(--mud-palette-primary);
+  color: var(--adminkit-primary);
   font-weight: 600;
 }
 
 .adminkit-picker-note {
   padding: 0.5rem 0.75rem;
-  color: var(--mud-palette-text-secondary);
-  font-size: 0.875rem;
+  color: var(--adminkit-text-secondary);
+  font-size: var(--adminkit-font-md);
 }
 
 .adminkit-picker-message {
   margin-top: 0.25rem;
-  color: var(--mud-palette-text-secondary);
-  font-size: 0.75rem;
+  color: var(--adminkit-text-secondary);
+  font-size: var(--adminkit-font-xs);
 }
 
 .adminkit-picker-error {
-  color: var(--mud-palette-error);
+  color: var(--adminkit-danger);
 }
 
 /* ---- Navigation: filter, group titles, skip link, mobile sign-out ---- */
@@ -1055,10 +1042,10 @@
   left: 0.5rem;
   z-index: 3000;
   padding: 0.5rem 1rem;
-  border-radius: 6px;
-  background: var(--mud-palette-surface);
-  color: var(--mud-palette-text-primary);
-  border: 2px solid var(--mud-palette-primary);
+  border-radius: var(--adminkit-radius-md);
+  background: var(--adminkit-surface);
+  color: var(--adminkit-text);
+  border: 2px solid var(--adminkit-primary);
   transform: translateY(-200%);
 }
 
@@ -1080,8 +1067,8 @@
 
 .adminkit-nav-group-title {
   padding: 0.25rem 0.75rem;
-  color: var(--mud-palette-text-secondary);
-  font-size: 0.75rem;
+  color: var(--adminkit-text-secondary);
+  font-size: var(--adminkit-font-xs);
   font-weight: 600;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -1089,8 +1076,8 @@
 
 .adminkit-nav-empty {
   padding: 0.5rem 0.75rem;
-  color: var(--mud-palette-text-secondary);
-  font-size: 0.875rem;
+  color: var(--adminkit-text-secondary);
+  font-size: var(--adminkit-font-md);
 }
 
 /* An entry without an icon (a host may reserve the column itself) keeps the text aligned. */
@@ -1111,8 +1098,8 @@
     display: block;
     margin: 0.5rem;
     padding: 0.5rem 0.75rem;
-    border-top: 1px solid var(--mud-palette-lines-default);
-    color: var(--mud-palette-text-primary);
+    border-top: 1px solid var(--adminkit-line);
+    color: var(--adminkit-text);
   }
 }
 
@@ -1131,8 +1118,8 @@
   margin: 0;
   padding: 0;
   list-style: none;
-  color: var(--mud-palette-text-secondary);
-  font-size: 0.875rem;
+  color: var(--adminkit-text-secondary);
+  font-size: var(--adminkit-font-md);
 }
 
 .adminkit-billing-stores li {
@@ -1147,7 +1134,7 @@
 
 .adminkit-billing-metric-title {
   margin: 0 0 0.5rem;
-  font-size: 1rem;
+  font-size: var(--adminkit-font-lg);
   font-weight: 500;
 }
 
@@ -1156,13 +1143,17 @@
   align-items: center;
   gap: 0.5rem;
   margin-top: 0.75rem;
-  font-size: 0.875rem;
+  font-size: var(--adminkit-font-md);
+}
+
+.adminkit-billing-trend {
+  margin-block-start: var(--adminkit-space-4);
 }
 
 .adminkit-billing-note {
   margin: 0.5rem 0 0;
-  color: var(--mud-palette-text-secondary);
-  font-size: 0.75rem;
+  color: var(--adminkit-text-secondary);
+  font-size: var(--adminkit-font-xs);
   overflow-wrap: anywhere;
 }
 
@@ -1184,6 +1175,12 @@
   display: flex;
   flex-direction: column;
   gap: var(--adminkit-space-4);
+}
+
+.adminkit-stack-tight {
+  display: flex;
+  flex-direction: column;
+  gap: var(--adminkit-space-1);
 }
 
 .adminkit-row {
@@ -1210,7 +1207,7 @@
 }
 
 .adminkit-list-row {
-  border-block-end: 1px solid var(--mud-palette-lines-default);
+  border-block-end: 1px solid var(--adminkit-line);
 }
 
 .adminkit-break-all {
@@ -1247,19 +1244,20 @@
 }
 
 .adminkit-form-section-title {
+  overflow-wrap: anywhere;
   margin: 0 0 var(--adminkit-space-1);
-  font-size: 1.125rem;
+  font-size: var(--adminkit-font-xl);
   font-weight: 600;
 }
 
 .adminkit-form-section-help {
   margin: 0 0 var(--adminkit-space-4);
-  color: var(--mud-palette-text-secondary);
+  color: var(--adminkit-text-secondary);
 }
 
 .adminkit-form-section-footer {
   margin-block-start: var(--adminkit-space-4);
-  color: var(--mud-palette-error);
+  color: var(--adminkit-danger);
 }
 
 .adminkit-form-actions {
@@ -1271,14 +1269,14 @@
   inset-block-end: 0;
   z-index: 1;
   padding-inline: var(--adminkit-space-4);
-  background: var(--mud-palette-surface);
-  border-block-start: 1px solid var(--mud-palette-lines-default);
+  background: var(--adminkit-surface);
+  border-block-start: 1px solid var(--adminkit-line);
 }
 
 .adminkit-form-actions-reason {
   margin: var(--adminkit-space-2) 0 0;
-  color: var(--mud-palette-text-secondary);
-  font-size: 0.875rem;
+  color: var(--adminkit-text-secondary);
+  font-size: var(--adminkit-font-md);
 }
 
 .adminkit-form-actions-spinner {
@@ -1292,20 +1290,20 @@
   align-items: center;
   gap: var(--adminkit-space-1);
   padding: var(--adminkit-space-5);
-  border: 2px dashed var(--mud-palette-lines-inputs);
-  border-radius: 8px;
-  background: var(--mud-palette-surface);
+  border: 2px dashed var(--adminkit-border);
+  border-radius: var(--adminkit-radius-md);
+  background: var(--adminkit-surface);
   text-align: center;
 }
 
 .adminkit-dropzone:hover,
 .adminkit-dropzone:focus-within {
-  border-color: var(--mud-palette-primary);
+  border-color: var(--adminkit-primary);
 }
 
 .adminkit-dropzone:focus-within {
-  outline: 2px solid var(--mud-palette-primary);
-  outline-offset: 2px;
+  outline: var(--adminkit-focus-ring);
+  outline-offset: var(--adminkit-focus-offset);
 }
 
 .adminkit-dropzone-disabled {
@@ -1318,8 +1316,8 @@
 }
 
 .adminkit-dropzone-hint {
-  color: var(--mud-palette-text-secondary);
-  font-size: 0.875rem;
+  color: var(--adminkit-text-secondary);
+  font-size: var(--adminkit-font-md);
 }
 
 .adminkit-dropzone-input {
@@ -1338,8 +1336,8 @@
 .adminkit-dropzone-result {
   min-block-size: 1.25rem;
   margin-block-start: var(--adminkit-space-2);
-  color: var(--mud-palette-text-secondary);
-  font-size: 0.875rem;
+  color: var(--adminkit-text-secondary);
+  font-size: var(--adminkit-font-md);
 }
 
 .adminkit-image-picker-current {
@@ -1349,8 +1347,8 @@
 .adminkit-image-picker-preview {
   max-inline-size: 8rem;
   max-block-size: 8rem;
-  border: 1px solid var(--mud-palette-lines-default);
-  border-radius: 6px;
+  border: 1px solid var(--adminkit-line);
+  border-radius: var(--adminkit-radius-md);
   object-fit: contain;
 }
 
@@ -1393,9 +1391,9 @@
   align-items: center;
   gap: 0.5rem;
   padding: 0.5rem 0.75rem;
-  border: 1px solid var(--mud-palette-lines-default);
-  border-radius: 10px;
-  background: var(--mud-palette-surface);
+  border: 1px solid var(--adminkit-line);
+  border-radius: var(--adminkit-radius-lg);
+  background: var(--adminkit-surface);
   min-width: 0;
 }
 
@@ -1412,8 +1410,8 @@
 }
 
 .adminkit-layout-state {
-  color: var(--mud-palette-text-secondary);
-  font-size: 0.875rem;
+  color: var(--adminkit-text-secondary);
+  font-size: var(--adminkit-font-md);
 }
 
 .adminkit-layout-buttons,
@@ -1426,8 +1424,8 @@
 
 .adminkit-layout-confirm {
   padding: 0.75rem;
-  border: 1px solid var(--mud-palette-lines-default);
-  border-radius: 10px;
+  border: 1px solid var(--adminkit-line);
+  border-radius: var(--adminkit-radius-lg);
 }
 
 /* Built-in user widgets. */
@@ -1444,8 +1442,8 @@
   margin: 0.75rem 0 0;
   padding: 0;
   list-style: none;
-  color: var(--mud-palette-text-secondary);
-  font-size: 0.875rem;
+  color: var(--adminkit-text-secondary);
+  font-size: var(--adminkit-font-md);
 }
 
 .adminkit-stat-compare li {
@@ -1456,8 +1454,8 @@
 
 .adminkit-stat-note {
   margin: 0.75rem 0 0;
-  color: var(--mud-palette-text-secondary);
-  font-size: 0.875rem;
+  color: var(--adminkit-text-secondary);
+  font-size: var(--adminkit-font-md);
 }
 
 .adminkit-user-latest {
@@ -1472,15 +1470,15 @@
   gap: 0.25rem 0.75rem;
   align-items: baseline;
   padding: 0.5rem 0;
-  border-bottom: 1px solid var(--mud-palette-lines-default);
+  border-bottom: 1px solid var(--adminkit-line);
   min-width: 0;
   overflow-wrap: anywhere;
 }
 
 .adminkit-user-latest-email,
 .adminkit-user-latest-date {
-  color: var(--mud-palette-text-secondary);
-  font-size: 0.875rem;
+  color: var(--adminkit-text-secondary);
+  font-size: var(--adminkit-font-md);
 }
 
 .adminkit-user-latest-date {
@@ -1501,9 +1499,9 @@
 .adminkit-datatable-box {
   container: adminkit-table / inline-size;
   position: relative;
-  border: 1px solid var(--mud-palette-lines-default);
-  border-radius: 6px;
-  background: var(--mud-palette-surface);
+  border: 1px solid var(--adminkit-line);
+  border-radius: var(--adminkit-radius-md);
+  background: var(--adminkit-surface);
 }
 
 .adminkit-datatable-progress {
@@ -1516,7 +1514,7 @@
 .adminkit-table {
   inline-size: 100%;
   border-collapse: collapse;
-  font-size: 0.875rem;
+  font-size: var(--adminkit-font-md);
 }
 
 .adminkit-table th,
@@ -1524,7 +1522,7 @@
   padding: var(--adminkit-space-2) var(--adminkit-space-3);
   text-align: start;
   vertical-align: middle;
-  border-block-end: 1px solid var(--mud-palette-lines-default);
+  border-block-end: 1px solid var(--adminkit-line);
 }
 
 .adminkit-table tbody tr:last-child > * {
@@ -1534,8 +1532,8 @@
 .adminkit-table thead th {
   position: sticky;
   inset-block-start: 0;
-  background: var(--mud-palette-surface);
-  color: var(--mud-palette-text-primary);
+  background: var(--adminkit-surface);
+  color: var(--adminkit-text);
   font-weight: 600;
   white-space: nowrap;
 }
@@ -1551,7 +1549,7 @@
   min-block-size: 2rem;
   padding: 0 var(--adminkit-space-1);
   border: 1px solid transparent;
-  border-radius: 4px;
+  border-radius: var(--adminkit-radius-sm);
   background: transparent;
   color: inherit;
   font: inherit;
@@ -1559,17 +1557,17 @@
 }
 
 .adminkit-sort:hover {
-  background: var(--mud-palette-action-default-hover);
+  background: var(--adminkit-hover);
 }
 
 .adminkit-sort:focus-visible,
 .adminkit-truncated:focus-visible {
-  outline: 2px solid var(--mud-palette-primary);
-  outline-offset: 2px;
+  outline: var(--adminkit-focus-ring);
+  outline-offset: var(--adminkit-focus-offset);
 }
 
 .adminkit-sort-icon {
-  color: var(--mud-palette-text-secondary);
+  color: var(--adminkit-text-secondary);
 }
 
 .adminkit-col-actions {
@@ -1579,7 +1577,7 @@
 
 .adminkit-truncated {
   cursor: help;
-  border-block-end: 1px dotted var(--mud-palette-text-secondary);
+  border-block-end: 1px dotted var(--adminkit-text-secondary);
 }
 
 .adminkit-datatable-box[aria-busy="true"] .adminkit-table {
@@ -1616,7 +1614,7 @@
 
   .adminkit-table tbody tr {
     padding: var(--adminkit-space-2) 0;
-    border-block-end: 1px solid var(--mud-palette-lines-default);
+    border-block-end: 1px solid var(--adminkit-line);
   }
 
   .adminkit-table tbody tr:last-child {
@@ -1645,7 +1643,7 @@
     content: attr(data-label) / "";
     flex: none;
     max-inline-size: 45%;
-    color: var(--mud-palette-text-secondary);
+    color: var(--adminkit-text-secondary);
     font-weight: 600;
     text-align: start;
   }
@@ -1672,8 +1670,8 @@
 }
 
 .adminkit-pager-range {
-  color: var(--mud-palette-text-secondary);
-  font-size: 0.875rem;
+  color: var(--adminkit-text-secondary);
+  font-size: var(--adminkit-font-md);
 }
 
 .adminkit-pager-buttons {
@@ -1684,7 +1682,7 @@
 .adminkit-pager-buttons .mud-icon-button {
   min-inline-size: 2.75rem;
   min-block-size: 2.75rem;
-  border: 1px solid var(--mud-palette-lines-default);
+  border: 1px solid var(--adminkit-line);
 }
 
 .adminkit-status-chip {
@@ -1699,7 +1697,7 @@
 
 .adminkit-id-text {
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 0.8125rem;
+  font-size: var(--adminkit-font-sm);
 }
 
 .adminkit-actor {
@@ -1720,8 +1718,8 @@
 .adminkit-users-filter-count,
 .adminkit-audit-range {
   margin: 0;
-  color: var(--mud-palette-text-secondary);
-  font-size: 0.875rem;
+  color: var(--adminkit-text-secondary);
+  font-size: var(--adminkit-font-md);
 }
 
 .adminkit-user-email,
@@ -1733,7 +1731,7 @@
 
 .adminkit-user-pending {
   display: block;
-  color: var(--mud-palette-text-secondary);
+  color: var(--adminkit-text-secondary);
 }
 
 .adminkit-user-header th {
@@ -1776,8 +1774,8 @@
 }
 
 .adminkit-audit-more > summary:focus-visible {
-  outline: 2px solid var(--mud-palette-primary);
-  outline-offset: 2px;
+  outline: var(--adminkit-focus-ring);
+  outline-offset: var(--adminkit-focus-offset);
 }
 
 .adminkit-audit-detail {
@@ -1788,8 +1786,8 @@
 }
 
 .adminkit-audit-detail:focus-visible {
-  outline: 2px solid var(--mud-palette-primary);
-  outline-offset: 2px;
+  outline: var(--adminkit-focus-ring);
+  outline-offset: var(--adminkit-focus-offset);
 }
 
 .adminkit-audit-detail-head,
@@ -1803,7 +1801,7 @@
 
 .adminkit-audit-subtitle {
   margin: 0;
-  font-size: 0.875rem;
+  font-size: var(--adminkit-font-md);
   font-weight: 600;
 }
 
@@ -1812,12 +1810,12 @@
   max-block-size: 20rem;
   overflow: auto;
   padding: var(--adminkit-space-2);
-  border: 1px solid var(--mud-palette-lines-default);
-  border-radius: 4px;
+  border: 1px solid var(--adminkit-line);
+  border-radius: var(--adminkit-radius-sm);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 0.8125rem;
+  font-size: var(--adminkit-font-sm);
 }
 
 .adminkit-audit-reason,
@@ -1828,8 +1826,8 @@
 }
 
 .adminkit-audit-actor-kind-text {
-  color: var(--mud-palette-text-secondary);
-  font-size: 0.8125rem;
+  color: var(--adminkit-text-secondary);
+  font-size: var(--adminkit-font-sm);
 }
 
 .adminkit-audit-action-key {
@@ -1843,7 +1841,7 @@
 
 .adminkit-audit-changed-key {
   padding: 0 var(--adminkit-space-2);
-  border: 1px solid var(--mud-palette-lines-default);
-  border-radius: 4px;
-  font-size: 0.8125rem;
+  border: 1px solid var(--adminkit-line);
+  border-radius: var(--adminkit-radius-sm);
+  font-size: var(--adminkit-font-sm);
 }
