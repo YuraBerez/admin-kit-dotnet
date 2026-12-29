@@ -21,6 +21,7 @@ public sealed class DashboardStyleTests(PostgresFixture postgres) : IClassFixtur
           const tile = document.querySelector('.adminkit-stat-tile');
           const chart = document.querySelector('.adminkit-trend-svg');
           const spark = document.querySelector('.adminkit-stat-spark');
+          const title = document.querySelector('.adminkit-widget-title');
           const s = tile ? getComputedStyle(tile) : null;
           return {
             overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
@@ -33,6 +34,7 @@ public sealed class DashboardStyleTests(PostgresFixture postgres) : IClassFixtur
             spark: spark ? box(spark) : null,
             viewport: window.innerWidth,
             value: document.querySelector('.adminkit-stat-value')?.textContent ?? '',
+            titleMarginTop: title ? parseFloat(getComputedStyle(title).marginTop) : -1,
           };
         }
         """;
@@ -83,6 +85,7 @@ public sealed class DashboardStyleTests(PostgresFixture postgres) : IClassFixtur
                 Check(probe.Chart is { Width: > 100, Height: > 50 } chart && chart.Left >= 0 && chart.Right <= probe.Viewport, $"{where}: the chart is not drawn inside the viewport", problems);
                 Check(probe.ChartHasLine, $"{where}: the chart has no line", problems);
                 Check(probe.Spark is { Width: > 50, Height: > 10 }, $"{where}: the sparkline is not drawn", problems);
+                Check(probe.TitleMarginTop == 0, $"{where}: the widget title has a top margin of {probe.TitleMarginTop} px (a page heading rule wins over the widget rule)", problems);
                 Check(probe.Value.Length > 0 && probe.Value != "—", $"{where}: the tile shows no number: '{probe.Value}'", problems);
             }
         }
@@ -130,5 +133,7 @@ public sealed class DashboardStyleTests(PostgresFixture postgres) : IClassFixtur
         public double Viewport { get; set; }
 
         public string Value { get; set; } = string.Empty;
+
+        public double TitleMarginTop { get; set; }
     }
 }

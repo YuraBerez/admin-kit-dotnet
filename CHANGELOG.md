@@ -6,6 +6,14 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Accessibility: the dashboard widget titles are level-two headings (the heading levels no longer skip
+  a level), and the "Add day" button of the challenge editor has an accessible name that contains its
+  visible text. A new browser test runs axe on every admin page that the test host serves (sign-in,
+  shell, identity, users, entities, profile, and the Files, FeatureFlags, StoreBilling, Quiz and
+  Challenges modules) in light and dark at 1280 and 360 px; no violation remains.
+
 ### Security
 
 - The CSV export keeps at most 5 live tickets for each admin (a new ticket removes the oldest ticket

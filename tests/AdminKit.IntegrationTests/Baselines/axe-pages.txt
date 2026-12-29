@@ -1,0 +1,1 @@
+# axe violations that remain on the admin pages: theme, page, rule, target, number of nodes. Empty means none. Update with ADMINKIT_UPDATE_BASELINE=1.
