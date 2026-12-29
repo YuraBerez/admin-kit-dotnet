@@ -1,12 +1,13 @@
 # Public API audit of 1.x
 
-This audit lists the public API of AdminKit 1.x (the `PublicAPI.Shipped.txt` files of every
-package) and gives each part one disposition. It follows
+This audit lists the public API of AdminKit 1.x: the shipped members (the `PublicAPI.Shipped.txt`
+files of every package) and the unshipped members (the `PublicAPI.Unshipped.txt` files, such as
+`AddFiles` and `UseAdminKitSqliteDateTimes`). It gives each part one disposition. It follows
 [ADR-0020](adr/0020-1x-compatibility-policy.md): 1.x only adds, a removal needs 2.0.0, and a member
 is `[Obsolete]` for at least one minor release first.
 
-Size at 1.x: `AdminKit` 830 lines, `AdminKit.Abstractions` 447 lines, and 622 lines in the other
-ten packages. Lines are members; the tables below group them by type.
+Size at 1.x (shipped members only): `AdminKit` 830 lines, `AdminKit.Abstractions` 447 lines, and
+622 lines in the other ten packages. Lines are members; the tables below group them by type.
 
 | Disposition | Meaning |
 |---|---|
