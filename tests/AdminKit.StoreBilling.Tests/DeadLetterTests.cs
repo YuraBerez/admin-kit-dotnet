@@ -433,13 +433,6 @@ public sealed class DeadLettersPageTests : BunitContext, IAsyncLifetime
         var page = Render<DeadLettersPage>();
         page.WaitForAssertion(() => Assert.Equal(3, page.FindAll(".adminkit-billing-dead-letter").Count));
 
-        // Classes on the elements that the page writes (they have an adminkit- class), not on MudBlazor's own markup.
-        var offenders = page.FindAll("[class]")
-            .Where(e => e.ClassList.Any(c => c.StartsWith("adminkit-", StringComparison.Ordinal)))
-            .SelectMany(e => e.ClassList)
-            .Where(c => System.Text.RegularExpressions.Regex.IsMatch(c, @"^(m|p)[atrblxy]?-\d$|^(d-(none|flex|sm-flex)|align-center|flex-wrap)$"))
-            .Distinct();
-        Assert.Empty(offenders);
         Assert.Empty(page.FindAll("button.mud-button-root:not(.mud-icon-button):not(.adminkit-button)"));
         Assert.Empty(page.FindAll(".mud-paper-outlined"));
     }

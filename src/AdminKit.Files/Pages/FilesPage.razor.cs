@@ -34,6 +34,7 @@ public sealed partial class FilesPage
     private bool _canUpload;
     private bool _canDelete;
     private bool _newFolder;
+    private bool _creating;
     private bool _uploading;
     private bool _selectField;
     private FileItem? _preview;
@@ -169,6 +170,12 @@ public sealed partial class FilesPage
 
     private async Task CreateFolderAsync()
     {
+        if (_creating)
+        {
+            return;
+        }
+
+        _creating = true;
         try
         {
             await Files.CreateFolderAsync(_folder, _folderName, _disposed.Token);
@@ -184,6 +191,10 @@ public sealed partial class FilesPage
         catch (AdminForbiddenException)
         {
             await DeniedAsync();
+        }
+        finally
+        {
+            _creating = false;
         }
     }
 

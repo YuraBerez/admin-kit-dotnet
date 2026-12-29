@@ -69,6 +69,13 @@ public sealed class FlagsPageTests : BunitContext, IAsyncLifetime
 
     // FF1
     [Fact]
+    public void The_razor_source_of_the_package_has_no_mud_layout_classes_and_no_plain_mud_button()
+    {
+        // One shared rule for the pages packages: no spacing/display/alignment helpers, mud-grid/-paper/-item or MudButton.
+        Assert.Empty(AdminKit.TestSupport.RazorStyleRules.Offenders("AdminKit.FeatureFlags"));
+    }
+
+    [Fact]
     public void Each_row_shows_the_value_and_where_it_comes_from()
     {
         Declare(f => f
@@ -555,13 +562,6 @@ public sealed class FlagsPageTests : BunitContext, IAsyncLifetime
         var page = RenderPage();
         Row(page, Flow, "edit");
 
-        // Classes on the elements that the page writes (they have an adminkit- class), not on MudBlazor's own markup.
-        var offenders = page.FindAll("[class]")
-            .Where(e => e.ClassList.Any(c => c.StartsWith("adminkit-", StringComparison.Ordinal)))
-            .SelectMany(e => e.ClassList)
-            .Where(c => System.Text.RegularExpressions.Regex.IsMatch(c, @"^(m|p)[atrblxy]?-\d$|^(d-(none|flex|sm-flex)|align-center|flex-wrap)$"))
-            .Distinct();
-        Assert.Empty(offenders);
         Assert.Empty(page.FindAll("button.mud-button-root:not(.mud-icon-button):not(.adminkit-button)"));
         Assert.Empty(page.FindAll(".mud-paper-outlined"));
     }

@@ -92,6 +92,13 @@ public sealed class FilesPageTests : BunitContext, IAsyncLifetime
         page.FindComponent<InputFile>().UploadFiles([.. files.Select(f => InputFileContent.CreateFromBinary(f.Bytes, f.Name))]);
 
     [Fact]
+    public void The_razor_source_of_the_package_has_no_mud_layout_classes_and_no_plain_mud_button()
+    {
+        // One shared rule for the pages packages: no spacing/display/alignment helpers, mud-grid/-paper/-item or MudButton.
+        Assert.Empty(AdminKit.TestSupport.RazorStyleRules.Offenders("AdminKit.Files"));
+    }
+
+    [Fact]
     public void The_empty_root_shows_the_empty_text_the_banner_and_the_upload_zone()
     {
         var page = RenderPage();
@@ -204,6 +211,65 @@ public sealed class FilesPageTests : BunitContext, IAsyncLifetime
             Assert.True(page.Find(".adminkit-pager-next").HasAttribute("disabled"));
         });
     }
+
+    [Fact]
+    public async Task Paging_forward_and_back_shows_each_pages_rows_without_loss_or_doubling()
+    {
+        foreach (var name in new[] { "a.png", "b.png", "c.png", "d.png", "e.png" })
+        {
+            await SeedAsync(name, Samples.Png);
+        }
+
+        _store.ForcedPageSize = 2;
+        var page = RenderPage();
+
+        Assert.Equal(["a.png", "b.png"], RowNames(page));
+        Assert.True(page.Find(".adminkit-pager-previous").HasAttribute("disabled"));
+
+        page.Find(".adminkit-pager-next").Click();
+        page.WaitForAssertion(() => Assert.Equal(["c.png", "d.png"], RowNames(page)));
+
+        page.Find(".adminkit-pager-next").Click();
+        page.WaitForAssertion(() => Assert.Equal(["e.png"], RowNames(page)));
+        Assert.True(page.Find(".adminkit-pager-next").HasAttribute("disabled"));
+
+        page.Find(".adminkit-pager-previous").Click();
+        page.WaitForAssertion(() => Assert.Equal(["c.png", "d.png"], RowNames(page)));
+        Assert.False(page.Find(".adminkit-pager-next").HasAttribute("disabled"));
+
+        page.Find(".adminkit-pager-previous").Click();
+        page.WaitForAssertion(() => Assert.Equal(["a.png", "b.png"], RowNames(page)));
+        Assert.True(page.Find(".adminkit-pager-previous").HasAttribute("disabled"));
+    }
+
+    [Fact]
+    public void A_double_click_on_Create_sends_one_call_and_the_form_is_busy_meanwhile()
+    {
+        var gate = new TaskCompletionSource();
+        _store.CreateFolderGate = gate.Task;
+        var page = RenderPage();
+        page.Find("[data-action='files-new-folder']").Click();
+        page.Find(".adminkit-files-folder-name input").Input("docs");
+
+        var create = page.Find(".adminkit-files-folder-form .adminkit-button-primary");
+        create.Click();
+        create.Click();
+
+        page.WaitForAssertion(() =>
+        {
+            Assert.Equal("true", page.Find(".adminkit-files-folder-form .adminkit-button-primary").GetAttribute("aria-busy"));
+            Assert.True(page.Find(".adminkit-files-folder-form .adminkit-button-quiet").HasAttribute("disabled"));
+        });
+        Assert.Equal(1, _store.CreateFolderCalls);
+
+        gate.SetResult();
+        page.WaitForAssertion(() => Assert.Empty(page.FindAll(".adminkit-files-folder-form")));
+        Assert.Equal(1, _store.CreateFolderCalls);
+        Assert.Empty(page.FindAll(".adminkit-alert"));
+    }
+
+    private static string[] RowNames(IRenderedComponent<FilesPage> page) =>
+        [.. page.FindAll("tbody tr").Select(r => r.QuerySelector(".adminkit-break-all")?.TextContent.Trim() ?? r.TextContent.Trim())];
 
     [Fact]
     public async Task Without_upload_and_delete_permissions_the_controls_are_hidden()
@@ -492,13 +558,6 @@ public sealed class FilesPageTests : BunitContext, IAsyncLifetime
         page.Find("[data-action='files-new-folder']").Click();
         page.Find(".adminkit-files-delete-button").Click();
 
-        // Classes on the elements that the page writes (they have an adminkit- class), not on MudBlazor's own markup.
-        var offenders = page.FindAll("[class]")
-            .Where(e => e.ClassList.Any(c => c.StartsWith("adminkit-", StringComparison.Ordinal)))
-            .SelectMany(e => e.ClassList)
-            .Where(c => System.Text.RegularExpressions.Regex.IsMatch(c, @"^(m|p)[atrblxy]?-\d$|^(d-(none|flex|sm-flex)|align-center|flex-wrap)$"))
-            .Distinct();
-        Assert.Empty(offenders);
         Assert.Empty(page.FindAll("button.mud-button-root:not(.mud-icon-button):not(.adminkit-button)"));
     }
 }

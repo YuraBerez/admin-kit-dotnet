@@ -79,23 +79,51 @@ public sealed class FeatureFlagsPageHostTests(PostgresFixture postgres) : IClass
         var db = await MigratedDatabaseAsync();
         await using var host = PipelineHost.Create("jwt", connectionString: db, mfa: AdminMfaPolicy.SensitivePermissionsOnly, extra: FlagsOn);
         using var client = host.Client();
-        var viewer = await RoleRows.AdminWithAsync(db, View);
         var manager = await RoleRows.AdminWithAsync(db, View, Manage);
 
-        var viewOnly = await BodyAsync(client, host.AdminCookie(viewer, mfa: true));
         var managed = await BodyAsync(client, host.AdminCookie(manager, mfa: true));
         var noMfa = await BodyAsync(client, host.AdminCookie(manager, mfa: false));
 
-        // AdminDataTable starts its load after the first render, so the prerender holds the page, the group titles and
-        // the loading state, not the rows and their Edit buttons. The Edit buttons are checked in the page unit tests
-        // and by the browser test below, which clicks Edit on the circuit.
-        Assert.Contains("adminkit-flags-group", viewOnly, StringComparison.Ordinal);
+        // No MFA session: the controls show, and the step-up link comes when one is used.
         Assert.Contains("adminkit-flags-group", managed, StringComparison.Ordinal);
         Assert.DoesNotContain("adminkit-flags-step-up", managed, StringComparison.Ordinal);
-
-        // No MFA session: the controls show, and the step-up link comes when one is used.
         Assert.Contains("adminkit-flags-group", noMfa, StringComparison.Ordinal);
         Assert.DoesNotContain("adminkit-flags-step-up", noMfa, StringComparison.Ordinal);
+    }
+
+    // FF10 on the circuit: AdminDataTable loads its rows after the first render, so the Edit buttons of the rows are
+    // there only in a browser. A view-only admin has none; a manager has them, on the static and the dynamic keys.
+    [Fact]
+    public async Task The_row_buttons_on_the_circuit_follow_flags_manage()
+    {
+        var port = CircuitBrowser.FreePort();
+        var origin = "http://localhost:" + port;
+        await using var host = await SignInHost.CreateAsync(postgres, extra: FlagsOn.ToDictionary(p => p.Key, p => p.Value), kestrel: true, kestrelPort: port);
+        await Sql.ExecAsync(host.Database, """
+            INSERT INTO admin.feature_flag_overrides (key, kind, value_schema, value_type, value, reason, updated_at, updated_by, version)
+            VALUES ('RemoteConfig:Promo', 'dynamic', CAST('{"type":"string","public":true}' AS jsonb), 'string', 'Hello', 'test', now(), 'system:test', 1)
+            """);
+        var (playwright, browser) = await CircuitBrowser.LaunchAsync();
+        using var _ = playwright;
+        await using var __ = browser;
+        var viewer = await CircuitBrowser.SignedInPageAsync(browser, origin, host, "viewer@example.com", View);
+        var manager = await CircuitBrowser.SignedInPageAsync(browser, origin, host, "manager@example.com");
+
+        foreach (var page in new[] { viewer, manager })
+        {
+            await page.GotoAsync(origin + "/admin/flags");
+            await page.Locator("[data-flag-key='Checkout:NewFlow']").First.WaitForAsync();
+            await page.Locator("[data-flag-key='RemoteConfig:Promo']").First.WaitForAsync();
+        }
+
+        string[] buttons = ["[data-action='flags-edit']", "[data-action='flags-edit-schema']", "[data-action='flags-delete']", "[data-action='flags-new-key']"];
+        foreach (var button in buttons)
+        {
+            Assert.Equal(0, await viewer.Locator(button).CountAsync());
+            Assert.True(await manager.Locator(button).CountAsync() > 0, button);
+        }
+
+        Assert.Equal(1, await manager.Locator("[data-flag-key='Checkout:NewFlow'] [data-action='flags-edit']").CountAsync());
     }
 
     [Fact]

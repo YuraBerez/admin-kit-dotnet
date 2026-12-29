@@ -316,13 +316,6 @@ public sealed class SubscriptionsTabTests : BunitContext, IAsyncLifetime
         tab.Find("[data-action='billing-grant-open']").Click();
         tab.WaitForAssertion(() => Assert.Single(tab.FindAll(".adminkit-billing-input-entitlement")));
 
-        // Classes on the elements that the page writes (they have an adminkit- class), not on MudBlazor's own markup.
-        var offenders = tab.FindAll("[class]")
-            .Where(e => e.ClassList.Any(c => c.StartsWith("adminkit-", StringComparison.Ordinal)))
-            .SelectMany(e => e.ClassList)
-            .Where(c => System.Text.RegularExpressions.Regex.IsMatch(c, @"^(m|p)[atrblxy]?-\d$|^(d-(none|flex|sm-flex)|align-center|flex-wrap)$"))
-            .Distinct();
-        Assert.Empty(offenders);
         Assert.Empty(tab.FindAll("button.mud-button-root:not(.mud-icon-button):not(.adminkit-button)"));
         Assert.Empty(tab.FindAll(".mud-paper-outlined"));
     }

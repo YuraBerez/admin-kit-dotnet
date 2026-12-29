@@ -46,7 +46,7 @@
       {
         <section class="adminkit-card adminkit-stack adminkit-files-folder-form">
           <MudTextField T="string" @bind-Value="_folderName" Label="@L["FilesFolderName"]" MaxLength="100" Immediate="true" Class="adminkit-files-folder-name" />
-          <AdminFormActions PrimaryText="@L["FilesCreate"]" OnPrimary="CreateFolderAsync" CancelText="@L["FilesCancel"]" OnCancel="() => _newFolder = false"
+          <AdminFormActions PrimaryText="@L["FilesCreate"]" OnPrimary="CreateFolderAsync" CancelText="@L["FilesCancel"]" OnCancel="() => _newFolder = false" Busy="_creating" CancelDisabled="_creating"
                             DisabledReason="@(string.IsNullOrWhiteSpace(_folderName) ? L["FilesFolderNameRequired"].Value : null)" />
         </section>
       }

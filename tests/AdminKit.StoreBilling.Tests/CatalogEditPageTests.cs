@@ -36,6 +36,13 @@ public sealed class CatalogEditPageTests : BunitContext, IAsyncLifetime
     }
 
     [Fact]
+    public void The_razor_source_of_the_package_has_no_mud_layout_classes_and_no_plain_mud_button()
+    {
+        // One shared rule for the pages packages: no spacing/display/alignment helpers, mud-grid/-paper/-item or MudButton.
+        Assert.Empty(AdminKit.TestSupport.RazorStyleRules.Offenders("AdminKit.StoreBilling"));
+    }
+
+    [Fact]
     public void With_billing_catalog_and_a_catalog_store_each_panel_and_row_has_edit_controls()
     {
         var page = RenderPage();
@@ -357,13 +364,6 @@ public sealed class CatalogEditPageTests : BunitContext, IAsyncLifetime
         var page = RenderPage();
         page.Find("[data-action='billing-add-feature']").Click();
 
-        // Classes on the elements that the page writes (they have an adminkit- class), not on MudBlazor's own markup.
-        var offenders = page.FindAll("[class]")
-            .Where(e => e.ClassList.Any(c => c.StartsWith("adminkit-", StringComparison.Ordinal)))
-            .SelectMany(e => e.ClassList)
-            .Where(c => System.Text.RegularExpressions.Regex.IsMatch(c, @"^(m|p)[atrblxy]?-\d$|^(d-(none|flex|sm-flex)|align-center|flex-wrap)$"))
-            .Distinct();
-        Assert.Empty(offenders);
         Assert.Empty(page.FindAll("button.mud-button-root:not(.mud-icon-button):not(.adminkit-button)"));
         Assert.Empty(page.FindAll(".mud-paper-outlined"));
     }
