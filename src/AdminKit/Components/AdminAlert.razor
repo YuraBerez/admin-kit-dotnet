@@ -1,0 +1,52 @@
+@using Microsoft.AspNetCore.Components
+@using MudBlazor
+@namespace AdminKit.Components
+@* A message box with four tones. Only an error has role "alert" (it
+   interrupts a screen reader); the others have role "status". A page can set Role.
+   MudBlazor is an internal detail (ADR-0002, ADR-0010, ADR-0015). *@
+<MudAlert Severity="@Severity" Dense="true" ShowCloseIcon="@OnDismiss.HasDelegate" CloseIconClicked="OnDismiss" role="@RoleName" Class="@CssClass" @attributes="SafeAttributes">@ChildContent</MudAlert>
+
+@code {
+    /// <summary>The tone. The default is <see cref="AdminAlertTone.Info"/>.</summary>
+    [Parameter]
+    public AdminAlertTone Tone { get; set; } = AdminAlertTone.Info;
+
+    /// <summary>With a handler the alert shows a close button that calls it.</summary>
+    [Parameter]
+    public EventCallback OnDismiss { get; set; }
+
+    /// <summary>
+    /// The role for a screen reader. null (default) picks it from the tone: an error is <see cref="AdminAlertRole.Alert"/>
+    /// (it interrupts), the others are <see cref="AdminAlertRole.Status"/> (polite).
+    /// </summary>
+    [Parameter]
+    public AdminAlertRole? Role { get; set; }
+
+    /// <summary>The message.</summary>
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+    /// <summary>An extra CSS class, for example a hook for a test. It cannot change the look.</summary>
+    [Parameter]
+    public string? Class { get; set; }
+
+    /// <summary>
+    /// Extra HTML attributes. Only <c>aria-*</c>, <c>data-*</c> and <c>autocomplete</c> keys are used. Any other key is dropped.
+    /// </summary>
+    [Parameter(CaptureUnmatchedValues = true)]
+    public IReadOnlyDictionary<string, object>? AdditionalAttributes { get; set; }
+
+    private IReadOnlyDictionary<string, object>? SafeAttributes => AdminAttributes.Safe(AdditionalAttributes);
+
+    private string RoleName => (Role ?? (Tone == AdminAlertTone.Error ? AdminAlertRole.Alert : AdminAlertRole.Status)) == AdminAlertRole.Alert ? "alert" : "status";
+
+    private string CssClass => "adminkit-alert adminkit-alert-" + Tone.ToString().ToLowerInvariant() + (string.IsNullOrWhiteSpace(Class) ? string.Empty : " " + Class);
+
+    private Severity Severity => Tone switch
+    {
+        AdminAlertTone.Success => Severity.Success,
+        AdminAlertTone.Warning => Severity.Warning,
+        AdminAlertTone.Error => Severity.Error,
+        _ => Severity.Info,
+    };
+}

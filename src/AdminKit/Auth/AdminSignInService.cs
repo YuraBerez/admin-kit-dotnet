@@ -48,6 +48,7 @@ internal sealed class AdminSignInService(
     AdminDbContextFactory contexts,
     IAdminAuthAuditHook audit,
     IAdminSecurityStamp securityStamp,
+    IAdminSessionRegistry sessions,
     IDataProtectionProvider dataProtection,
     IOptions<AdminKitOptions> options,
     TimeProvider time)
@@ -284,7 +285,14 @@ internal sealed class AdminSignInService(
             return false;
         }
 
-        await IssueAsync(http, adminId, admin.DisplayName, admin.Email, admin.SecurityStamp, mfa ?? AdminClaims.IsMfa(http.User), AdminClaims.GetAuthTime(http.User)).ConfigureAwait(false);
+        // The same session ID: the row moves to the new stamp. A row that was revoked in the meantime ends the session.
+        if (AdminClaims.GetSessionId(http.User) is not { } sessionId || !await sessions.ContinueAsync(sessionId, admin.SecurityStamp, cancellationToken).ConfigureAwait(false))
+        {
+            await EndRevokedSessionAsync(http, "revoked", cancellationToken).ConfigureAwait(false);
+            return false;
+        }
+
+        await IssueAsync(http, adminId, admin.DisplayName, admin.Email, admin.SecurityStamp, mfa ?? AdminClaims.IsMfa(http.User), AdminClaims.GetAuthTime(http.User), sessionId).ConfigureAwait(false);
         return true;
     }
 
@@ -409,13 +417,24 @@ internal sealed class AdminSignInService(
         var admin = await ExecuteAsync(
             c => c.Admins.AsNoTracking().Where(a => a.Id == adminId).Select(a => new { a.DisplayName, a.Email, a.SecurityStamp }).SingleAsync(cancellationToken),
             cancellationToken).ConfigureAwait(false);
-        await IssueAsync(http, adminId, admin.DisplayName, admin.Email, admin.SecurityStamp, mfa, authTime).ConfigureAwait(false);
+        var now = time.GetUtcNow();
+        var sessionId = Guid.CreateVersion7();
+        var start = new AdminSessionStart(
+            sessionId,
+            adminId,
+            admin.SecurityStamp,
+            AdminSessionText.Device(http.Request.Headers.UserAgent.ToString()),
+            AdminSessionText.Ip(http.Connection.RemoteIpAddress),
+            now,
+            (authTime ?? now) + options.Value.Session.AbsoluteTimeout);
+        await sessions.StartAsync(start, cancellationToken).ConfigureAwait(false);
+        await IssueAsync(http, adminId, admin.DisplayName, admin.Email, admin.SecurityStamp, mfa, authTime, sessionId).ConfigureAwait(false);
     }
 
-    private async Task IssueAsync(HttpContext http, Guid adminId, string displayName, string email, string stamp, bool mfa, DateTimeOffset? authTime)
+    private async Task IssueAsync(HttpContext http, Guid adminId, string displayName, string email, string stamp, bool mfa, DateTimeOffset? authTime, Guid sessionId)
     {
         var now = time.GetUtcNow();
-        var principal = AdminClaims.Create(adminId, displayName, email, stamp, authTime ?? now, mfa);
+        var principal = AdminClaims.Create(adminId, displayName, email, stamp, authTime ?? now, mfa, sessionId);
         var properties = new AuthenticationProperties { IsPersistent = false };
         AdminClaims.SetChecked(properties, now);
         await http.SignInAsync(AdminKitAuthentication.Scheme, principal, properties).ConfigureAwait(false);

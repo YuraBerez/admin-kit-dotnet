@@ -2097,6 +2097,86 @@
     <value>Open the user</value>
     <comment>Link of the audit detail to the page of a user target.</comment>
   </data>
+  <data name="AccountErrorSessionNotFound" xml:space="preserve">
+    <value>This session has already ended.</value>
+    <comment>Account error SessionNotFound.</comment>
+  </data>
+  <data name="AccountErrorCurrentSession" xml:space="preserve">
+    <value>This is your current session. Use sign out to end it.</value>
+    <comment>Account error CurrentSession.</comment>
+  </data>
+  <data name="SessionsPageSubtitle" xml:space="preserve">
+    <value>The devices that are signed in to this account.</value>
+    <comment>Subtitle of the own sessions page.</comment>
+  </data>
+  <data name="AdminSessionsPageSubtitle" xml:space="preserve">
+    <value>The devices that are signed in to this admin account.</value>
+    <comment>Subtitle of the sessions page of another admin.</comment>
+  </data>
+  <data name="SessionsLink" xml:space="preserve">
+    <value>Manage sessions</value>
+    <comment>Link to the sessions page.</comment>
+  </data>
+  <data name="SessionDevice" xml:space="preserve">
+    <value>Device</value>
+    <comment>Sessions table column.</comment>
+  </data>
+  <data name="SessionIp" xml:space="preserve">
+    <value>Network</value>
+    <comment>Sessions table column: the shortened IP address.</comment>
+  </data>
+  <data name="SessionSignedIn" xml:space="preserve">
+    <value>Signed in</value>
+    <comment>Sessions table column.</comment>
+  </data>
+  <data name="SessionLastSeen" xml:space="preserve">
+    <value>Last active</value>
+    <comment>Sessions table column.</comment>
+  </data>
+  <data name="SessionCurrent" xml:space="preserve">
+    <value>This session</value>
+    <comment>Chip on the current session.</comment>
+  </data>
+  <data name="SessionEnd" xml:space="preserve">
+    <value>End session</value>
+    <comment>Button: end one session.</comment>
+  </data>
+  <data name="SessionEndAll" xml:space="preserve">
+    <value>End all sessions</value>
+    <comment>Button: end every session of the admin.</comment>
+  </data>
+  <data name="SessionEndAllOthers" xml:space="preserve">
+    <value>End all other sessions</value>
+    <comment>Button: end every session except the current one.</comment>
+  </data>
+  <data name="SessionsEmpty" xml:space="preserve">
+    <value>No active sessions.</value>
+    <comment>Shown when the admin has no active session.</comment>
+  </data>
+  <data name="SessionEndTitle" xml:space="preserve">
+    <value>End this session?</value>
+    <comment>Confirm dialog title.</comment>
+  </data>
+  <data name="SessionEndText" xml:space="preserve">
+    <value>The device is signed out at its next request.</value>
+    <comment>Confirm dialog text.</comment>
+  </data>
+  <data name="SessionEndAllTitle" xml:space="preserve">
+    <value>End all sessions?</value>
+    <comment>Confirm dialog title.</comment>
+  </data>
+  <data name="SessionEndAllText" xml:space="preserve">
+    <value>Every listed device is signed out at its next request.</value>
+    <comment>Confirm dialog text.</comment>
+  </data>
+  <data name="SessionEnded" xml:space="preserve">
+    <value>The session was ended.</value>
+    <comment>Success message.</comment>
+  </data>
+  <data name="SessionsEnded" xml:space="preserve">
+    <value>{0} session(s) were ended.</value>
+    <comment>Success message with the count.</comment>
+  </data>
   <data name="RolesEmpty" xml:space="preserve">
     <value>There are no roles yet.</value>
     <comment>Empty text of the roles table.</comment>

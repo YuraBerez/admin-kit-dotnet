@@ -24,6 +24,18 @@ public sealed class AdminConfirmDialogTests : ShellTestContext
     }
 
     [Fact]
+    public async Task The_dialog_has_the_kit_class_for_the_token_styles()
+    {
+        var provider = Provider();
+
+        var answer = Service.ConfirmAsync("Remove", "Remove the item?", "Remove");
+        provider.WaitForAssertion(() => Assert.NotEmpty(provider.FindAll(".mud-dialog.adminkit-confirm")));
+        provider.Find(".adminkit-button-primary").Click();
+
+        Assert.True(await answer);
+    }
+
+    [Fact]
     public async Task Cancel_returns_false_and_has_the_default_text()
     {
         var provider = Provider();

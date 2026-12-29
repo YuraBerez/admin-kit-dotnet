@@ -40,7 +40,10 @@ public sealed class PostgresFeatureFlagTests(PostgresDatabase database) : Featur
 
 public sealed class PostgresQuizTests(PostgresDatabase database) : QuizSuite(database), IClassFixture<PostgresDatabase>;
 
+public sealed class PostgresChallengeTests(PostgresDatabase database) : ChallengeSuite(database), IClassFixture<PostgresDatabase>;
+
 public sealed class PostgresDashboardLayoutTests(PostgresDatabase database) : DashboardLayoutSuite(database), IClassFixture<PostgresDatabase>;
+public sealed class PostgresSessionTests(PostgresDatabase database) : SessionSuite(database), IClassFixture<PostgresDatabase>;
 
 public sealed class PostgresUpgradeTests(PostgresDatabase database) : UpgradeSuite(database), IClassFixture<PostgresDatabase>
 {

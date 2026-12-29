@@ -79,6 +79,39 @@ public sealed class DesignTokenTests
         Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures));
     }
 
+    // A status chip is its tone at 14% over the surface (adminkit.css, .adminkit-status-chip); its text is the normal text colour.
+    [Theory]
+    [MemberData(nameof(BrandsAndModes))]
+    public void Every_status_chip_tint_has_a_text_contrast_of_4_5_to_1(string brand, bool dark)
+    {
+        var t = Tokens(brand, dark);
+        var failures = new List<string>();
+
+        foreach (var tone in new[] { "success", "warning", "danger", "icon" })
+        {
+            var tint = Tint(t[tone], t["surface"], 0.14);
+            var contrast = AdminTheme.Contrast(t["text"], tint);
+            if (contrast < 4.5)
+            {
+                failures.Add($"text {t["text"]} on {tone} 14% tint {tint}: {contrast:0.00} < 4.5");
+            }
+        }
+
+        Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures));
+    }
+
+    // The same mix as color-mix(in srgb, tone 14%, surface), for opaque #RRGGBB colours.
+    private static string Tint(string tone, string surface, double amount)
+    {
+        string Mix(int start)
+        {
+            var channel = (int)Math.Round((Convert.ToInt32(tone.Substring(start, 2), 16) * amount) + (Convert.ToInt32(surface.Substring(start, 2), 16) * (1 - amount)));
+            return channel.ToString("X2", System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        return "#" + Mix(1) + Mix(3) + Mix(5);
+    }
+
     [Fact]
     public void Light_and_dark_define_the_same_token_names()
     {
@@ -137,5 +170,28 @@ public sealed class DesignTokenTests
 
         Assert.NotNull(dir);
         return Path.Combine(dir!, "src", "AdminKit", "wwwroot", "adminkit.css");
+    }
+
+    [Fact]
+    public void The_disabled_button_has_a_plain_line_and_needs_no_important()
+    {
+        var css = Regex.Replace(File.ReadAllText(StylesheetPath()), @"/\*.*?\*/", string.Empty, RegexOptions.Singleline);
+
+        Assert.DoesNotContain("!important", css, StringComparison.Ordinal);
+        Assert.DoesNotMatch(@"\.adminkit-button:disabled[^{]*\{[^}]*dashed", css);
+        Assert.Matches(@"\.adminkit-button:disabled[^{]*\{[^}]*cursor:\s*not-allowed", css);
+    }
+
+    [Fact]
+    public void A_raw_disabled_mud_button_gets_the_same_muted_look()
+    {
+        var css = Regex.Replace(File.ReadAllText(StylesheetPath()), @"/\*.*?\*/", string.Empty, RegexOptions.Singleline);
+
+        // The raw rule has no kit class in its selector, so it matches a MudButton that is not an AdminButton.
+        var rule = Regex.Match(css, @"\.adminkit-shell \.mud-button-root:disabled[^{]*\{([^}]*)\}");
+        Assert.True(rule.Success, "No raw disabled MudButton rule.");
+        Assert.Matches(@"background-color:\s*var\(--adminkit-disabled-background\)", rule.Groups[1].Value);
+        Assert.Matches(@"cursor:\s*not-allowed", rule.Groups[1].Value);
+        Assert.DoesNotMatch("dashed", rule.Groups[1].Value);
     }
 }

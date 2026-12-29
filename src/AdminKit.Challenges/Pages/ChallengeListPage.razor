@@ -1,0 +1,88 @@
+@page "/adminkit_challenges"
+@using System.ComponentModel
+@using AdminKit.Components
+@using AdminKit.Challenges
+@using Microsoft.AspNetCore.Components
+@using Microsoft.AspNetCore.Components.Web
+@using MudBlazor
+@namespace AdminKit.Challenges.Pages
+@attribute [EditorBrowsable(EditorBrowsableState.Never)]
+@attribute [AdminPermission(ChallengePermissions.View)]
+@inject ChallengeService Programs
+@inject AdminConfirmDialog Confirm
+@inject AdminToast Toast
+@inject AdminFormat Format
+@* The list of the programs: create a draft and delete one that was never published. The page is public
+   only because the router needs a public type; it is not a contract. *@
+<AdminPage Title="Programs" Subtitle="Build a program of daily steps, then publish it. Editing a draft never changes what a published program serves.">
+  <Actions>
+    @if (_canManage)
+    {
+      <AdminButton Kind="AdminButtonKind.Primary" Icon="@Icons.Material.Outlined.Add" OnClick="OpenCreate" AdditionalAttributes="@(new Dictionary<string, object> { ["data-action"] = "create" })">New program</AdminButton>
+    }
+  </Actions>
+  <ChildContent>
+    @if (_error is not null)
+    {
+      <MudAlert Severity="Severity.Error" Dense="true" role="alert" Class="adminkit-challenges-error adminkit-break-word mb-3" ShowCloseIcon="true" CloseIconClicked="() => _error = null">@_error</MudAlert>
+    }
+
+    @if (_creating)
+    {
+      <MudPaper Outlined="true" Class="pa-3 mb-3 adminkit-challenges-create" role="group" aria-labelledby="challenge-create-title">
+        <MudText Typo="Typo.subtitle1" HtmlTag="h2" id="challenge-create-title" Class="mb-2">New program</MudText>
+        <AdminFormSection Title="Program" Columns="2">
+          <ChildContent>
+            <MudTextField T="string" Variant="Variant.Outlined" @bind-Value="_title" Immediate="true" Label="Title" Required="true" AutoFocus="true" MaxLength="200" Class="adminkit-challenges-new-title" />
+            <MudTextField T="string" Variant="Variant.Outlined" @bind-Value="_key" Immediate="true" Label="Key" Required="true" MaxLength="100"
+                          HelperText="Lowercase letters, digits, '-' and '_'. The key addresses the program and cannot change later." Class="adminkit-challenges-new-key" />
+            <MudTextField T="string" Variant="Variant.Outlined" @bind-Value="_locale" Immediate="true" Label="Default locale" Required="true" MaxLength="16"
+                          HelperText="A locale tag such as en. Every text of every day must have it. It cannot change later." Class="adminkit-challenges-new-locale" />
+          </ChildContent>
+        </AdminFormSection>
+        <AdminFormActions PrimaryText="Create program" OnPrimary="CreateAsync" CancelText="Cancel" OnCancel="CloseCreate" Busy="_busy"
+                          DisabledReason="@(string.IsNullOrWhiteSpace(_title) || string.IsNullOrWhiteSpace(_key) || string.IsNullOrWhiteSpace(_locale) ? "Enter a title, a key and a default locale first." : null)" />
+      </MudPaper>
+    }
+
+    <AdminDataTable @ref="_table" TItem="ChallengeSummary" Caption="Programs" Searchable="true" Load="LoadAsync" RowKey="q => q.Id.ToString()" EmptyText="No programs yet.">
+      <Columns>
+        <AdminColumn TItem="ChallengeSummary" Title="Title" RowHeader="true">
+          <Cell>
+            <MudLink Href="@("adminkit_challenges/" + context.Id.ToString("D"))" Class="adminkit-break-word">@context.Title</MudLink>
+          </Cell>
+        </AdminColumn>
+        <AdminColumn TItem="ChallengeSummary" Title="Key" Value="q => q.Key" Priority="AdminColumnPriority.Low" />
+        <AdminColumn TItem="ChallengeSummary" Title="Status">
+          <Cell>
+            <AdminStatusChip Text="@StatusText(context)" Tone="@(context.State == "published" ? AdminStatusTone.Success : AdminStatusTone.Neutral)" />
+          </Cell>
+        </AdminColumn>
+        <AdminColumn TItem="ChallengeSummary" Title="Updated" Priority="AdminColumnPriority.Low" Value="q => Format.DateTime(q.UpdatedAt)" />
+      </Columns>
+      <RowActions Context="program">
+        <div class="adminkit-row adminkit-row-tight">
+          <AdminButton Kind="AdminButtonKind.Quiet" Href="@("adminkit_challenges/" + program.Id.ToString("D"))"
+                       AdditionalAttributes="@Attrs("open", $"{(_canManage ? "Edit" : "Open")} {program.Title}")">@(_canManage ? "Edit" : "Open")</AdminButton>
+          @if (_canManage)
+          {
+            var reason = DeleteBlockedReason(program);
+            @if (reason is null)
+            {
+              <AdminButton Kind="AdminButtonKind.Danger" OnClick="() => DeleteAsync(program)" AdditionalAttributes="@Attrs("delete", $"Delete {program.Title}")">Delete</AdminButton>
+            }
+            else
+            {
+              <MudTooltip Text="@reason">
+                <span tabindex="0" class="adminkit-challenges-delete-blocked" role="group" aria-label="@($"Delete {program.Title} is not available")">
+                  <AdminButton Kind="AdminButtonKind.Danger" Disabled="true" AdditionalAttributes="@Attrs("delete", $"Delete {program.Title}", "challenge-delete-reason-" + program.Id.ToString("N"))">Delete</AdminButton>
+                  <span id="@("challenge-delete-reason-" + program.Id.ToString("N"))" class="adminkit-visually-hidden">@reason</span>
+                </span>
+              </MudTooltip>
+            }
+          }
+        </div>
+      </RowActions>
+    </AdminDataTable>
+  </ChildContent>
+</AdminPage>

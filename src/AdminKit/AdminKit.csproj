@@ -48,6 +48,9 @@
     <InternalsVisibleTo Include="AdminKit.Files.Tests" />
     <InternalsVisibleTo Include="AdminKit.FeatureFlags.Tests" />
     <InternalsVisibleTo Include="AdminKit.StoreBilling.Tests" />
+    <!-- ADR-0023: the challenges package uses the tables and the unit of work of the core. -->
+    <InternalsVisibleTo Include="AdminKit.Challenges" />
+    <InternalsVisibleTo Include="AdminKit.Challenges.Tests" />
     <InternalsVisibleTo Include="AdminKit.SqlServer.IntegrationTests" />
     <InternalsVisibleTo Include="AdminKit.Sqlite.IntegrationTests" />
   </ItemGroup>

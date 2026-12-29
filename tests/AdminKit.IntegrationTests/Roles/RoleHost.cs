@@ -84,13 +84,18 @@ internal sealed class RoleHost : IDisposable
             modules => modules.AddModule(new TestAdminModule(AdminBuiltInRoles.None, secretSensitive: true))));
 
     /// <summary>A DI scope with the admin signed in, as a request or a circuit.</summary>
-    public AdminScope As(Guid adminId, bool mfa = true)
+    public AdminScope As(Guid adminId, bool mfa = true, Guid? sessionId = null)
     {
         var scope = Host.Services.CreateScope();
         var claims = new List<Claim> { new(ClaimTypes.NameIdentifier, adminId.ToString()), new(AdminClaims.Amr, AdminClaims.Password) };
         if (mfa)
         {
             claims.Add(new Claim(AdminClaims.Amr, AdminClaims.Mfa));
+        }
+
+        if (sessionId is { } sid)
+        {
+            claims.Add(new Claim(AdminClaims.SessionId, sid.ToString()));
         }
 
         scope.ServiceProvider.GetRequiredService<AdminAuthenticationState>().Set(new ClaimsPrincipal(new ClaimsIdentity(claims, AdminKitAuthentication.Scheme)));
@@ -141,6 +146,8 @@ internal sealed class AdminScope(IServiceScope scope) : IDisposable
     public IAdminUnitOfWork UnitOfWork => scope.ServiceProvider.GetRequiredService<IAdminUnitOfWork>();
 
     public AdminKit.Accounts.IAdminManagementService Admins => scope.ServiceProvider.GetRequiredService<AdminKit.Accounts.IAdminManagementService>();
+
+    public AdminKit.Accounts.IAdminSessionService Sessions => scope.ServiceProvider.GetRequiredService<AdminKit.Accounts.IAdminSessionService>();
 
     public IAdminActorResolver Actors => scope.ServiceProvider.GetRequiredService<IAdminActorResolver>();
 

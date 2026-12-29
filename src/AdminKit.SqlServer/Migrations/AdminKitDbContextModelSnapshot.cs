@@ -275,6 +275,163 @@ namespace AdminKit.Data.Migrations
                     b.ToTable("admins", "admin");
                 });
 
+            modelBuilder.Entity("AdminKit.Data.AdminChallengeDay", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("id");
+
+                    b.Property<string>("ArtKey")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)")
+                        .HasColumnName("art_key")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<string>("Payload")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)")
+                        .HasColumnName("payload");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("int")
+                        .HasColumnName("position");
+
+                    b.Property<Guid>("ProgramId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("program_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_challenge_days");
+
+                    b.HasIndex("ProgramId", "Position")
+                        .IsUnique()
+                        .HasDatabaseName("ix_challenge_days_program_id_position");
+
+                    b.ToTable("challenge_days", "admin", t =>
+                        {
+                            t.HasCheckConstraint("ck_challenge_days_payload_json", "ISJSON(payload) = 1");
+                        });
+                });
+
+            modelBuilder.Entity("AdminKit.Data.AdminChallengeProgram", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasPrecision(6)
+                        .HasColumnType("datetimeoffset(6)")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("DefaultLocale")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)")
+                        .HasColumnName("default_locale");
+
+                    b.Property<string>("Key")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .HasColumnName("key")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<int>("LastVersion")
+                        .HasColumnType("int")
+                        .HasColumnName("last_version");
+
+                    b.Property<int?>("PublishedVersion")
+                        .HasColumnType("int")
+                        .HasColumnName("published_version");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)")
+                        .HasColumnName("state")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)")
+                        .HasColumnName("title");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasPrecision(6)
+                        .HasColumnType("datetimeoffset(6)")
+                        .HasColumnName("updated_at");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)")
+                        .HasColumnName("updated_by");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("int")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_challenge_programs");
+
+                    b.HasIndex("Key")
+                        .IsUnique()
+                        .HasDatabaseName("ix_challenge_programs_key");
+
+                    b.ToTable("challenge_programs", "admin", t =>
+                        {
+                            t.HasCheckConstraint("ck_challenge_programs_published_version", "(state = 'draft' AND published_version IS NULL) OR (state = 'published' AND published_version IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_challenge_programs_state", "state IN ('draft', 'published')");
+                        });
+                });
+
+            modelBuilder.Entity("AdminKit.Data.AdminChallengeSnapshot", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Content")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)")
+                        .HasColumnName("content");
+
+                    b.Property<Guid>("ProgramId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("program_id");
+
+                    b.Property<DateTimeOffset>("PublishedAt")
+                        .HasPrecision(6)
+                        .HasColumnType("datetimeoffset(6)")
+                        .HasColumnName("published_at");
+
+                    b.Property<string>("PublishedBy")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)")
+                        .HasColumnName("published_by");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("int")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_challenge_snapshots");
+
+                    b.HasIndex("ProgramId", "Version")
+                        .IsUnique()
+                        .HasDatabaseName("ix_challenge_snapshots_program_id_version");
+
+                    b.ToTable("challenge_snapshots", "admin", t =>
+                        {
+                            t.HasCheckConstraint("ck_challenge_snapshots_content_json", "ISJSON(content) = 1");
+                        });
+                });
+
             modelBuilder.Entity("AdminKit.Data.AdminCodeRoleSyncState", b =>
                 {
                     b.Property<int>("Id")
@@ -900,6 +1057,66 @@ namespace AdminKit.Data.Migrations
                     b.ToTable("role_permissions", "admin");
                 });
 
+            modelBuilder.Entity("AdminKit.Data.AdminSession", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AdminId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("admin_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasPrecision(6)
+                        .HasColumnType("datetimeoffset(6)")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Device")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .HasColumnName("device");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasPrecision(6)
+                        .HasColumnType("datetimeoffset(6)")
+                        .HasColumnName("expires_at");
+
+                    b.Property<string>("IpSummary")
+                        .HasMaxLength(45)
+                        .HasColumnType("nvarchar(45)")
+                        .HasColumnName("ip_summary");
+
+                    b.Property<DateTimeOffset>("LastSeenAt")
+                        .HasPrecision(6)
+                        .HasColumnType("datetimeoffset(6)")
+                        .HasColumnName("last_seen_at");
+
+                    b.Property<DateTimeOffset?>("RevokedAt")
+                        .HasPrecision(6)
+                        .HasColumnType("datetimeoffset(6)")
+                        .HasColumnName("revoked_at");
+
+                    b.Property<string>("RevokedBy")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)")
+                        .HasColumnName("revoked_by");
+
+                    b.Property<string>("SecurityStamp")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)")
+                        .HasColumnName("security_stamp");
+
+                    b.HasKey("Id")
+                        .HasName("pk_admin_sessions");
+
+                    b.HasIndex("AdminId", "ExpiresAt")
+                        .HasDatabaseName("ix_admin_sessions_admin_id_expires_at");
+
+                    b.ToTable("admin_sessions", "admin");
+                });
+
             modelBuilder.Entity("AdminKit.Data.AdminSetting", b =>
                 {
                     b.Property<string>("Key")
@@ -1015,6 +1232,26 @@ namespace AdminKit.Data.Migrations
                     b.ToTable("data_protection_keys", "admin");
                 });
 
+            modelBuilder.Entity("AdminKit.Data.AdminChallengeDay", b =>
+                {
+                    b.HasOne("AdminKit.Data.AdminChallengeProgram", null)
+                        .WithMany()
+                        .HasForeignKey("ProgramId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_challenge_days_challenge_programs_program_id");
+                });
+
+            modelBuilder.Entity("AdminKit.Data.AdminChallengeSnapshot", b =>
+                {
+                    b.HasOne("AdminKit.Data.AdminChallengeProgram", null)
+                        .WithMany()
+                        .HasForeignKey("ProgramId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_challenge_snapshots_challenge_programs_program_id");
+                });
+
             modelBuilder.Entity("AdminKit.Data.AdminDashboardPreference", b =>
                 {
                     b.HasOne("AdminKit.Data.AdminAccount", null)
@@ -1108,6 +1345,16 @@ namespace AdminKit.Data.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_role_permissions_roles_role_id");
+                });
+
+            modelBuilder.Entity("AdminKit.Data.AdminSession", b =>
+                {
+                    b.HasOne("AdminKit.Data.AdminAccount", null)
+                        .WithMany()
+                        .HasForeignKey("AdminId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_admin_sessions_admins_admin_id");
                 });
 
             modelBuilder.Entity("AdminKit.Data.AdminToken", b =>

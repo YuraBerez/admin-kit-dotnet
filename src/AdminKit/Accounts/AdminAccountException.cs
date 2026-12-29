@@ -25,6 +25,12 @@ internal enum AdminAccountError
 
     /// <summary>No open invitation with the ID (accepted, revoked or not there).</summary>
     InvitationNotFound = 6,
+
+    /// <summary>No active session with the ID (ended, expired or not there).</summary>
+    SessionNotFound = 7,
+
+    /// <summary>The caller's own current session cannot be ended from the sessions list.</summary>
+    CurrentSession = 8,
 }
 
 /// <summary>An admin management call broke a validation or conflict rule. Nothing was written.</summary>
