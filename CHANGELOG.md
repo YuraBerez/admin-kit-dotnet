@@ -12,6 +12,13 @@ All notable changes are listed here. The format follows
   of the host on each row of the list and on the detail page. The template is a relative URL with
   `{id}` (the row ID is URL-encoded); it is checked at registration. The link hides when the admin
   lacks the permission.
+### Fixed
+
+- Accessibility: the dashboard widget titles are level-two headings (the heading levels no longer skip
+  a level), and the "Add day" button of the challenge editor has an accessible name that contains its
+  visible text. A new browser test runs axe on every admin page that the test host serves (sign-in,
+  shell, identity, users, entities, profile, and the Files, FeatureFlags, StoreBilling, Quiz and
+  Challenges modules) in light and dark at 1280 and 360 px; no violation remains.
 
 ### Security
 
