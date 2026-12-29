@@ -137,6 +137,7 @@ public static class AdminKitServiceCollectionExtensions
         services.AddScoped<AdminAuthenticationState>();
         services.AddScoped<AdminContext>();
         services.AddScoped<IAdminContext>(sp => sp.GetRequiredService<AdminContext>());
+        services.AddScoped<IAdminChannel>(sp => sp.GetRequiredService<AdminContext>());
         services.AddScoped<AdminCircuitSession>();
         services.AddSingleton<IAdminSessionStore, AdminSessionStore>();
         services.AddSingleton<AdminSessionCache>();

@@ -47,8 +47,31 @@ public abstract class UpgradeSuite(IAdminDatabase database)
         await MigrateAsync(host, target);
         var hasFlags = await TableExistsAsync(host, c => c.FeatureFlagOverrides);
         Assert.Equal(release != "0.3.0", hasFlags);
-        var admin = await host.CreateAdminAsync("old@example.com");
-        var oldAuditId = await host.InUnitAsync((_, ct) => host.Get<AdminAuditWriter>().WriteAsync(Actor, new AdminAuditEntry("tests.old", "test", "t1", Reason: "Ticket 7"), null, "old-correlation", ct));
+
+        // The audit table of the old schema has no "via" column (a later migration adds it), so the
+        // audit writer and the CLI, which insert through the current model, cannot write here: the
+        // admin goes in through the entity and the audit entry through SQL for the old columns.
+        var admin = Guid.CreateVersion7();
+        await host.InUnitAsync(async (c, ct) =>
+        {
+            var superAdmin = await c.Roles.SingleAsync(r => r.NormalizedName == "SUPERADMIN", ct);
+            c.Admins.Add(new AdminAccount
+            {
+                Id = admin,
+                Email = "old@example.com",
+                NormalizedEmail = "OLD@EXAMPLE.COM",
+                DisplayName = "Old",
+                PasswordHash = "hash",
+                SecurityStamp = "stamp",
+                IsActive = true,
+                CreatedAt = Now,
+                PasswordChangedAt = Now,
+                CreatedBy = "system:test",
+            });
+            c.RoleAssignments.Add(new AdminRoleAssignment { AdminId = admin, RoleId = superAdmin.Id, AssignedAt = Now, AssignedBy = "system:test" });
+            return await c.SaveChangesAsync(ct);
+        });
+        var oldAuditId = await WriteOldAuditAsync(host);
         await host.InUnitAsync(async (c, ct) =>
         {
             var role = new AdminRole { Id = Guid.NewGuid(), Name = "Support", NormalizedName = "SUPPORT", Description = "Own role", Kind = AdminRoleKinds.Custom, CreatedAt = Now, UpdatedAt = Now, UpdatedBy = "system:test", Version = 3 };
@@ -103,8 +126,14 @@ public abstract class UpgradeSuite(IAdminDatabase database)
             var detail = await reader.GetAsync(oldAuditId);
             Assert.NotNull(detail);
             Assert.Equal(("tests.old", "t1", "Ticket 7", "old-correlation"), (detail.Entry.Action, detail.Entry.TargetId, detail.Reason, detail.CorrelationId));
+            Assert.Null(detail.Entry.Via);
             var page = await reader.ListAsync(new AdminAuditPageRequest(new AdminAuditFilter(), 50));
             Assert.Contains(page.Items, i => i.Id == oldAuditId);
+        }
+
+        await using (var viaContext = await host.ContextAsync())
+        {
+            Assert.Null(await viaContext.AuditEntries.Where(e => e.Id == oldAuditId).Select(e => e.Via).SingleAsync());
         }
 
         var update = await Assert.ThrowsAnyAsync<System.Data.Common.DbException>(() => host.InUnitAsync((c, ct) =>
@@ -141,6 +170,27 @@ public abstract class UpgradeSuite(IAdminDatabase database)
         adminKit.AddFeatureFlags(builder.Configuration, flags => flags.AddFlag("Checkout:NewFlow"));
         builder.Services.AddScoped<IAdminAuthorization, AllowAll>();
     }
+
+    // Constant SQL for each provider (the table name differs); the insert trigger sets the time.
+    private static async Task<long> WriteOldAuditAsync(DatabaseHost host)
+    {
+        await using var context = await host.ContextAsync();
+        var (insert, select) = context.Database.ProviderName switch
+        {
+            { } name when name.Contains("Sqlite", StringComparison.Ordinal) => (SqliteInsert, SqliteSelect),
+            _ => (SchemaInsert, SchemaSelect),
+        };
+        await context.Database.ExecuteSqlRawAsync(insert);
+        return await context.Database.SqlQueryRaw<long>(select).SingleAsync();
+    }
+
+    private const string Columns = "(\"actor_kind\", \"actor_id\", \"actor_name\", \"action\", \"module\", \"target_type\", \"target_id\", \"outcome\", \"reason\", \"correlation_id\") "
+        + "VALUES ('system', 'test', 'test', 'tests.old', 'tests', 'test', 't1', 'succeeded', 'Ticket 7', 'old-correlation')";
+
+    private const string SchemaInsert = "INSERT INTO \"admin\".\"audit_entries\" " + Columns;
+    private const string SchemaSelect = "SELECT \"id\" AS \"Value\" FROM \"admin\".\"audit_entries\" WHERE \"action\" = 'tests.old'";
+    private const string SqliteInsert = "INSERT INTO \"admin_audit_entries\" " + Columns;
+    private const string SqliteSelect = "SELECT \"id\" AS \"Value\" FROM \"admin_audit_entries\" WHERE \"action\" = 'tests.old'";
 
     private static async Task MigrateAsync(DatabaseHost host, string target)
     {

@@ -135,6 +135,49 @@ public sealed class AdminContextTests
         Assert.Same(AdminActor.Anonymous, context.Actor);
     }
 
+    [Fact]
+    public void Via_is_mcp_only_for_a_token_principal_and_null_for_the_ui()
+    {
+        Assert.Null(Context(Admin("a-1", "Ada")).Via);
+        Assert.Equal("mcp", Context(WithVia(Admin("a-1", "Ada"), "mcp", tokenId: "t-1")).Via);
+    }
+
+    [Fact]
+    public void Via_without_a_token_id_is_ignored()
+    {
+        // A claims transformation on a cookie principal can add the claim; the token ID is missing.
+        Assert.Null(Context(WithVia(Admin("a-1", "Ada"), "mcp")).Via);
+        Assert.Null(Context(WithVia(Admin("a-1", "Ada"), "mcp", tokenId: string.Empty)).Via);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("web")]
+    [InlineData("MCP")]
+    [InlineData("012345678901234567890")]
+    public void An_unknown_via_value_is_ignored_also_with_a_token_id(string via) =>
+        Assert.Null(Context(WithVia(Admin("a-1", "Ada"), via, tokenId: "t-1")).Via);
+
+    [Fact]
+    public void Via_on_another_identity_does_not_count()
+    {
+        var other = new ClaimsPrincipal(new ClaimsIdentity([new Claim(AdminClaims.Via, "mcp"), new Claim(AdminClaims.TokenId, "t-1")], "Bearer"));
+        var both = new ClaimsPrincipal([Admin("a-1", "Ada").Identity as ClaimsIdentity ?? throw new InvalidOperationException(), (ClaimsIdentity)other.Identity!]);
+        Assert.Null(Context(both).Via);
+    }
+
+    private static ClaimsPrincipal WithVia(ClaimsPrincipal user, string via, string? tokenId = null)
+    {
+        var identity = (ClaimsIdentity)user.Identity!;
+        identity.AddClaim(new Claim(AdminClaims.Via, via));
+        if (tokenId is not null)
+        {
+            identity.AddClaim(new Claim(AdminClaims.TokenId, tokenId));
+        }
+
+        return user;
+    }
+
     private static AdminContext Context(ClaimsPrincipal user)
     {
         var context = new AdminContext(new AdminAuthenticationState());

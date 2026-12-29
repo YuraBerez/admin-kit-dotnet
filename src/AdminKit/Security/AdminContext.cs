@@ -1,6 +1,8 @@
 using System.Diagnostics;
 using System.Net;
 using System.Security.Claims;
+using AdminKit.Audit;
+using AdminKit.Authorization;
 using Microsoft.AspNetCore.Http;
 
 namespace AdminKit.Security;
@@ -10,12 +12,26 @@ namespace AdminKit.Security;
 /// circuit handler captures the hub request at circuit start. It never reads the current
 /// <see cref="HttpContext"/> later.
 /// </summary>
-internal sealed class AdminContext(AdminAuthenticationState authentication) : IAdminContext
+internal sealed class AdminContext(AdminAuthenticationState authentication) : IAdminContext, IAdminChannel
 {
     public AdminActor Actor => ActorOf(authentication.User);
 
     /// <summary>True when the admin principal of the scope has the <c>amr</c> value <c>mfa</c>.</summary>
     public bool IsMfaSession => AdminClaims.IsMfa(authentication.User);
+
+    /// <summary>
+    /// The channel of the call: <c>adminkit:via</c> of the <c>AdminKit</c> identity, only when it is a
+    /// known value and the same identity has the token ID claim <c>adminkit:tid</c> (a token principal,
+    /// ADR-0024). Otherwise null (the UI): a claim that a claims transformation adds to a cookie
+    /// principal does not count.
+    /// </summary>
+    public string? Via =>
+        AdminSessionClaims.AdminIdentity(authentication.User) is { } identity
+        && identity.FindFirst(AdminClaims.TokenId) is { Value.Length: > 0 }
+        && identity.FindFirst(AdminClaims.Via) is { Value: var value }
+        && AdminAuditValues.IsKnownVia(value)
+            ? value
+            : null;
 
     public IPAddress? RemoteIp { get; private set; }
 

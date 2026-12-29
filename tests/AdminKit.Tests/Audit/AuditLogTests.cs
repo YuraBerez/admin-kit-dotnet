@@ -408,8 +408,58 @@ public sealed class AuditLogTests : ShellTestContext
         page.WaitForAssertion(() => Assert.NotNull(page.Find(".adminkit-audit-fields")));
     }
 
-    private static AdminAuditListItem Item(long id, string state, string kind = "admin", string name = "Ada", string? targetId = "r-1", IPAddress? ip = null, string target = "role") =>
-        new(id, At, kind, kind == "admin" ? "a-1" : name, name, "roles.update", target, targetId, state, ip);
+    [Fact]
+    public void The_via_query_value_filters_and_selects_the_option()
+    {
+        Navigation.NavigateTo("audit?via=mcp");
+
+        var page = Render<AuditLog>();
+
+        Assert.Equal("mcp", Assert.Single(_reader.Requests).Filter.Via);
+        Assert.Empty(page.FindAll(".adminkit-audit-invalid"));
+        Assert.Contains("via MCP", page.Find(".adminkit-audit-via").TextContent, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void An_unknown_via_value_is_a_warning_and_no_filter()
+    {
+        Navigation.NavigateTo("audit?via=carrier-pigeon");
+
+        var page = Render<AuditLog>();
+
+        Assert.Null(Assert.Single(_reader.Requests).Filter.Via);
+        Assert.NotNull(page.Find(".adminkit-audit-invalid"));
+    }
+
+    [Fact]
+    public void A_row_that_came_over_mcp_shows_the_badge_and_a_ui_row_does_not()
+    {
+        _reader.Page = new AdminAuditPage([Item(1, "succeeded", via: "mcp"), Item(2, "succeeded")], null, null);
+
+        var page = Render<AuditLog>();
+
+        var badge = Assert.Single(page.FindAll(".adminkit-audit-via-badge"));
+        Assert.Equal("mcp", badge.GetAttribute("data-via"));
+        Assert.Contains("via MCP", badge.TextContent, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_detail_of_an_mcp_entry_shows_the_via_row_and_a_ui_entry_has_none()
+    {
+        _reader.Details[5] = new AdminAuditDetail(Item(5, "succeeded", via: "mcp"), "roles", null, "corr-1", null, null, [], null, null);
+        _reader.Details[6] = new AdminAuditDetail(Item(6, "succeeded"), "roles", null, "corr-1", null, null, [], null, null);
+
+        Navigation.NavigateTo("audit?entry=5");
+        var mcp = Render<AuditLog>();
+        Assert.Contains("via MCP", mcp.Find(".adminkit-audit-via-row").TextContent, StringComparison.Ordinal);
+
+        Navigation.NavigateTo("audit?entry=6");
+        var ui = Render<AuditLog>();
+        Assert.Empty(ui.FindAll(".adminkit-audit-via-row"));
+    }
+
+    private static AdminAuditListItem Item(long id, string state, string kind = "admin", string name = "Ada", string? targetId = "r-1", IPAddress? ip = null, string target = "role", string? via = null) =>
+        new(id, At, kind, kind == "admin" ? "a-1" : name, name, "roles.update", target, targetId, state, ip, via);
 
     private sealed class FakeAuditReader : IAdminAuditReader
     {

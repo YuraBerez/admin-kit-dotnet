@@ -24,6 +24,13 @@ AdminKit 2.0.0 collects these breaks ([admin-kit-dotnet#165](https://github.com/
 - `AddAdminFiles` is removed. Migration: use `AddFiles` (same signature and behavior).
 ### Added
 
+- Audit entries have a nullable column `via` (text, at most 20 characters) that names the channel
+  that caused the entry. It is null for the admin UI (and for every existing row) and `mcp` for an
+  entry that an MCP call causes. `AdminContext` reads it from the claim `adminkit:via` of the
+  `AdminKit` identity, and the audit writer stores it; `IAdminContext` does not change. The audit page
+  shows a "via MCP" badge on the row and in the detail, and has a `via` filter (`?via=mcp`). Each
+  provider package has one migration, `AuditVia`, that adds the nullable column (additive, ADR-0020; no
+  data change and the append-only guard triggers are untouched).
 - The provider packages ship a new migration `McpTokens`. It only adds the table `admin.mcp_tokens`
   (`admin_mcp_tokens` on SQLite) for the bearer tokens of a later MCP package (ADR-0024). No code
   reads or writes it yet. A host that grants the rights of the runtime role by hand grants

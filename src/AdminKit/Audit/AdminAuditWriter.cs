@@ -26,7 +26,13 @@ internal sealed partial class AdminAuditWriter(
     /// <summary>Inserts the entry in the current unit, as the result of the attempted entry <paramref name="attemptId"/>, and returns its database ID.</summary>
     /// <exception cref="InvalidOperationException">No unit of work is active.</exception>
     /// <exception cref="ArgumentException">A value is not valid.</exception>
-    public async Task<long> WriteAsync(AdminActor actor, AdminAuditEntry entry, IPAddress? ip, string correlationId, long? attemptId, CancellationToken cancellationToken)
+    public Task<long> WriteAsync(AdminActor actor, AdminAuditEntry entry, IPAddress? ip, string correlationId, long? attemptId, CancellationToken cancellationToken) =>
+        WriteAsync(actor, entry, ip, correlationId, attemptId, via: null, cancellationToken);
+
+    /// <summary>Inserts the entry in the current unit, as the result of <paramref name="attemptId"/> when set, with the channel <paramref name="via"/>, and returns its database ID.</summary>
+    /// <exception cref="InvalidOperationException">No unit of work is active.</exception>
+    /// <exception cref="ArgumentException">A value is not valid.</exception>
+    public async Task<long> WriteAsync(AdminActor actor, AdminAuditEntry entry, IPAddress? ip, string correlationId, long? attemptId, string? via, CancellationToken cancellationToken)
     {
         if (unitOfWork.Current is null)
         {
@@ -34,7 +40,7 @@ internal sealed partial class AdminAuditWriter(
                 "An audit entry is written in the unit of work of its change. Call it inside IAdminUnitOfWork.ExecuteAsync.");
         }
 
-        var row = CreateRow(actor, entry, ip, correlationId);
+        var row = CreateRow(actor, entry, ip, correlationId, via);
         row.AttemptId = attemptId;
         var context = await contexts.CreateAsync(cancellationToken).ConfigureAwait(false);
         await using (context.ConfigureAwait(false))
@@ -48,7 +54,7 @@ internal sealed partial class AdminAuditWriter(
 
     /// <summary>The validated and redacted row, without the database values (ID and time).</summary>
     /// <exception cref="ArgumentException">A value is not valid.</exception>
-    internal AdminAuditEntryRow CreateRow(AdminActor actor, AdminAuditEntry entry, IPAddress? ip, string correlationId)
+    internal AdminAuditEntryRow CreateRow(AdminActor actor, AdminAuditEntry entry, IPAddress? ip, string correlationId, string? via = null)
     {
         ArgumentNullException.ThrowIfNull(actor);
         ArgumentNullException.ThrowIfNull(entry);
@@ -71,6 +77,8 @@ internal sealed partial class AdminAuditWriter(
         Require(!string.IsNullOrEmpty(actor.Id) && actor.Id.Length <= AdminAuditEntryRow.ActorMaxLength,
             $"The actor ID must have 1 to {AdminAuditEntryRow.ActorMaxLength} characters.");
 
+        Require(via is null || AdminAuditValues.IsKnownVia(via), $"The audit via value must be null or \"{AdminAuditValues.ViaMcp}\".");
+
         return new AdminAuditEntryRow
         {
             ActorKind = AdminAuditValues.Of(actor.Kind),
@@ -88,6 +96,7 @@ internal sealed partial class AdminAuditWriter(
             After = Json(entry.After, action, "after"),
             Reason = entry.Reason is null ? null : Cut(entry.Reason, AdminAuditEntryRow.ReasonMaxLength),
             CorrelationId = Cut(correlationId, AdminAuditEntryRow.CorrelationIdMaxLength),
+            Via = via,
         };
     }
 

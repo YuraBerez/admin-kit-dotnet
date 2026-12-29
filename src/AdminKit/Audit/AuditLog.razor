@@ -49,6 +49,10 @@
           <MudSelectItem T="string" Value="@kind">@L[ActorKindKey(kind)]</MudSelectItem>
         }
       </MudSelect>
+      <MudSelect Variant="Variant.Outlined" Margin="Margin.Dense" T="string" @bind-Value="_form.Via" Label="@L["AuditVia"]" Error="@Bad("AuditVia")" ErrorText="@L["AuditInvalidValue"]" Class="adminkit-audit-via">
+        <MudSelectItem T="string" Value="@string.Empty">@L["AuditAny"]</MudSelectItem>
+        <MudSelectItem T="string" Value="@AdminAuditValues.ViaMcp">@L["AuditViaMcp"]</MudSelectItem>
+      </MudSelect>
     </div>
     <details class="adminkit-audit-more" open="@MoreOpen">
       <summary>@L["AuditMoreFilters"]</summary>
@@ -130,6 +134,10 @@
             <tr><th scope="row">@L["AuditTarget"]</th><td>@Target(_detail.Entry)</td></tr>
             <tr><th scope="row">@L["AuditOutcome"]</th><td>@StateBadge(_detail.Entry.State)</td></tr>
             <tr><th scope="row">@L["AuditIpColumn"]</th><td>@_detail.Entry.Ip</td></tr>
+            @if (_detail.Entry.Via is not null)
+            {
+              <tr class="adminkit-audit-via-row"><th scope="row">@L["AuditVia"]</th><td>@ViaBadge(_detail.Entry.Via)</td></tr>
+            }
             <tr><th scope="row">@L["AuditCorrelationId"]</th><td class="adminkit-audit-correlation"><AdminId Value="@_detail.CorrelationId" /></td></tr>
             <tr><th scope="row">@L["AuditReason"]</th><td class="adminkit-audit-reason">@(_detail.Reason ?? L["AuditNone"])</td></tr>
           </tbody>
@@ -196,6 +204,8 @@
         ("yyyy-MM-dd", TimeSpan.FromDays(1)),
     ];
 
+    private static readonly string[] ViaValues = [AdminAuditValues.ViaMcp];
+
     private static readonly string[] ActorKinds = [AdminAuditValues.ActorAdmin, AdminAuditValues.ActorSystem, AdminAuditValues.ActorAnonymous];
 
     private readonly FormModel _form = new();
@@ -238,6 +248,9 @@
     [SupplyParameterFromQuery(Name = "correlationId")]
     private string? CorrelationId { get; set; }
 
+    [SupplyParameterFromQuery(Name = "via")]
+    private string? Via { get; set; }
+
     [SupplyParameterFromQuery(Name = "ip")]
     private string? Ip { get; set; }
 
@@ -273,6 +286,7 @@
             Outcome = OneOf(Outcome, AdminAuditStates.Filters, "AuditOutcome"),
             CorrelationId = Text(CorrelationId),
             Ip = ParseIp(Ip),
+            Via = OneOf(Via, ViaValues, "AuditVia"),
         };
 
         _entry = null;
@@ -289,7 +303,7 @@
         }
 
         // Opening a row changes only the entry: the form then keeps text that the admin typed and did not apply.
-        var filterKey = string.Join('\n', From, To, ActorKind, ActorId, Module, ActionName, TargetType, TargetId, Outcome, CorrelationId, Ip);
+        var filterKey = string.Join('\n', From, To, ActorKind, ActorId, Module, ActionName, TargetType, TargetId, Outcome, CorrelationId, Ip, Via);
         if (filterKey != _filterKey)
         {
             // The form keeps the typed text, also a bad one, so the field shows it with its error and Apply does not change its unit (a day stays a day).
@@ -304,6 +318,7 @@
             _form.Outcome = _filter.Outcome ?? string.Empty;
             _form.CorrelationId = Text(CorrelationId);
             _form.Ip = Text(Ip);
+            _form.Via = _filter.Via ?? string.Empty;
         }
 
         // A new key restarts the table at the newest page; the entry is not part of it.
@@ -385,6 +400,7 @@
             ["outcome"] = Text(_form.Outcome),
             ["correlationId"] = Text(_form.CorrelationId),
             ["ip"] = Text(_form.Ip),
+            ["via"] = Text(_form.Via),
             ["size"] = null,
             ["before"] = null,
             ["after"] = null,
@@ -498,6 +514,10 @@
     private RenderFragment ActionCell(AdminAuditListItem e) => __builder =>
     {
         <code class="adminkit-audit-action-key">@e.Action</code>
+        @if (e.Via is not null)
+        {
+          @ViaBadge(e.Via)
+        }
     };
 
     // The target type, a link to the user page when the type is a user type, and the ID as a short ID with a copy button.
@@ -531,6 +551,12 @@
 
         return key;
     }
+
+    // The channel of an entry that the UI did not cause. The only value of version 1 is mcp; an unknown value shows as it is.
+    private RenderFragment ViaBadge(string via) => __builder =>
+    {
+        <span class="adminkit-audit-via-badge" data-via="@via"><AdminStatusChip Text="@(via == AdminAuditValues.ViaMcp ? L["AuditViaMcp"].Value : via)" Tone="AdminStatusTone.Neutral" /></span>
+    };
 
     private RenderFragment StateBadge(string state) => __builder =>
     {
@@ -594,5 +620,7 @@
         public string? CorrelationId { get; set; }
 
         public string? Ip { get; set; }
+
+        public string Via { get; set; } = string.Empty;
     }
 }

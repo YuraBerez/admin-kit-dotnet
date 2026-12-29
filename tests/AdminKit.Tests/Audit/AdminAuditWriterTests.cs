@@ -34,6 +34,23 @@ public sealed class AdminAuditWriterTests
         Assert.Equal(0, row.Id);
     }
 
+    [Fact]
+    public void The_via_value_is_stored_and_is_null_by_default()
+    {
+        var entry = new AdminAuditEntry("orders.refund", "order", "1");
+
+        Assert.Null(_writer.CreateRow(Admin, entry, null, "corr").Via);
+        Assert.Equal("mcp", _writer.CreateRow(Admin, entry, null, "corr", "mcp").Via);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("012345678901234567890")]
+    [InlineData("web")]
+    [InlineData("MCP")]
+    public void A_via_value_other_than_mcp_is_refused(string via) =>
+        Assert.Throws<ArgumentException>(() => _writer.CreateRow(Admin, new AdminAuditEntry("orders.refund", "order", "1"), null, "corr", via));
+
     [Theory]
     [InlineData("auth")]
     [InlineData("a.b.c.d.e")]
@@ -119,7 +136,7 @@ public sealed class AdminAuditWriterTests
     [Fact]
     public async Task The_public_log_rejects_an_attempted_entry()
     {
-        var log = new AdminAuditLog(new AdminContext(new AdminAuthenticationState()), _writer, null!, NullLogger<AdminAuditLog>.Instance);
+        var log = new AdminAuditLog(new AdminContext(new AdminAuthenticationState()), new AdminContext(new AdminAuthenticationState()), _writer, null!, NullLogger<AdminAuditLog>.Instance);
 
         await Assert.ThrowsAsync<ArgumentException>(() => log.WriteAsync(new AdminAuditEntry("orders.refund", "order", "1") { Outcome = AdminAuditOutcome.Attempted }));
     }

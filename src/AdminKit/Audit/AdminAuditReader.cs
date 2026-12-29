@@ -89,7 +89,7 @@ internal sealed class AdminAuditReader(
             var e = row.Entry;
             var item = new AdminAuditListItem(
                 e.Id, e.OccurredAt, e.ActorKind, e.ActorId, e.ActorName, e.Action, e.TargetType, e.TargetId,
-                AdminAuditStates.Of(e.Outcome, row.ResultId is not null, e.OccurredAt, now), e.Ip);
+                AdminAuditStates.Of(e.Outcome, row.ResultId is not null, e.OccurredAt, now), e.Ip, e.Via);
             var before = Parse(e.Before);
             var after = Parse(e.After);
             return new AdminAuditDetail(
@@ -153,7 +153,7 @@ internal sealed class AdminAuditReader(
 
         return query.Select(e => new Row(
             e.Id, e.OccurredAt, e.ActorKind, e.ActorId, e.ActorName, e.Action, e.TargetType, e.TargetId, e.Outcome, e.Ip,
-            e.Outcome == AdminAuditValues.Attempted && entries.Any(r => r.AttemptId == e.Id)));
+            e.Outcome == AdminAuditValues.Attempted && entries.Any(r => r.AttemptId == e.Id), e.Via));
     }
 
     private static IQueryable<AdminAuditEntryRow> Filter(
@@ -206,6 +206,11 @@ internal sealed class AdminAuditReader(
             query = query.Where(e => e.CorrelationId == correlationId);
         }
 
+        if (filter.Via is { } via)
+        {
+            query = query.Where(e => e.Via == via);
+        }
+
         // An IPv4 filter also matches the IPv4-mapped IPv6 form (::ffff:a.b.c.d): rows written before the
         // writer mapped them to IPv4 keep that form, and PostgreSQL inet does not treat them as equal.
         // (SQL Server and SQLite store both forms as the same 16 bytes.)
@@ -242,10 +247,10 @@ internal sealed class AdminAuditReader(
 
     internal sealed record Row(
         long Id, DateTimeOffset OccurredAt, string ActorKind, string ActorId, string ActorName, string Action,
-        string TargetType, string? TargetId, string Outcome, System.Net.IPAddress? Ip, bool HasResult)
+        string TargetType, string? TargetId, string Outcome, System.Net.IPAddress? Ip, bool HasResult, string? Via = null)
     {
         public AdminAuditListItem ToItem(DateTimeOffset now) => new(
             Id, OccurredAt, ActorKind, ActorId, ActorName, Action, TargetType, TargetId,
-            AdminAuditStates.Of(Outcome, HasResult, OccurredAt, now), Ip);
+            AdminAuditStates.Of(Outcome, HasResult, OccurredAt, now), Ip, Via);
     }
 }

@@ -2,6 +2,7 @@ using System.Data.Common;
 using System.Net;
 using AdminKit.Audit;
 using AdminKit.Data;
+using AdminKit.Security;
 using Microsoft.EntityFrameworkCore;
 
 namespace AdminKit.Database.Tests;
@@ -154,6 +155,72 @@ public abstract class AuditSuite(IAdminDatabase database)
         var cutoff = await host.InUnitAsync((c, ct) => c.Dialect.AuditCutoffAsync(c, 90, ct));
 
         Assert.InRange(cutoff, DateTimeOffset.UtcNow.AddDays(-90).AddMinutes(-2), DateTimeOffset.UtcNow.AddDays(-90).AddMinutes(2));
+    }
+
+    [Fact]
+    public async Task Via_column_stores_the_channel_filters_and_is_null_for_the_ui()
+    {
+        using var host = await DatabaseHost.CreateAsync(database);
+        var (ui, mcp) = await host.InUnitAsync(async (_, ct) =>
+        {
+            var writer = host.Get<AdminAuditWriter>();
+            var uiId = await WriteAsync(host, "tests.ui", null, ct);
+            var mcpId = await writer.WriteAsync(Actor, new AdminAuditEntry("tests.mcp", "test", TargetId: null), null, "correlation", attemptId: null, AdminAuditValues.ViaMcp, ct);
+            return (uiId, mcpId);
+        });
+
+        await using var context = await host.ContextAsync();
+        Assert.Null(await context.AuditEntries.Where(e => e.Id == ui).Select(e => e.Via).SingleAsync());
+        Assert.Equal("mcp", await context.AuditEntries.Where(e => e.Id == mcp).Select(e => e.Via).SingleAsync());
+
+        var request = new AdminAuditPageRequest(new AdminAuditFilter { Via = "mcp" }, 100);
+        var rows = await AdminAuditReader.PageQuery(context, request, DateTimeOffset.UtcNow).ToListAsync();
+        var row = Assert.Single(rows);
+        Assert.Equal((mcp, "mcp"), (row.Id, row.Via));
+        Assert.Equal("mcp", row.ToItem(DateTimeOffset.UtcNow).Via);
+    }
+
+    [Fact]
+    public async Task The_log_stores_via_for_a_token_principal_also_with_a_decorated_context_and_not_for_a_forged_claim()
+    {
+        using var host = await DatabaseHost.CreateAsync(database);
+        var token = Principal(("adminkit:via", "mcp"), ("adminkit:tid", "t-1"));
+        var forged = Principal(("adminkit:via", "mcp"));
+        await host.InUnitAsync(async (_, ct) =>
+        {
+            await LogAsync(host, token, "tests.token", ct);
+            await LogAsync(host, forged, "tests.forged", ct);
+            return 0;
+        });
+
+        await using var context = await host.ContextAsync();
+        Assert.Equal("mcp", await context.AuditEntries.Where(e => e.Action == "tests.token").Select(e => e.Via).SingleAsync());
+        Assert.Null(await context.AuditEntries.Where(e => e.Action == "tests.forged").Select(e => e.Via).SingleAsync());
+    }
+
+    private static System.Security.Claims.ClaimsPrincipal Principal(params (string Type, string Value)[] extra) =>
+        new(new System.Security.Claims.ClaimsIdentity(
+            [new(System.Security.Claims.ClaimTypes.NameIdentifier, Guid.NewGuid().ToString()), new(System.Security.Claims.ClaimTypes.Name, "Ada"), .. extra.Select(c => new System.Security.Claims.Claim(c.Type, c.Value))],
+            AdminKitAuthentication.Scheme));
+
+    private static async Task LogAsync(DatabaseHost host, System.Security.Claims.ClaimsPrincipal user, string action, CancellationToken ct)
+    {
+        var state = new AdminAuthenticationState();
+        state.Set(user);
+        var inner = new AdminContext(state);
+        var log = new AdminAuditLog(new DecoratedContext(inner), inner, host.Get<AdminAuditWriter>(), host.Get<AdminUnitOfWork>(), Microsoft.Extensions.Logging.Abstractions.NullLogger<AdminAuditLog>.Instance);
+        await log.WriteAsync(new AdminAuditEntry(action, "test", TargetId: null), ct);
+    }
+
+    private sealed class DecoratedContext(IAdminContext inner) : IAdminContext
+    {
+        public AdminActor Actor => inner.Actor;
+
+        public System.Net.IPAddress? RemoteIp => inner.RemoteIp;
+
+        public string CorrelationId => inner.CorrelationId;
+
+        public bool IsMfaSession => inner.IsMfaSession;
     }
 
     private static Task<long> WriteAsync(DatabaseHost host, string action, IPAddress? ip, CancellationToken cancellationToken) =>

@@ -356,6 +356,7 @@ internal sealed class AdminKitDbContext(DbContextOptions<AdminKitDbContext> opti
         audit.Property(e => e.Outcome).HasMaxLength(10);
         audit.Property(e => e.Reason).HasMaxLength(AdminAuditEntryRow.ReasonMaxLength);
         audit.Property(e => e.CorrelationId).HasMaxLength(AdminAuditEntryRow.CorrelationIdMaxLength);
+        audit.Property(e => e.Via).HasMaxLength(AdminAuditEntryRow.ViaMaxLength);
 
         audit.HasIndex(e => new { e.OccurredAt, e.Id });
         audit.HasIndex(e => new { e.ActorId, e.Id });
