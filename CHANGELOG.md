@@ -12,6 +12,8 @@ All notable changes are listed here. The format follows
   at 360 and 1280 px (into `artifacts/uikit/`) and runs an axe accessibility scan. The violations that
   exist today are recorded in `tests/AdminKit.IntegrationTests/Baselines/uikit-axe.txt`; a new violation
   or a stale line fails the test. The sample page also shows all four chip tones, stat tiles and a trend chart.
+
+- `AdminKit.Sqlite`: `ModelConfigurationBuilder.UseAdminKitSqliteDateTimes()` maps the `DateTimeOffset` columns of the host's own context for SQLite, so a host adds no converter itself. The upgrade of a database that has text dates is in [docs/identity.md](docs/identity.md).
 - Catalog form: Paddle rows get the same courtesy checks as Stripe. An add needs a price ID (`pri_...`)
   as the product ID and no offer ID.
 - `AdminDataTable.Paged` (default `true`): `false` shows every row that the load callback gives, with
