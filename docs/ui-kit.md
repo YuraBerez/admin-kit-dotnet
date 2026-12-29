@@ -5,7 +5,9 @@ MudBlazor type in their public API. The decision is in
 [ADR-0015](adr/0015-ui-kit-wrappers.md). A sample page is `samples/AdminKit.Sample.Module/UiKitPage.razor`. The test
 `UiKitBaselineTests` takes screenshots of it (light and dark, 360 and 1280 px, into `artifacts/uikit/`) and
 checks it with axe against `tests/AdminKit.IntegrationTests/Baselines/uikit-axe.txt`. After a change that
-fixes or adds a violation, run it with `ADMINKIT_UPDATE_BASELINE=1` and commit the file.
+fixes or adds a violation, run it with `ADMINKIT_UPDATE_BASELINE=1` and commit the file. The test
+`AxeEveryPageTests` does the same for every admin page (light and dark, 1280 px) against
+`Baselines/axe-pages.txt`, which is empty when no violation remains.
 
 ## Buttons: `AdminButton`
 

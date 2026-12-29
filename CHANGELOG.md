@@ -6,6 +6,14 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Accessibility: the dashboard widget titles are level-two headings (the heading levels no longer skip
+  a level), and the "Add day" button of the challenge editor has an accessible name that contains its
+  visible text. A new browser test runs axe on every admin page that the test host serves (sign-in,
+  shell, identity, users, entities, profile, and the Files, FeatureFlags, StoreBilling, Quiz and
+  Challenges modules) in light and dark; no violation remains.
+
 ### Changed
 
 - The package references of MudBlazor, EF Core, the EF Core providers and `Azure.Storage.Blobs` are
