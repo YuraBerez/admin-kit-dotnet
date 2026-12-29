@@ -1,8 +1,8 @@
 @using Microsoft.AspNetCore.Components
 @using MudBlazor
 @namespace AdminKit.Components
-@* A status as an icon and a text, never colour only. Four tones, one colour map (ADR-0018). *@
-<MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="@Color" Icon="@IconPath" Class="@CssClass" Text="@Text" />
+@* A status as an icon and a text, never colour only. Four tones, one colour map (ADR-0018). A soft tint with dark text, so the contrast does not depend on the tone colour (ADR-0022). *@
+<MudChip T="string" Size="Size.Small" Variant="Variant.Filled" Color="@Color" Icon="@IconPath" Class="@CssClass" Text="@Text" />
 
 @code {
     /// <summary>The text of the status. Use a translated text, not a code.</summary>

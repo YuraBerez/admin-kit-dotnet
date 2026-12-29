@@ -1,5 +1,6 @@
 @using AdminKit.Components
 @using Microsoft.AspNetCore.Components
+@using MudBlazor
 @namespace AdminKit.Sample.Orders
 @page "/sample/ui-kit"
 @attribute [AdminPermission(SampleModule.ReadPermission)]
@@ -81,7 +82,7 @@
   </AdminFormSection>
   <AdminFormSection Title="Activity" Help="A list that pages with cursors and has no total.">
     <ChildContent>
-      <AdminDataTable TItem="SampleOrder" Caption="Sample activity" Load="LoadActivity" RowKey="o => o.Id" PageSize="10" PageSizes="@(new[] { 10, 25 })" data-sample="activity">
+      <AdminDataTable TItem="SampleOrder" Caption="Sample activity" Load="LoadActivity" RowKey="o => o.Id" PageSize="25" PageSizes="@(new[] { 10, 25 })" Density="AdminDataTableDensity.Compact" StickyHeader="true" data-sample="activity">
         <Columns>
           <AdminColumn TItem="SampleOrder" Title="Event" RowHeader="true" Value="o => o.Number" />
           <AdminColumn TItem="SampleOrder" Title="When" Value="o => Format.DateTime(o.Created)" />
@@ -89,11 +90,41 @@
       </AdminDataTable>
     </ChildContent>
   </AdminFormSection>
+  <AdminFormSection Title="Simple table" Help="A table with no paging. It has the same header, text and hover tokens as the data table.">
+    <ChildContent>
+      <MudSimpleTable Dense="true" Hover="true" data-sample="simple">
+        <thead>
+          <tr><th>Plan</th><th>Price</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>Starter</td><td>Free</td></tr>
+          <tr><td>Team</td><td>Paid</td></tr>
+        </tbody>
+      </MudSimpleTable>
+    </ChildContent>
+  </AdminFormSection>
   <AdminFormSection Title="Customer" Help="A search select over a callback of the host: it asks for one page at a time and the list has a Show more option.">
     <ChildContent>
       <AdminEntityPicker Label="Customer" @bind-Value="_customer" Search="SearchCustomers" HelperText="Type to search, use the arrow keys, Enter to choose." />
     </ChildContent>
     <Footer>Chosen: @(_customer ?? "none")</Footer>
+  </AdminFormSection>
+  <AdminFormSection Title="Form fields" Help="A text field, a growing text area, a number field with a unit, a select, a multiple select and an alert in four tones. The text field shows its error text when the name is empty." Columns="2">
+    <ChildContent>
+      <AdminTextField Label="Name" @bind-Value="_name" Immediate="true" MaxLength="40" HelperText="Up to 40 characters." Error="@(string.IsNullOrWhiteSpace(_name))" ErrorText="The name is required." />
+      <AdminTextField Label="Locked" Value="Read only text" Disabled="true" />
+      <AdminTextField Label="Notes" @bind-Value="_notes" Lines="2" AutoGrow="true" MaxLines="6" HelperText="Grows with the text." />
+      <AdminNumericField T="decimal" Label="Traffic" @bind-Value="_traffic" Min="0m" Max="100m" Step="5m" EndText="%" HideSpinButtons="true" HelperText="From 0 to 100." />
+      <AdminSelect T="string" Label="Size" @bind-Value="_size" Options="_sizes" HelperText="Choose a parcel size." />
+      <AdminMultiSelect T="string" Label="Sizes" @bind-SelectedValues="_sizesChosen" Options="_sizes" HelperText="Choose one or more." />
+      <AdminSelect T="string" Label="Carrier" Value="@("post")" Options="_sizes" Disabled="true" />
+    </ChildContent>
+    <Footer>
+      <AdminAlert Tone="AdminAlertTone.Info">The parcel leaves on Monday.</AdminAlert>
+      <AdminAlert Tone="AdminAlertTone.Success">The order was saved.</AdminAlert>
+      <AdminAlert Tone="AdminAlertTone.Warning">The order is old.</AdminAlert>
+      <AdminAlert Tone="AdminAlertTone.Error" OnDismiss="Retry">The order could not be saved.</AdminAlert>
+    </Footer>
   </AdminFormSection>
   <AdminFormActions PrimaryText="Ship the order" Sticky="true" CancelHref="sample/orders" OnPrimary="Ship" DisabledReason="@(_shipOn is null ? "Choose a ship date first." : null)" />
 </AdminPage>
@@ -124,6 +155,14 @@
         var page = all.Skip(request.Skip).Take(request.Take + 1).ToList();
         return Task.FromResult(new AdminPickerPage(page.Take(request.Take).ToList(), page.Count > request.Take));
     }
+
+    private string _name = "Ada";
+    private string _size = "small";
+    private string _notes = "A note\nof two lines";
+    private decimal _traffic = 25m;
+    private IReadOnlyCollection<string>? _sizesChosen = ["small"];
+
+    private static readonly IReadOnlyList<AdminSelectOption<string>> _sizes = [new("small", "Small"), new("large", "Large")];
 
     private string _answer = string.Empty;
     private string _documents = string.Empty;

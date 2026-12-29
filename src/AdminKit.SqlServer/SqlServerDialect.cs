@@ -205,6 +205,17 @@ internal sealed class SqlServerDialect : AdminDbDialect
         });
         builder.Entity<AdminQuizSnapshot>().ToTable(t => t.HasCheckConstraint("ck_quiz_snapshots_content_json", "ISJSON(content) = 1"));
         builder.Entity<AdminQuizSession>().ToTable(t => t.HasCheckConstraint("ck_quiz_sessions_answers_json", "ISJSON(answers) = 1"));
+        builder.Entity<AdminChallengeProgram>(program =>
+        {
+            program.Property(p => p.Key).UseCollation(BinaryCollation);
+            program.Property(p => p.State).UseCollation(BinaryCollation);
+        });
+        builder.Entity<AdminChallengeDay>(day =>
+        {
+            day.ToTable(t => t.HasCheckConstraint("ck_challenge_days_payload_json", "ISJSON(payload) = 1"));
+            day.Property(d => d.ArtKey).UseCollation(BinaryCollation);
+        });
+        builder.Entity<AdminChallengeSnapshot>().ToTable(t => t.HasCheckConstraint("ck_challenge_snapshots_content_json", "ISJSON(content) = 1"));
         builder.Entity<AdminAuditEntryRow>(audit =>
         {
             audit.ToTable(t =>

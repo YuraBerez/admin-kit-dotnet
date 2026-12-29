@@ -1,0 +1,150 @@
+@page "/adminkit_challenges/{Id:guid}"
+@using System.ComponentModel
+@using AdminKit.Components
+@using AdminKit.Data
+@using AdminKit.Challenges
+@using Microsoft.AspNetCore.Components
+@using Microsoft.AspNetCore.Components.Routing
+@using Microsoft.AspNetCore.Components.Web
+@using MudBlazor
+@namespace AdminKit.Challenges.Pages
+@attribute [EditorBrowsable(EditorBrowsableState.Never)]
+@attribute [AdminPermission(ChallengePermissions.View)]
+@* The editor of one program: the title, the ordered days, publish and unpublish. Every change edits
+   the draft in memory and "Save draft" stores it; the published snapshot never changes until the
+   next publish. This editor changes the texts of the default locale only; the texts of other locales
+   stay as they are. The page is public only because the router needs a public type; it is not a contract. *@
+<NavigationLock OnBeforeInternalNavigation="LeavingAsync" ConfirmExternalNavigation="@_dirty" />
+<AdminPage Title="@(_program?.Title ?? "Program")" Subtitle="@(_program is null ? null : $"Key: {_program.Key}. Default locale: {_program.DefaultLocale}")" BackHref="adminkit_challenges" BackLabel="All programs">
+  <div class="adminkit-visually-hidden" role="status" aria-live="polite" data-challenges="live">@_announcement</div>
+  @if (_state != AdminViewState.Ready)
+  {
+    <AdminStateView State="_state" EmptyText="This program does not exist." ErrorText="Could not load the program." OnRetry="EventCallback.Factory.Create(this, LoadAsync)" />
+  }
+  else if (_program is { } program)
+  {
+    <MudAlert Severity="@(program.State == "published" ? Severity.Success : Severity.Info)" Dense="true" Class="adminkit-challenges-status mb-3" data-challenges="status">
+      @StatusText(program)
+    </MudAlert>
+
+    @if (_errors.Count > 0)
+    {
+      <MudAlert Severity="Severity.Error" Dense="true" role="alert" Class="adminkit-challenges-error mb-3" data-challenges="error">
+        <ul class="adminkit-challenges-problems">
+          @foreach (var problem in _errors)
+          {
+            <li class="adminkit-break-word">@problem</li>
+          }
+        </ul>
+        @if (_stale)
+        {
+          <AdminButton Kind="AdminButtonKind.Secondary" OnClick="ReloadAsync" AdditionalAttributes="@Attrs("reload")">Reload the program</AdminButton>
+        }
+      </MudAlert>
+    }
+
+    <AdminFormSection Title="Program">
+      <ChildContent>
+        <MudTextField T="string" Variant="Variant.Outlined" Value="_title" ValueChanged="TitleChanged" Immediate="true" Label="Title" Required="true" MaxLength="200"
+                      ReadOnly="@(!_canManage)" Class="adminkit-challenges-title-field" />
+      </ChildContent>
+    </AdminFormSection>
+
+    <MudText Typo="Typo.h6" HtmlTag="h2" Class="mt-4 mb-2">Days</MudText>
+    @if (_days.Count == 0)
+    {
+      <MudText Typo="Typo.body2" Class="adminkit-challenges-no-days mb-3">This program has no days yet. Add the first one below.</MudText>
+    }
+    else
+    {
+      <ol class="adminkit-challenges-days adminkit-stack" aria-label="Days of the program">
+        @for (var i = 0; i < _days.Count; i++)
+        {
+          var index = i;
+          var day = _days[index];
+          var name = $"day {index + 1}";
+          <li class="adminkit-challenges-day adminkit-list-row" data-day-index="@index">
+            <MudPaper Outlined="true" Class="pa-2">
+              <div class="adminkit-row align-center">
+                <MudText Typo="Typo.body1" Class="adminkit-challenges-day-title adminkit-break-word"><strong>Day @(index + 1).</strong> @Summary(day)</MudText>
+                @if (day.ArtKey is not null)
+                {
+                  <MudText Typo="Typo.caption" Class="adminkit-challenges-day-art adminkit-mono adminkit-break-all">@day.ArtKey</MudText>
+                }
+              </div>
+              @if (_canManage)
+              {
+                <div class="adminkit-row adminkit-row-tight mt-1">
+                  <AdminButton Kind="AdminButtonKind.Secondary" Disabled="@_editing" OnClick="() => EditDay(index)" AdditionalAttributes="@Attrs("edit", "Edit " + name)">Edit</AdminButton>
+                  <AdminButton Kind="AdminButtonKind.Secondary" Icon="@Icons.Material.Outlined.ArrowUpward" Disabled="@(_editing || index == 0)" OnClick="() => Move(index, -1)" AdditionalAttributes="@Attrs("up", "Move up " + name)">Up</AdminButton>
+                  <AdminButton Kind="AdminButtonKind.Secondary" Icon="@Icons.Material.Outlined.ArrowDownward" Disabled="@(_editing || index == _days.Count - 1)" OnClick="() => Move(index, 1)" AdditionalAttributes="@Attrs("down", "Move down " + name)">Down</AdminButton>
+                  <AdminButton Kind="AdminButtonKind.Danger" Disabled="@_editing" OnClick="() => DeleteDay(index)" AdditionalAttributes="@Attrs("delete", "Delete " + name)">Delete</AdminButton>
+                </div>
+              }
+            </MudPaper>
+          </li>
+        }
+      </ol>
+    }
+
+    @if (_canManage)
+    {
+      @if (_form is { } form)
+      {
+        <MudPaper Outlined="true" Class="pa-3 mb-3 adminkit-challenges-day-editor" role="group" aria-labelledby="challenge-day-editor-title">
+          <MudText Typo="Typo.subtitle1" HtmlTag="h2" id="challenge-day-editor-title" Class="mb-2">@(_editIndex < 0 ? $"New day {_days.Count + 1}" : $"Edit day {_editIndex + 1}")</MudText>
+          @if (_dayProblems.Count > 0)
+          {
+            <MudAlert Severity="Severity.Error" Dense="true" role="alert" Class="adminkit-challenges-day-problems mb-3">
+              <ul class="adminkit-challenges-problems">
+                @foreach (var problem in _dayProblems)
+                {
+                  <li class="adminkit-break-word">@problem</li>
+                }
+              </ul>
+            </MudAlert>
+          }
+
+          <MudTextField T="string" Variant="Variant.Outlined" @bind-Value="form.Lesson" Immediate="true" Lines="5" Sizing="InputSizing.Auto" Required="true" AutoFocus="true"
+                        Label="@($"Lesson ({form.DefaultLocale})")" MaxLength="@ChallengeValidator.LessonMaxLength" Counter="@ChallengeValidator.LessonMaxLength" Class="adminkit-challenges-lesson mb-3" />
+          <AdminFormSection Title="Action and cheer" Columns="2">
+            <ChildContent>
+              <MudTextField T="string" Variant="Variant.Outlined" @bind-Value="form.MicroAction" Immediate="true" Required="true" Lines="2" Sizing="InputSizing.Auto"
+                            Label="@($"Micro action ({form.DefaultLocale})")" MaxLength="@ChallengeValidator.ShortTextMaxLength" Class="adminkit-challenges-micro-action" />
+              <MudTextField T="string" Variant="Variant.Outlined" @bind-Value="form.Cheer" Immediate="true" Required="true" Lines="2" Sizing="InputSizing.Auto"
+                            Label="@($"Cheer ({form.DefaultLocale})")" MaxLength="@ChallengeValidator.ShortTextMaxLength" Class="adminkit-challenges-cheer" />
+            </ChildContent>
+          </AdminFormSection>
+          <MudTextField T="string" Variant="Variant.Outlined" @bind-Value="form.ArtKey" Immediate="true" Label="Art key (optional)" MaxLength="@AdminChallengeDay.ArtKeyMaxLength"
+                        HelperText="A key that your app maps to an image: lowercase letters, digits, '_' and '-'." Class="adminkit-challenges-art-key mb-3" />
+          <div class="adminkit-row mt-3">
+            <AdminButton Kind="AdminButtonKind.Primary" OnClick="ApplyDay" AdditionalAttributes="@Attrs("day-apply")">@(_editIndex < 0 ? "Add day" : "Apply changes")</AdminButton>
+            <AdminButton Kind="AdminButtonKind.Quiet" OnClick="CloseEditor" AdditionalAttributes="@Attrs("day-cancel")">Cancel</AdminButton>
+          </div>
+        </MudPaper>
+      }
+      else
+      {
+        <div class="adminkit-row mb-3" role="group" aria-label="Add a day">
+          <AdminButton Kind="AdminButtonKind.Secondary" Icon="@Icons.Material.Outlined.Add" Disabled="@(_days.Count >= ChallengeValidator.MaxDays)" OnClick="AddDay"
+                       AdditionalAttributes="@Attrs("add-day", "Add a day")">Add day</AdminButton>
+        </div>
+      }
+
+      <AdminFormActions PrimaryText="Save draft" OnPrimary="SaveAsync" Busy="_busy" Sticky="true" CancelText="Reload" OnCancel="ReloadAsync"
+                        DisabledReason="@SaveBlockedReason" />
+      <div class="adminkit-row mt-3">
+        @if (program.State == "published")
+        {
+          <AdminButton Kind="AdminButtonKind.Secondary" Disabled="@_busy" OnClick="UnpublishAsync" AdditionalAttributes="@Attrs("unpublish")">Unpublish</AdminButton>
+        }
+        <AdminButton Kind="AdminButtonKind.Primary" Disabled="@(_busy || PublishBlockedReason is not null)" OnClick="PublishAsync"
+                     AdditionalAttributes="@PublishAttrs()">@(program.State == "published" ? "Publish a new version" : "Publish")</AdminButton>
+      </div>
+      @if (PublishBlockedReason is { } publishReason)
+      {
+        <MudText Typo="Typo.caption" id="challenge-publish-reason" Class="adminkit-challenges-publish-reason" data-challenges="publish-reason">@publishReason</MudText>
+      }
+    }
+  }
+</AdminPage>

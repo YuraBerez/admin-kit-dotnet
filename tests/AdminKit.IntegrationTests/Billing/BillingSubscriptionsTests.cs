@@ -108,7 +108,7 @@ public sealed class BillingSubscriptionsTests(PostgresFixture postgres) : IClass
 
         Assert.Contains("Subscriptions", customer, StringComparison.Ordinal);
         Assert.Contains("adminkit-billing-tab", customer, StringComparison.Ordinal);
-        Assert.DoesNotContain("adminkit-billing-grant-open", customer, StringComparison.Ordinal);
+        Assert.DoesNotContain("billing-grant-open", customer, StringComparison.Ordinal);
         Assert.DoesNotContain("adminkit-billing-tab", partner, StringComparison.Ordinal);
         Assert.DoesNotContain("Subscriptions", partner, StringComparison.Ordinal);
     }

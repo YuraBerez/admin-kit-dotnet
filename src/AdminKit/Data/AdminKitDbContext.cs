@@ -51,6 +51,12 @@ internal sealed class AdminKitDbContext(DbContextOptions<AdminKitDbContext> opti
 
     public DbSet<AdminQuizSession> QuizSessions => Set<AdminQuizSession>();
 
+    public DbSet<AdminChallengeProgram> ChallengePrograms => Set<AdminChallengeProgram>();
+
+    public DbSet<AdminChallengeDay> ChallengeDays => Set<AdminChallengeDay>();
+
+    public DbSet<AdminChallengeSnapshot> ChallengeSnapshots => Set<AdminChallengeSnapshot>();
+
     public DbSet<AdminDashboardPreference> DashboardPreferences => Set<AdminDashboardPreference>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
@@ -161,6 +167,7 @@ internal sealed class AdminKitDbContext(DbContextOptions<AdminKitDbContext> opti
         modelBuilder.Entity<AdminAuditEntryRow>(ConfigureAudit);
         modelBuilder.Entity<AdminFeatureFlagOverride>(ConfigureFeatureFlags);
         ConfigureQuiz(modelBuilder);
+        ConfigureChallenges(modelBuilder);
         _dialect.ConfigureModel(modelBuilder);
     }
 
@@ -225,6 +232,49 @@ internal sealed class AdminKitDbContext(DbContextOptions<AdminKitDbContext> opti
             session.HasOne<AdminQuizSnapshot>().WithMany().HasForeignKey(s => s.SnapshotId).OnDelete(DeleteBehavior.NoAction);
             session.HasIndex(s => new { s.QuizId, s.ClientId }).IsUnique();
             session.HasIndex(s => s.SnapshotId);
+        });
+    }
+
+    // ADR-0023: the challenge tables. The dialect adds the JSON store types, the JSON checks and the binary key collation.
+    private static void ConfigureChallenges(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<AdminChallengeProgram>(program =>
+        {
+            program.ToTable("challenge_programs", t =>
+            {
+                t.HasCheckConstraint("ck_challenge_programs_state", $"state IN ('{AdminChallengeProgram.DraftState}', '{AdminChallengeProgram.PublishedState}')");
+                t.HasCheckConstraint("ck_challenge_programs_published_version",
+                    $"(state = '{AdminChallengeProgram.DraftState}' AND published_version IS NULL) OR (state = '{AdminChallengeProgram.PublishedState}' AND published_version IS NOT NULL)");
+            });
+            program.HasKey(p => p.Id);
+            program.Property(p => p.Id).ValueGeneratedNever();
+            program.HasIndex(p => p.Key).IsUnique();
+            program.Property(p => p.Key).HasMaxLength(AdminChallengeProgram.KeyMaxLength);
+            program.Property(p => p.Title).HasMaxLength(AdminChallengeProgram.TitleMaxLength);
+            program.Property(p => p.DefaultLocale).HasMaxLength(AdminChallengeProgram.LocaleMaxLength);
+            program.Property(p => p.State).HasMaxLength(16);
+            program.Property(p => p.UpdatedBy).HasMaxLength(AdminAuditEntryRow.ActorMaxLength);
+            program.Property(p => p.Version).IsConcurrencyToken();
+        });
+
+        modelBuilder.Entity<AdminChallengeDay>(day =>
+        {
+            day.ToTable("challenge_days");
+            day.HasKey(d => d.Id);
+            day.Property(d => d.Id).ValueGeneratedNever();
+            day.HasOne<AdminChallengeProgram>().WithMany().HasForeignKey(d => d.ProgramId).OnDelete(DeleteBehavior.Cascade);
+            day.HasIndex(d => new { d.ProgramId, d.Position }).IsUnique();
+            day.Property(d => d.ArtKey).HasMaxLength(AdminChallengeDay.ArtKeyMaxLength);
+        });
+
+        modelBuilder.Entity<AdminChallengeSnapshot>(snapshot =>
+        {
+            snapshot.ToTable("challenge_snapshots");
+            snapshot.HasKey(s => s.Id);
+            snapshot.Property(s => s.Id).ValueGeneratedNever();
+            snapshot.HasOne<AdminChallengeProgram>().WithMany().HasForeignKey(s => s.ProgramId).OnDelete(DeleteBehavior.Cascade);
+            snapshot.HasIndex(s => new { s.ProgramId, s.Version }).IsUnique();
+            snapshot.Property(s => s.PublishedBy).HasMaxLength(AdminAuditEntryRow.ActorMaxLength);
         });
     }
 

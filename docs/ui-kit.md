@@ -21,7 +21,7 @@ fixes or adds a violation, run it with `ADMINKIT_UPDATE_BASELINE=1` and commit t
 | `Danger` | filled, error colour | the confirm button of a destructive dialog, and a delete row action |
 | `Quiet` | text only | cancel and low-risk links |
 
-A disabled button has a muted fill, a dashed border and the not-allowed cursor. Parameters:
+A disabled button has a quiet fill, a plain border and the not-allowed cursor. Every button is 2.75 rem tall, as a text input. Parameters:
 `Kind`, `Icon` (a Material icon), `Href`, `Disabled`, `OnClick`, `ChildContent`.
 
 ## Confirm dialog: `AdminConfirmDialog`
@@ -54,7 +54,9 @@ An error stays until the admin closes it. Never pass exception text.
 ```
 
 `State` is `Ready` (shows the child content), `Loading`, `Empty` or `Error`. "Try again" shows
-only when `OnRetry` has a delegate.
+only when `OnRetry` has a delegate. `Loading` shows a skeleton (`role="status"`). `Empty` shows an
+icon (`EmptyIcon`, an inbox by default), the text, a primary link from `EmptyAction` and `EmptyHref`,
+and the `EmptyActionContent` slot for a next step that is not a link.
 
 ## Page and error boundary
 
@@ -200,6 +202,11 @@ loads all rows: the host gives one callback and the table asks for one page.
   the column title before each value. The markup stays a table with explicit `role` values, and the
   header row stays in the accessibility tree, hidden with the clip pattern, so a screen reader reads each
   column name for each cell. The title before a value is CSS content with an empty alternative text.
+- **One look, density, sticky header.** The data table and the simple tables of the pages share the
+  `--adminkit-table-*` tokens: a header on the surface in the text colour, a hover row, wrapping long
+  text. `Density="AdminDataTableDensity.Compact"` lowers the row padding for a long list, and
+  `StickyHeader="true"` keeps the header at the top of a box of limited height
+  (`--adminkit-table-sticky-height`). In card mode the sticky box has no height limit and the header does not stick.
 - **Row actions.** Give each action a name that says the row: "Delete ORD-0001", not "Delete".
 - `AdminPager` is public, so a list that is not a table can use it (`Page`, `PageSize`, `PageSizes`,
   `TotalCount`, `RowCount`, `HasNext`, `HasPrevious`, `Mode`, callbacks).

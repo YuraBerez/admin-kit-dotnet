@@ -59,6 +59,26 @@ public sealed class AdminDataKitTests : ShellTestContext
         return Task.FromResult(page(r));
     };
 
+    [Fact]
+    public void The_density_and_the_sticky_header_are_classes_and_the_defaults_add_none()
+    {
+        var plain = RenderTable(Ok([], _ => Rows(1, total: 1)));
+        plain.WaitForAssertion(() => Assert.Single(plain.FindAll("tbody tr")));
+        Assert.Equal("adminkit-table", plain.Find("table").ClassName);
+        Assert.Equal("adminkit-datatable-box", plain.Find(".adminkit-datatable-box").ClassName);
+
+        var table = Render<AdminDataTable<Row>>(p => p
+            .Add(x => x.Load, (r, t) => Task.FromResult(Rows(1, total: 1)))
+            .Add(x => x.RowKey, r => r.Id)
+            .Add(x => x.Caption, "Orders")
+            .Add(x => x.Density, AdminDataTableDensity.Compact)
+            .Add(x => x.StickyHeader, true)
+            .Add(x => x.Columns, Columns()));
+        table.WaitForAssertion(() => Assert.Single(table.FindAll("tbody tr")));
+        Assert.Contains("adminkit-table-compact", table.Find("table").ClassList);
+        Assert.Contains("adminkit-datatable-sticky", table.Find(".adminkit-datatable-box").ClassList);
+    }
+
     // --- table semantics ---
 
     [Fact]
