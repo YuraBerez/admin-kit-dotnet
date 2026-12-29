@@ -52,6 +52,7 @@ public sealed class ShellFormKitStyleTests(PostgresFixture postgres) : IClassFix
                 await CheckDisabledReasonAsync(page, problems, where);
                 await CheckKeyboardAsync(page, problems, where);
                 await CheckSelectionAsync(page, problems, where);
+                await CheckTypingAsync(page, problems, where);
                 await CheckStickyAsync(page, problems, where, width);
                 await CheckOverflowAsync(page, problems, where);
             }
@@ -162,6 +163,27 @@ public sealed class ShellFormKitStyleTests(PostgresFixture postgres) : IClassFix
         if (text is null || !text.Contains("b.exe: this file type is not allowed.", StringComparison.Ordinal))
         {
             problems.Add($"{where}: the rejection is not announced: {text}");
+        }
+    }
+
+    // A typed key press (not Fill, which skips maxlength) must land in a text field with no MaxLength.
+    private static async Task CheckTypingAsync(IPage page, List<string> problems, string where)
+    {
+        var notes = page.Locator("textarea").First;
+        await notes.ClickAsync();
+        await notes.PressSequentiallyAsync("typed text");
+        var value = await notes.InputValueAsync();
+        if (!value.EndsWith("typed text", StringComparison.Ordinal))
+        {
+            problems.Add($"{where}: a typed character did not land in the field without a MaxLength: '{value}'");
+        }
+
+        var name = page.Locator("input.mud-input-slot[maxlength='40']").First;
+        await name.ClickAsync();
+        await name.PressSequentiallyAsync("x");
+        if (!(await name.InputValueAsync()).EndsWith('x'))
+        {
+            problems.Add($"{where}: a typed character did not land in the field with MaxLength 40");
         }
     }
 

@@ -11,6 +11,9 @@ All notable changes are listed here. The format follows
 - Editing a row of an entity whose concurrency token is a `byte[]` (for example a SQL Server `rowversion`)
   always gave a conflict. The write path now compares the token with the EF value comparer of the
   property, not with reference equality.
+- `AdminTextField` with the default `MaxLength` (0, no limit) rendered `maxlength="0"`, so a browser
+  accepted no typed character. The field now has no limit of its own in that case. A `MaxLength`
+  above 0 is unchanged. The other kit components do not forward a numeric default as a limit.
 
 ## [1.2.0] - 2026-12-29
 
