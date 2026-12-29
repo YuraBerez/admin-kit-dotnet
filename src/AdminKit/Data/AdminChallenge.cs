@@ -2,7 +2,7 @@ namespace AdminKit.Data;
 
 /// <summary>
 /// A row of <c>admin.challenge_programs</c>: one challenge program of the AdminKit.Challenges package
-/// (ADR-0022). The draft days are in <see cref="AdminChallengeDay"/>; a publish copies them into an
+/// (ADR-0023). The draft days are in <see cref="AdminChallengeDay"/>; a publish copies them into an
 /// immutable <see cref="AdminChallengeSnapshot"/>.
 /// </summary>
 internal sealed class AdminChallengeProgram

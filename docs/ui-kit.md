@@ -2,7 +2,10 @@
 
 Shared parts for the pages of a module. They keep one look in all modules, and they have no
 MudBlazor type in their public API. The decision is in
-[ADR-0015](adr/0015-ui-kit-wrappers.md). A sample page is `samples/AdminKit.Sample.Module/UiKitPage.razor`.
+[ADR-0015](adr/0015-ui-kit-wrappers.md). A sample page is `samples/AdminKit.Sample.Module/UiKitPage.razor`. The test
+`UiKitBaselineTests` takes screenshots of it (light and dark, 360 and 1280 px, into `artifacts/uikit/`) and
+checks it with axe against `tests/AdminKit.IntegrationTests/Baselines/uikit-axe.txt`. After a change that
+fixes or adds a violation, run it with `ADMINKIT_UPDATE_BASELINE=1` and commit the file.
 
 ## Buttons: `AdminButton`
 

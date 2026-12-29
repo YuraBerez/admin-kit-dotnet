@@ -57,6 +57,32 @@ public abstract class ShellTestContext : BunitContext, IAsyncLifetime
         Services.AddScoped<AdminActionRunner>();
     }
 
+    /// <summary>The dialog provider, after <see cref="RenderDialogs"/>.</summary>
+    protected IRenderedComponent<MudBlazor.MudDialogProvider>? Dialogs { get; private set; }
+
+    /// <summary>Renders the dialog and popover providers, so a confirm dialog of a page shows.</summary>
+    protected void RenderDialogs()
+    {
+        Render<MudBlazor.MudPopoverProvider>();
+        Dialogs = Render<MudBlazor.MudDialogProvider>();
+    }
+
+    /// <summary>The text of the open confirm dialog.</summary>
+    protected string DialogText()
+    {
+        var dialogs = Dialogs!;
+        dialogs.WaitForAssertion(() => Assert.NotEmpty(dialogs.FindAll(".adminkit-confirm-message")));
+        return dialogs.Find(".adminkit-confirm-message").TextContent.Trim();
+    }
+
+    /// <summary>Answers the open confirm dialog: the confirm button (primary or danger) or Cancel.</summary>
+    protected void Answer(bool confirm)
+    {
+        var dialogs = Dialogs!;
+        dialogs.WaitForAssertion(() => Assert.NotEmpty(dialogs.FindAll(".adminkit-confirm-message")));
+        dialogs.Find(confirm ? ".adminkit-button-primary, .adminkit-button-danger" : ".adminkit-button-quiet").Click();
+    }
+
     /// <summary>The audit of the action runner.</summary>
     internal FakeAuditLog ActionAudit { get; } = new();
 

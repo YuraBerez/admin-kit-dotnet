@@ -21,6 +21,8 @@ public sealed class PartnerDirectory
         ["p-1"] = new("p-1", "Northwind Studio", "studio@example.com", false),
         ["p-2"] = new("p-2", "Contoso Travel", "travel@example.com", false),
         ["p-3"] = new("p-3", "Fabrikam Outdoors", "outdoors@example.com", true),
+        ["p-4"] = new("p-4", "Tailspin Gear", "gear@example.com", false),
+        ["p-5"] = new("p-5", "Litware Supply", "supply@example.com", false),
     };
 }
 

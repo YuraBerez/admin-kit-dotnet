@@ -51,7 +51,7 @@ internal interface IChallengeStore
 }
 
 /// <summary>
-/// The storage of the programs (ADR-0022): the draft, the publish lifecycle and the snapshots. Each
+/// The storage of the programs (ADR-0023): the draft, the publish lifecycle and the snapshots. Each
 /// change runs in one unit of work and checks the version of the program that the caller read, so two
 /// admins cannot overwrite each other. The admin service writes the audit entry.
 /// </summary>
@@ -107,6 +107,7 @@ internal sealed class ChallengeStore(AdminUnitOfWork unitOfWork, AdminDbContextF
     /// <exception cref="ChallengeException">The key, the title or the locale is invalid, or the key exists.</exception>
     public async Task<ChallengeSummary> CreateAsync(string key, string title, string defaultLocale, string actor, CancellationToken cancellationToken)
     {
+        defaultLocale = defaultLocale is null ? null! : ChallengeValidator.NormalizeLocale(defaultLocale);
         var problems = ChallengeValidator.ValidateHeader(key, title, defaultLocale, checkKey: true);
         if (defaultLocale is null)
         {
@@ -140,6 +141,7 @@ internal sealed class ChallengeStore(AdminUnitOfWork unitOfWork, AdminDbContextF
     public async Task<ChallengeSummary> SaveDraftAsync(Guid id, int expectedVersion, string title, IReadOnlyList<ChallengeDay> days, string actor, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(days);
+        days = ChallengeValidator.NormalizeDays(days);
         ChallengeSummary? result = null;
         await RunAsync(async (context, ct) =>
         {

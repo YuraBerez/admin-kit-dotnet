@@ -57,21 +57,22 @@
           {
             var fixedTuple = form.Op == CatalogChangeOp.Change;
             var stripe = form.Store == Store.Stripe;
+            var paddle = form.Store == Store.Paddle;
             <MudSelect T="Store" Value="form.Store" ValueChanged="@(v => SetStore(form, v))" Disabled="fixedTuple" Label="@L["BillingStore"]" Class="adminkit-billing-input-store">
               @foreach (var store in Enum.GetValues<Store>())
               {
                 <MudSelectItem T="Store" Value="store">@store</MudSelectItem>
               }
             </MudSelect>
-            <MudTextField T="string" Value="form.ProductId" ValueChanged="@(v => form.ProductId = v)" Immediate="true" Disabled="fixedTuple" MaxLength="CatalogChanges.MaxTextLength" Label="@L[stripe ? "BillingStripeProductId" : "BillingProductId"]" Error="@(form.InputError is CatalogInputError.ProductId or CatalogInputError.StripePriceAsProduct)" ErrorText="@L[form.InputError == CatalogInputError.StripePriceAsProduct ? "BillingInvalidStripeProductId" : "BillingInvalidProductId"]" Class="adminkit-billing-input-product" />
+            <MudTextField T="string" Value="form.ProductId" ValueChanged="@(v => form.ProductId = v)" Immediate="true" Disabled="fixedTuple" MaxLength="CatalogChanges.MaxTextLength" Label="@L[stripe ? "BillingStripeProductId" : paddle ? "BillingPaddleProductId" : "BillingProductId"]" Error="@(form.InputError is CatalogInputError.ProductId or CatalogInputError.StripePriceAsProduct or CatalogInputError.PaddleNotPriceId)" ErrorText="@L[form.InputError == CatalogInputError.StripePriceAsProduct ? "BillingInvalidStripeProductId" : form.InputError == CatalogInputError.PaddleNotPriceId ? "BillingInvalidPaddleProductId" : "BillingInvalidProductId"]" Class="adminkit-billing-input-product" />
             <MudTextField T="string" Value="form.PlanId" ValueChanged="@(v => form.PlanId = v)" Immediate="true" Disabled="fixedTuple" MaxLength="CatalogChanges.MaxTextLength" Label="@L[stripe ? "BillingStripePriceId" : "BillingPlanId"]" HelperText="@L[stripe ? "BillingStripePriceHelp" : "BillingEmptyIsAny"]" Error="@(form.InputError == CatalogInputError.PlanId)" ErrorText="@L["BillingInvalidLength"]" Class="adminkit-billing-input-plan" />
-            @if (!stripe)
+            @if (!stripe && !paddle)
             {
             <MudTextField T="string" Value="form.OfferId" ValueChanged="@(v => form.OfferId = v)" Immediate="true" Disabled="fixedTuple" MaxLength="CatalogChanges.MaxTextLength" Label="@L["BillingOfferId"]" HelperText="@L["BillingEmptyIsAny"]" Error="@(form.InputError == CatalogInputError.OfferId)" ErrorText="@L["BillingInvalidLength"]" Class="adminkit-billing-input-offer" />
             }
-            else if (form.InputError == CatalogInputError.StripeOffer)
+            else if (form.InputError is CatalogInputError.StripeOffer or CatalogInputError.PaddleOffer)
             {
-              <MudAlert Severity="Severity.Error" Class="adminkit-billing-stripe-offer mt-2">@L["BillingInvalidStripeOffer"]</MudAlert>
+              <MudAlert Severity="Severity.Error" Class="@(stripe ? "adminkit-billing-stripe-offer mt-2" : "adminkit-billing-paddle-offer mt-2")">@L[stripe ? "BillingInvalidStripeOffer" : "BillingInvalidPaddleOffer"]</MudAlert>
             }
             @if (fixedTuple)
             {
@@ -128,11 +129,11 @@
           </div>
         </div>;
 
-    // Stripe has no offers: a switch to Stripe drops an offer ID that the admin typed before.
+    // Stripe and Paddle have no offers: a switch to either drops an offer ID that the admin typed before.
     private static void SetStore(CatalogForm form, Store store)
     {
         form.Store = store;
-        if (store == Store.Stripe)
+        if (store is Store.Stripe or Store.Paddle)
         {
             form.OfferId = null;
         }

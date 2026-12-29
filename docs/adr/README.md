@@ -26,4 +26,4 @@ One file per decision: `NNNN-short-title.md`, numbered in order. Copy
 | [0019](0019-entity-picker.md) | Entity picker, entity link, implicit references and the unsaved-changes guard | ACCEPTED |
 | [0020](0020-1x-compatibility-policy.md) | Compatibility policy of 1.x | ACCEPTED |
 | [0021](0021-quiz-module.md) | Quiz module: steps, publish snapshots, anonymous answer sessions | ACCEPTED |
-| [0022](0022-challenges-module.md) | Challenges module: programs of days, localizable texts, publish snapshots | ACCEPTED |
+| [0023](0023-challenges-module.md) | Challenges module: programs of days, localizable texts, publish snapshots | ACCEPTED |

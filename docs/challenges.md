@@ -3,7 +3,7 @@
 `AdminKit.Challenges` lets a host offer a challenge to its app users: a program of days. Each day has a
 lesson, a micro action (one small thing to do), a cheer, and an optional art key. An admin builds and
 publishes the program; the host serves the published version to its clients. Decision:
-[ADR-0022](adr/0022-challenges-module.md).
+[ADR-0023](adr/0023-challenges-module.md).
 
 > **Status.** New in the next minor version. This page covers the storage, the admin pages and the published
 > read model. The editor for the texts of other locales follows.

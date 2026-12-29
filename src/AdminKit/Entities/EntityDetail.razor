@@ -30,14 +30,14 @@
 {
   <AdminPage Title="@(_record?.Title ?? Values.Label(_entity, _entity.DisplayName))" Subtitle="@(_record is null ? null : Values.Label(_entity, _entity.DisplayName))">
     <Actions>
-      <MudButton Href="@(AdminEntityCatalog.ModuleId + "/" + _entity.Key)" Variant="Variant.Outlined" Class="adminkit-entity-back">@L["EntitiesBack"]</MudButton>
+      <AdminButton Href="@(AdminEntityCatalog.ModuleId + "/" + _entity.Key)" AdditionalAttributes="@Attr("back")">@L["EntitiesBack"]</AdminButton>
       @if (_record is not null && _canUpdate)
       {
-        <MudButton Href="@EditHref(_entity, _record.Id)" Variant="Variant.Outlined" Class="adminkit-entity-edit">@L["EntityEdit"]</MudButton>
+        <AdminButton Href="@EditHref(_entity, _record.Id)" AdditionalAttributes="@Attr("edit")">@L["EntityEdit"]</AdminButton>
       }
       @if (_record is not null && _canDelete && !_deleting)
       {
-        <MudButton Variant="Variant.Outlined" Color="Color.Error" OnClick="OpenDelete" Class="adminkit-entity-delete">@L["EntityDelete"]</MudButton>
+        <AdminButton Kind="AdminButtonKind.Danger" OnClick="OpenDelete" AdditionalAttributes="@Attr("delete")">@L["EntityDelete"]</AdminButton>
       }
     </Actions>
     <ChildContent>
@@ -48,19 +48,17 @@
       @if (_record is not null && _deleting)
       {
         <div class="adminkit-entity-delete-form mb-4">
-          <MudText Typo="Typo.body1" Class="mb-2">@L["EntityDeleteConfirm"]</MudText>
-          <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" T="string" Value="_reason" ValueChanged="@(v => _reason = v)" Immediate="true" MaxLength="AdminEntityService.MaxReasonLength" Label="@L["EntityReason"]" Required="true" Error="@(_reasonError is not null)" ErrorText="@_reasonError" Class="adminkit-entity-delete-reason" />
-          <div class="mt-2">
-            <MudButton Variant="Variant.Filled" Color="Color.Error" OnClick="DeleteAsync" Disabled="_busy" Class="adminkit-entity-delete-confirm mr-2">@L["EntityDelete"]</MudButton>
-            <MudButton Variant="Variant.Outlined" OnClick="CloseDelete" Disabled="_busy" Class="adminkit-entity-delete-cancel">@L["Cancel"]</MudButton>
-          </div>
+          <AdminFormSection Title="@L["EntityDelete"]" Help="@L["EntityDeleteConfirm"]">
+            <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" T="string" Value="_reason" ValueChanged="@(v => _reason = v)" Immediate="true" MaxLength="AdminEntityService.MaxReasonLength" Label="@L["EntityReason"]" Required="true" Error="@(_reasonError is not null)" ErrorText="@_reasonError" Class="adminkit-entity-delete-reason" AutoFocus="true" />
+          </AdminFormSection>
+          <AdminFormActions PrimaryKind="AdminButtonKind.Danger" PrimaryText="@L["EntityDelete"]" OnPrimary="DeleteAsync" CancelText="@L["Cancel"]" OnCancel="CloseDelete" Busy="_busy" CancelDisabled="_busy" />
         </div>
       }
       @if (_error is not null)
       {
         <MudAlert Severity="Severity.Error" Class="adminkit-entity-error">
           @_error
-          <MudButton Variant="Variant.Outlined" Size="Size.Small" OnClick="LoadAsync" Class="adminkit-entity-retry">@L["EntitiesRetry"]</MudButton>
+          <AdminButton OnClick="LoadAsync" AdditionalAttributes="@Attr("retry")">@L["EntitiesRetry"]</AdminButton>
         </MudAlert>
       }
       else if (!_loaded)
@@ -183,6 +181,8 @@
     internal static string EditHref(AdminEntity entity, string id) =>
         $"{AdminEntityCatalog.ModuleId}/{entity.Key}/edit?id={Uri.EscapeDataString(id)}";
 
+    private static Dictionary<string, object> Attr(string action) => new() { ["data-action"] = action };
+
     private void OpenDelete()
     {
         _message = null;
@@ -193,6 +193,11 @@
 
     private void CloseDelete()
     {
+        if (_busy)
+        {
+            return;
+        }
+
         _deleting = false;
         _reason = null;
         _reasonError = null;

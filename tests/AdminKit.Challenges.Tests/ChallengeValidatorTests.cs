@@ -26,6 +26,30 @@ public sealed class ChallengeValidatorTests
         Assert.Equal(valid, ChallengeValidator.IsLocale(locale));
 
     [Theory]
+    [InlineData("pt-br", "pt-BR")]
+    [InlineData("pt-BR", "pt-BR")]
+    [InlineData("PT-BR", "pt-BR")]
+    [InlineData("EN", "en")]
+    [InlineData("zh-hant-tw", "zh-Hant-TW")]
+    [InlineData("es-419", "es-419")]
+    public void A_locale_tag_gets_the_canonical_case(string locale, string expected) =>
+        Assert.Equal(expected, ChallengeValidator.NormalizeLocale(locale));
+
+    [Fact]
+    public void Tags_that_differ_only_in_case_collapse_to_one_key_in_each_text()
+    {
+        var day = new ChallengeDay(
+            new Dictionary<string, string> { ["en"] = "Lesson", ["pt-br"] = "A", ["pt-BR"] = "B" },
+            ChallengeFixtures.Text("Do it"),
+            ChallengeFixtures.Text("Well done"));
+
+        var normalized = Assert.Single(ChallengeValidator.NormalizeDays([day]));
+
+        Assert.Equal(["en", "pt-BR"], normalized.Lesson.Keys.Order(StringComparer.Ordinal));
+        Assert.Empty(ChallengeValidator.ValidateDays([normalized], "en"));
+    }
+
+    [Theory]
     [InlineData("sunrise", true)]
     [InlineData("a_b-1", true)]
     [InlineData("Sunrise", false)]

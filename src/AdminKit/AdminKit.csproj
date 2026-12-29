@@ -45,7 +45,7 @@
     <!-- ADR-0021: the quiz package uses the tables and the unit of work of the core. -->
     <InternalsVisibleTo Include="AdminKit.Quiz" />
     <InternalsVisibleTo Include="AdminKit.Quiz.Tests" />
-    <!-- ADR-0022: the challenges package uses the tables and the unit of work of the core. -->
+    <!-- ADR-0023: the challenges package uses the tables and the unit of work of the core. -->
     <InternalsVisibleTo Include="AdminKit.Challenges" />
     <InternalsVisibleTo Include="AdminKit.Challenges.Tests" />
     <InternalsVisibleTo Include="AdminKit.SqlServer.IntegrationTests" />

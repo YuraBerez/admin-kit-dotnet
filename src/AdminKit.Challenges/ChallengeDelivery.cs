@@ -22,7 +22,7 @@ public sealed record ChallengePublishedInfo(string ProgramKey, string Title, int
 /// <param name="ProgramKey">The key of the program.</param>
 /// <param name="Version">The published snapshot version.</param>
 /// <param name="Json">
-/// The JSON document of the snapshot (ADR-0022), to serve as it is with the content type <c>application/json</c>:
+/// The JSON document of the snapshot (ADR-0023), to serve as it is with the content type <c>application/json</c>:
 /// <c>schemaVersion</c>, <c>programKey</c>, <c>title</c>, <c>defaultLocale</c>, <c>version</c> and <c>days</c> in
 /// order (day 1 first). A day has <c>lesson</c>, <c>microAction</c> and <c>cheer</c>, each an object from a locale
 /// tag to the text (the default locale is always present), and when set <c>artKey</c>.
@@ -31,7 +31,7 @@ public sealed record ChallengePublishedInfo(string ProgramKey, string Title, int
 public sealed record ChallengePublishedDocument(string ProgramKey, int Version, string Json);
 
 /// <summary>
-/// The published read model of the challenge programs for the host (ADR-0022). It reads the live snapshot
+/// The published read model of the challenge programs for the host (ADR-0023). It reads the live snapshot
 /// only, so editing a draft never changes what it returns.
 /// </summary>
 public sealed class ChallengeDelivery

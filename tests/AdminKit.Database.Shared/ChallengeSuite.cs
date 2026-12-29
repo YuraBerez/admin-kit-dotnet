@@ -5,7 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace AdminKit.Database.Tests;
 
-/// <summary>The challenge tables and the store on one provider (ADR-0022): checks, the lifecycle, versions, texts per locale and the cascade.</summary>
+/// <summary>The challenge tables and the store on one provider (ADR-0023): checks, the lifecycle, versions, texts per locale and the cascade.</summary>
 public abstract class ChallengeSuite(IAdminDatabase database)
 {
     private const string Actor = "system:test";
@@ -43,11 +43,30 @@ public abstract class ChallengeSuite(IAdminDatabase database)
         await store.CreateAsync("a-first", "A first", "en", Actor, CancellationToken.None);
         var duplicate = await Assert.ThrowsAsync<ChallengeException>(() => store.CreateAsync("morning", "Again", "en", Actor, CancellationToken.None));
         var invalid = await Assert.ThrowsAsync<ChallengeException>(() => store.CreateAsync("Bad Key", "Title", "en", Actor, CancellationToken.None));
-        var badLocale = await Assert.ThrowsAsync<ChallengeException>(() => store.CreateAsync("other", "Title", "EN", Actor, CancellationToken.None));
+        var badLocale = await Assert.ThrowsAsync<ChallengeException>(() => store.CreateAsync("other", "Title", "en_US", Actor, CancellationToken.None));
 
         Assert.Equal(("morning", "Morning", "uk", "draft", null, 1), (created.Key, created.Title, created.DefaultLocale, created.State, created.PublishedVersion, created.Version));
         Assert.Equal((ChallengeError.Conflict, ChallengeError.Invalid, ChallengeError.Invalid), (duplicate.Kind, invalid.Kind, badLocale.Kind));
         Assert.Equal(["A first", "Morning"], (await store.ListAsync(CancellationToken.None)).Select(p => p.Title));
+    }
+
+    [Fact]
+    public async Task Locale_tags_are_stored_in_the_canonical_case_so_that_pt_br_and_pt_BR_are_one_key()
+    {
+        using var host = await ChallengeHostAsync();
+        var store = host.Get<ChallengeStore>();
+        var program = await store.CreateAsync("case", "Case", "PT-br", Actor, CancellationToken.None);
+        var day = new ChallengeDay(
+            new Dictionary<string, string> { ["pt-BR"] = "Primeiro", ["PT-br"] = "Segundo" },
+            new Dictionary<string, string> { ["pt-br"] = "Faça" },
+            new Dictionary<string, string> { ["pt-BR"] = "Bom" });
+
+        Assert.Equal("pt-BR", program.DefaultLocale);
+        await store.SaveDraftAsync(program.Id, program.Version, "Case", [day], Actor, CancellationToken.None);
+        var draft = await store.GetDraftAsync(program.Id, CancellationToken.None);
+
+        Assert.Equal(["pt-BR"], draft!.Days[0].Lesson.Keys);
+        Assert.Equal(["pt-BR"], draft.Days[0].MicroAction.Keys);
     }
 
     [Fact]

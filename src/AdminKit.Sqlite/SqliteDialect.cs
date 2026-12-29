@@ -75,8 +75,7 @@ internal sealed class SqliteDialect : AdminDbDialect
     // UTC microseconds: columns, LINQ constants and parameters all convert the same way.
     internal override void ConfigureConventions(ModelConfigurationBuilder builder)
     {
-        builder.Properties<DateTimeOffset>().HaveConversion<SqliteTimeConverter>();
-        builder.DefaultTypeMapping<DateTimeOffset>().HasConversion<SqliteTimeConverter>();
+        _ = builder.UseAdminKitSqliteDateTimes();
     }
 
     internal override void ConfigureModel(ModelBuilder builder)

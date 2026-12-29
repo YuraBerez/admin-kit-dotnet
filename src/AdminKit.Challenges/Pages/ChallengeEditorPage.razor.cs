@@ -261,7 +261,7 @@ public sealed partial class ChallengeEditorPage : IDisposable
 
     private async Task UnpublishAsync()
     {
-        if (!await Confirm.ConfirmAsync("Unpublish the program", "Clients stop getting this program. The snapshots and the answers are kept, and you can publish it again.", "Unpublish", destructive: true, ct: _disposed.Token))
+        if (!await Confirm.ConfirmAsync("Unpublish the program", "Clients stop getting this program. The snapshots are kept, and you can publish it again.", "Unpublish", destructive: true, ct: _disposed.Token))
         {
             return;
         }

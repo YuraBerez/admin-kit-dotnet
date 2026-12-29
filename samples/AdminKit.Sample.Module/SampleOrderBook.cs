@@ -23,6 +23,17 @@ public sealed class SampleOrderBook(IAdminAuthorization authorization)
         new(1003, "2", 8.50m, true),
         new(1004, "3", 310.25m, false),
         new(1005, "3", 45.00m, true),
+        new(1006, "4", 389.00m, false),
+        new(1007, "4", 59.00m, false),
+        new(1008, "5", 18.50m, true),
+        new(1009, "6", 149.00m, true),
+        new(1010, "6", 39.90m, false),
+        new(1011, "7", 77.40m, true),
+        new(1012, "8", 208.00m, false),
+        new(1013, "8", 59.00m, true),
+        new(1014, "9", 24.00m, false),
+        new(1015, "11", 427.90m, true),
+        new(1016, "12", 9.50m, true),
     ];
 
     private static readonly ConcurrentDictionary<string, bool> Flagged = new(StringComparer.Ordinal);

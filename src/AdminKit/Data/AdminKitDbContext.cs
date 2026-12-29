@@ -235,7 +235,7 @@ internal sealed class AdminKitDbContext(DbContextOptions<AdminKitDbContext> opti
         });
     }
 
-    // ADR-0022: the challenge tables. The dialect adds the JSON store types, the JSON checks and the binary key collation.
+    // ADR-0023: the challenge tables. The dialect adds the JSON store types, the JSON checks and the binary key collation.
     private static void ConfigureChallenges(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<AdminChallengeProgram>(program =>

@@ -28,6 +28,46 @@ internal static partial class ChallengeValidator
     /// <summary>Whether <paramref name="locale"/> is a locale tag such as <c>en</c>, <c>uk</c> or <c>pt-BR</c>.</summary>
     public static bool IsLocale(string? locale) => locale is { Length: > 0 and <= AdminChallengeProgram.LocaleMaxLength } && LocalePattern().IsMatch(locale);
 
+    /// <summary>
+    /// The canonical case of a locale tag, so that <c>pt-br</c> and <c>pt-BR</c> are one key: the language in
+    /// lowercase, a two-letter region in uppercase, a four-letter script in title case, the rest in lowercase.
+    /// </summary>
+    public static string NormalizeLocale(string locale)
+    {
+        ArgumentNullException.ThrowIfNull(locale);
+        var parts = locale.Trim().Split('-');
+        for (var i = 0; i < parts.Length; i++)
+        {
+            var part = parts[i];
+            parts[i] = i == 0 ? part.ToLowerInvariant()
+                : part.Length == 2 && part.All(char.IsAsciiLetter) ? part.ToUpperInvariant()
+                : part.Length == 4 && part.All(char.IsAsciiLetter) ? char.ToUpperInvariant(part[0]) + part[1..].ToLowerInvariant()
+                : part.ToLowerInvariant();
+        }
+
+        return string.Join('-', parts);
+    }
+
+    /// <summary>Gives the days text maps with canonical locale tags; tags that differ only in case collapse to one key (the last one wins).</summary>
+    public static IReadOnlyList<ChallengeDay> NormalizeDays(IReadOnlyList<ChallengeDay> days) =>
+        [.. days.Select(d => d with { Lesson = NormalizeTexts(d.Lesson)!, MicroAction = NormalizeTexts(d.MicroAction)!, Cheer = NormalizeTexts(d.Cheer)! })];
+
+    private static Dictionary<string, string>? NormalizeTexts(IReadOnlyDictionary<string, string>? text)
+    {
+        if (text is null)
+        {
+            return null;
+        }
+
+        var result = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var (locale, value) in text)
+        {
+            result[locale is null ? string.Empty : NormalizeLocale(locale)] = value;
+        }
+
+        return result;
+    }
+
     /// <summary>Whether <paramref name="key"/> is a valid art key.</summary>
     public static bool IsArtKey(string? key) => key is { Length: > 0 and <= AdminChallengeDay.ArtKeyMaxLength } && ArtKeyPattern().IsMatch(key);
 
