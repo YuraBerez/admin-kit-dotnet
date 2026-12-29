@@ -225,7 +225,7 @@ loads all rows: the host gives one callback and the table asks for one page.
 
   The default resolver caches only admin account names, 60 seconds, at most 1,000 entries, per instance.
   A rename, a deactivation or a deletion evicts the name after the commit on the instance that did it. **In a
-  multi-instance host the other instances keep the old name for up to 60 seconds.** User names are never
+  multi-instance host the other instances keep the old name for up to 60 seconds, unless `Cache.UseDistributedCache` is on (see [Caches](architecture.md#caches)).** User names are never
   cached: the user store has no batch call, so the resolver does one find for each distinct ID (at most
   100 for a page, four at a time).
 - `AdminFormat` formats for the whole admin: `DateTime` (`yyyy-MM-dd HH:mm`), `Date`, and `Offset` for a

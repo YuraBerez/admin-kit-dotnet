@@ -220,3 +220,10 @@ AdminKit.Components.AdminTextField.MaxLines.get -> int
 AdminKit.Components.AdminTextField.MaxLines.set -> void
 override AdminKit.Components.AdminMultiSelect<T>.OnParametersSet() -> void
 override AdminKit.Components.AdminNumericField<T>.SetParametersAsync(Microsoft.AspNetCore.Components.ParameterView parameters) -> System.Threading.Tasks.Task!
+AdminKit.AdminCacheOptions
+AdminKit.AdminCacheOptions.AdminCacheOptions() -> void
+AdminKit.AdminCacheOptions.KeyPrefix.get -> string?
+AdminKit.AdminCacheOptions.KeyPrefix.set -> void
+AdminKit.AdminCacheOptions.UseDistributedCache.get -> bool
+AdminKit.AdminCacheOptions.UseDistributedCache.set -> void
+AdminKit.AdminKitOptions.Cache.get -> AdminKit.AdminCacheOptions!

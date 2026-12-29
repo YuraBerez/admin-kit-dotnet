@@ -93,6 +93,9 @@ public sealed class AdminKitOptions
     /// <summary>The dashboard: time zone, cache time and the settings of each widget.</summary>
     public AdminDashboardOptions Dashboard { get; } = new();
 
+    /// <summary>The cache: an opt-in distributed cache for the widget results and the admin names.</summary>
+    public AdminCacheOptions Cache { get; } = new();
+
     /// <summary>The audit log: retention.</summary>
     public AdminAuditOptions Audit { get; } = new();
 

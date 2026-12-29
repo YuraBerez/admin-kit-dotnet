@@ -78,7 +78,8 @@ internal sealed partial class AdminUserStatsReader(
     public async Task<IReadOnlyList<AdminUserSummary>> LatestAsync(string widgetId, AdminUserType type, CancellationToken cancellationToken = default)
     {
         await authorization.EnsurePermissionAsync(type.Permission(AdminUserVerbs.Read), cancellationToken).ConfigureAwait(false);
-        return await cache.GetOrAddAsync(widgetId, $"{type.Key}:latest", ct => users.ReadStatsAsync(type, "stats_latest", LoadLatestAsync, ct), cancellationToken).ConfigureAwait(false);
+        // Memory only: the rows have the email and the display name (personal data), and Values holds object values that do not round-trip through JSON.
+        return await cache.GetOrAddLocalAsync(widgetId, $"{type.Key}:latest", ct => users.ReadStatsAsync(type, "stats_latest", LoadLatestAsync, ct), cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
