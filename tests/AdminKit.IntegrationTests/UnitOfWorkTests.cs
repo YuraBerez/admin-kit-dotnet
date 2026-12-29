@@ -50,8 +50,8 @@ public sealed class UnitOfWorkTests(PostgresFixture postgres) : IClassFixture<Po
     private async Task<(IAdminUnitOfWork UnitOfWork, AdminDbContextFactory Factory, string Db)> SetUpAsync()
     {
         var db = await postgres.CreateDatabaseAsync();
-        await AdminKitHosts.RunAsync(o => o.UseNpgsql(db), "admin-kit", "migrate");
-        var host = AdminKitHosts.Build(o => o.UseNpgsql(db));
+        await AdminKitHosts.RunAsync(o => o.UsePostgreSql(db), "admin-kit", "migrate");
+        var host = AdminKitHosts.Build(o => o.UsePostgreSql(db));
         return (host.Services.GetRequiredService<IAdminUnitOfWork>(), host.Services.GetRequiredService<AdminDbContextFactory>(), db);
     }
 

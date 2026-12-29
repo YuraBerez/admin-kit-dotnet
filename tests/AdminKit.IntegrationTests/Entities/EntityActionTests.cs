@@ -353,7 +353,7 @@ public sealed class EntityActionTests(PostgresFixture postgres) : IClassFixture<
     private async Task<string> MigratedDatabaseAsync()
     {
         var db = await postgres.CreateDatabaseAsync();
-        Assert.Equal(0, (await AdminKitHosts.RunAsync(o => o.UseNpgsql(db), "admin-kit", "migrate")).ExitCode);
+        Assert.Equal(0, (await AdminKitHosts.RunAsync(o => o.UsePostgreSql(db), "admin-kit", "migrate")).ExitCode);
         return db;
     }
 }

@@ -88,7 +88,7 @@ public sealed class AuditTamperTests(PostgresFixture postgres) : IClassFixture<P
     {
         var db = await AuditDatabase.CreateAsync(postgres);
 
-        var again = await AdminKitHosts.RunAsync(o => o.UseNpgsql(db.Owner), "admin-kit", "migrate", "--grant-to", db.RuntimeRole);
+        var again = await AdminKitHosts.RunAsync(o => o.UsePostgreSql(db.Owner), "admin-kit", "migrate", "--grant-to", db.RuntimeRole);
 
         Assert.Equal(0, again.ExitCode);
         Assert.Equal("t,t,f,t", await Sql.TablePrivilegesAsync(db.Superuser, db.RuntimeRole, "admin.audit_entries"));

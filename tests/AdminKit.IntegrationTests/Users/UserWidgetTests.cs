@@ -83,7 +83,7 @@ public sealed class UserWidgetTests(PostgresFixture postgres) : IClassFixture<Po
     private async Task<string> SeededDatabaseAsync()
     {
         var db = await postgres.CreateDatabaseAsync();
-        Assert.Equal(0, (await AdminKitHosts.RunAsync(o => o.UseNpgsql(db), "admin-kit", "migrate")).ExitCode);
+        Assert.Equal(0, (await AdminKitHosts.RunAsync(o => o.UsePostgreSql(db), "admin-kit", "migrate")).ExitCode);
         await using var context = new HostIdentityDbContext(new DbContextOptionsBuilder<HostIdentityDbContext>().UseNpgsql(db).Options);
         await context.GetService<IRelationalDatabaseCreator>().CreateTablesAsync();
         var now = DateTimeOffset.UtcNow;

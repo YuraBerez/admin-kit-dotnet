@@ -137,7 +137,7 @@ internal sealed class EntityTestKit : IAsyncDisposable
         configureServices?.Invoke(services);
         var builder = services.AddAdminKit(o =>
         {
-            o.UseNpgsql("Host=localhost");
+            o.UsePostgreSql("Host=localhost");
             o.TotpIssuer = "Example Admin";
         });
         configure(builder);

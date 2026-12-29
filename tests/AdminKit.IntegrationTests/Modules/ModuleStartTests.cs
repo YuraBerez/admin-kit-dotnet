@@ -55,7 +55,7 @@ public sealed class ModuleStartTests(PostgresFixture postgres) : IClassFixture<P
     public async Task The_menu_shows_the_test_module_pages_that_the_admin_may_open()
     {
         var db = await postgres.CreateDatabaseAsync();
-        Assert.Equal(0, (await AdminKitHosts.RunAsync(o => o.UseNpgsql(db), "admin-kit", "migrate")).ExitCode);
+        Assert.Equal(0, (await AdminKitHosts.RunAsync(o => o.UsePostgreSql(db), "admin-kit", "migrate")).ExitCode);
         await using var host = PipelineHost.Create("plain", connectionString: db, testModule: true);
         using var client = host.Client();
         var admin = await RoleRows.AdminWithAsync(db, TestModulePermissions.Read);

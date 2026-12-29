@@ -88,7 +88,7 @@ public sealed class PackagedHost : IAsyncLifetime
     {
         var (package, method) = provider switch
         {
-            PostgreSql => ("AdminKit.PostgreSql", "UseNpgsql"),
+            PostgreSql => ("AdminKit.PostgreSql", "UsePostgreSql"),
             SqlServer => ("AdminKit.SqlServer", "UseSqlServer"),
             _ => ("AdminKit.Sqlite", "UseSqlite"),
         };
@@ -113,7 +113,7 @@ public sealed class PackagedHost : IAsyncLifetime
             var builder = WebApplication.CreateBuilder(args);
             builder.Services.AddAdminKit(o =>
             {
-                o.UseNpgsql(builder.Configuration.GetConnectionString("AdminKit")!);
+                o.UsePostgreSql(builder.Configuration.GetConnectionString("AdminKit")!);
                 o.TotpIssuer = "Example Admin";
                 o.ApplyMigrationsOnStart = true;
                 o.AllowUnpersistedDataProtectionKeys = true;
@@ -123,7 +123,7 @@ public sealed class PackagedHost : IAsyncLifetime
             var app = builder.Build();
             app.MapAdminKit("/admin");
             app.Run();
-            """.Replace("o.UseNpgsql(", $"o.{method}(", StringComparison.Ordinal));
+            """.Replace("o.UsePostgreSql(", $"o.{method}(", StringComparison.Ordinal));
 
         var build = await RunAsync(dir, "dotnet", ["build", "-c", "Release", "-nodeReuse:false", "--disable-build-servers"]);
         Assert.True(build.ExitCode == 0, build.Output);
@@ -167,7 +167,7 @@ public sealed class PackagedHost : IAsyncLifetime
             var store = builder.Configuration["Files:Store"];
             var files = builder.Services.AddAdminKit(o =>
                 {
-                    o.UseNpgsql(builder.Configuration.GetConnectionString("AdminKit")!);
+                    o.UsePostgreSql(builder.Configuration.GetConnectionString("AdminKit")!);
                     o.TotpIssuer = "Example Admin";
                     o.ApplyMigrationsOnStart = true;
                     o.AllowUnpersistedDataProtectionKeys = true;
@@ -246,7 +246,7 @@ public sealed class PackagedHost : IAsyncLifetime
             builder.Services.AddOptions<CheckoutOptions>().BindConfiguration("Checkout");
             builder.Services.AddAdminKit(o =>
                 {
-                    o.UseNpgsql(builder.Configuration.GetConnectionString("AdminKit")!);
+                    o.UsePostgreSql(builder.Configuration.GetConnectionString("AdminKit")!);
                     o.TotpIssuer = "Example Admin";
                     o.ApplyMigrationsOnStart = true;
                     o.AllowUnpersistedDataProtectionKeys = true;
@@ -330,13 +330,13 @@ public sealed class PackagedHost : IAsyncLifetime
                 .UseInMemoryStore());
             builder.Services.AddAdminKit(o =>
                 {
-                    o.UseNpgsql(connection);
+                    o.UsePostgreSql(connection);
                     o.TotpIssuer = "Example Admin";
                     o.ApplyMigrationsOnStart = true;
                     o.AllowUnpersistedDataProtectionKeys = true;
                 })
                 .AddIdentityUsers<IdentityUser>("member", filter: u => true, configure: o => o.Type.DisplayName = "Members")
-                .AddStoreBilling(b => b.MapUserType("member"))
+                .AddBilling(b => b.MapUserType("member"))
                 .AddQuiz()
                 .AddChallenges();
 

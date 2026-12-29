@@ -35,7 +35,7 @@ provider and the migrations.
 
 | Database | Package | In `AddAdminKit` |
 |---|---|---|
-| PostgreSQL | `AdminKit.PostgreSql` | `o.UseNpgsql(connectionString)` |
+| PostgreSQL | `AdminKit.PostgreSql` | `o.UsePostgreSql(connectionString)` |
 | SQL Server | `AdminKit.SqlServer` | `o.UseSqlServer(connectionString)` |
 | SQLite | `AdminKit.Sqlite` | `o.UseSqlite(connectionString)` |
 
@@ -78,7 +78,7 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddAdminKit(o =>
 {
-    o.UseSqlite(builder.Configuration.GetConnectionString("AdminKit")!);   // or UseNpgsql / UseSqlServer
+    o.UseSqlite(builder.Configuration.GetConnectionString("AdminKit")!);   // or UsePostgreSql / UseSqlServer
     o.ProductName = "My App Admin";
     o.TotpIssuer = "My App Admin";
 

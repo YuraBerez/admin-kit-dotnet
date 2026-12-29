@@ -98,7 +98,7 @@ public sealed class AdminKitDefaultSchemeTests
         host(services);
         services.AddAdminKit(o =>
         {
-            o.UseNpgsql("Host=localhost");
+            o.UsePostgreSql("Host=localhost");
             o.TotpIssuer = "Example Admin";
         });
         return services.BuildServiceProvider();

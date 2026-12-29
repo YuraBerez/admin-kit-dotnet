@@ -85,13 +85,13 @@ public sealed class RegistrationTests
     }
 
     [Fact]
-    public void AddStoreBilling_runs_configure_at_once_and_adds_the_module()
+    public void AddBilling_runs_configure_at_once_and_adds_the_module()
     {
         var services = new ServiceCollection();
-        var adminKit = services.AddAdminKit(o => o.UseNpgsql("Host=localhost;Database=unused"));
+        var adminKit = services.AddAdminKit(o => o.UsePostgreSql("Host=localhost;Database=unused"));
         var calls = 0;
 
-        var result = adminKit.AddStoreBilling(b =>
+        var result = adminKit.AddBilling(b =>
         {
             calls++;
             b.MapUserType("customer", "account");
@@ -105,21 +105,21 @@ public sealed class RegistrationTests
     }
 
     [Fact]
-    public void AddStoreBilling_lets_a_rule_error_of_configure_through()
+    public void AddBilling_lets_a_rule_error_of_configure_through()
     {
-        var adminKit = new ServiceCollection().AddAdminKit(o => o.UseNpgsql("Host=localhost;Database=unused"));
+        var adminKit = new ServiceCollection().AddAdminKit(o => o.UsePostgreSql("Host=localhost;Database=unused"));
 
-        Assert.Throws<ArgumentException>(() => adminKit.AddStoreBilling(b => b.MapUserType("Bad")));
-        Assert.Throws<ArgumentOutOfRangeException>(() => adminKit.AddStoreBilling(b => b.OperationTimeout = TimeSpan.Zero));
+        Assert.Throws<ArgumentException>(() => adminKit.AddBilling(b => b.MapUserType("Bad")));
+        Assert.Throws<ArgumentOutOfRangeException>(() => adminKit.AddBilling(b => b.OperationTimeout = TimeSpan.Zero));
     }
 
     [Fact]
-    public void AddStoreBilling_refuses_null_arguments()
+    public void AddBilling_refuses_null_arguments()
     {
-        var adminKit = new ServiceCollection().AddAdminKit(o => o.UseNpgsql("Host=localhost;Database=unused"));
+        var adminKit = new ServiceCollection().AddAdminKit(o => o.UsePostgreSql("Host=localhost;Database=unused"));
 
-        Assert.Throws<ArgumentNullException>(() => AdminKitBuilderStoreBillingExtensions.AddStoreBilling(null!, _ => { }));
-        Assert.Throws<ArgumentNullException>(() => adminKit.AddStoreBilling(null!));
+        Assert.Throws<ArgumentNullException>(() => AdminKitBuilderStoreBillingExtensions.AddBilling(null!, _ => { }));
+        Assert.Throws<ArgumentNullException>(() => adminKit.AddBilling(null!));
     }
 
     private static RecordingModuleBuilder Configure(BillingSettings? settings = null)

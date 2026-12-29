@@ -114,7 +114,7 @@ public sealed class IdentityUserTests(PostgresFixture postgres) : IClassFixture<
     private async Task<string> SeededDatabaseAsync()
     {
         var db = await postgres.CreateDatabaseAsync();
-        Assert.Equal(0, (await AdminKitHosts.RunAsync(o => o.UseNpgsql(db), "admin-kit", "migrate")).ExitCode);
+        Assert.Equal(0, (await AdminKitHosts.RunAsync(o => o.UsePostgreSql(db), "admin-kit", "migrate")).ExitCode);
         await using var context = new HostIdentityDbContext(new DbContextOptionsBuilder<HostIdentityDbContext>().UseNpgsql(db).Options);
         await context.GetService<IRelationalDatabaseCreator>().CreateTablesAsync();
         context.Users.AddRange(

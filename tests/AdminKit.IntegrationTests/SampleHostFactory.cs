@@ -15,7 +15,7 @@ public sealed class SampleHostFactory : WebApplicationFactory<Program>, IAsyncLi
     public async Task InitializeAsync()
     {
         await _postgres.StartAsync();
-        var result = await AdminKitHosts.RunAsync(o => o.UseNpgsql(_postgres.GetConnectionString()), "admin-kit", "migrate");
+        var result = await AdminKitHosts.RunAsync(o => o.UsePostgreSql(_postgres.GetConnectionString()), "admin-kit", "migrate");
         Assert.Equal(0, result.ExitCode);
     }
 

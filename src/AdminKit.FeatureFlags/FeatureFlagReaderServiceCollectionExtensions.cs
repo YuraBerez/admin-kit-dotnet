@@ -16,7 +16,7 @@ public static class FeatureFlagReaderServiceCollectionExtensions
     /// </summary>
     /// <param name="services">The services of the process.</param>
     /// <param name="configuration">The configuration builder of the process; call it after every other source.</param>
-    /// <param name="database">Selects the database: <c>o.UseNpgsql</c>, <c>o.UseSqlServer</c> or <c>o.UseSqlite</c>.</param>
+    /// <param name="database">Selects the database: <c>o.UsePostgreSql</c>, <c>o.UseSqlServer</c> or <c>o.UseSqlite</c>.</param>
     /// <param name="configure">Declares the keys and the live options (the same as in the web host).</param>
     /// <returns>The services.</returns>
     /// <exception cref="InvalidOperationException">AdminKit or the feature flags are already added.</exception>

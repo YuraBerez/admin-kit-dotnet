@@ -186,8 +186,8 @@ public sealed class AuditPageTests(PostgresFixture postgres) : IClassFixture<Pos
     public async Task The_writer_stores_an_IPv4_mapped_client_address_as_IPv4()
     {
         var db = await postgres.CreateDatabaseAsync();
-        Assert.Equal(0, (await AdminKitHosts.RunAsync(o => o.UseNpgsql(db), "admin-kit", "migrate")).ExitCode);
-        using var host = AdminKitHosts.Build(o => o.UseNpgsql(db));
+        Assert.Equal(0, (await AdminKitHosts.RunAsync(o => o.UsePostgreSql(db), "admin-kit", "migrate")).ExitCode);
+        using var host = AdminKitHosts.Build(o => o.UsePostgreSql(db));
         var writer = host.Services.GetRequiredService<AdminAuditWriter>();
 
         await host.Services.GetRequiredService<IAdminUnitOfWork>().ExecuteAsync(async ct => await writer.WriteAsync(
@@ -234,7 +234,7 @@ public sealed class AuditPageTests(PostgresFixture postgres) : IClassFixture<Pos
     public async Task The_page_shows_the_redacted_entry_as_text_and_no_secret()
     {
         var db = await postgres.CreateDatabaseAsync();
-        Assert.Equal(0, (await AdminKitHosts.RunAsync(o => o.UseNpgsql(db), "admin-kit", "migrate")).ExitCode);
+        Assert.Equal(0, (await AdminKitHosts.RunAsync(o => o.UsePostgreSql(db), "admin-kit", "migrate")).ExitCode);
         await using var host = PipelineHost.Create("jwt", connectionString: db, testModule: true);
         using (var scope = host.Services.CreateScope())
         {

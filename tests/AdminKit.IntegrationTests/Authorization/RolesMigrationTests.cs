@@ -86,21 +86,21 @@ public sealed class RolesMigrationTests(PostgresFixture postgres) : IClassFixtur
         await RoleRows.CreateAdminAsync(db, active);
         await RoleRows.CreateAdminAsync(db, inactive, active: false);
 
-        Assert.Equal(0, (await AdminKitHosts.RunAsync(o => o.UseNpgsql(db), "admin-kit", "migrate")).ExitCode);
+        Assert.Equal(0, (await AdminKitHosts.RunAsync(o => o.UsePostgreSql(db), "admin-kit", "migrate")).ExitCode);
 
         Assert.Equal(
             $"{AdminBuiltInRoleIds.SuperAdmin}:system:migrate",
             await Sql.ScalarAsync(db, $"SELECT string_agg(DISTINCT role_id || ':' || assigned_by, ',') FROM admin.admin_roles WHERE admin_id IN ('{active}', '{inactive}')"));
         Assert.Equal(2L, await Sql.ScalarAsync(db, "SELECT count(*) FROM admin.admin_roles"));
 
-        using var host = AdminKitHosts.Build(o => o.UseNpgsql(db));
+        using var host = AdminKitHosts.Build(o => o.UsePostgreSql(db));
         var evaluator = host.Services.GetRequiredService<AdminPermissionEvaluator>();
         var permissions = await evaluator.GetPermissionsAsync(active, CancellationToken.None);
         Assert.Contains(AdminKitPermissions.RolesManage, permissions);
         Assert.Contains(AdminKitPermissions.AdminsManage, permissions);
 
         // An active SuperAdmin exists, so the setup token stays refused.
-        var setup = await AdminKitHosts.RunAsync(o => o.UseNpgsql(db), "admin-kit", "setup-token");
+        var setup = await AdminKitHosts.RunAsync(o => o.UsePostgreSql(db), "admin-kit", "setup-token");
         Assert.Equal(1, setup.ExitCode);
         Assert.Equal(0L, await Sql.ScalarAsync(db, "SELECT count(*) FROM admin.admin_tokens"));
     }
@@ -136,7 +136,7 @@ public sealed class RolesMigrationTests(PostgresFixture postgres) : IClassFixtur
     private async Task<string> MigratedDatabaseAsync()
     {
         var db = await postgres.CreateDatabaseAsync();
-        Assert.Equal(0, (await AdminKitHosts.RunAsync(o => o.UseNpgsql(db), "admin-kit", "migrate")).ExitCode);
+        Assert.Equal(0, (await AdminKitHosts.RunAsync(o => o.UsePostgreSql(db), "admin-kit", "migrate")).ExitCode);
         return db;
     }
 }

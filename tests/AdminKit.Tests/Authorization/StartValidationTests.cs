@@ -92,7 +92,7 @@ public sealed class StartValidationTests
     {
         var services = new ServiceCollection();
         services.AddLogging();
-        return services.AddAdminKit(o => { o.UseNpgsql("Host=localhost;Database=unused"); o.TotpIssuer = "Example Admin"; });
+        return services.AddAdminKit(o => { o.UsePostgreSql("Host=localhost;Database=unused"); o.TotpIssuer = "Example Admin"; });
     }
 
     private sealed class AllowAll : IAdminAuthorization

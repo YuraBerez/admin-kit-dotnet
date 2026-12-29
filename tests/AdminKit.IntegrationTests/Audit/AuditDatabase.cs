@@ -19,7 +19,7 @@ internal sealed record AuditDatabase(string Superuser, string Owner, string Runt
         var owner = await postgres.CreateRoleAsync("owner");
         var runtime = await postgres.CreateRoleAsync("runtime");
         var db = await postgres.CreateDatabaseAsync(owner);
-        var result = await AdminKitHosts.RunAsync(o => o.UseNpgsql(postgres.As(db, owner)), "admin-kit", "migrate", "--grant-to", runtime);
+        var result = await AdminKitHosts.RunAsync(o => o.UsePostgreSql(postgres.As(db, owner)), "admin-kit", "migrate", "--grant-to", runtime);
         Assert.True(result.ExitCode == 0, result.Error);
         return new AuditDatabase(db, postgres.As(db, owner), postgres.As(db, runtime), owner, runtime);
     }

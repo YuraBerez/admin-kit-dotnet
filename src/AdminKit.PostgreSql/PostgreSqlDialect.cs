@@ -81,7 +81,7 @@ internal sealed class PostgreSqlDialect : AdminDbDialect
 
     internal override string Name => "PostgreSQL";
 
-    internal override string OptionsMethod => "UseNpgsql";
+    internal override string OptionsMethod => "UsePostgreSql";
 
     internal override string ConnectionStringName => "Npgsql";
 

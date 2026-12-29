@@ -13,7 +13,7 @@ through the AdminKit audit log.
 ## Add the module
 
 ```csharp
-builder.Services.AddAdminKit(o => o.UseNpgsql(connectionString))
+builder.Services.AddAdminKit(o => o.UsePostgreSql(connectionString))
     .AddFiles(o => o.PublicBaseUrl = "https://example.com/uploads")
     .UseLocalFileSystem(o => o.RootDirectory = "/var/app/files");
 
@@ -37,7 +37,7 @@ You can write your own store: implement `IAdminFileStore` and register it with
 ## Azure Blob storage
 
 ```csharp
-builder.Services.AddAdminKit(o => o.UseNpgsql(connectionString))
+builder.Services.AddAdminKit(o => o.UsePostgreSql(connectionString))
     .AddFiles(o => o.PublicBaseUrl = "https://example.blob.core.windows.net/files")
     .UseAzureBlob(o =>
     {
@@ -184,7 +184,7 @@ Package `AdminKit.Files.S3` (it references `AWSSDK.S3` 4.0.14 or later 4.x and `
 same version). It stores the files in a bucket of AWS S3 or of an S3-compatible service.
 
 ```csharp
-builder.Services.AddAdminKit(o => o.UseNpgsql(connectionString))
+builder.Services.AddAdminKit(o => o.UsePostgreSql(connectionString))
     .AddFiles(o => o.PublicBaseUrl = "https://files.example.com")
     .UseS3(o =>
     {

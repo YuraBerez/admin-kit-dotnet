@@ -218,7 +218,7 @@ public sealed class AuditRetentionTests(PostgresFixture postgres) : IClassFixtur
         AdminKitHosts.Build(
             o =>
             {
-                o.UseNpgsql(db.Runtime);
+                o.UsePostgreSql(db.Runtime);
                 o.Audit.RetentionDays = days;
             },
             services =>

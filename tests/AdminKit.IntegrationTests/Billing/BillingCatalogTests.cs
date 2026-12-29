@@ -17,7 +17,7 @@ public sealed class BillingCatalogTests(PostgresFixture postgres) : IClassFixtur
 
         var ex = Assert.Throws<OptionsValidationException>(() => host.CreateClient().Dispose());
 
-        Assert.Contains(ex.Failures, f => f.Contains("AddStoreBilling: IEntitlementService and IEntitlementStore are not registered", StringComparison.Ordinal));
+        Assert.Contains(ex.Failures, f => f.Contains("AddBilling: IEntitlementService and IEntitlementStore are not registered", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -78,7 +78,7 @@ public sealed class BillingCatalogTests(PostgresFixture postgres) : IClassFixtur
     private async Task<string> MigratedDatabaseAsync()
     {
         var db = await postgres.CreateDatabaseAsync();
-        Assert.Equal(0, (await AdminKitHosts.RunAsync(o => o.UseNpgsql(db), "admin-kit", "migrate")).ExitCode);
+        Assert.Equal(0, (await AdminKitHosts.RunAsync(o => o.UsePostgreSql(db), "admin-kit", "migrate")).ExitCode);
         return db;
     }
 }

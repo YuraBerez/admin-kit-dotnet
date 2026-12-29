@@ -60,7 +60,7 @@ public sealed class IdentityHost : IAsyncDisposable, IDisposable
         {
             if (database is null)
             {
-                o.UseNpgsql(connectionString);
+                o.UsePostgreSql(connectionString);
             }
             else
             {

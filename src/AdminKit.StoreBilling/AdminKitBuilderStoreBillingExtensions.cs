@@ -18,7 +18,7 @@ public static class AdminKitBuilderStoreBillingExtensions
     /// <returns>The builder.</returns>
     /// <exception cref="ArgumentNullException">An argument is null.</exception>
     /// <exception cref="ArgumentException">An option breaks a rule (from <paramref name="configure"/>).</exception>
-    public static AdminKitBuilder AddStoreBilling(this AdminKitBuilder builder, Action<AdminStoreBillingOptions> configure)
+    public static AdminKitBuilder AddBilling(this AdminKitBuilder builder, Action<AdminStoreBillingOptions> configure)
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentNullException.ThrowIfNull(configure);

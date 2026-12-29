@@ -41,10 +41,10 @@ The call that selects the EF Core entitlements store depends on the StoreBilling
 
 ## Register
 
-Two calls have the name `AddStoreBilling`. They have different receivers:
+Two calls register billing, and their names differ:
 
 - `IServiceCollection.AddStoreBilling()` (StoreBilling) registers the SDK.
-- `AdminKitBuilder.AddStoreBilling(...)` (this package) adds the admin module.
+- `AdminKitBuilder.AddBilling(...)` (this package) adds the admin module.
 
 ```csharp
 // 1. StoreBilling: the stores that you use, the catalog, and an entitlements store.
@@ -58,14 +58,14 @@ builder.Services.AddStoreBilling()
         .UseEntityFrameworkCoreStore<ShopDbContext>(seedCatalogIfEmpty: true)); // StoreBilling 0.3.x; see below for 1.x
 
 // 2. AdminKit with a user type and the billing module.
-builder.Services.AddAdminKit(o => o.UseNpgsql(connectionString)) // or UseSqlServer, UseSqlite
+builder.Services.AddAdminKit(o => o.UsePostgreSql(connectionString)) // or UseSqlServer, UseSqlite
     .AddUserStore<CustomerStore>("customer", t => t.DisplayName = "Customers")
-    .AddStoreBilling(b => b
+    .AddBilling(b => b
         .MapUserType("customer")
         .UseDeadLetters<NotificationDeadLetterStore>());
 ```
 
-`configure` runs at once. A second `AddStoreBilling` on the same builder stops the start (the
+`configure` runs at once. A second `AddBilling` on the same builder stops the start (the
 module ID `billing` is used twice).
 
 | Option | Rule |
@@ -85,7 +85,7 @@ Start checks:
 - The StoreBilling tables must exist. After the host has started (after every hosted service's
   `StartAsync`, so a migration in `IHostedService.StartAsync` runs first), AdminKit reads one empty
   page of the manual grants, the store grants and, when the store gives the statistics queries, the
-  event history. A failed read logs an error (`AddStoreBilling: the StoreBilling tables cannot be
+  event history. A failed read logs an error (`AddBilling: the StoreBilling tables cannot be
   read`, with the reason) and does not stop the host: add the entitlements model to your
   `DbContext` and apply its migration. A migration in `BackgroundService.ExecuteAsync` may finish
   after the check (the start does not wait for it); the logged error is then not a problem. Until the

@@ -28,7 +28,7 @@ PostgreSQL, SQL Server or SQLite database, behind its own authentication.
 | Package | For |
 |---|---|
 | `AdminKit` | The host: `AddAdminKit`, `MapAdminKit`, the admin UI. No database driver: add one provider package |
-| `AdminKit.PostgreSql` | The database: PostgreSQL 16 or later (`o.UseNpgsql(...)`) |
+| `AdminKit.PostgreSql` | The database: PostgreSQL 16 or later (`o.UsePostgreSql(...)`) |
 | `AdminKit.SqlServer` | The database: SQL Server 2019 or later, Azure SQL Database (`o.UseSqlServer(...)`) |
 | `AdminKit.Sqlite` | The database: SQLite, for small or local hosts (`o.UseSqlite(...)`) |
 | `AdminKit.Abstractions` | Host libraries and modules: contracts only, no package dependencies |
@@ -54,7 +54,7 @@ Add `AdminKit` and one provider package, and select the database in the options.
 packages have the same version as `AdminKit`.
 
 ```csharp
-builder.Services.AddAdminKit(o => o.UseNpgsql(connectionString));      // AdminKit.PostgreSql
+builder.Services.AddAdminKit(o => o.UsePostgreSql(connectionString));      // AdminKit.PostgreSql
 builder.Services.AddAdminKit(o => o.UseSqlServer(connectionString));   // AdminKit.SqlServer
 builder.Services.AddAdminKit(o => o.UseSqlite("Data Source=app.db"));  // AdminKit.Sqlite
 ```

@@ -45,7 +45,7 @@ public sealed class MapAdminKitTests
     private static WebApplication Build()
     {
         var builder = WebApplication.CreateBuilder();
-        builder.Services.AddAdminKit(o => o.UseNpgsql("Host=localhost"));
+        builder.Services.AddAdminKit(o => o.UsePostgreSql("Host=localhost"));
         return builder.Build();
     }
 }

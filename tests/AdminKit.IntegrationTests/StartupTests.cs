@@ -158,7 +158,7 @@ public sealed class StartupTests(PostgresFixture postgres) : IClassFixture<Postg
     {
         var owner = await postgres.CreateRoleAsync("owner");
         var db = await postgres.CreateDatabaseAsync(owner);
-        await AdminKitHosts.RunAsync(o => o.UseNpgsql(postgres.As(db, owner)), "admin-kit", "migrate");
+        await AdminKitHosts.RunAsync(o => o.UsePostgreSql(postgres.As(db, owner)), "admin-kit", "migrate");
         await using var factory = new TestHostFactory(new Dictionary<string, string?>
         {
             ["ConnectionStrings:AdminKit"] = postgres.As(db, owner),
@@ -184,7 +184,7 @@ public sealed class StartupTests(PostgresFixture postgres) : IClassFixture<Postg
 
     public static TheoryData<Dictionary<string, string?>, string> InvalidSettings() => new()
     {
-        { new Dictionary<string, string?>(), "UseNpgsql" },
+        { new Dictionary<string, string?>(), "UsePostgreSql" },
         { new Dictionary<string, string?> { ["ConnectionStrings:AdminKit"] = "nonsense" }, "not a valid Npgsql connection string" },
         { new Dictionary<string, string?> { ["ConnectionStrings:AdminKit"] = "Host=localhost", ["ConnectionStrings:AdminKitMigrations"] = "Host=localhost", ["AdminKit:MigrationsGrantTo"] = "public" }, "MigrationsGrantTo" },
         { new Dictionary<string, string?> { ["ConnectionStrings:AdminKit"] = "Host=localhost", ["AdminKit:MigrationsGrantTo"] = "runtime" }, "needs MigrationsConnectionString" },

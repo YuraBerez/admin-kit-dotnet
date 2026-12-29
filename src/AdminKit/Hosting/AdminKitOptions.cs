@@ -8,7 +8,7 @@ public sealed class AdminKitOptions
 {
     private readonly List<AdminCodeRole> _codeRoles = [];
 
-    /// <summary>The runtime connection string, set by the options method of a provider package (<c>UseNpgsql</c>, <c>UseSqlServer</c>, <c>UseSqlite</c>).</summary>
+    /// <summary>The runtime connection string, set by the options method of a provider package (<c>UsePostgreSql</c>, <c>UseSqlServer</c>, <c>UseSqlite</c>).</summary>
     internal string? ConnectionString { get; private set; }
 
     /// <summary>The database dialect, set with <see cref="ConnectionString"/>.</summary>
@@ -136,7 +136,7 @@ public sealed class AdminKitOptions
         if (Dialect is not null && Dialect.GetType() != dialect.GetType())
         {
             throw new InvalidOperationException(
-                $"AdminKit already uses {Dialect.Name} ({Dialect.OptionsMethod}). Call only one of o.UseNpgsql, o.UseSqlServer or o.UseSqlite.");
+                $"AdminKit already uses {Dialect.Name} ({Dialect.OptionsMethod}). Call only one of o.UsePostgreSql, o.UseSqlServer or o.UseSqlite.");
         }
 
         Dialect = dialect;

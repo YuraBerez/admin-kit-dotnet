@@ -131,7 +131,7 @@ public sealed class PermissionReadPathTests(PostgresFixture postgres) : IClassFi
     private async Task<(string Db, Guid RoleId, Guid AdminId)> SetUpAsync()
     {
         var db = await postgres.CreateDatabaseAsync();
-        Assert.Equal(0, (await AdminKitHosts.RunAsync(o => o.UseNpgsql(db), "admin-kit", "migrate")).ExitCode);
+        Assert.Equal(0, (await AdminKitHosts.RunAsync(o => o.UsePostgreSql(db), "admin-kit", "migrate")).ExitCode);
         var roleId = await RoleRows.CreateCustomAsync(db, TestModulePermissions.Read);
         var adminId = Guid.NewGuid();
         await RoleRows.AssignAsync(db, adminId, roleId);
@@ -139,7 +139,7 @@ public sealed class PermissionReadPathTests(PostgresFixture postgres) : IClassFi
     }
 
     private static IHost Host(string db, ManualTime time) => AdminKitHosts.Build(
-        o => o.UseNpgsql(db),
+        o => o.UsePostgreSql(db),
         services => services.AddSingleton<TimeProvider>(time),
         modules => modules.AddModule(new TestAdminModule(AdminBuiltInRoles.None, secretSensitive: true)));
 

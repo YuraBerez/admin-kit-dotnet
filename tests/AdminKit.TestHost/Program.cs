@@ -108,7 +108,7 @@ public sealed class Program
         {
             if (configuration.GetConnectionString("AdminKit") is { } connectionString)
             {
-                o.UseNpgsql(connectionString);
+                o.UsePostgreSql(connectionString);
             }
 
             o.MigrationsConnectionString = configuration.GetConnectionString("AdminKitMigrations");
@@ -239,7 +239,7 @@ public sealed class Program
         {
             // The tab of a mapped user type needs a registered user type (V17), so the mapping comes with the user stores.
             var userStores = configuration.GetValue<bool>("AdminKit:UserStores");
-            adminKit.AddStoreBilling(b =>
+            adminKit.AddBilling(b =>
             {
                 if (userStores)
                 {

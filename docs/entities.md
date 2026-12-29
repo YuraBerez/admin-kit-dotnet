@@ -17,7 +17,7 @@ second is the entity type.
 ```csharp
 builder.Services.AddDbContext<ShopDbContext>(o => o.UseNpgsql(connectionString));
 
-builder.Services.AddAdminKit(o => o.UseNpgsql(connectionString)) // or UseSqlServer, UseSqlite
+builder.Services.AddAdminKit(o => o.UsePostgreSql(connectionString)) // or UseSqlServer, UseSqlite
     .AddEntity<ShopDbContext, Product>("product", e =>
     {
         e.DisplayName = "Products";                        // a strings key or text

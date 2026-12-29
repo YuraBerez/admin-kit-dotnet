@@ -6,6 +6,23 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Breaking
+
+AdminKit 2.0.0 collects these breaks ([admin-kit-dotnet#165](https://github.com/YuraBerez/admin-kit-dotnet/issues/165)).
+1.x stays at 1.2.1, so there is no deprecation step.
+
+- `UseNpgsql` is renamed to `UsePostgreSql` (package `AdminKit.PostgreSql`, same signature and behavior).
+  Migration: replace `o.UseNpgsql(connectionString)` with `o.UsePostgreSql(connectionString)` in the
+  `AddAdminKit` options. The EF Core `UseNpgsql` of `DbContextOptionsBuilder` is not changed.
+- The module-pages `AdminKitBuilder.AddStoreBilling(...)` is renamed to `AddBilling(...)` (package
+  `AdminKit.StoreBilling`), the same pattern as `AddFiles`, `AddQuiz`, `AddFeatureFlags` and `AddChallenges`
+  (module name, not package name), and it no longer shares a name with the StoreBilling call. Migration:
+  replace `.AddStoreBilling(b => ...)` on the AdminKit builder with `.AddBilling(b => ...)`. Keep
+  `services.AddStoreBilling()` of the StoreBilling package. The start-check messages now begin with `AddBilling:`.
+- `QuizAnswersRequest` moves from the namespace `Microsoft.AspNetCore.Builder` to `AdminKit.Quiz`.
+  Migration: add `using AdminKit.Quiz;` where you name the type.
+- `AddAdminFiles` is removed. Migration: use `AddFiles` (same signature and behavior).
+
 ## [1.2.1] - 2026-12-29
 
 This patch release fixes two bugs. Editing a row of an entity with a SQL Server `rowversion` token no longer

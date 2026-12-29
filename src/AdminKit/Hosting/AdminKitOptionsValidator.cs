@@ -12,7 +12,7 @@ internal sealed class AdminKitOptionsValidator : IValidateOptions<AdminKitOption
 
     /// <summary>The message when no provider package set the database.</summary>
     internal const string NoDatabase =
-        "AdminKit has no database connection. Call o.UseNpgsql, o.UseSqlServer or o.UseSqlite (packages AdminKit.PostgreSql, AdminKit.SqlServer, AdminKit.Sqlite) in services.AddAdminKit(o => ...).";
+        "AdminKit has no database connection. Call o.UsePostgreSql, o.UseSqlServer or o.UseSqlite (packages AdminKit.PostgreSql, AdminKit.SqlServer, AdminKit.Sqlite) in services.AddAdminKit(o => ...).";
 
     public ValidateOptionsResult Validate(string? name, AdminKitOptions options)
     {

@@ -60,7 +60,7 @@ internal sealed partial class BillingSchemaCheck(IServiceScopeFactory scopes, Bi
     }
 
     [LoggerMessage(EventId = 1214, Level = LogLevel.Error, Message =
-        "AddStoreBilling: the StoreBilling tables cannot be read ({ExceptionType}: {Reason}). The subscriptions tab and the billing widgets fail until they exist. " +
+        "AddBilling: the StoreBilling tables cannot be read ({ExceptionType}: {Reason}). The subscriptions tab and the billing widgets fail until they exist. " +
         "Create them with the host's migrations (the entitlements model of the store package in the host's DbContext, then a migration), and check that the runtime role can read them. " +
         "A migration that runs in BackgroundService.ExecuteAsync may finish after this check; then this message is not a problem.")]
     private static partial void LogTablesUnreadable(ILogger logger, string exceptionType, string reason, Exception exception);

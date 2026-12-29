@@ -17,7 +17,7 @@ public sealed class StartCheckTests
 
         Assert.True(result.Failed);
         var message = Assert.Single(result.Failures!);
-        Assert.Contains("AddStoreBilling: IEntitlementService and IEntitlementStore are not registered", message, StringComparison.Ordinal);
+        Assert.Contains("AddBilling: IEntitlementService and IEntitlementStore are not registered", message, StringComparison.Ordinal);
         Assert.Contains("services.AddStoreBilling().AddEntitlements(", message, StringComparison.Ordinal);
     }
 
@@ -95,7 +95,7 @@ public sealed class SchemaCheckTests
 
         var entry = Assert.Single(logger.Entries);
         Assert.Equal(LogLevel.Error, entry.Level);
-        Assert.StartsWith("AddStoreBilling: the StoreBilling tables cannot be read (InvalidOperationException: relation \"manual_grants\" does not exist).", entry.Message, StringComparison.Ordinal);
+        Assert.StartsWith("AddBilling: the StoreBilling tables cannot be read (InvalidOperationException: relation \"manual_grants\" does not exist).", entry.Message, StringComparison.Ordinal);
         Assert.Contains("migration", entry.Message, StringComparison.Ordinal);
         Assert.Contains("BackgroundService.ExecuteAsync", entry.Message, StringComparison.Ordinal);
         Assert.Equal("relation \"manual_grants\" does not exist", entry.Exception!.Message);

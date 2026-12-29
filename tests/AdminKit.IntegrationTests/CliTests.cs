@@ -11,7 +11,7 @@ public sealed class CliTests(PostgresFixture postgres) : IClassFixture<PostgresF
     public async Task Public_method_runs_migrate_and_sets_exit_code_0()
     {
         var db = await postgres.CreateDatabaseAsync();
-        using var host = AdminKitHosts.Build(o => o.UseNpgsql(db));
+        using var host = AdminKitHosts.Build(o => o.UsePostgreSql(db));
         Environment.ExitCode = 0;
         try
         {
@@ -30,7 +30,7 @@ public sealed class CliTests(PostgresFixture postgres) : IClassFixture<PostgresF
     public async Task Other_args_return_false_and_touch_nothing()
     {
         var db = await postgres.CreateDatabaseAsync();
-        using var host = AdminKitHosts.Build(o => o.UseNpgsql(db));
+        using var host = AdminKitHosts.Build(o => o.UsePostgreSql(db));
 
         Assert.False(await host.RunAdminKitCommandsAsync(["--urls", "x"]));
         Assert.False(await Sql.TableExistsAsync(db, "admin.__migrations_history"));
@@ -42,7 +42,7 @@ public sealed class CliTests(PostgresFixture postgres) : IClassFixture<PostgresF
         var db = await postgres.CreateDatabaseAsync();
         var runtime = await postgres.CreateRoleAsync("runtime");
 
-        var result = await AdminKitHosts.RunAsync(o => o.UseNpgsql(db), "admin-kit", "migrate", "--grant-to", runtime);
+        var result = await AdminKitHosts.RunAsync(o => o.UsePostgreSql(db), "admin-kit", "migrate", "--grant-to", runtime);
 
         Assert.Equal(0, result.ExitCode);
         Assert.Contains(runtime, result.Output, StringComparison.Ordinal);
@@ -62,7 +62,7 @@ public sealed class CliTests(PostgresFixture postgres) : IClassFixture<PostgresF
         var runtime = await postgres.CreateRoleAsync("runtime");
 
         var results = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ =>
-            Task.Run(() => AdminKitHosts.RunAsync(o => o.UseNpgsql(db), "admin-kit", "migrate", "--grant-to", runtime))));
+            Task.Run(() => AdminKitHosts.RunAsync(o => o.UsePostgreSql(db), "admin-kit", "migrate", "--grant-to", runtime))));
 
         Assert.All(results, r => Assert.True(r.ExitCode == 0, r.Error + r.Output));
         Assert.Equal(Sql.MigrationCount, await Sql.ScalarAsync(db, "SELECT count(*) FROM admin.__migrations_history"));
@@ -74,7 +74,7 @@ public sealed class CliTests(PostgresFixture postgres) : IClassFixture<PostgresF
         var db = await postgres.CreateDatabaseAsync();
         var runtime = await postgres.CreateRoleAsync("Runtime Role");
 
-        var result = await AdminKitHosts.RunAsync(o => o.UseNpgsql(db), "admin-kit", "migrate", "--grant-to", runtime);
+        var result = await AdminKitHosts.RunAsync(o => o.UsePostgreSql(db), "admin-kit", "migrate", "--grant-to", runtime);
 
         Assert.Equal(0, result.ExitCode);
         Assert.Equal(0L, await Sql.ScalarAsync(postgres.As(db, runtime), "SELECT count(*) FROM admin.settings"));
@@ -85,7 +85,7 @@ public sealed class CliTests(PostgresFixture postgres) : IClassFixture<PostgresF
     {
         var db = await postgres.CreateDatabaseAsync();
 
-        var result = await AdminKitHosts.RunAsync(o => o.UseNpgsql(db), "admin-kit", "migrate", "--grant-to", "x\"; DROP SCHEMA public CASCADE; --");
+        var result = await AdminKitHosts.RunAsync(o => o.UsePostgreSql(db), "admin-kit", "migrate", "--grant-to", "x\"; DROP SCHEMA public CASCADE; --");
 
         Assert.Equal(1, result.ExitCode);
         Assert.Contains("does not exist", result.Error, StringComparison.Ordinal);
@@ -100,13 +100,13 @@ public sealed class CliTests(PostgresFixture postgres) : IClassFixture<PostgresF
         var db = await postgres.CreateDatabaseAsync(owner);
         var asOwner = postgres.As(db, owner);
 
-        var result = await AdminKitHosts.RunAsync(o => o.UseNpgsql(asOwner), "admin-kit", "migrate", "--grant-to", owner);
+        var result = await AdminKitHosts.RunAsync(o => o.UsePostgreSql(asOwner), "admin-kit", "migrate", "--grant-to", owner);
 
         Assert.Equal(2, result.ExitCode);
         Assert.Contains("needs no grant", result.Error, StringComparison.Ordinal);
         Assert.False(await Sql.TableExistsAsync(db, "admin.settings"));
-        Assert.Equal(0, (await AdminKitHosts.RunAsync(o => o.UseNpgsql(asOwner), "admin-kit", "migrate")).ExitCode);
-        Assert.Equal(0, (await AdminKitHosts.RunAsync(o => o.UseNpgsql(asOwner), "admin-kit", "migrate")).ExitCode);
+        Assert.Equal(0, (await AdminKitHosts.RunAsync(o => o.UsePostgreSql(asOwner), "admin-kit", "migrate")).ExitCode);
+        Assert.Equal(0, (await AdminKitHosts.RunAsync(o => o.UsePostgreSql(asOwner), "admin-kit", "migrate")).ExitCode);
         Assert.Equal("t,t,t,t", await Sql.TablePrivilegesAsync(db, owner, "admin.__migrations_history"));
     }
 
@@ -115,10 +115,10 @@ public sealed class CliTests(PostgresFixture postgres) : IClassFixture<PostgresF
     {
         var owner = await postgres.CreateRoleAsync("owner");
         var db = await postgres.CreateDatabaseAsync(owner);
-        await AdminKitHosts.RunAsync(o => o.UseNpgsql(postgres.As(db, owner)), "admin-kit", "migrate");
+        await AdminKitHosts.RunAsync(o => o.UsePostgreSql(postgres.As(db, owner)), "admin-kit", "migrate");
 
         // The superuser connection runs this one, so only the ownership check can catch it.
-        var result = await AdminKitHosts.RunAsync(o => o.UseNpgsql(db), "admin-kit", "migrate", "--grant-to", owner);
+        var result = await AdminKitHosts.RunAsync(o => o.UsePostgreSql(db), "admin-kit", "migrate", "--grant-to", owner);
 
         Assert.Equal(2, result.ExitCode);
         Assert.Equal("t,t,t,t", await Sql.TablePrivilegesAsync(db, owner, "admin.__migrations_history"));
@@ -129,7 +129,7 @@ public sealed class CliTests(PostgresFixture postgres) : IClassFixture<PostgresF
     {
         var db = await postgres.CreateDatabaseAsync();
 
-        var result = await AdminKitHosts.RunAsync(o => o.UseNpgsql(db), "admin-kit", "migrate", "--grant-to", "no_such_role");
+        var result = await AdminKitHosts.RunAsync(o => o.UsePostgreSql(db), "admin-kit", "migrate", "--grant-to", "no_such_role");
 
         Assert.Equal(1, result.ExitCode);
         Assert.Contains("does not exist", result.Error, StringComparison.Ordinal);
@@ -142,9 +142,9 @@ public sealed class CliTests(PostgresFixture postgres) : IClassFixture<PostgresF
     public async Task Public_and_system_roles_are_rejected_and_get_no_rights(string role)
     {
         var db = await postgres.CreateDatabaseAsync();
-        await AdminKitHosts.RunAsync(o => o.UseNpgsql(db), "admin-kit", "migrate");
+        await AdminKitHosts.RunAsync(o => o.UsePostgreSql(db), "admin-kit", "migrate");
 
-        var result = await AdminKitHosts.RunAsync(o => o.UseNpgsql(db), "admin-kit", "migrate", "--grant-to", role);
+        var result = await AdminKitHosts.RunAsync(o => o.UsePostgreSql(db), "admin-kit", "migrate", "--grant-to", role);
 
         Assert.Equal(2, result.ExitCode);
         Assert.Equal(false, await Sql.ScalarAsync(db, "SELECT has_table_privilege('public', 'admin.settings', 'SELECT') OR has_schema_privilege('public', 'admin', 'USAGE')"));
@@ -154,7 +154,7 @@ public sealed class CliTests(PostgresFixture postgres) : IClassFixture<PostgresF
     [Fact]
     public async Task Unknown_command_exits_with_2()
     {
-        var result = await AdminKitHosts.RunAsync(o => o.UseNpgsql("Host=localhost"), "admin-kit", "nope");
+        var result = await AdminKitHosts.RunAsync(o => o.UsePostgreSql("Host=localhost"), "admin-kit", "nope");
 
         Assert.Equal(2, result.ExitCode);
         Assert.Contains("Usage:", result.Error, StringComparison.Ordinal);
@@ -171,7 +171,7 @@ public sealed class CliTests(PostgresFixture postgres) : IClassFixture<PostgresF
         var result = await AdminKitHosts.RunAsync(
             o =>
             {
-                o.UseNpgsql(postgres.As(db, runtime));
+                o.UsePostgreSql(postgres.As(db, runtime));
                 o.MigrationsConnectionString = postgres.As(db, owner);
             },
             "admin-kit", "migrate", "--grant-to", runtime);
@@ -188,7 +188,7 @@ public sealed class CliTests(PostgresFixture postgres) : IClassFixture<PostgresF
         var runtime = await postgres.CreateRoleAsync("runtime");
 
         // A role without CREATE on the database cannot create schema admin.
-        var result = await AdminKitHosts.RunAsync(o => o.UseNpgsql(postgres.As(db, runtime)), "admin-kit", "migrate");
+        var result = await AdminKitHosts.RunAsync(o => o.UsePostgreSql(postgres.As(db, runtime)), "admin-kit", "migrate");
 
         Assert.Equal(1, result.ExitCode);
         Assert.Contains("failed", result.Error, StringComparison.Ordinal);

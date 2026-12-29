@@ -56,14 +56,14 @@ public sealed class AdminKitCommandRunnerTests : IDisposable
         var code = await RunAsync(new ServiceCollection().AddAdminKit(_ => { }).Services.BuildServiceProvider(), "admin-kit", "migrate");
 
         Assert.Equal(1, code);
-        Assert.Contains("UseNpgsql", _error.ToString(), StringComparison.Ordinal);
+        Assert.Contains("UsePostgreSql", _error.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]
     public async Task Public_method_returns_false_for_other_args()
     {
         var builder = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings());
-        builder.Services.AddAdminKit(o => o.UseNpgsql("Host=localhost"));
+        builder.Services.AddAdminKit(o => o.UsePostgreSql("Host=localhost"));
         using var host = builder.Build();
 
         Assert.False(await host.RunAdminKitCommandsAsync(["--urls", "http://localhost:5000"]));
@@ -71,7 +71,7 @@ public sealed class AdminKitCommandRunnerTests : IDisposable
     }
 
     private static ServiceProvider Services() =>
-        new ServiceCollection().AddAdminKit(o => o.UseNpgsql("Host=localhost")).Services.BuildServiceProvider();
+        new ServiceCollection().AddAdminKit(o => o.UsePostgreSql("Host=localhost")).Services.BuildServiceProvider();
 
     private Task<int?> RunAsync(IServiceProvider services, params string[] args) =>
         AdminKitCommandRunner.RunAsync(services, args, _output, _error, CancellationToken.None);

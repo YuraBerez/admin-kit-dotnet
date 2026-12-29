@@ -89,7 +89,7 @@ public sealed class AdminEntityRegistrationTests
     public void A_configure_exception_is_wrapped_and_a_call_after_the_build_throws()
     {
         var services = new ServiceCollection();
-        var builder = services.AddAdminKit(o => o.UseNpgsql("Host=localhost"));
+        var builder = services.AddAdminKit(o => o.UsePostgreSql("Host=localhost"));
 
         var thrown = Assert.Throws<InvalidOperationException>(() => builder.AddEntity<ShopDbContext, ShopItem>("item", _ => throw new FormatException("x")));
         Assert.IsType<FormatException>(thrown.InnerException);

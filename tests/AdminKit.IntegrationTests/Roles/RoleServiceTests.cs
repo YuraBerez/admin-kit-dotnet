@@ -230,7 +230,7 @@ public sealed class RoleServiceTests(PostgresFixture postgres) : IClassFixture<P
     public async Task E11_a_declared_code_role_name_is_reserved_before_its_first_sync()
     {
         var db = await postgres.CreateDatabaseAsync();
-        Assert.Equal(0, (await AdminKitHosts.RunAsync(o => o.UseNpgsql(db), "admin-kit", "migrate")).ExitCode);
+        Assert.Equal(0, (await AdminKitHosts.RunAsync(o => o.UsePostgreSql(db), "admin-kit", "migrate")).ExitCode);
 
         // The role is declared in this process only; the migrate above did not know it.
         using var host = RoleHost.On(db, configure: o => o.AddRole("Support", Read));

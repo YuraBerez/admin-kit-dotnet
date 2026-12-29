@@ -48,7 +48,7 @@ public sealed class SupportModule : IAdminModule
 }
 
 // Program.cs
-builder.Services.AddAdminKit(o => o.UseNpgsql(connectionString)) // or UseSqlServer, UseSqlite
+builder.Services.AddAdminKit(o => o.UsePostgreSql(connectionString)) // or UseSqlServer, UseSqlite
     .AddModule<SupportModule>();
 ```
 
@@ -200,7 +200,7 @@ The host adds its app user types with `AddUserStore` (architecture:
 [App users](architecture.md#app-users), decision: [ADR-0007](adr/0007-user-stores-per-type.md)).
 
 ```csharp
-builder.Services.AddAdminKit(o => o.UseNpgsql(connectionString))
+builder.Services.AddAdminKit(o => o.UsePostgreSql(connectionString))
     .AddUserStore<CustomerStore>("customer", t => t.DisplayName = "Customers");
 
 public sealed class CustomerStore(ShopDbContext db) : IAdminUserStore, IAdminUserBlockStore

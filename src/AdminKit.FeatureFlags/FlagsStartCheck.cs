@@ -18,7 +18,7 @@ internal sealed partial class FlagsStartCheck(
         var problems = new List<string>(settings.Problems);
         if (settings.ReaderMode && adminKit.Value.Dialect is null)
         {
-            problems.Add("AddAdminKitFeatureFlagReader: no database is set. Call o.UseNpgsql, o.UseSqlServer or o.UseSqlite in the database argument.");
+            problems.Add("AddAdminKitFeatureFlagReader: no database is set. Call o.UsePostgreSql, o.UseSqlServer or o.UseSqlite in the database argument.");
         }
 
         if (!configuration.HasSource)
