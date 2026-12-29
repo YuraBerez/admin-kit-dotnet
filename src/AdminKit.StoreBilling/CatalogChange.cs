@@ -41,6 +41,12 @@ internal enum CatalogInputError
     /// <summary>A Stripe add has an offer ID; Stripe has no offers, so the row would never match.</summary>
     StripeOffer,
 
+    /// <summary>A Paddle add has a product ID that is not a price ID (<c>pri_...</c>).</summary>
+    PaddleNotPriceId,
+
+    /// <summary>A Paddle add has an offer ID; Paddle has no offers, so the row would never match.</summary>
+    PaddleOffer,
+
     /// <summary>The plan ID is longer than 200 characters.</summary>
     PlanId,
 
@@ -175,6 +181,20 @@ internal static class CatalogChanges
                 if (Trim(change.OfferId) is not null)
                 {
                     return CatalogInputError.StripeOffer;
+                }
+            }
+
+            // Only an add, like Stripe: Paddle rows are keyed by the price ID (pri_...), and Paddle has no offers.
+            if (change.Store == Store.Paddle && change.Op == CatalogChangeOp.Add)
+            {
+                if (!Trim(change.ProductId)!.StartsWith("pri_", StringComparison.Ordinal))
+                {
+                    return CatalogInputError.PaddleNotPriceId;
+                }
+
+                if (Trim(change.OfferId) is not null)
+                {
+                    return CatalogInputError.PaddleOffer;
                 }
             }
         }
