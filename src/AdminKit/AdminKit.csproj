@@ -53,6 +53,7 @@
     <InternalsVisibleTo Include="AdminKit.Challenges.Tests" />
     <InternalsVisibleTo Include="AdminKit.SqlServer.IntegrationTests" />
     <InternalsVisibleTo Include="AdminKit.Sqlite.IntegrationTests" />
+    <InternalsVisibleTo Include="AdminKit.PerformanceTests" />
   </ItemGroup>
 
 </Project>

@@ -8,6 +8,12 @@ All notable changes are listed here. The format follows
 
 ### Added
 
+- `IAdminUserStatsStore.CountCreatedRangesAsync` and `CountActiveRangesAsync` (default interface
+  members, so an existing store keeps working) with the new `AdminTimeRange` type. The Identity
+  store counts all ranges in one conditional aggregate query.
+- `docs/performance-1x.md`: measured numbers on 100 000 and 1 000 000 users, the recommended host
+  indexes and the settings for large data. The opt-in harness is `tests/AdminKit.PerformanceTests`
+  (not run by `scripts/check.sh` or CI).
 - Kit form wrappers `AdminTextField`, `AdminSelect<T>` (choices as `AdminSelectOption<T>` data) and
   `AdminAlert` (four tones, optional close button), so a module needs no raw `MudTextField`,
   `MudSelect` or `MudAlert`. They are outlined and dense, take `@bind-Value` and the validation of an
@@ -33,6 +39,8 @@ All notable changes are listed here. The format follows
 
 ### Changed
 
+- The dashboard widgets "new users" and "recently active" read the user table once instead of
+  nine and three times (3.6 and 2.2 times faster at one million users).
 - The Roles, Admins, Entities, Profile, MFA enrollment and sign-in pages use the UI kit instead of
   their own markup. The roles list and the admins and invitations lists are `AdminDataTable`s (a
   pager and an empty text). The delete of a role, the revoke of an invitation and the actions of an

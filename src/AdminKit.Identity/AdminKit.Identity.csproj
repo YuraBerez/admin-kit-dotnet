@@ -16,6 +16,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="AdminKit.Identity.Tests" />
+    <InternalsVisibleTo Include="AdminKit.PerformanceTests" />
   </ItemGroup>
 
 </Project>
