@@ -9,7 +9,7 @@ namespace AdminKit.IntegrationTests.SignIn;
 
 /// <summary>
 /// An axe accessibility scan of every admin page that the test host serves, in light and dark (the theme
-/// switch sets <c>data-theme</c>) at 1280 pixels: the sign-in pages, the shell, the identity pages, the user
+/// switch sets <c>data-theme</c>) at 1280 and 360 pixels: the sign-in pages, the shell, the identity pages, the user
 /// and entity pages, the profile pages and the pages of the Files, FeatureFlags, StoreBilling, Quiz and
 /// Challenges modules. One host and one browser serve all pages. The violations that remain are recorded in
 /// <c>Baselines/axe-pages.txt</c>, one line for each page, rule and target: a new violation fails the test,
@@ -90,35 +90,37 @@ public sealed partial class AxeEveryPageTests(PostgresFixture postgres) : IClass
         var adminNumber = 0;
         string NextEmail() => string.Create(CultureInfo.InvariantCulture, $"axe{++adminNumber}@example.com");
 
-        foreach (var theme in new[] { "light", "dark" })
+        var draftsCreated = false;
+        foreach (var (theme, width) in new[] { ("light", 1280), ("dark", 1280), ("light", 360), ("dark", 360) })
         {
+            var label = $"{theme}@{width}";
             // Signed out: the sign-in pages.
-            var context = await NewContextAsync(browser, theme);
+            var context = await NewContextAsync(browser, theme, width);
             var page = await context.NewPageAsync();
             foreach (var path in SignInPages)
             {
-                await ScanAsync(page, origin, path, theme, found, report, visited);
+                await ScanAsync(page, origin, path, label, found, report, visited);
             }
 
             // A half-finished sign-in: the second step (code), the recovery page, and the enrolment of an admin without MFA.
             var email = NextEmail();
             var secret = await host.EnableTotpAsync(await host.CreateAdminAsync(email));
             await SubmitPasswordAsync(page, origin, email);
-            await ScanAsync(page, origin, null, theme, found, report, visited);
-            await ScanAsync(page, origin, "/admin/login/recovery", theme, found, report, visited);
+            await ScanAsync(page, origin, null, label, found, report, visited);
+            await ScanAsync(page, origin, "/admin/login/recovery", label, found, report, visited);
             await context.CloseAsync();
 
-            context = await NewContextAsync(browser, theme);
+            context = await NewContextAsync(browser, theme, width);
             page = await context.NewPageAsync();
             email = NextEmail();
             await host.CreateAdminAsync(email);
             await SubmitPasswordAsync(page, origin, email);
-            await ScanAsync(page, origin, null, theme, found, report, visited);
-            await ScanAsync(page, origin, "/admin/login/enroll", theme, found, report, visited);
+            await ScanAsync(page, origin, null, label, found, report, visited);
+            await ScanAsync(page, origin, "/admin/login/enroll", label, found, report, visited);
             await context.CloseAsync();
 
             // Signed in as a super admin: the shell and the module pages.
-            context = await NewContextAsync(browser, theme);
+            context = await NewContextAsync(browser, theme, width);
             page = await context.NewPageAsync();
             email = NextEmail();
             secret = await host.EnableTotpAsync(await host.CreateAdminAsync(email));
@@ -127,9 +129,10 @@ public sealed partial class AxeEveryPageTests(PostgresFixture postgres) : IClass
             await page.ClickAsync("button[type=submit]");
             await page.WaitForURLAsync(url => new Uri(url).AbsolutePath == "/admin/");
 
-            if (theme == "light")
+            if (!draftsCreated)
             {
                 await CreateFirstDraftsAsync(page, origin);
+                draftsCreated = true;
             }
 
             var queue = new Queue<(string Path, string[] Follow)>(Pages);
@@ -141,7 +144,7 @@ public sealed partial class AxeEveryPageTests(PostgresFixture postgres) : IClass
                     continue;
                 }
 
-                await ScanAsync(page, origin, item.Path, theme, found, report, visited);
+                await ScanAsync(page, origin, item.Path, label, found, report, visited);
                 foreach (var pattern in item.Follow)
                 {
                     var hrefs = await page.EvaluateAsync<string[]>("() => [...document.querySelectorAll('a[href]')].map(a => a.href)");
@@ -185,12 +188,12 @@ public sealed partial class AxeEveryPageTests(PostgresFixture postgres) : IClass
 
     public void Dispose() => Directory.Delete(_files, recursive: true);
 
-    private static async Task<IBrowserContext> NewContextAsync(IBrowser browser, string theme)
+    private static async Task<IBrowserContext> NewContextAsync(IBrowser browser, string theme, int width)
     {
         // The viewport and the stored choice of the theme switch: the init script runs before the page paints.
         var context = await browser.NewContextAsync(new BrowserNewContextOptions
         {
-            ViewportSize = new ViewportSize { Width = 1280, Height = 900 },
+            ViewportSize = new ViewportSize { Width = width, Height = 900 },
             ColorScheme = ColorScheme.Light,
             ReducedMotion = ReducedMotion.Reduce,
         });
