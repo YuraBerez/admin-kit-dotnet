@@ -88,7 +88,7 @@ public sealed class FilesHostTests(PostgresFixture postgres) : IClassFixture<Pos
         await SignInAsync(page, origin, host, secret);
 
         var response = await page.GotoAsync(origin + "/admin/files");
-        await page.Locator(".adminkit-files-empty").WaitForAsync();
+        await page.Locator(".adminkit-empty").WaitForAsync();
         await page.WaitForLoadStateAsync(LoadState.NetworkIdle);
         var csp = (await response!.AllHeadersAsync())["content-security-policy"];
         Assert.Contains($"img-src 'self' data: {origin};", csp, StringComparison.Ordinal);
@@ -130,11 +130,11 @@ public sealed class FilesHostTests(PostgresFixture postgres) : IClassFixture<Pos
         Assert.False(File.Exists(Path.Combine(_root, "evil.png")));
 
         // Delete with a confirmation.
-        await page.Locator(".adminkit-files-row:has-text('my-logo-2.png') .adminkit-files-delete-button").ClickAsync();
-        await page.Locator(".adminkit-files-delete").WaitForAsync();
+        await page.Locator("tbody tr:has-text('my-logo-2.png') .adminkit-files-delete-button").ClickAsync();
+        await page.Locator(".adminkit-confirm-message").WaitForAsync();
         await AssertStyledAsync(page, "delete");
-        await page.ClickAsync(".adminkit-files-delete-confirm");
-        await page.Locator(".adminkit-files-row:has-text('my-logo-2.png')").WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Detached });
+        await page.ClickAsync(".mud-dialog .adminkit-button-danger");
+        await page.Locator("tbody tr:has-text('my-logo-2.png')").WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Detached });
         Assert.False(File.Exists(Path.Combine(_root, "my-logo-2.png")));
 
         // A folder, then a file in it.
@@ -174,7 +174,7 @@ public sealed class FilesHostTests(PostgresFixture postgres) : IClassFixture<Pos
         var page = await browser.NewPageAsync();
         await SignInAsync(page, origin, host, secret);
         await page.GotoAsync(origin + "/admin/files");
-        await page.Locator(".adminkit-files-empty").WaitForAsync();
+        await page.Locator(".adminkit-empty").WaitForAsync();
         await page.WaitForLoadStateAsync(LoadState.NetworkIdle);
         var source = Path.Combine(Path.GetTempPath(), "adminkit-files-big-" + Guid.NewGuid().ToString("N"), "big.txt");
         Directory.CreateDirectory(Path.GetDirectoryName(source)!);

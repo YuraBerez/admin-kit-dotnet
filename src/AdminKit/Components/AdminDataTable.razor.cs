@@ -101,6 +101,21 @@ public sealed partial class AdminDataTable<TItem> : ComponentBase, IDisposable
     [Parameter]
     public string? EmptyText { get; set; }
 
+    /// <summary>
+    /// The row density. <see cref="AdminDataTableDensity.Compact"/> gives denser rows for a long list. The default is
+    /// <see cref="AdminDataTableDensity.Comfortable"/>. The card layout of a narrow box does not change.
+    /// </summary>
+    [Parameter]
+    public AdminDataTableDensity Density { get; set; } = AdminDataTableDensity.Comfortable;
+
+    /// <summary>
+    /// True to keep the header row at the top while the rows scroll in a box of limited height. The default is false.
+    /// In card mode (a box narrower than 480 px) the box has no height limit and the header does not stick: the cards
+    /// are one list, and the header is hidden there anyway.
+    /// </summary>
+    [Parameter]
+    public bool StickyHeader { get; set; }
+
     /// <summary>Extra HTML attributes for the table box. Only <c>aria-*</c> and <c>data-*</c> keys are used.</summary>
     [Parameter(CaptureUnmatchedValues = true)]
     public IReadOnlyDictionary<string, object>? AdditionalAttributes { get; set; }
@@ -109,6 +124,10 @@ public sealed partial class AdminDataTable<TItem> : ComponentBase, IDisposable
     private IServiceProvider Services { get; set; } = default!;
 
     private AdminPagerMode Mode => _data is { TotalCount: null } ? AdminPagerMode.Cursor : AdminPagerMode.Offset;
+
+    private string BoxClass => StickyHeader ? "adminkit-datatable-box adminkit-datatable-sticky" : "adminkit-datatable-box";
+
+    private string TableClass => Density == AdminDataTableDensity.Compact ? "adminkit-table adminkit-table-compact" : "adminkit-table";
 
     private bool HasSearch => !string.IsNullOrWhiteSpace(_search);
 

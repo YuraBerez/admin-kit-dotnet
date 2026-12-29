@@ -39,21 +39,21 @@ public sealed class PackagedFlagsTests(PackagedHost packages) : IClassFixture<Pa
             await PackagedBrowser.SignInAsync(page, origin);
 
             await page.GotoAsync(origin + "/admin/flags");
-            await page.Locator(".adminkit-flags-row").First.WaitForAsync();
+            await page.Locator("tbody tr").First.WaitForAsync();
             await page.WaitForLoadStateAsync(LoadState.NetworkIdle);
             var found = await PackagedBrowser.StyleProblemsAsync(page, "list", InputProblems);
 
-            await page.Locator("[data-flag-key='Banner:Text'] .adminkit-flags-edit").ClickAsync();
+            await page.Locator("[data-flag-key='Banner:Text'] [data-action='flags-edit']").ClickAsync();
             await page.Locator(".adminkit-flags-panel").WaitForAsync();
             found.AddRange(await PackagedBrowser.StyleProblemsAsync(page, "change panel", InputProblems));
             await page.FillAsync(".adminkit-flags-text textarea", "Hello");
             await page.FillAsync(".adminkit-flags-reason textarea", "Change the banner");
-            await page.ClickAsync(".adminkit-flags-save");
+            await page.ClickAsync(".adminkit-flags-panel .adminkit-form-actions .adminkit-button:not(.adminkit-button-quiet)");
             await page.Locator(".adminkit-flags-message").WaitForAsync(new LocatorWaitForOptions { Timeout = 15000 });
             Assert.Equal("Override", await page.Locator("[data-flag-key='Banner:Text'] .adminkit-flags-source").InnerTextAsync());
             Assert.Contains("\"Banner:Text\":\"Hello\"", await http.GetStringAsync(new Uri(origin + "/remote-config")), StringComparison.Ordinal);
 
-            await page.ClickAsync(".adminkit-flags-new-key");
+            await page.ClickAsync("[data-action='flags-new-key']");
             await page.Locator(".adminkit-flags-panel").WaitForAsync();
             await page.FillAsync(".adminkit-flags-name input", "Promo:Text");
             await page.FillAsync(".adminkit-flags-max-length input", "100");
@@ -61,7 +61,7 @@ public sealed class PackagedFlagsTests(PackagedHost packages) : IClassFixture<Pa
             await page.Locator(".adminkit-flags-public-switch").ClickAsync();
             await page.FillAsync(".adminkit-flags-reason textarea", "Spring campaign");
             found.AddRange(await PackagedBrowser.StyleProblemsAsync(page, "new key panel", InputProblems));
-            await page.ClickAsync(".adminkit-flags-save");
+            await page.ClickAsync(".adminkit-flags-panel .adminkit-form-actions .adminkit-button:not(.adminkit-button-quiet)");
             await page.Locator(".adminkit-flags-message").WaitForAsync(new LocatorWaitForOptions { Timeout = 15000 });
             Assert.Contains("\"RemoteConfig:Promo:Text\":\"Spring sale\"", await http.GetStringAsync(new Uri(origin + "/remote-config")), StringComparison.Ordinal);
             found.AddRange(await PackagedBrowser.StyleProblemsAsync(page, "saved", InputProblems));

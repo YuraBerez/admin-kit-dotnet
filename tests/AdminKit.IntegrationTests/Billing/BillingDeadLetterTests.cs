@@ -25,10 +25,10 @@ public sealed class BillingDeadLetterTests(PostgresFixture postgres) : IClassFix
 
         Assert.Contains("billing/dead-letters", dashboard, StringComparison.Ordinal);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Contains("data-id=\"dl-apple\"", page, StringComparison.Ordinal);
-        Assert.Contains("data-id=\"dl-google\"", page, StringComparison.Ordinal);
-        Assert.Contains("No grant for the original transaction.", page, StringComparison.Ordinal);
-        Assert.Contains("2026-12-01 08:00 UTC", page, StringComparison.Ordinal);
+        // AdminDataTable starts its load after the first render, so the prerender holds the page and the table box,
+        // not the rows; the page unit tests check the rows.
+        Assert.Contains("adminkit-billing-dead-letters-hint", page, StringComparison.Ordinal);
+        Assert.Contains("adminkit-billing-dead-letters", page, StringComparison.Ordinal);
         Assert.DoesNotContain("adminkit-billing-error", page, StringComparison.Ordinal);
     }
 

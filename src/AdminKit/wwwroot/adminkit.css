@@ -198,26 +198,43 @@
   line-height: 1.5rem;
 }
 
+/* One table look (ADR-0018): the data table and the simple tables of the pages share these tokens and rules.
+   The row padding is the density: the compact class on a data table lowers it. */
+:root {
+  --adminkit-table-pad-block: var(--adminkit-space-2);
+  --adminkit-table-pad-inline: var(--adminkit-space-3);
+  --adminkit-table-radius: var(--adminkit-radius-md);
+  --adminkit-table-sticky-height: 70vh;
+}
+
 .adminkit-page .mud-table {
   overflow: hidden;
+  border-radius: var(--adminkit-table-radius);
+}
+
+.adminkit-page .mud-simple-table table {
+  font-size: var(--adminkit-font-md);
 }
 
 .adminkit-page .mud-simple-table table thead th {
-  background: var(--adminkit-background);
-  color: var(--adminkit-text-secondary);
-  font-size: var(--adminkit-font-xs);
+  background: var(--adminkit-surface);
+  color: var(--adminkit-text);
   font-weight: 600;
-  letter-spacing: 0.02em;
   white-space: nowrap;
 }
 
 .adminkit-page .mud-simple-table table th,
 .adminkit-page .mud-simple-table table td {
-  padding: 0.625rem 1rem;
+  padding: var(--adminkit-table-pad-block) var(--adminkit-table-pad-inline);
+  overflow-wrap: anywhere;
 }
 
 .adminkit-page .mud-simple-table table tbody tr:last-child td {
   border-bottom: none;
+}
+
+.adminkit-page .mud-simple-table.mud-table-hover table tbody tr:hover > * {
+  background: var(--adminkit-hover);
 }
 
 .adminkit-page .mud-table + .mud-table,
@@ -1245,6 +1262,10 @@
   font-size: var(--adminkit-font-md);
 }
 
+.adminkit-billing-trend {
+  margin-block-start: var(--adminkit-space-4);
+}
+
 .adminkit-billing-note {
   margin: 0.5rem 0 0;
   color: var(--adminkit-text-secondary);
@@ -1270,6 +1291,12 @@
   display: flex;
   flex-direction: column;
   gap: var(--adminkit-space-4);
+}
+
+.adminkit-stack-tight {
+  display: flex;
+  flex-direction: column;
+  gap: var(--adminkit-space-1);
 }
 
 .adminkit-row {
@@ -1335,6 +1362,7 @@
 }
 
 .adminkit-form-section-title {
+  overflow-wrap: anywhere;
   margin: 0 0 var(--adminkit-space-1);
   font-size: var(--adminkit-font-lg);
   font-weight: 600;
@@ -1612,10 +1640,13 @@
 }
 
 /* Data kit: data table, pager, status chip, id, actor name (ADR-0018). Logical properties only. */
+/* The container is the wrapper, not the box: the card rules below also switch off the box's sticky scroll, and a
+   container query cannot style its own container. */
 .adminkit-datatable {
   display: flex;
   flex-direction: column;
   gap: var(--adminkit-space-3);
+  container: adminkit-table / inline-size;
 }
 
 .adminkit-datatable-search {
@@ -1623,10 +1654,9 @@
 }
 
 .adminkit-datatable-box {
-  container: adminkit-table / inline-size;
   position: relative;
   border: 1px solid var(--adminkit-line);
-  border-radius: var(--adminkit-radius-md);
+  border-radius: var(--adminkit-table-radius);
   background: var(--adminkit-surface);
 }
 
@@ -1645,10 +1675,30 @@
 
 .adminkit-table th,
 .adminkit-table td {
-  padding: var(--adminkit-space-2) var(--adminkit-space-3);
+  padding: var(--adminkit-table-pad-block) var(--adminkit-table-pad-inline);
   text-align: start;
   vertical-align: middle;
   border-block-end: 1px solid var(--adminkit-line);
+  overflow-wrap: anywhere;
+}
+
+.adminkit-table tbody tr:hover > * {
+  background: var(--adminkit-hover);
+}
+
+/* Density: compact rows (AdminDataTable.Density). */
+.adminkit-table-compact {
+  --adminkit-table-pad-block: var(--adminkit-space-1);
+}
+
+.adminkit-table-compact .adminkit-sort {
+  min-block-size: 1.5rem;
+}
+
+/* Sticky header (AdminDataTable.StickyHeader): the box scrolls and the header row stays at its top. */
+.adminkit-datatable-sticky {
+  max-block-size: var(--adminkit-table-sticky-height);
+  overflow-y: auto;
 }
 
 .adminkit-table tbody tr:last-child > * {
@@ -1656,12 +1706,18 @@
 }
 
 .adminkit-table thead th {
-  position: sticky;
-  inset-block-start: 0;
   background: var(--adminkit-surface);
   color: var(--adminkit-text);
   font-weight: 600;
   white-space: nowrap;
+}
+
+/* With border-collapse the bottom border of a stuck cell does not move with it, so the divider is a shadow. */
+.adminkit-datatable-sticky .adminkit-table thead th {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+  box-shadow: 0 1px 0 var(--adminkit-line);
 }
 
 .adminkit-table tbody th {
@@ -1745,6 +1801,15 @@
 
   .adminkit-table tbody tr:last-child {
     border-block-end: 0;
+  }
+
+  /* Card mode has no header to keep: the list is not a scroll box and the header does not stick. */
+  .adminkit-datatable-sticky {
+    max-block-size: none;
+  }
+
+  .adminkit-datatable-sticky .adminkit-table thead th {
+    position: static;
   }
 
   .adminkit-table td,

@@ -1,4 +1,5 @@
 @using System.ComponentModel
+@using AdminKit.Components
 @using AdminKit.StoreBilling
 @using Microsoft.AspNetCore.Components
 @using Microsoft.AspNetCore.Components.Web
@@ -19,13 +20,13 @@
    required reason. A Google Play store key shows only its last characters, and no account token
    reaches this component. Every value is text with Razor encoding. The type is public only
    because Razor makes it public; it is not a contract. *@
-<div class="adminkit-billing-tab">
+<div class="adminkit-billing-tab adminkit-stack">
   @if (_notice is not null)
   {
-    <MudAlert Severity="_noticeSeverity" Class="adminkit-billing-notice mb-4">@_notice</MudAlert>
+    <MudAlert Severity="_noticeSeverity" Class="adminkit-billing-notice">@_notice</MudAlert>
   }
 
-  <MudPaper Outlined="true" Class="adminkit-billing-access pa-4 mb-4">
+  <section class="adminkit-card adminkit-stack-tight adminkit-billing-access">
     <MudText Typo="Typo.h6" HtmlTag="h3">@L["BillingAccessNow"]</MudText>
     @if (State(_access, _accessError) is { } accessState)
     {
@@ -37,30 +38,26 @@
     }
     else
     {
-      <MudSimpleTable Dense="true" Class="adminkit-billing-access-table">
-        <thead>
-          <tr><th>@L["BillingEntitlement"]</th><th>@L["BillingEndsAt"]</th><th>@L["BillingSource"]</th></tr>
-        </thead>
-        <tbody>
-          @foreach (var row in _access.Entitlements)
-          {
-            <tr class="adminkit-billing-access-row" data-key="@row.Key">
-              <td>@row.Key</td>
-              <td>@End(row.EndsAt)</td>
-              <td>@Sources(row)</td>
-            </tr>
-          }
-        </tbody>
-      </MudSimpleTable>
-      <MudText Typo="Typo.body2" Class="adminkit-billing-features mt-2">@L["BillingFeatures"]: @string.Join(", ", _access.Features)</MudText>
+      <div class="adminkit-billing-access-table">
+        <AdminDataTable @key="_access" TItem="AccessRow" Caption="@L["BillingAccessNow"]" Paged="false" Load="(r, ct) => Rows(_access.Entitlements)" RowKey="r => r.Key">
+          <Columns>
+            <AdminColumn TItem="AccessRow" Title="@L["BillingEntitlement"]" RowHeader="true">
+              <Cell><span class="adminkit-billing-access-row" data-key="@context.Key">@context.Key</span></Cell>
+            </AdminColumn>
+            <AdminColumn TItem="AccessRow" Title="@L["BillingEndsAt"]" Value="r => End(r.EndsAt)" />
+            <AdminColumn TItem="AccessRow" Title="@L["BillingSource"]" Value="Sources" />
+          </Columns>
+        </AdminDataTable>
+      </div>
+      <MudText Typo="Typo.body2" Class="adminkit-billing-features">@L["BillingFeatures"]: @string.Join(", ", _access.Features)</MudText>
     }
     @if (_access is { UnknownEntitlementKeys.Count: > 0 })
     {
-      <MudAlert Severity="Severity.Warning" Class="adminkit-billing-unknown mt-2">@L["BillingUnknownKeys", string.Join(", ", _access.UnknownEntitlementKeys)]</MudAlert>
+      <MudAlert Severity="Severity.Warning" Class="adminkit-billing-unknown">@L["BillingUnknownKeys", string.Join(", ", _access.UnknownEntitlementKeys)]</MudAlert>
     }
-  </MudPaper>
+  </section>
 
-  <MudPaper Outlined="true" Class="adminkit-billing-purchases pa-4 mb-4">
+  <section class="adminkit-card adminkit-stack-tight adminkit-billing-purchases">
     <MudText Typo="Typo.h6" HtmlTag="h3">@L["BillingStorePurchases"]</MudText>
     @if (State(_store, _storeError) is { } storeState)
     {
@@ -72,61 +69,54 @@
     }
     else
     {
-      <MudSimpleTable Dense="true" Class="adminkit-billing-purchases-table">
-        <thead>
-          <tr>
-            <th>@L["BillingStore"]</th>
-            <th>@L["BillingEnvironment"]</th>
-            <th>@L["BillingKind"]</th>
-            <th>@L["BillingProducts"]</th>
-            <th>@L["BillingState"]</th>
-            <th>@L["BillingExpires"]</th>
-            <th>@L["BillingGraceEnds"]</th>
-            <th>@L["BillingGivesAccess"]</th>
-            <th>@L["BillingReplaced"]</th>
-            <th>@L["BillingObserved"]</th>
-            <th>@L["BillingUpdated"]</th>
-            <th>@L["BillingStoreKey"]</th>
-          </tr>
-        </thead>
-        <tbody>
-          @foreach (var row in _store.Items)
-          {
-            <tr class="adminkit-billing-purchase">
-              <td>@row.Store</td>
-              <td>
-                @if (row.Environment == StoreEnvironment.Sandbox)
+      <div class="adminkit-billing-purchases-table">
+        <AdminDataTable @key="_store" TItem="StoreGrantRow" Caption="@L["BillingStorePurchases"]" Paged="false" Load="(r, ct) => Rows(_store.Items)" RowKey="r => r.Store + r.StoreKey + r.ObservedAt.UtcTicks">
+          <Columns>
+            <AdminColumn TItem="StoreGrantRow" Title="@L["BillingStore"]" RowHeader="true">
+              <Cell><span class="adminkit-billing-purchase">@context.Store</span></Cell>
+            </AdminColumn>
+            <AdminColumn TItem="StoreGrantRow" Title="@L["BillingEnvironment"]" Priority="AdminColumnPriority.Low">
+              <Cell>
+                @if (context.Environment == StoreEnvironment.Sandbox)
                 {
-                  <MudChip T="string" Size="Size.Small" Class="adminkit-billing-sandbox">@L["BillingSandbox"]</MudChip>
+                  <span class="adminkit-billing-purchase-sandbox"><AdminStatusChip Text="@L["BillingSandbox"]" Tone="AdminStatusTone.Warning" /></span>
                 }
                 else
                 {
-                  @row.Environment
+                  @context.Environment
                 }
-              </td>
-              <td>@row.Kind</td>
-              <td>@string.Join(", ", row.Items.Select(Product))</td>
-              <td>@(row.SubscriptionStatus?.ToString() ?? row.PurchaseState?.ToString())</td>
-              <td>@At(row.ExpiresAt)</td>
-              <td>@At(row.GracePeriodEndsAt)</td>
-              <td class="adminkit-billing-gives-access">@YesNo(row.GivesAccess)</td>
-              <td class="adminkit-billing-replaced">@YesNo(row.Replaced)</td>
-              <td>@GrantInput.Format(row.ObservedAt)</td>
-              <td>@GrantInput.Format(row.UpdatedAt)</td>
-              <td class="adminkit-billing-store-key">@StoreKey(row)</td>
-            </tr>
-          }
-        </tbody>
-      </MudSimpleTable>
+              </Cell>
+            </AdminColumn>
+            <AdminColumn TItem="StoreGrantRow" Title="@L["BillingKind"]" Value="r => r.Kind.ToString()" Priority="AdminColumnPriority.Low" />
+            <AdminColumn TItem="StoreGrantRow" Title="@L["BillingProducts"]" Value="ProductsText" />
+            <AdminColumn TItem="StoreGrantRow" Title="@L["BillingState"]" Value="r => r.SubscriptionStatus?.ToString() ?? r.PurchaseState?.ToString()" />
+            <AdminColumn TItem="StoreGrantRow" Title="@L["BillingExpires"]" Value="r => At(r.ExpiresAt)" />
+            <AdminColumn TItem="StoreGrantRow" Title="@L["BillingGraceEnds"]" Value="r => At(r.GracePeriodEndsAt)" Priority="AdminColumnPriority.Low" />
+            <AdminColumn TItem="StoreGrantRow" Title="@L["BillingGivesAccess"]">
+              <Cell><span class="adminkit-billing-gives-access">@YesNo(context.GivesAccess)</span></Cell>
+            </AdminColumn>
+            <AdminColumn TItem="StoreGrantRow" Title="@L["BillingReplaced"]" Priority="AdminColumnPriority.Low">
+              <Cell><span class="adminkit-billing-replaced">@YesNo(context.Replaced)</span></Cell>
+            </AdminColumn>
+            <AdminColumn TItem="StoreGrantRow" Title="@L["BillingObserved"]" Value="r => GrantInput.Format(r.ObservedAt)" Priority="AdminColumnPriority.Low" />
+            <AdminColumn TItem="StoreGrantRow" Title="@L["BillingUpdated"]" Value="r => GrantInput.Format(r.UpdatedAt)" Priority="AdminColumnPriority.Low" />
+            <AdminColumn TItem="StoreGrantRow" Title="@L["BillingStoreKey"]" Priority="AdminColumnPriority.Low">
+              <Cell><span class="adminkit-billing-store-key">@StoreKey(context)</span></Cell>
+            </AdminColumn>
+          </Columns>
+        </AdminDataTable>
+      </div>
       @Pager(_store.PageIndex, _store.HasMore, "adminkit-billing-purchases", LoadStoreAsync)
     }
-  </MudPaper>
+  </section>
 
-  <MudPaper Outlined="true" Class="adminkit-billing-grants pa-4 mb-4">
+  <section class="adminkit-card adminkit-stack-tight adminkit-billing-grants">
     <MudText Typo="Typo.h6" HtmlTag="h3">@L["BillingManualGrants"]</MudText>
     @if (_canGrant && _manual is not null)
     {
-      <MudButton Variant="Variant.Outlined" Size="Size.Small" Disabled="@(_busy || _grant is not null || _revoke is not null)" OnClick="OpenGrantAsync" Class="adminkit-billing-grant-open mb-2">@L["BillingGrantAccess"]</MudButton>
+      <div class="adminkit-row">
+        <AdminButton Kind="AdminButtonKind.Secondary" Disabled="@(_busy || _grant is not null || _revoke is not null)" OnClick="OpenGrantAsync" data-action="billing-grant-open">@L["BillingGrantAccess"]</AdminButton>
+      </div>
     }
     @if (_grant is not null)
     {
@@ -146,55 +136,32 @@
     }
     else
     {
-      <MudSimpleTable Dense="true" Class="adminkit-billing-grants-table">
-        <thead>
-          <tr>
-            <th>@L["BillingEntitlement"]</th>
-            <th>@L["BillingStartsAt"]</th>
-            <th>@L["BillingEndsAt"]</th>
-            <th>@L["BillingState"]</th>
-            <th>@L["BillingReason"]</th>
-            <th>@L["BillingGrantedBy"]</th>
-            <th>@L["BillingRevokedBy"]</th>
-            @if (_canGrant)
+      <div class="adminkit-billing-grants-table">
+        <AdminDataTable @key="_manual" TItem="ManualGrantRow" Caption="@L["BillingManualGrants"]" Paged="false" Load="(r, ct) => Rows(_manual.Items)" RowKey="r => r.Grant.Id.ToString()">
+          <Columns>
+            <AdminColumn TItem="ManualGrantRow" Title="@L["BillingEntitlement"]" RowHeader="true">
+              <Cell><span class="adminkit-billing-grant" data-grant="@context.Grant.Id" data-state="@context.State">@context.Grant.EntitlementKey</span></Cell>
+            </AdminColumn>
+            <AdminColumn TItem="ManualGrantRow" Title="@L["BillingStartsAt"]" Value="r => GrantInput.Format(r.Grant.StartsAt)" Priority="AdminColumnPriority.Low" />
+            <AdminColumn TItem="ManualGrantRow" Title="@L["BillingEndsAt"]" Value="r => End(r.Grant.EndsAt)" />
+            <AdminColumn TItem="ManualGrantRow" Title="@L["BillingState"]">
+              <Cell><span class="adminkit-billing-grant-state">@StateText(context.State)</span></Cell>
+            </AdminColumn>
+            <AdminColumn TItem="ManualGrantRow" Title="@L["BillingReason"]" Value="r => r.Grant.Reason" Priority="AdminColumnPriority.Low" />
+            <AdminColumn TItem="ManualGrantRow" Title="@L["BillingGrantedBy"]" Value="GrantedText" Priority="AdminColumnPriority.Low" />
+            <AdminColumn TItem="ManualGrantRow" Title="@L["BillingRevokedBy"]" Value="RevokedText" Priority="AdminColumnPriority.Low" />
+          </Columns>
+          <RowActions>
+            @if (_canGrant && context.CanRevoke)
             {
-              <th></th>
+              <AdminButton Kind="AdminButtonKind.Danger" Disabled="@(_busy || _grant is not null || _revoke is not null)" OnClick="@(() => OpenRevoke(context))" data-action="billing-revoke-open">@L["BillingRevoke"]</AdminButton>
             }
-          </tr>
-        </thead>
-        <tbody>
-          @foreach (var row in _manual.Items)
-          {
-            var grant = row.Grant;
-            <tr class="adminkit-billing-grant" data-grant="@grant.Id" data-state="@row.State">
-              <td>@grant.EntitlementKey</td>
-              <td>@GrantInput.Format(grant.StartsAt)</td>
-              <td>@End(grant.EndsAt)</td>
-              <td class="adminkit-billing-grant-state">@StateText(row.State)</td>
-              <td>@grant.Reason</td>
-              <td>@grant.GrantedBy, @GrantInput.Format(grant.GrantedAt)</td>
-              <td>
-                @if (grant.RevokedAt is { } revokedAt)
-                {
-                  @($"{grant.RevokedBy}, {GrantInput.Format(revokedAt)}") @(grant.RevokeReason is null ? null : $": {grant.RevokeReason}")
-                }
-              </td>
-              @if (_canGrant)
-              {
-                <td>
-                  @if (row.CanRevoke)
-                  {
-                    <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Error" Disabled="@(_busy || _grant is not null || _revoke is not null)" OnClick="@(() => OpenRevoke(row))" Class="adminkit-billing-revoke-open">@L["BillingRevoke"]</MudButton>
-                  }
-                </td>
-              }
-            </tr>
-          }
-        </tbody>
-      </MudSimpleTable>
+          </RowActions>
+        </AdminDataTable>
+      </div>
       @Pager(_manual.PageIndex, _manual.HasMore, "adminkit-billing-grants", LoadManualAsync)
     }
-  </MudPaper>
+  </section>
 </div>
 
 @code {
@@ -295,11 +262,11 @@
     {
         if (error is not null)
         {
-            return @<MudAlert Severity="Severity.Error" Class="adminkit-billing-error mt-2">
+            return @<MudAlert Severity="Severity.Error" Class="adminkit-billing-error">
               @error.Text
               @if (error.CanRetry)
               {
-                <MudButton Variant="Variant.Text" Size="Size.Small" OnClick="RetryAsync" Disabled="_busy" Class="adminkit-billing-retry">@L["BillingRetry"]</MudButton>
+                <AdminButton Kind="AdminButtonKind.Quiet" OnClick="RetryAsync" Disabled="_busy" data-action="billing-retry">@L["BillingRetry"]</AdminButton>
               }
             </MudAlert>;
         }
@@ -309,8 +276,17 @@
             return @<MudText Typo="Typo.body1" Class="adminkit-billing-not-mapped">@L["BillingNotMapped"]</MudText>;
         }
 
-        return data is null ? @<MudProgressLinear Indeterminate="true" Class="adminkit-billing-loading mt-2" /> : null;
+        return data is null ? @<AdminStateView State="AdminViewState.Loading" /> : null;
     }
+
+    private static Task<AdminDataPage<T>> Rows<T>(IReadOnlyList<T> rows) =>
+        Task.FromResult(new AdminDataPage<T> { Items = rows, TotalCount = rows.Count });
+
+    private string GrantedText(ManualGrantRow row) => $"{row.Grant.GrantedBy}, {GrantInput.Format(row.Grant.GrantedAt)}";
+
+    private string RevokedText(ManualGrantRow row) => row.Grant.RevokedAt is { } revokedAt
+        ? $"{row.Grant.RevokedBy}, {GrantInput.Format(revokedAt)}" + (row.Grant.RevokeReason is null ? null : $": {row.Grant.RevokeReason}")
+        : string.Empty;
 
     private async Task RetryAsync()
     {
@@ -320,20 +296,21 @@
 
     private RenderFragment Pager(int page, bool hasMore, string css, Func<int, Task> load) => page == 0 && !hasMore
         ? @<text></text>
-        : @<div class="@($"{css}-pager mt-2")">
-            <MudButton Variant="Variant.Text" Size="Size.Small" Disabled="@(_busy || page == 0)" OnClick="@(() => load(page - 1))" Class="adminkit-billing-previous">@L["BillingPrevious"]</MudButton>
-            <MudButton Variant="Variant.Text" Size="Size.Small" Disabled="@(_busy || !hasMore)" OnClick="@(() => load(page + 1))" Class="adminkit-billing-next">@L["BillingNext"]</MudButton>
+        : @<div class="@($"{css}-pager adminkit-row")">
+            <AdminButton Kind="AdminButtonKind.Quiet" Disabled="@(_busy || page == 0)" OnClick="@(() => load(page - 1))" data-action="billing-previous">@L["BillingPrevious"]</AdminButton>
+            <AdminButton Kind="AdminButtonKind.Quiet" Disabled="@(_busy || !hasMore)" OnClick="@(() => load(page + 1))" data-action="billing-next">@L["BillingNext"]</AdminButton>
           </div>;
 
     private RenderFragment GrantForm(GrantFormState form) =>
-        @<MudPaper Outlined="true" Class="adminkit-billing-grant-form pa-4 mb-4">
+        @<div class="adminkit-billing-grant-form adminkit-stack">
+        <AdminFormSection Title="@L["BillingGrantAccess"]">
           @if (form.CatalogError)
           {
             <MudAlert Severity="Severity.Error" Class="adminkit-billing-catalog-error">@L["BillingCatalogLoadFailed"]</MudAlert>
           }
           else if (form.Entitlements is null)
           {
-            <MudProgressLinear Indeterminate="true" Class="adminkit-billing-loading" />
+            <AdminStateView State="AdminViewState.Loading" />
           }
           else
           {
@@ -374,27 +351,25 @@
           }
           @if (form.Error is not null)
           {
-            <MudAlert Severity="Severity.Error" Class="adminkit-billing-form-error mt-2">@form.Error</MudAlert>
+            <MudAlert Severity="Severity.Error" Class="adminkit-billing-form-error">@form.Error</MudAlert>
           }
-          <div class="mt-4">
-            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="GrantAsync" Disabled="@(_busy || form.Entitlements is null)" Class="adminkit-billing-grant-run mr-2">@L["BillingGrantAccess"]</MudButton>
-            <MudButton Variant="Variant.Text" OnClick="Close" Disabled="_busy" Class="adminkit-billing-cancel">@L["BillingCancel"]</MudButton>
-          </div>
-        </MudPaper>;
+        </AdminFormSection>
+        <AdminFormActions PrimaryText="@L["BillingGrantAccess"]" OnPrimary="GrantAsync" Busy="_busy" CancelText="@L["BillingCancel"]" OnCancel="Close" CancelDisabled="_busy"
+                          DisabledReason="@(form.Entitlements is null ? L["BillingGrantNoCatalog"].Value : null)" />
+        </div>;
 
     private RenderFragment RevokeForm(RevokeFormState form) =>
-        @<MudPaper Outlined="true" Class="adminkit-billing-revoke-form pa-4 mb-4">
+        @<div class="adminkit-billing-revoke-form adminkit-stack">
+        <AdminFormSection Title="@L["BillingRevoke"]">
           <MudText Typo="Typo.body1">@L["BillingRevokeConfirm", form.Entitlement]</MudText>
           <MudTextField T="string" Value="form.Reason" ValueChanged="@(v => form.Reason = v)" Immediate="true" MaxLength="GrantInput.MaxReasonLength" Label="@L["BillingReasonRequired"]" Error="form.InvalidReason" ErrorText="@L["BillingInvalidGrantReason"]" Class="adminkit-billing-input-reason" />
           @if (form.Error is not null)
           {
-            <MudAlert Severity="Severity.Error" Class="adminkit-billing-form-error mt-2">@form.Error</MudAlert>
+            <MudAlert Severity="Severity.Error" Class="adminkit-billing-form-error">@form.Error</MudAlert>
           }
-          <div class="mt-4">
-            <MudButton Variant="Variant.Filled" Color="Color.Error" OnClick="RevokeAsync" Disabled="_busy" Class="adminkit-billing-revoke-run mr-2">@L["BillingRevoke"]</MudButton>
-            <MudButton Variant="Variant.Text" OnClick="Close" Disabled="_busy" Class="adminkit-billing-cancel">@L["BillingCancel"]</MudButton>
-          </div>
-        </MudPaper>;
+        </AdminFormSection>
+        <AdminFormActions PrimaryText="@L["BillingRevoke"]" PrimaryKind="AdminButtonKind.Danger" OnPrimary="RevokeAsync" Busy="_busy" CancelText="@L["BillingCancel"]" OnCancel="Close" CancelDisabled="_busy" />
+        </div>;
 
     private async Task OpenGrantAsync()
     {
@@ -589,6 +564,8 @@
         row.FromStore ? L["BillingSourceStore"].Value : null,
         row.FromManual ? L["BillingSourceManual"].Value : null,
     }.OfType<string>());
+
+    private static string ProductsText(StoreGrantRow row) => string.Join(", ", row.Items.Select(Product));
 
     private static string Product(LineItem item) =>
         string.Join(" / ", new[] { item.ProductId, item.PlanId, item.OfferId }.OfType<string>());

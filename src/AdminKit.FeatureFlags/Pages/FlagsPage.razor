@@ -20,29 +20,31 @@
 @inject ILogger<FlagsPage> Logger
 @* The feature flags page (docs/plans/feature-flags.md, section 8), bool flags. Every text is Razor
    encoded. The page is public only because the router needs a public type; it is not a contract.
-   The layout uses MudBlazor classes and inline styles, because the shell loads only the AdminKit
-   stylesheet. The change and reset panels are inline, as the panels of the Files page (the shell has
-   no dialog provider). *@
+   The page uses the UI kit (AdminDataTable without a pager, AdminButton, AdminStatusChip) and the
+   AdminKit layout classes, because the shell loads only the AdminKit stylesheet. The change and
+   reset panels are inline forms, as the panels of the Files page. The tables load after the first
+   render, so the server-rendered HTML holds the page and the loading state. *@
 <AdminPage Title="@L["FlagsTitle"]" Subtitle="@L["FlagsSubtitle"]">
+  <div class="adminkit-stack">
   @if (_message is not null)
   {
-    <MudAlert Severity="Severity.Success" Dense="true" Class="adminkit-flags-message mb-3" ShowCloseIcon="true" CloseIconClicked="() => _message = null">@_message</MudAlert>
+    <MudAlert Severity="Severity.Success" Dense="true" Class="adminkit-flags-message" ShowCloseIcon="true" CloseIconClicked="() => _message = null">@_message</MudAlert>
   }
   @if (_error is not null)
   {
-    <MudAlert Severity="Severity.Error" Dense="true" Class="adminkit-flags-error mb-3" ShowCloseIcon="true" CloseIconClicked="() => _error = null">@_error</MudAlert>
+    <MudAlert Severity="Severity.Error" Dense="true" Class="adminkit-flags-error" ShowCloseIcon="true" CloseIconClicked="() => _error = null">@_error</MudAlert>
   }
   @if (_stepUpShown)
   {
-    <MudAlert Severity="Severity.Warning" Dense="true" Class="adminkit-flags-step-up mb-3">
+    <MudAlert Severity="Severity.Warning" Dense="true" Class="adminkit-flags-step-up">
       @L["FlagsStepUp"]
-      <MudButton Href="@StepUpHref()" Size="Size.Small" Variant="Variant.Outlined" Class="adminkit-forbidden-step-up ml-2">@L["FlagsStepUpLink"]</MudButton>
+      <AdminButton Kind="AdminButtonKind.Secondary" Href="@StepUpHref()" data-action="flags-step-up-link">@L["FlagsStepUpLink"]</AdminButton>
     </MudAlert>
   }
 
   @if (_loading)
   {
-    <div class="adminkit-flags-loading" aria-label="@L["FlagsLoading"]">
+    <div class="adminkit-flags-loading adminkit-stack" aria-label="@L["FlagsLoading"]">
       <MudSkeleton Height="48px" />
       <MudSkeleton Height="48px" />
       <MudSkeleton Height="48px" />
@@ -50,18 +52,18 @@
   }
   else if (_loadFailed)
   {
-    <MudAlert Severity="Severity.Error" Class="adminkit-flags-load-failed mb-3">
+    <MudAlert Severity="Severity.Error" Class="adminkit-flags-load-failed">
       @L["FlagsLoadFailed"]
-      <MudButton Size="Size.Small" Variant="Variant.Outlined" OnClick="LoadAsync" Class="adminkit-flags-retry">@L["FlagsRetry"]</MudButton>
+      <AdminButton Kind="AdminButtonKind.Secondary" OnClick="LoadAsync" data-action="flags-retry">@L["FlagsRetry"]</AdminButton>
     </MudAlert>
   }
   else if (_list is { } list)
   {
     @if (!list.OverridesReadable)
     {
-      <MudAlert Severity="Severity.Warning" Class="adminkit-flags-not-readable mb-3">
+      <MudAlert Severity="Severity.Warning" Class="adminkit-flags-not-readable">
         @L["FlagsNotReadable"]
-        <MudButton Size="Size.Small" Variant="Variant.Outlined" OnClick="LoadAsync" Class="adminkit-flags-retry">@L["FlagsRetry"]</MudButton>
+        <AdminButton Kind="AdminButtonKind.Secondary" OnClick="LoadAsync" data-action="flags-retry">@L["FlagsRetry"]</AdminButton>
       </MudAlert>
     }
 
@@ -74,75 +76,76 @@
 
     @if (list.Rows.Count == 0)
     {
-      <MudText Typo="Typo.body1" Class="adminkit-flags-empty mt-2">@L["FlagsNone"] <MudLink Href="@GuideUrl" Target="_blank" rel="noopener noreferrer">@L["FlagsNoneGuide"]</MudLink></MudText>
+      <MudText Typo="Typo.body1" Class="adminkit-flags-empty">@L["FlagsNone"] <MudLink Href="@GuideUrl" Target="_blank" rel="noopener noreferrer">@L["FlagsNoneGuide"]</MudLink></MudText>
     }
     else
     {
-      <MudTextField T="string" Variant="Variant.Outlined" @bind-Value="_filter" Immediate="true" Label="@L["FlagsFilter"]" Class="adminkit-flags-filter mb-3" Clearable="true" />
+      <MudTextField T="string" Variant="Variant.Outlined" @bind-Value="_filter" Immediate="true" Label="@L["FlagsFilter"]" Class="adminkit-flags-filter" Clearable="true" />
       @foreach (var group in Groups(list))
       {
-        <MudText Typo="Typo.subtitle1" Class="adminkit-flags-group mt-3 adminkit-break-word">@group.Name</MudText>
-        <MudGrid Spacing="1" Class="adminkit-flags-header d-none d-sm-flex">
-          <MudItem sm="4"><MudText Typo="Typo.caption">@L["FlagsColKey"]</MudText></MudItem>
-          <MudItem sm="1"><MudText Typo="Typo.caption">@L["FlagsColType"]</MudText></MudItem>
-          <MudItem sm="3"><MudText Typo="Typo.caption">@L["FlagsColValue"]</MudText></MudItem>
-          <MudItem sm="2"><MudText Typo="Typo.caption">@L["FlagsColChanged"]</MudText></MudItem>
-          <MudItem sm="2" />
-        </MudGrid>
-        @foreach (var row in group.Rows)
-        {
-          var changed = ChangedText(row);
-          <MudGrid Spacing="1" Class="adminkit-flags-row align-center adminkit-list-row" data-flag-key="@row.Declaration.Key">
-            <MudItem xs="12" sm="4">
-              <MudText Typo="Typo.body2" Class="adminkit-flags-key adminkit-break-all">@row.Declaration.Key</MudText>
-              @if (!string.IsNullOrEmpty(row.Declaration.Description))
-              {
-                <MudText Typo="Typo.caption" Class="adminkit-flags-description adminkit-break-word">@Resolve(row.Declaration.Description)</MudText>
-              }
-            </MudItem>
-            <MudItem xs="4" sm="1"><MudText Typo="Typo.body2" Class="adminkit-flags-type-name">@TypeName(row.Declaration.Type)</MudText></MudItem>
-            <MudItem xs="8" sm="3">
-              <div class="adminkit-row">
-                <MudText Typo="Typo.body2" Class="adminkit-flags-value adminkit-break-all adminkit-pre-wrap">@ValueText(row.Value, row.Declaration.Type)</MudText>
-                @if (row.Declaration.Public)
-                {
-                  <MudChip T="string" Size="Size.Small" Class="adminkit-flags-public-badge">@L["FlagsPublic"]</MudChip>
-                }
-                <MudChip T="string" Size="Size.Small" Class="@("adminkit-flags-source " + SourceClass(row))">@SourceText(row)</MudChip>
-              </div>
-              @if (row.Source == FlagSource.Override)
-              {
-                <MudText Typo="Typo.caption" Class="adminkit-flags-lower adminkit-break-all">@LowerText(row)</MudText>
-              }
-              @if (!row.ConfigurationValueValid)
-              {
-                <MudText Typo="Typo.caption" Color="Color.Warning" Class="adminkit-flags-config-invalid">@L["FlagsConfigurationInvalid"]</MudText>
-              }
-            </MudItem>
-            <MudItem xs="6" sm="2"><MudText Typo="Typo.caption" Class="adminkit-flags-changed adminkit-break-all">@changed</MudText></MudItem>
-            <MudItem xs="6" sm="2">
-              @if (_canManage && list.OverridesReadable)
-              {
-                <div class="adminkit-row adminkit-row-tight">
-                  @if (row.IgnoredRow is null)
+        <MudText Typo="Typo.subtitle1" Class="adminkit-flags-group adminkit-break-word">@group.Name</MudText>
+        <AdminDataTable @key="@(_version + "|" + group.Name + "|" + _filter)" TItem="FlagListRow" Caption="@group.Name" Paged="false" Load="(r, ct) => Rows(group.Rows)" RowKey="r => r.Declaration.Key">
+          <Columns>
+            <AdminColumn TItem="FlagListRow" Title="@L["FlagsColKey"]" RowHeader="true">
+              <Cell>
+                <div class="adminkit-stack-tight" data-flag-key="@context.Declaration.Key">
+                  <MudText Typo="Typo.body2" Class="adminkit-flags-key adminkit-break-all">@context.Declaration.Key</MudText>
+                  @if (!string.IsNullOrEmpty(context.Declaration.Description))
                   {
-                    <MudButton Size="Size.Small" Variant="Variant.Outlined" OnClick="() => OpenPanel(row, isReset: false)" Class="adminkit-flags-edit">@L["FlagsEdit"]</MudButton>
+                    <MudText Typo="Typo.caption" Class="adminkit-flags-description adminkit-break-word">@Resolve(context.Declaration.Description)</MudText>
                   }
-                  @if (row.Override is not null || row.IgnoredRow is not null)
+                  @foreach (var issue in context.Issues)
                   {
-                    <MudButton Size="Size.Small" Variant="Variant.Outlined" OnClick="() => OpenPanel(row, isReset: true)" Class="adminkit-flags-reset">@L["FlagsReset"]</MudButton>
+                    <MudAlert Severity="@(issue.IsError ? Severity.Error : Severity.Warning)" Dense="true" Class="@("adminkit-flags-issue adminkit-break-word " + (issue.IsError ? "adminkit-flags-issue-error" : "adminkit-flags-issue-warning"))">@IssueText(issue)</MudAlert>
                   }
                 </div>
-              }
-            </MudItem>
-            @foreach (var issue in row.Issues)
+              </Cell>
+            </AdminColumn>
+            <AdminColumn TItem="FlagListRow" Title="@L["FlagsColType"]" Priority="AdminColumnPriority.Low">
+              <Cell><span data-flag-key="@context.Declaration.Key"><MudText Typo="Typo.body2" Class="adminkit-flags-type-name">@TypeName(context.Declaration.Type)</MudText></span></Cell>
+            </AdminColumn>
+            <AdminColumn TItem="FlagListRow" Title="@L["FlagsColValue"]">
+              <Cell>
+                <div class="adminkit-stack-tight" data-flag-key="@context.Declaration.Key">
+                  <div class="adminkit-row">
+                    <MudText Typo="Typo.body2" Class="adminkit-flags-value adminkit-break-all adminkit-pre-wrap">@ValueText(context.Value, context.Declaration.Type)</MudText>
+                    @if (context.Declaration.Public)
+                    {
+                      <span class="adminkit-flags-public-badge"><AdminStatusChip Text="@L["FlagsPublic"]" /></span>
+                    }
+                    <span class="@("adminkit-flags-source " + SourceClass(context))"><AdminStatusChip Text="@SourceText(context)" Tone="@SourceTone(context)" /></span>
+                  </div>
+                  @if (context.Source == FlagSource.Override)
+                  {
+                    <MudText Typo="Typo.caption" Class="adminkit-flags-lower adminkit-break-all">@LowerText(context)</MudText>
+                  }
+                  @if (!context.ConfigurationValueValid)
+                  {
+                    <MudText Typo="Typo.caption" Color="Color.Warning" Class="adminkit-flags-config-invalid">@L["FlagsConfigurationInvalid"]</MudText>
+                  }
+                </div>
+              </Cell>
+            </AdminColumn>
+            <AdminColumn TItem="FlagListRow" Title="@L["FlagsColChanged"]" Priority="AdminColumnPriority.Low">
+              <Cell><span data-flag-key="@context.Declaration.Key"><MudText Typo="Typo.caption" Class="adminkit-flags-changed adminkit-break-all">@ChangedText(context)</MudText></span></Cell>
+            </AdminColumn>
+          </Columns>
+          <RowActions>
+            @if (_canManage && list.OverridesReadable)
             {
-              <MudItem xs="12">
-                <MudAlert Severity="@(issue.IsError ? Severity.Error : Severity.Warning)" Dense="true" Class="@("adminkit-flags-issue adminkit-break-word " + (issue.IsError ? "adminkit-flags-issue-error" : "adminkit-flags-issue-warning"))">@IssueText(issue)</MudAlert>
-              </MudItem>
+              <div class="adminkit-row adminkit-row-tight" data-flag-key="@context.Declaration.Key">
+                @if (context.IgnoredRow is null)
+                {
+                  <AdminButton Kind="AdminButtonKind.Secondary" OnClick="() => OpenPanel(context, isReset: false)" data-action="flags-edit">@L["FlagsEdit"]</AdminButton>
+                }
+                @if (context.Override is not null || context.IgnoredRow is not null)
+                {
+                  <AdminButton Kind="AdminButtonKind.Secondary" OnClick="() => OpenPanel(context, isReset: true)" data-action="flags-reset">@L["FlagsReset"]</AdminButton>
+                }
+              </div>
             }
-          </MudGrid>
-        }
+          </RowActions>
+        </AdminDataTable>
       }
     }
 
@@ -155,22 +158,28 @@
 
     @if (list.NotDeclared.Count > 0)
     {
-      <MudText Typo="Typo.subtitle1" Class="adminkit-flags-removed-title mt-5">@L["FlagsRemovedTitle"]</MudText>
-      <MudText Typo="Typo.caption" Class="mb-2">@L["FlagsRemovedHelp"]</MudText>
-      @foreach (var (stored, _) in list.NotDeclared)
-      {
-        <MudGrid Spacing="1" Class="adminkit-flags-removed-row align-center adminkit-list-row">
-          <MudItem xs="12" sm="5"><MudText Class="adminkit-break-all" Typo="Typo.body2">@stored.Key</MudText></MudItem>
-          <MudItem xs="4" sm="1"><MudText Typo="Typo.body2">@stored.ValueType</MudText></MudItem>
-          <MudItem xs="8" sm="4"><MudText Class="adminkit-break-all" Typo="Typo.caption">@L["FlagsChangedBy", stored.UpdatedBy, FormatTime(stored.UpdatedAt)]</MudText></MudItem>
-          <MudItem xs="12" sm="2">
+      <div class="adminkit-flags-removed adminkit-stack-tight">
+        <MudText Typo="Typo.subtitle1" Class="adminkit-flags-removed-title">@L["FlagsRemovedTitle"]</MudText>
+        <MudText Typo="Typo.caption">@L["FlagsRemovedHelp"]</MudText>
+        <AdminDataTable @key="_version" TItem="FlagRow" Caption="@L["FlagsRemovedTitle"]" Paged="false" Load="(r, ct) => Rows(RemovedRows(list))" RowKey="r => r.Key">
+          <Columns>
+            <AdminColumn TItem="FlagRow" Title="@L["FlagsColKey"]" RowHeader="true">
+              <Cell><MudText Class="adminkit-break-all" Typo="Typo.body2">@context.Key</MudText></Cell>
+            </AdminColumn>
+            <AdminColumn TItem="FlagRow" Title="@L["FlagsColType"]" Value="r => r.ValueType" Priority="AdminColumnPriority.Low" />
+            <AdminColumn TItem="FlagRow" Title="@L["FlagsColChanged"]" Priority="AdminColumnPriority.Low">
+              <Cell><MudText Class="adminkit-break-all" Typo="Typo.caption">@L["FlagsChangedBy", context.UpdatedBy, FormatTime(context.UpdatedAt)]</MudText></Cell>
+            </AdminColumn>
+          </Columns>
+          <RowActions>
             @if (_canManage && list.OverridesReadable)
             {
-              <MudButton Size="Size.Small" Variant="Variant.Outlined" OnClick="() => OpenRemovedPanel(stored)" Class="adminkit-flags-removed-reset">@L["FlagsReset"]</MudButton>
+              <AdminButton Kind="AdminButtonKind.Secondary" OnClick="() => OpenRemovedPanel(context)" data-action="flags-removed-reset">@L["FlagsReset"]</AdminButton>
             }
-          </MudItem>
-        </MudGrid>
-      }
+          </RowActions>
+        </AdminDataTable>
+      </div>
     }
   }
+  </div>
 </AdminPage>
