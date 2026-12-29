@@ -54,11 +54,13 @@ internal sealed partial class AdminEntityCatalog
     /// <param name="registered">The entities of the <c>AddEntity</c> calls.</param>
     /// <param name="menuGroups">The IDs of the registered menu groups (E7).</param>
     /// <param name="actions">The valid actions of the module catalog (E7: an action on entity rows names a registered entity).</param>
-    public static AdminEntityCatalog Build(IEnumerable<AdminEntity> registered, IEnumerable<string> menuGroups, IEnumerable<AdminActionEntry>? actions = null)
+    /// <param name="permissions">The names of the registered permissions (E7: a row link names a registered permission), or null to skip that check.</param>
+    public static AdminEntityCatalog Build(IEnumerable<AdminEntity> registered, IEnumerable<string> menuGroups, IEnumerable<AdminActionEntry>? actions = null, IEnumerable<string>? permissions = null)
     {
         ArgumentNullException.ThrowIfNull(registered);
         ArgumentNullException.ThrowIfNull(menuGroups);
         var groups = menuGroups.ToHashSet(StringComparer.Ordinal);
+        var known = permissions?.ToHashSet(StringComparer.Ordinal);
         var errors = new List<string>();
         var entities = new List<AdminEntity>();
         var keys = new HashSet<string>(StringComparer.Ordinal);
@@ -90,6 +92,7 @@ internal sealed partial class AdminEntityCatalog
 
             CheckSensitivity(entity, errors);
             CheckActions(entity, errors);
+            CheckRowLinks(entity, known, errors);
         }
 
         // E7: an action on entity rows of another module names a registered entity.
@@ -313,6 +316,23 @@ internal sealed partial class AdminEntityCatalog
             if (action.EntityKey is { } key && !string.Equals(key, entity.Key, StringComparison.Ordinal))
             {
                 errors.Add($"{entity.Name}: the action '{id}' has the entity key '{key}'. Leave it null or use '{entity.Key}'.");
+            }
+        }
+    }
+
+    /// <summary>E7 for <c>e.AddRowLink</c>: the permission, when set, is a registered permission (as for an action).</summary>
+    private static void CheckRowLinks(AdminEntity entity, HashSet<string>? known, List<string> errors)
+    {
+        if (known is null)
+        {
+            return;
+        }
+
+        foreach (var link in entity.RowLinks)
+        {
+            if (link.Permission is { } permission && !known.Contains(permission))
+            {
+                errors.Add($"{entity.Name}: the row link '{link.Label}' needs the permission '{permission}', which is not registered. Register it with AddPermission in its module.");
             }
         }
     }

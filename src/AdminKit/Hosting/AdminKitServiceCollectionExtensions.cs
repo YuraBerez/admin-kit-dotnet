@@ -78,7 +78,7 @@ public static class AdminKitServiceCollectionExtensions
         {
             // The EF model checks run on start (AdminPermissionValidator), not here.
             var catalog = sp.GetRequiredService<AdminModuleCatalog>();
-            return AdminEntityCatalog.Build(modules.Entities, catalog.MenuGroups.Select(g => g.Id), catalog.Actions);
+            return AdminEntityCatalog.Build(modules.Entities, catalog.MenuGroups.Select(g => g.Id), catalog.Actions, catalog.Permissions.Select(p => p.Name));
         });
         services.AddSingleton(sp =>
         {

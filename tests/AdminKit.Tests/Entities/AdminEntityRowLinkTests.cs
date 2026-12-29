@@ -58,4 +58,22 @@ public sealed class AdminEntityRowLinkTests
         Assert.Equal("https%3A%2F%2Fexample.com", link.Href("https://example.com"));
         Assert.Equal("%2F%2Fexample.com", link.Href("//example.com"));
     }
+
+    [Fact]
+    public void The_catalog_fails_for_a_row_link_permission_that_is_not_registered_and_passes_a_registered_one()
+    {
+        AdminEntity Entity(string permission)
+        {
+            var options = new AdminEntityOptions<ShopItem>();
+            options.Column(p => p.Name);
+            options.AddRowLink("Media", "/media?id={id}", permission: permission);
+            return new AdminEntity<ShopDbContext, ShopItem>("item", options);
+        }
+
+        var bad = AdminEntityCatalog.Build([Entity("entities.item.typo")], [], null, ["entities.item.update"]);
+        Assert.Contains(bad.Errors, e => e.Contains("the row link 'Media' needs the permission 'entities.item.typo', which is not registered. Register it with AddPermission in its module.", StringComparison.Ordinal));
+
+        var good = AdminEntityCatalog.Build([Entity("entities.item.update")], [], null, ["entities.item.update"]);
+        Assert.DoesNotContain(good.Errors, e => e.Contains("row link", StringComparison.Ordinal));
+    }
 }
