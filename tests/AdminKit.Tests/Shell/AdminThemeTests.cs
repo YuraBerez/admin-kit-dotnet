@@ -44,10 +44,12 @@ public sealed class AdminThemeTests
     {
         var theme = new AdminTheme("#0F766E");
 
-        Assert.StartsWith("<style>:root{--adminkit-radius-sm:4px;", theme.TokenStyle, StringComparison.Ordinal);
+        Assert.StartsWith("<style>:root{color-scheme:light;--adminkit-radius-sm:4px;", theme.TokenStyle, StringComparison.Ordinal);
         Assert.Contains("--adminkit-primary:#0F766E;", theme.TokenStyle, StringComparison.Ordinal);
-        Assert.Contains("@media (prefers-color-scheme: dark){:root{--adminkit-primary:" + theme.DarkPrimary + ";", theme.TokenStyle, StringComparison.Ordinal);
-        Assert.EndsWith("}}</style>", theme.TokenStyle, StringComparison.Ordinal);
+        Assert.Contains("@media (prefers-color-scheme: dark){:root:not([data-theme=\"light\"]){color-scheme:dark;--adminkit-primary:" + theme.DarkPrimary + ";", theme.TokenStyle, StringComparison.Ordinal);
+        // The theme switch: data-theme="dark" gets the same dark tokens without the media query.
+        Assert.Contains(":root[data-theme=\"dark\"]{color-scheme:dark;--adminkit-primary:" + theme.DarkPrimary + ";", theme.TokenStyle, StringComparison.Ordinal);
+        Assert.EndsWith("}</style>", theme.TokenStyle, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -136,6 +136,12 @@ rings, in the shell and on the sign-in pages. The default is indigo (`#4F46E5`).
 the dark-mode colour itself. When the colour has too little contrast on the page, AdminKit makes
 it darker (light mode) or lighter (dark mode). A value that is not `#RRGGBB` stops the start.
 
+The app bar and the sign-in pages have a theme switch (automatic, light, dark). Automatic, the
+default, follows the system setting. The choice stays in the browser of the admin. If the browser
+blocks storage (for example private mode or a sandboxed iframe), the choice does not persist: it
+resets to automatic on each full page load, including after a form post or link on the sign-in pages.
+Set `o.ShowThemeSwitch = false` to hide the switch; the theme then always follows the system setting.
+
 ## 3. Migrate the admin database
 
 AdminKit owns its migrations. Run them as a separate step before the new version starts:

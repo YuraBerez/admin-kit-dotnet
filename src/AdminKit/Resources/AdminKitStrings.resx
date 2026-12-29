@@ -40,6 +40,22 @@
     <value>Show or hide the menu</value>
     <comment>The label of the menu button in the app bar.</comment>
   </data>
+  <data name="ThemeSwitchLabel" xml:space="preserve">
+    <value>Colour theme</value>
+    <comment>The label of the group of theme buttons (automatic, light, dark).</comment>
+  </data>
+  <data name="ThemeAuto" xml:space="preserve">
+    <value>Automatic (system setting)</value>
+    <comment>The label of the theme button that follows the system light or dark setting.</comment>
+  </data>
+  <data name="ThemeLight" xml:space="preserve">
+    <value>Light</value>
+    <comment>The label of the theme button for the light theme.</comment>
+  </data>
+  <data name="ThemeDark" xml:space="preserve">
+    <value>Dark</value>
+    <comment>The label of the theme button for the dark theme.</comment>
+  </data>
   <data name="Dashboard" xml:space="preserve">
     <value>Dashboard</value>
     <comment>The dashboard menu item and page title.</comment>

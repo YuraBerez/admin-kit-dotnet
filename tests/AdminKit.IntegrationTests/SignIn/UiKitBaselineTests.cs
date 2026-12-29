@@ -62,14 +62,15 @@ public sealed class UiKitBaselineTests(PostgresFixture postgres) : IClassFixture
             // The scan runs at the wide width: the narrow layout hides or reflows parts of the same page.
             await page.SetViewportSizeAsync(1280, 900);
             await OpenAsync(page, origin);
-            var result = await page.RunAxe();
-            foreach (var violation in result.Violations)
-            {
-                foreach (var node in violation.Nodes)
-                {
-                    nodes.Add($"{theme} {violation.Id} {Guid.Replace(node.Target.ToString(), "<guid>")}");
-                }
-            }
+            nodes.AddRange(await ScanAsync(page, theme));
+
+            // The theme switch: the opposite system setting with the theme chosen by the switch must give
+            // the same page, so the same violations (the data-theme override and the media query agree).
+            await page.EmulateMediaAsync(new PageEmulateMediaOptions { ColorScheme = scheme == ColorScheme.Light ? ColorScheme.Dark : ColorScheme.Light });
+            await page.ClickAsync($".adminkit-appbar [data-adminkit-theme={theme}]");
+            var switched = await ScanAsync(page, theme);
+            await page.ClickAsync(".adminkit-appbar [data-adminkit-theme=auto]");
+            Assert.Equal(nodes.Where(n => n.StartsWith(theme + " ", StringComparison.Ordinal)).Order(StringComparer.Ordinal), switched.Order(StringComparer.Ordinal));
         }
 
         // One line for each distinct target, with the number of nodes (a table has one chip for each row).
@@ -84,6 +85,21 @@ public sealed class UiKitBaselineTests(PostgresFixture postgres) : IClassFixture
         var recorded = (await File.ReadAllLinesAsync(file)).Where(l => l.Length > 0 && !l.StartsWith('#')).ToHashSet(StringComparer.Ordinal);
         Assert.True(!found.Except(recorded).Any(), "New accessibility violations:" + Environment.NewLine + string.Join(Environment.NewLine, found.Except(recorded)));
         Assert.True(!recorded.Except(found).Any(), "Stale baseline lines (fixed or changed; update Baselines/uikit-axe.txt):" + Environment.NewLine + string.Join(Environment.NewLine, recorded.Except(found)));
+    }
+
+    private static async Task<List<string>> ScanAsync(IPage page, string theme)
+    {
+        var found = new List<string>();
+        var result = await page.RunAxe();
+        foreach (var violation in result.Violations)
+        {
+            foreach (var node in violation.Nodes)
+            {
+                found.Add($"{theme} {violation.Id} {Guid.Replace(node.Target.ToString(), "<guid>")}");
+            }
+        }
+
+        return found;
     }
 
     private static readonly System.Text.RegularExpressions.Regex Guid = new("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", System.Text.RegularExpressions.RegexOptions.None, TimeSpan.FromSeconds(1));

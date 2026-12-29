@@ -17,6 +17,12 @@ All notable changes are listed here. The format follows
 
 ### Added
 
+- A theme switch (automatic, light, dark) in the app bar and under the sign-in card. Automatic stays
+  the default and follows the system setting; the choice is kept in the browser of the admin.
+  `AdminKitOptions.ShowThemeSwitch` (default `true`) hides it. The colour tokens now also apply under
+  `:root[data-theme="dark"]`, and `:root[data-theme="light"]` turns the dark media query off.
+  `--adminkit-content-width` (80rem) is a new token.
+
 - `AdminKit.Challenges`: the day editor has one tab per locale (`AddChallenges(o => o.Locales.Add("uk"))`). The default locale is the source of truth: a text that is empty in a configured locale shows its fallback on the tab and is published as the default text.
 - `AddFiles` adds the Files module. It replaces `AddAdminFiles`.
 - `AdminDataTable.Density` (`AdminDataTableDensity.Comfortable` or `Compact`, default `Comfortable`) for
@@ -57,6 +63,12 @@ All notable changes are listed here. The format follows
 
 ### Changed
 
+- Shell and sign-in look: the selected menu entry has a bar and bold text, the page header has a
+  bottom line, the content is at most 80rem wide (before: the 1920 px container), and the sign-in card
+  is flat. One focus ring for every control (the 2 px brand-colour ring with a 2 px offset) and one
+  shadow rule (surfaces are flat; menus, popovers, the picker list and dialogs have the large shadow).
+  A host CSS rule that targets `.adminkit-content` or sets a per-control focus outline can need a
+  change (markup and CSS are not public API, ADR-0020).
 - Core components on the design tokens (ADR-0022): `AdminButton` is as tall as a text input (2.75 rem)
   and a disabled button has a quiet fill and a plain border (no dashed border, no `!important`).
   `AdminStatusChip` is a soft tinted chip with the normal text colour, which fixes the low contrast

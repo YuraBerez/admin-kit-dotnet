@@ -31,8 +31,12 @@ Option 3.
 - `AdminTheme` holds one palette for light mode and one for dark mode. The MudBlazor theme and the
   CSS tokens both read these values. The brand colour (`AdminKitOptions.PrimaryColor`) is the only
   host input, as before.
-- `AdminTheme.TokenStyle` renders `:root{...}` with the light values and
-  `@media (prefers-color-scheme: dark){:root{...}}` with the dark values. The shell layout and the
+- `AdminTheme.TokenStyle` renders `:root{...}` with the light values,
+  `@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){...}}` and
+  `:root[data-theme="dark"]{...}` with the dark values. The first block is the automatic case (the
+  system setting); the attribute `data-theme` on `<html>` is the choice of the theme switch
+  (`AdminKitOptions.ShowThemeSwitch`, default `true`; `adminkit-theme.js` keeps it in
+  `localStorage` and sets it before the first paint). The shell layout and the
   sign-in layout both render it. The stylesheet no longer has default values.
 - The token groups:
   - colour: `primary`, `primary-hover`, `on-primary`, `background`, `background-gray`, `surface`,
@@ -42,7 +46,9 @@ Option 3.
   - radius: `radius-sm` 4px, `radius-md` 8px, `radius-lg` 12px, `radius-pill`;
   - font size: `font-xs` 0.75rem, `font-sm`, `font-md` 0.875rem, `font-lg` 1rem, `font-xl`
     1.25rem, `font-2xl` 1.75rem;
-  - shadow: `shadow-sm`, `shadow-md`, `shadow-lg` (the shadow of a popover);
+  - shadow: `shadow-sm`, `shadow-md`, `shadow-lg`. One rule: surfaces (cards, tables, the app bar,
+    the sign-in card) are flat; only menus, popovers, the picker list and dialogs are raised, with
+    `shadow-lg`;
   - focus: `focus-ring` (`2px solid` in the brand colour) and `focus-offset`.
 - The spacing tokens (`--adminkit-space-*`) stay in the stylesheet, because they do not depend on
   the colour mode. They are the next step of the refresh.
