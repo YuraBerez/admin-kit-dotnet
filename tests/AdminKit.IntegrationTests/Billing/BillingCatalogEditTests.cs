@@ -133,16 +133,17 @@ public sealed class BillingCatalogEditTests(PostgresFixture postgres) : IClassFi
         Assert.Equal(1, await holder.Locator("[data-action='billing-add-product']").CountAsync());
     }
 
-    [Fact]
-    public async Task B7_a_host_without_the_StoreBilling_tables_does_not_start()
+    [Theory]
+    [InlineData("false")]
+    [InlineData("background")]
+    public async Task B7_a_host_without_the_StoreBilling_tables_still_starts(string tables)
     {
+        // "false": a forgotten migration. "background": a migration in BackgroundService.ExecuteAsync, which
+        // StartedAsync does not wait for. The check logs and never stops either host (1.x compatibility).
         var db = await MigratedDatabaseAsync();
-        await using var host = PipelineHost.Create("plain", connectionString: db, extra: new Dictionary<string, string?> { ["AdminKit:Billing"] = "ef", ["AdminKit:BillingTables"] = "false" });
+        await using var host = PipelineHost.Create("plain", connectionString: db, extra: new Dictionary<string, string?> { ["AdminKit:Billing"] = "ef", ["AdminKit:BillingTables"] = tables });
 
-        var ex = Assert.ThrowsAny<Exception>(() => host.CreateClient().Dispose());
-
-        var check = ex as InvalidOperationException ?? Assert.IsType<InvalidOperationException>(Assert.Single(((AggregateException)ex).InnerExceptions));
-        Assert.StartsWith("AddStoreBilling: the StoreBilling tables cannot be read (PostgresException).", check.Message, StringComparison.Ordinal);
+        host.CreateClient().Dispose();
     }
 
     /// <summary>A DI scope with a signed-in admin, as a circuit.</summary>

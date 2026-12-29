@@ -128,9 +128,13 @@ Verdict: **fixed in this pull request** (admin-kit-dotnet#151).
   that forgot its migration failed later, in the subscriptions tab and the dashboard widgets. Now
   `BillingSchemaCheck` reads one empty page of the manual grants, the store grants and, when the
   store gives the statistics queries, the event history, after every hosted service has started
-  (so a migration in a hosted service runs first). A failed read stops the host with a message
-  that names the fix (fail closed, as the AdminKit audit table check). Tests: `SchemaCheckTests`
-  and `BillingCatalogEditTests.B7_a_host_without_the_StoreBilling_tables_does_not_start`.
+  (a migration in `IHostedService.StartAsync` runs first; one in `BackgroundService.ExecuteAsync`
+  may not, because the start does not wait for it). A failed read LOGS an error that names the
+  reason and the fix; it does not stop the host. Reason: stopping the host would break a host that
+  migrates in `ExecuteAsync` and starts on 1.1.0 (1.x compatibility). The widgets already log the
+  cause and show a fixed text. Tests: `SchemaCheckTests` and
+  `BillingCatalogEditTests.B7_a_host_without_the_StoreBilling_tables_still_starts` (a forgotten
+  migration and a migration in a `BackgroundService`).
   Where: `src/AdminKit.StoreBilling/BillingSchemaCheck.cs`.
 
 ## Summary
@@ -141,6 +145,6 @@ Verdict: **fixed in this pull request** (admin-kit-dotnet#151).
 | CSV export ticket | Passed | Formula start set (null, full-width) | #171 (low) |
 | Entity masking | Passed | Reference display or search of a sensitive member stops the start | none |
 | CSP | Passed | none | none (inline styles accepted) |
-| StoreBilling | Fixed | Subject-scoped revoke; B7 table check | none |
+| StoreBilling | Fixed | Subject-scoped revoke; B7 table check (logs, never stops the host) | none |
 
 No high or medium finding is open.

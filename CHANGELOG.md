@@ -107,14 +107,18 @@ All notable changes are listed here. The format follows
   revoke itself took only the grant ID.
 - `AdminKit.StoreBilling`: a new start check (B7) reads one empty page of the StoreBilling tables
   (manual grants, store grants and, with the statistics queries, the event history) after the host
-  has started. A host without the tables (a forgotten migration) now stops at start with
-  `AddStoreBilling: the StoreBilling tables cannot be read`, not later in the subscriptions tab and
-  the widgets. A migration that the host applies in a hosted service runs before the check.
+  has started. When a read fails (a forgotten migration), it LOGS an error that names the missing
+  table and the fix (`AddStoreBilling: the StoreBilling tables cannot be read`), not later only as
+  a failed subscriptions tab and failed widgets. It never stops the host, so every host that
+  starts on 1.1.0 still starts. A migration in `IHostedService.StartAsync` runs before the check;
+  a migration in `BackgroundService.ExecuteAsync` may finish after it, and then the logged error
+  is not a problem.
 - CSV export: a text cell that starts with a null character or the full-width `=`, `+`, `-` or `@`
   (U+FF1D, U+FF0B, U+FF0D, U+FF20), also after a `,` or `;`, now gets a leading `'` too.
-- Entities: a `Reference<T>` whose `display` or `search` reads a sensitive member of a registered
-  target entity stops the start (E9). Its text shows on the list and in the export, and the picker
-  searches it.
+- **Breaking** for a misconfigured host: a `Reference<T>` whose `display` or `search` text reads a
+  sensitive member of a registered target entity now stops the start (E9). Its text shows on the
+  list and in the export, and the picker searches it. Fix: remove the sensitive member from the
+  `display` or `search` expression, or show another member of the target.
 
 ### Docs
 

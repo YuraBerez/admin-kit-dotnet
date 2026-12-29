@@ -86,26 +86,42 @@ public sealed class SchemaCheckTests
     }
 
     [Fact]
-    public async Task B7_a_store_that_cannot_read_its_tables_stops_the_start_with_the_fix()
+    public async Task B7_a_store_that_cannot_read_its_tables_logs_the_fix_and_does_not_stop_the_start()
     {
-        var check = Check(Store.Create(fail: true), null);
+        var logger = new ListLogger<BillingSchemaCheck>();
+        var check = Check(Store.Create(fail: true), null, logger);
 
-        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => check.StartedAsync(default));
+        await check.StartedAsync(default);
 
-        Assert.StartsWith("AddStoreBilling: the StoreBilling tables cannot be read (InvalidOperationException).", ex.Message, StringComparison.Ordinal);
-        Assert.Contains("migration", ex.Message, StringComparison.Ordinal);
-        Assert.Equal("relation \"manual_grants\" does not exist", ex.InnerException!.Message);
+        var entry = Assert.Single(logger.Entries);
+        Assert.Equal(LogLevel.Error, entry.Level);
+        Assert.StartsWith("AddStoreBilling: the StoreBilling tables cannot be read (InvalidOperationException: relation \"manual_grants\" does not exist).", entry.Message, StringComparison.Ordinal);
+        Assert.Contains("migration", entry.Message, StringComparison.Ordinal);
+        Assert.Contains("BackgroundService.ExecuteAsync", entry.Message, StringComparison.Ordinal);
+        Assert.Equal("relation \"manual_grants\" does not exist", entry.Exception!.Message);
     }
 
     [Fact]
-    public async Task B7_missing_event_tables_of_the_statistics_queries_stop_the_start()
+    public async Task B7_missing_event_tables_of_the_statistics_queries_are_logged()
     {
+        var logger = new ListLogger<BillingSchemaCheck>();
         var stats = new FakeStatistics { Period = _ => throw new InvalidOperationException("relation \"subscription_events\" does not exist") };
-        var check = Check(Store.Create(fail: false), stats);
+        var check = Check(Store.Create(fail: false), stats, logger);
 
-        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => check.StartedAsync(default));
+        await check.StartedAsync(default);
 
-        Assert.Contains("subscription_events", ex.InnerException!.Message, StringComparison.Ordinal);
+        Assert.Contains("subscription_events", Assert.Single(logger.Entries).Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task B7_a_cancelled_start_still_throws_the_cancellation()
+    {
+        using var cts = new CancellationTokenSource();
+        await cts.CancelAsync();
+        var store = Store.Create(fail: false);
+        Store.Of(store).Cancel = true;
+
+        await Assert.ThrowsAsync<OperationCanceledException>(() => Check(store, null).StartedAsync(cts.Token));
     }
 
     [Fact]
@@ -129,7 +145,7 @@ public sealed class SchemaCheckTests
         Assert.Empty(Store.Of(store).Calls);
     }
 
-    private static BillingSchemaCheck Check(IEntitlementStore? store, FakeStatistics? stats)
+    private static BillingSchemaCheck Check(IEntitlementStore? store, FakeStatistics? stats, ListLogger<BillingSchemaCheck>? logger = null)
     {
         var services = new ServiceCollection();
         if (store is not null)
@@ -143,7 +159,7 @@ public sealed class SchemaCheckTests
         }
 
         var settings = new AdminStoreBillingOptions().MapUserType("partner", "partner_account").Build();
-        return new BillingSchemaCheck(services.BuildServiceProvider().GetRequiredService<IServiceScopeFactory>(), settings, new FakeTimeProvider(Now));
+        return new BillingSchemaCheck(services.BuildServiceProvider().GetRequiredService<IServiceScopeFactory>(), settings, new FakeTimeProvider(Now), logger ?? new ListLogger<BillingSchemaCheck>());
     }
 
     /// <summary>A store that records its reads, or fails each read as a missing table does.</summary>
@@ -152,6 +168,8 @@ public sealed class SchemaCheckTests
         public List<(string Method, EntitlementSubject? Subject)> Calls { get; } = [];
 
         public bool Fail { get; set; }
+
+        public bool Cancel { get; set; }
 
         public static IEntitlementStore Create(bool fail)
         {
@@ -166,6 +184,11 @@ public sealed class SchemaCheckTests
         {
             ArgumentNullException.ThrowIfNull(targetMethod);
             Calls.Add((targetMethod.Name, args?.OfType<EntitlementSubject>().FirstOrDefault()));
+            if (Cancel)
+            {
+                return Task.FromException<IReadOnlyList<ManualGrant>>(new OperationCanceledException());
+            }
+
             if (Fail)
             {
                 return Task.FromException<IReadOnlyList<ManualGrant>>(new InvalidOperationException("relation \"manual_grants\" does not exist"));

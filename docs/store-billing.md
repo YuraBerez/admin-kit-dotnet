@@ -83,10 +83,13 @@ Start checks:
 - Without an `IEntitlementCatalogStore`, the start logs an Information message: the catalog is
   read-only in the admin.
 - The StoreBilling tables must exist. After the host has started (after every hosted service's
-  `StartAsync`, so a migration in a hosted service runs first), AdminKit reads one empty page of
-  the manual grants, the store grants and, when the store gives the statistics queries, the event
-  history. A failed read stops the host with `AddStoreBilling: the StoreBilling tables cannot be
-  read`: add the entitlements model to your `DbContext` and apply its migration.
+  `StartAsync`, so a migration in `IHostedService.StartAsync` runs first), AdminKit reads one empty
+  page of the manual grants, the store grants and, when the store gives the statistics queries, the
+  event history. A failed read logs an error (`AddStoreBilling: the StoreBilling tables cannot be
+  read`, with the reason) and does not stop the host: add the entitlements model to your
+  `DbContext` and apply its migration. A migration in `BackgroundService.ExecuteAsync` may finish
+  after the check (the start does not wait for it); the logged error is then not a problem. Until the
+  tables exist, the subscriptions tab and the widgets show a fixed error text.
 
 ## Users and subjects
 
