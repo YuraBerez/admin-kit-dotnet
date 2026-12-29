@@ -317,6 +317,24 @@ var rows = await Cache.GetOrAddAsync(context.Id, $"per-day:{userType}", ct => Or
   `o.Cache.KeyPrefix = "example-admin:"` and register an `IDistributedCache`. The result is then
   stored as JSON, so its type must be serializable by System.Text.Json. See
   [Caches](architecture.md#caches).
+- **JSON contract for a result type.** The type must read back equal: use records or classes with
+  simple members (numbers, strings, `bool`, `DateTimeOffset`, `DateOnly`, `TimeSpan`, enums, lists and
+  dictionaries of these, and nested records). Do not use `object` or polymorphic members: they come back
+  as `JsonElement`, not as the original value. A type that does not serialize or does not read back is
+  logged once as a warning, and AdminKit then keeps that type in the memory of each instance (one extra
+  load, no repeated warnings).
+- **The values are plain JSON in the shared store.** Nothing is encrypted by AdminKit. Whoever can read
+  the host's Redis can read the cached results, so protect the store like the database: network access,
+  authentication, TLS. A distributed read that takes longer than 250 ms counts as a miss, so a slow
+  store does not slow a page.
+- **Personal data stays out of it.** The built-in "latest users" widget has email and display name in its
+  rows, so it is always kept in the memory of the instance, also with `UseDistributedCache`. Its
+  rows never go to the shared store. Do the same for a widget of your own that holds personal data:
+  do not put it in `AdminWidgetCache` with the distributed cache on, or put only counts in it.
+- **The permission contract now spans all instances.** Check the permission **before** the cache, and
+  keep the admin out of the key. With the shared store one instance's result is served to an admin on any
+  other instance, so a result that depends on the admin, or a cache read before the permission check,
+  would leak across instances.
 
 ## Use the tiles
 

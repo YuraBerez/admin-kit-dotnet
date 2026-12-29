@@ -1214,9 +1214,17 @@ with `o.Cache.UseDistributedCache = true` and `o.Cache.KeyPrefix = "example-admi
   invalid `KeyPrefix` fails the options check.
 - Every key has `KeyPrefix` in front of it (`adminkit.widget:<widget>:<key>`, `adminkit:actor:admin:<id>`).
   Two hosts that share one Redis use different prefixes.
-- Values are JSON (System.Text.Json) in a small envelope. A widget result type must be serializable
-  (records and plain classes; no live objects such as a `DbContext` or a stream). A value that does not read
-  back is a miss.
+- Values are plain JSON (System.Text.Json) in a small envelope. A widget result type must round-trip
+  exactly: records and plain classes with simple members; no `object` or polymorphic members (they read
+  back as `JsonElement`) and no live objects such as a `DbContext` or a stream. A type that does not
+  serialize or read back is logged once and then kept in memory for the life of the process (the
+  widget never fails). A read that takes longer than 250 ms is a miss.
+- The built-in "latest users" widget (`AdminUserSummary` rows with `object` field values, email and
+  display name) is not shared: it stays in memory with the option on. The other built-in results
+  (counts, the health snapshot, the billing statistics, admin names) are covered by round-trip tests.
+  The cached values are not encrypted, so the host protects its store like the database.
+- The "permission before the cache, no admin in the key" rule holds across instances: a shared result is
+  served to an admin on any instance.
 - An eviction after the commit of a rename or a deactivation removes the key from the distributed cache,
   so every instance sees the change at once, not after 60 seconds.
 - A distributed cache that fails never fails a page: a read that fails is a miss, a write or a removal

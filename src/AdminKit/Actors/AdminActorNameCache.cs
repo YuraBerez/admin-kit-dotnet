@@ -32,8 +32,8 @@ internal sealed class AdminActorNameCache : IDisposable
     {
         if (_distributed is not null)
         {
-            var (hit, value) = await _distributed.TryGetAsync<string>(Key(adminId), cancellationToken).ConfigureAwait(false);
-            return hit ? value : null;
+            var (status, value) = await _distributed.TryGetAsync<string>(Key(adminId), cancellationToken).ConfigureAwait(false);
+            return status == StoreRead.Hit ? value : null;
         }
 
         return _cache.TryGetValue(Key(adminId), out string? name) ? name : null;
@@ -53,7 +53,11 @@ internal sealed class AdminActorNameCache : IDisposable
     public void Evict(Guid adminId)
     {
         _cache.Remove(Key(adminId));
-        _distributed?.Remove(Key(adminId));
+        if (_distributed is not null)
+        {
+            // The store logs a failure and never throws, so the removal may run on without a wait: a commit callback is synchronous.
+            _ = _distributed.RemoveAsync(Key(adminId));
+        }
     }
 
     /// <summary>Evicts after the commit of the current unit of work, or now when no unit is active. A rollback keeps the name.</summary>

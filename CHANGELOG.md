@@ -22,7 +22,10 @@ All notable changes are listed here. The format follows
   `false`) and `KeyPrefix` (required when on, so two hosts that share one Redis do not collide). It
   uses the host's `IDistributedCache`, stores JSON, and an eviction after a rename reaches every
   instance. A failing distributed cache is a miss, never a failed page. The permission cache and the
-  session cache stay in memory (10 seconds) by design. The default does not change.
+  session cache stay in memory (10 seconds) by design. The default does not change. The built-in
+  "latest users" widget stays in memory (it has email and display name, and `object` field values that
+  do not round-trip through JSON). A host result type that does not round-trip is logged once and then
+  kept in memory. A distributed read has a 250 ms limit and counts as a miss after it.
 - `IAdminUserStatsStore.CountCreatedRangesAsync` and `CountActiveRangesAsync` (default interface
   members, so an existing store keeps working) with the new `AdminTimeRange` type. The Identity
   store counts all ranges in one conditional aggregate query.
