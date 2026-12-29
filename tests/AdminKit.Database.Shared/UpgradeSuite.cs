@@ -57,8 +57,16 @@ public abstract class UpgradeSuite(IAdminDatabase database)
             var superAdmin = await c.Roles.SingleAsync(r => r.NormalizedName == "SUPERADMIN", ct);
             c.Admins.Add(new AdminAccount
             {
-                Id = admin, Email = "old@example.com", NormalizedEmail = "OLD@EXAMPLE.COM", DisplayName = "Old", PasswordHash = "hash",
-                SecurityStamp = "stamp", IsActive = true, CreatedAt = Now, PasswordChangedAt = Now, CreatedBy = "system:test",
+                Id = admin,
+                Email = "old@example.com",
+                NormalizedEmail = "OLD@EXAMPLE.COM",
+                DisplayName = "Old",
+                PasswordHash = "hash",
+                SecurityStamp = "stamp",
+                IsActive = true,
+                CreatedAt = Now,
+                PasswordChangedAt = Now,
+                CreatedBy = "system:test",
             });
             c.RoleAssignments.Add(new AdminRoleAssignment { AdminId = admin, RoleId = superAdmin.Id, AssignedAt = Now, AssignedBy = "system:test" });
             return await c.SaveChangesAsync(ct);
