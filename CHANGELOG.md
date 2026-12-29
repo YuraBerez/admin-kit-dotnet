@@ -6,6 +6,15 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Security
+
+- The CSV export keeps at most 5 live tickets for each admin (a new ticket removes the oldest ticket
+  of the same admin), so one admin can no longer push out the tickets of other admins. The limit of
+  1,000 for the process stays as a backstop.
+- A PDF is now stored and served by the local store as `Content-Disposition: attachment`, like the
+  other risky types. `docs/files.md` lists the `nosniff` and sandbox CSP headers that a host sets at
+  the CDN for the S3 and Azure Blob stores.
+
 ### Changed
 
 - The package references of MudBlazor, EF Core, the EF Core providers and `Azure.Storage.Blobs` are

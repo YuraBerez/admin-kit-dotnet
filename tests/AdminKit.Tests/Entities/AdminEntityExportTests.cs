@@ -196,16 +196,48 @@ public sealed class AdminEntityExportTicketTests
     public void The_store_keeps_at_most_its_capacity_and_drops_the_oldest()
     {
         var tickets = new AdminEntityExportTickets(_time);
-        var first = tickets.Create("item", Session(), new AdminEntityQuery())!;
+        var firstId = Guid.NewGuid();
+        var secondId = Guid.NewGuid();
+        var first = tickets.Create("item", Session(firstId), new AdminEntityQuery())!;
         _time.Advance(TimeSpan.FromMilliseconds(1));
-        var second = tickets.Create("item", Session(), new AdminEntityQuery())!;
+        var second = tickets.Create("item", Session(secondId), new AdminEntityQuery())!;
         for (var i = 2; i < AdminEntityExportTickets.Capacity + 1; i++)
         {
+            tickets.Create("item", Session(Guid.NewGuid()), new AdminEntityQuery());
+        }
+
+        Assert.Null(tickets.Take(first, "item", Session(firstId)));
+        Assert.NotNull(tickets.Take(second, "item", Session(secondId)));
+    }
+
+    [Fact]
+    public void One_admin_keeps_at_most_the_per_admin_limit_and_loses_their_own_oldest_ticket()
+    {
+        var tickets = new AdminEntityExportTickets(_time);
+        var own = new List<string>();
+        for (var i = 0; i < AdminEntityExportTickets.PerAdminCapacity + 1; i++)
+        {
+            own.Add(tickets.Create("item", Session(), new AdminEntityQuery())!);
+            _time.Advance(TimeSpan.FromMilliseconds(1));
+        }
+
+        Assert.Null(tickets.Take(own[0], "item", Session()));
+        Assert.All(own.Skip(1), t => Assert.NotNull(tickets.Take(t, "item", Session())));
+    }
+
+    [Fact]
+    public void A_flood_of_one_admin_leaves_the_ticket_of_another_admin_valid()
+    {
+        var tickets = new AdminEntityExportTickets(_time);
+        var otherId = Guid.Parse("00000000-0000-0000-0000-0000000000b2");
+        var victim = tickets.Create("item", Session(otherId), new AdminEntityQuery())!;
+        for (var i = 0; i < AdminEntityExportTickets.Capacity * 2; i++)
+        {
+            _time.Advance(TimeSpan.FromMilliseconds(1));
             tickets.Create("item", Session(), new AdminEntityQuery());
         }
 
-        Assert.Null(tickets.Take(first, "item", Session()));
-        Assert.NotNull(tickets.Take(second, "item", Session()));
+        Assert.NotNull(tickets.Take(victim, "item", Session(otherId)));
     }
 
     private static ClaimsPrincipal Session(Guid? id = null, string stamp = "stamp-1") =>

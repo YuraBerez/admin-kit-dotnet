@@ -99,7 +99,7 @@ type of the browser is never used.
 | Extension | Content type |
 |---|---|
 | `png` `jpg` `jpeg` `gif` `webp` `avif` | `image/png`, `image/jpeg`, `image/gif`, `image/webp`, `image/avif` |
-| `pdf` | `application/pdf` |
+| `pdf` | `application/pdf`, stored as an attachment |
 | `mp4` `webm` `mp3` | `video/mp4`, `video/webm`, `audio/mpeg` |
 | `txt` `csv` `json` | text and JSON, stored as an attachment |
 | `zip` | `application/zip`, stored as an attachment, **off by default** |
@@ -141,9 +141,33 @@ does; some network file systems do not).
 
 - Serve the files from a **separate origin**: a storage domain, or a CDN host that is not a
   parent of your application's cookie domain.
-- Set `X-Content-Type-Options: nosniff` at the CDN or the custom domain. Azure Blob and S3 cannot
-  set it on an object.
+- Add the two response headers of the next section at the CDN or the custom domain. Azure Blob and
+  S3 cannot set them on an object.
 - The server must allow anonymous reading of single files and must **not** allow anonymous listing.
+
+### Response headers for S3 and Azure Blob
+
+AdminKit gives out the permanent public URL (`PublicBaseUrl` plus the path). It makes no
+pre-signed URL and no SAS, so it cannot add response overrides to a request. What it does store
+on each object: the content type of the type table (never one from the browser) and
+`Content-Disposition: attachment` for PDF, text, CSV, JSON and zip files. The storage service
+sends the response, so `nosniff` and the sandbox CSP must come from the CDN or the custom domain.
+Add these headers to every response of the file origin:
+
+```text
+X-Content-Type-Options: nosniff
+Content-Security-Policy: default-src 'none'; sandbox
+```
+
+- **CloudFront** (S3): a response headers policy with a custom header
+  `Content-Security-Policy` (`default-src 'none'; sandbox`, override on) and
+  `ContentTypeOptions` (`Override: true`), attached to the cache behavior.
+- **Azure Front Door** (Blob): a rule set with a rule that has no condition and two actions
+  "Modify response header", operation "Overwrite", for the two headers above.
+- **Cloudflare** (R2): a Transform Rule "Modify Response Header" that sets both headers.
+
+A file that was stored before 1.x got this change keeps its old disposition. Upload it again to
+store a PDF as an attachment.
 
 ## S3, Cloudflare R2 and MinIO
 
