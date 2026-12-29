@@ -81,7 +81,7 @@
   </AdminFormSection>
   <AdminFormSection Title="Activity" Help="A list that pages with cursors and has no total.">
     <ChildContent>
-      <AdminDataTable TItem="SampleOrder" Caption="Sample activity" Load="LoadActivity" RowKey="o => o.Id" PageSize="10" PageSizes="@(new[] { 10, 25 })" data-sample="activity">
+      <AdminDataTable TItem="SampleOrder" Caption="Sample activity" Load="LoadActivity" RowKey="o => o.Id" PageSize="10" PageSizes="@(new[] { 10, 25 })" Density="AdminDataTableDensity.Compact" StickyHeader="true" data-sample="activity">
         <Columns>
           <AdminColumn TItem="SampleOrder" Title="Event" RowHeader="true" Value="o => o.Number" />
           <AdminColumn TItem="SampleOrder" Title="When" Value="o => Format.DateTime(o.Created)" />

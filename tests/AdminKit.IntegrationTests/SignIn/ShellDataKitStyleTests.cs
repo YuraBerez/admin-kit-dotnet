@@ -91,6 +91,27 @@ public sealed class ShellDataKitStyleTests(PostgresFixture postgres) : IClassFix
             problems.Add($"{where}: the pager button has no visible border ({next})");
         }
 
+        // One table look: a header on the surface in the text colour, token padding; the compact activity table is denser.
+        var look = await page.Locator(Orders + " thead th").First.EvaluateAsync<string>("el => { const s = getComputedStyle(el); const p = getComputedStyle(el.closest('table').closest('.adminkit-datatable-box')); return (s.backgroundColor === p.backgroundColor ? 'surface' : 'other') + ' ' + parseFloat(s.fontWeight) + ' ' + s.textTransform; }");
+        if (look != "surface 600 none")
+        {
+            problems.Add($"{where}: the table header is not the unified look ({look})");
+        }
+
+        var padding = await page.Locator(Orders + " tbody td").First.EvaluateAsync<double>("el => parseFloat(getComputedStyle(el).paddingTop)");
+        var compact = await page.Locator("[data-sample=activity] tbody td").First.EvaluateAsync<double>("el => parseFloat(getComputedStyle(el).paddingTop)");
+        // The card layout under 480 px sets its own padding, so only the table layout shows the density.
+        if (!where.Contains("360px", StringComparison.Ordinal) && (compact >= padding || padding <= 0))
+        {
+            problems.Add($"{where}: the compact table is not denser ({compact}px against {padding}px)");
+        }
+
+        var sticky = await page.Locator("[data-sample=activity] thead th").First.EvaluateAsync<string>("el => getComputedStyle(el).position");
+        if (sticky != "sticky")
+        {
+            problems.Add($"{where}: the sticky header is {sticky}");
+        }
+
         var chip = await page.Locator(Orders + " .adminkit-status-chip").First.EvaluateAsync<string>("el => el.querySelector('svg') ? el.textContent.trim() : ''");
         if (string.IsNullOrEmpty(chip))
         {

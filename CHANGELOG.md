@@ -8,6 +8,10 @@ All notable changes are listed here. The format follows
 
 ### Added
 
+- `AdminDataTable.Density` (`AdminDataTableDensity.Comfortable` or `Compact`, default `Comfortable`) for
+  denser rows, and `AdminDataTable.StickyHeader` (default `false`) to keep the header row at the top of a
+  scrolling box. Both are additive.
+
 - A visual baseline of the sample UI kit page: a browser test takes screenshots of it in light and dark
   at 360 and 1280 px (into `artifacts/uikit/`) and runs an axe accessibility scan. The violations that
   exist today are recorded in `tests/AdminKit.IntegrationTests/Baselines/uikit-axe.txt`; a new violation
@@ -21,6 +25,13 @@ All notable changes are listed here. The format follows
   the form is busy.
 
 ### Changed
+
+- One table look: the data table and the simple tables of the pages (detail pages, billing lists, the
+  entity list) share one set of table tokens (`--adminkit-table-pad-block`, `--adminkit-table-pad-inline`,
+  `--adminkit-table-radius`, `--adminkit-table-sticky-height`). The header is on the surface in the text
+  colour (it was grey, small text on the page background), rows have a hover state, and long text wraps
+  instead of widening the table. The card layout under 480 px is unchanged. A host CSS that overrides
+  the old simple-table header or padding can shift; the markup and class names stay.
 
 - The Roles, Admins, Entities, Profile, MFA enrollment and sign-in pages use the UI kit instead of
   their own markup. The roles list and the admins and invitations lists are `AdminDataTable`s (a
