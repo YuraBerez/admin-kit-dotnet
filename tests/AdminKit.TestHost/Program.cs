@@ -446,6 +446,10 @@ public sealed class Program
         app.MapGet("/test/host-user", (ClaimsPrincipal user) => Results.Text(user.FindFirstValue(ClaimTypes.NameIdentifier) ?? string.Empty))
             .AllowAnonymous();
 
+        // A host endpoint with the default policy and no scheme of its own: its challenge is the host's default.
+        app.MapGet("/test/host-authorized", (ClaimsPrincipal user) => Results.Text(user.FindFirstValue(ClaimTypes.NameIdentifier) ?? string.Empty))
+            .RequireAuthorization();
+
         if (scenario.StartsWith("jwt", StringComparison.Ordinal))
         {
             app.MapGet("/api/me", (ClaimsPrincipal user) => Results.Ok(user.FindFirstValue("sub"))).RequireAuthorization();

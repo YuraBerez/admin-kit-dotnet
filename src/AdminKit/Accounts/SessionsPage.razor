@@ -1,5 +1,6 @@
 @page "/profile/sessions"
 @using System.ComponentModel
+@using AdminKit.Accounts
 @using AdminKit.Components
 @using Microsoft.AspNetCore.Components
 @using Microsoft.Extensions.Localization
@@ -7,7 +8,12 @@
 @attribute [EditorBrowsable(EditorBrowsableState.Never)]
 @attribute [AdminAnyAdmin]
 @inject IStringLocalizer<AdminKitStrings> L
+@inject IEnumerable<AdminSessionsSection> Sections
 @* The sessions of the signed-in admin, with the forced sign-out. Not a contract. *@
 <AdminPage Title="@L["SessionsTitle"]" Subtitle="@L["SessionsPageSubtitle"]">
   <AdminSessionTable />
+  @foreach (var section in Sections.OrderBy(s => s.Order))
+  {
+    <DynamicComponent Type="section.Component" Parameters="@(new Dictionary<string, object?> { [AdminSessionsSection.AdminIdParameter] = (Guid?)null })" />
+  }
 </AdminPage>

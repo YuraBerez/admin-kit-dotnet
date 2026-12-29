@@ -152,6 +152,36 @@ first package that does not touch the database; see [Files](#files-v05).
   the host's default scheme). It first sets `IAuthenticationFeature` to the branch path base, so the
   login redirect goes to `{host PathBase}{prefix}/login` and the cookie gets
   `Path={host PathBase}{prefix}`.
+- **Branch endpoints (internal seam, ADR-0024).** A friend assembly (AdminKit.Mcp) registers an
+  `AdminBranchEndpoint`: a pattern `/adminkit_<id>` below the prefix, a bearer scheme, a policy
+  and a map callback. Without a registration every step below runs as before. For each
+  registration the branch maps a group at the pattern with the `McpEndpointMarker` metadata and
+  the policy, and a marked catch-all `{pattern}/{**rest}` (no route constraint, no method
+  metadata, order 0) that answers `404` with no body. The literal first segment wins on
+  precedence against every unmarked route whose first segment is a parameter, a catch-all or a
+  complex segment, so every path and method below the pattern selects a marked endpoint. After
+  the mapping, a start check reads the final route table of the branch and stops the start for an
+  unmarked route that can win below a pattern: a first literal segment equal to the pattern
+  (case ignored), or an order below 0 without a different first literal. This also refuses a host
+  static file under `wwwroot/adminkit_mcp/`. A module page cannot be there: its routes start with
+  its module ID, and `adminkit_*` IDs are reserved.
+- **Step 5** selects its path from the endpoint metadata that routing set, never from the path
+  text. A marked endpoint takes the bearer path: an `Origin` header gives `403`; any request cookie
+  whose name starts with `__Secure-AdminKit` (case ignored, also the chunks without the base
+  cookie) gives `401` with `WWW-Authenticate: Bearer error="invalid_request"` and no body; else
+  only the scheme of the marker is authenticated, its principal (or an anonymous one) becomes
+  `HttpContext.User` and is captured. The cookie handler never runs there, so there is no login
+  redirect and no renewal. Every other endpoint takes the cookie path, which fails closed: a
+  marked endpoint, or a path whose first segment is a registered pattern (a host matcher policy can
+  make a lower route win), gets `401` and no capture.
+- **Principal guard.** Directly after `UseAuthorization`, on a marked endpoint, `HttpContext.User`
+  must be the object that the bearer path captured, else `401` with `WWW-Authenticate: Bearer`
+  and the endpoint does not run. The authorization step authenticates the scheme again; a handler
+  that derives from `AuthenticationHandler<T>` returns its kept result, so the object is the same.
+  The guard also returns `401` for an anonymous endpoint below the MCP pattern (`[AllowAnonymous]` still replaces `User`), so no anonymous endpoint may live there.
+  A host `IClaimsTransformation` that returns a new principal (the clone pattern) gives a second
+  object, so such a host is refused on the bearer path (fail closed). The cookie path keeps the
+  first principal, as before.
 - Static assets: `MapStaticAssets()` in the branch maps the host's manifest. Only the files that
   the admin shell loads (`_framework/blazor.web.*`, `_content/AdminKit/*`, `_content/MudBlazor/*`) are `AllowAnonymous`, so a host
   fallback policy does not block them. Every other file under the prefix (for example a host
@@ -181,7 +211,18 @@ first package that does not touch the database; see [Files](#files-v05).
   set, it changes nothing. A host with no scheme of its own gets `AdminKit` as its implicit
   default (the only scheme): a host endpoint that requires authorization without a scheme then
   challenges to the admin login page instead of throwing. The admin cookie is valid only for
-  requests under the prefix, so it never authenticates a host endpoint.
+  requests under the prefix, so it never authenticates a host endpoint. The scheme of each
+  branch endpoint counts as an AdminKit scheme, not a host scheme. A host with no scheme of its
+  own and a branch endpoint gets only `DefaultChallengeScheme = AdminKit` (forbid falls back to
+  it): the admin login stays its challenge, but it has no default authenticate scheme, so the
+  host's `UseAuthentication` never runs the cookie handler before the branch.
+- **Start checks of a branch endpoint.** The pattern is one literal segment in the reserved prefix;
+  no two registrations share a pattern or a scheme; the scheme is registered, is not `AdminKit`
+  and is none of the six `AuthenticationOptions.Default*Scheme` values; with a registration,
+  `DefaultScheme` and `DefaultAuthenticateScheme` are not `AdminKit`; the policy exists, names
+  only the scheme and requires an authenticated user. Not detected: a host default policy scheme
+  (`AddPolicyScheme`) that forwards to `AdminKit`. Such a host authenticates the admin cookie
+  before the branch on every path under the prefix; do not forward a default scheme to `AdminKit`.
 - The login redirect and the cookie path use the configured prefix, not the casing of the request
   (`/ADMIN/...` still gives `Path=/admin`).
 - Blazor Interactive Server keeps a SignalR circuit per browser tab. With more than one instance,
@@ -304,7 +345,11 @@ the IP is the one captured when the circuit started.
   does the same for another admin and needs `admins.manage` (a sensitive permission, so an MFA
   session); ending another admin's sessions also needs a permission set that covers the target's
   (rule A3). The current session is never ended from the list: sign out does that. Each end writes
-  `admins.session.revoke` or `admins.session.revoke_all` to the audit log.
+  `admins.session.revoke` or `admins.session.revoke_all` to the audit log. A friend assembly can
+  add a section below the list (`AdminSessionsSection`: a component type and an order). Both pages
+  render the sections by order with `DynamicComponent` and one parameter `AdminId` (null on
+  `/profile/sessions`); the section checks its own permission. A section type that is not a
+  component with a `[Parameter] Guid? AdminId` stops the start.
 - **401 rules.** Without a valid session, `/_blazor`, `/_session/keepalive` and every request
   that is not GET or HEAD get 401 (403 for access denied) without `Location`; a page GET gets the
   302 to the login page.
@@ -425,6 +470,7 @@ the SQL Server and SQLite types.
 | `admin_recovery_codes` | MFA recovery codes | `id`, `admin_id` (cascade delete), `code_hash` (unique per admin), `created_at`, `used_at` |
 | `admin_invitations` | Invite links | `id`, `email`, `normalized_email` (one open invite per email: partial unique index), `role_ids` (`uuid[]`), `token_hash` (unique), `created_at`, `expires_at`, `created_by` (set null when the inviter is deleted), `accepted_at`, `accepted_admin_id`, `revoked_at`, `revoked_by` |
 | `admin_tokens` | Single-use setup and password reset tokens | `id`, `purpose` (`setup`, `password_reset`), `admin_id` (null for `setup`; cascade delete), `token_hash` (unique), `created_at`, `created_by`, `expires_at`, `used_at` |
+| `mcp_tokens` | Bearer tokens of the optional package AdminKit.Mcp (ADR-0024). Every provider ships the table; no code of `AdminKit` reads or writes it | `id` (UUID v7), `admin_id` (cascade delete), `name` (at most 100), `token_hash` (SHA-256, unique), `prefix` (12 characters, display only), `security_stamp` (the stamp at issue), `read_only`, `mfa_until` (null: never MFA-grade), `created_at`, `expires_at`, `last_used_at` (to the minute), `last_used_ip` (host part cleared), `revoked_at`, `revoked_by` (no foreign key); index (`admin_id`, `expires_at`) |
 | `roles` | Built-in, code and custom roles | `id`, `name`, `normalized_name` (unique, upper invariant), `description`, `kind` (`built_in`, `code`, `custom`, check constraint), `created_at`, `updated_at`, `updated_by` (`text`), `version` (concurrency token), `code_removed_at` |
 | `role_permissions` | Permissions of a custom or code role | `role_id` (cascade delete), `permission` |
 | `admin_roles` | Role assignment | `admin_id` (cascade delete with the admin), `role_id` (restrict delete), `assigned_at`, `assigned_by` |
@@ -1476,7 +1522,10 @@ builder.Services.AddAdminKit(o => o.UsePostgreSql(cs))
   and search values are query parameters (a captured box), never SQL text.
 - **Sensitive members.** Sensitivity belongs to the member key. The list projection puts no
   sensitive member in the SQL and shows `***`; the detail projection reads it only for an admin
-  with `entities.<key>.update`. A computed member that reads a sensitive member is sensitive.
+  with `entities.<key>.update`. An internal overload `FindAsync(entity, id, AdminSensitiveRead)`
+  takes `AsUi` (this rule, the other overload) or `Never` (every sensitive member is `***`; it
+  still needs `.read` and hides the references the admin may not read, and it does not check
+  `.update`), for the MCP tools of ADR-0024. A computed member that reads a sensitive member is sensitive.
   E9 rejects a search, filter or sort on a sensitive member and a title that reads one.
 - **Detail page.** The title, the fields (the columns when there are no fields) and the
   read-only child tables. A child table reads `SelectMany` over the navigation of the one row in

@@ -137,6 +137,77 @@ public sealed class AdminEntityServiceTests
     }
 
     [Fact]
+    public async Task Find_with_the_default_sensitive_read_is_rejected_not_unmasked()
+    {
+        await using var kit = EntityTestKit.Items(e => e.Column(p => p.Name));
+        var service = kit.Services.CreateScope().ServiceProvider.GetRequiredService<IAdminEntityService>();
+
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => service.FindAsync(kit.Catalog.Find("item")!, "1", default(AdminSensitiveRead)));
+
+        Assert.Empty(kit.Authorization.Checks);
+    }
+
+    [Fact]
+    public async Task Find_with_an_undefined_sensitive_read_throws_before_any_check()
+    {
+        await using var kit = EntityTestKit.Items(e => e.Column(p => p.Name));
+        var service = kit.Services.CreateScope().ServiceProvider.GetRequiredService<IAdminEntityService>();
+
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => service.FindAsync(kit.Catalog.Find("item")!, "1", (AdminSensitiveRead)7));
+
+        Assert.Empty(kit.Authorization.Checks);
+    }
+
+    [Fact]
+    public async Task Find_with_never_needs_read_and_does_not_check_update()
+    {
+        await using var kit = UnreachableItems();
+        var service = kit.Services.CreateScope().ServiceProvider.GetRequiredService<IAdminEntityService>();
+        var item = kit.Catalog.Find("item")!;
+
+        await Assert.ThrowsAsync<AdminForbiddenException>(() => service.FindAsync(item, "1", AdminSensitiveRead.Never));
+        Assert.Equal(["entities.item.read"], kit.Authorization.Checks);
+
+        kit.Authorization.Allowed.UnionWith(["entities.item.read", "entities.item.update"]);
+        kit.Authorization.Checks.Clear();
+        await Assert.ThrowsAsync<AdminEntityException>(() => service.FindAsync(item, "1", AdminSensitiveRead.Never));
+        Assert.Equal(["entities.item.read"], kit.Authorization.Checks);
+    }
+
+    [Fact]
+    public async Task Find_as_UI_makes_the_checks_of_the_overload_without_the_argument()
+    {
+        await using var kit = UnreachableItems();
+        kit.Authorization.Allowed.UnionWith(["entities.item.read", "entities.item.update"]);
+        var service = kit.Services.CreateScope().ServiceProvider.GetRequiredService<IAdminEntityService>();
+        var item = kit.Catalog.Find("item")!;
+
+        await Assert.ThrowsAsync<AdminEntityException>(() => service.FindAsync(item, "1", AdminSensitiveRead.AsUi));
+        var asUi = kit.Authorization.Checks.ToList();
+        kit.Authorization.Checks.Clear();
+        await Assert.ThrowsAsync<AdminEntityException>(() => service.FindAsync(item, "1"));
+
+        Assert.Equal(["entities.item.read", "entities.item.update"], asUi);
+        Assert.Equal(asUi, kit.Authorization.Checks);
+    }
+
+    // No database runs on localhost:1, so a read fails after the permission checks.
+    private static EntityTestKit UnreachableItems() => new(
+        b =>
+        {
+            b.Services.AddDbContext<ShopDbContext>(o => Microsoft.EntityFrameworkCore.NpgsqlDbContextOptionsBuilderExtensions.UseNpgsql(o, "Host=localhost;Port=1;Timeout=1"));
+            b.AddEntity<ShopDbContext, ShopItem>("item", e =>
+            {
+                e.DisplayName = "Items";
+                e.Operations = AdminEntityOperations.Read | AdminEntityOperations.Update;
+                e.Column(p => p.Name);
+                e.Column(p => p.Secret).Sensitive();
+                e.Field(p => p.Name);
+            });
+        },
+        registerContext: false);
+
+    [Fact]
     public async Task A_failed_database_call_is_an_entity_exception_without_the_value()
     {
         // No database runs on localhost:1, so the read fails.

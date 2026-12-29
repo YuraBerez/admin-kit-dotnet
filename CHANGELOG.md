@@ -22,9 +22,28 @@ AdminKit 2.0.0 collects these breaks ([admin-kit-dotnet#165](https://github.com/
 - `QuizAnswersRequest` moves from the namespace `Microsoft.AspNetCore.Builder` to `AdminKit.Quiz`.
   Migration: add `using AdminKit.Quiz;` where you name the type.
 - `AddAdminFiles` is removed. Migration: use `AddFiles` (same signature and behavior).
+### Added
+
+- The provider packages ship a new migration `McpTokens`. It only adds the table `admin.mcp_tokens`
+  (`admin_mcp_tokens` on SQLite) for the bearer tokens of a later MCP package (ADR-0024). No code
+  reads or writes it yet. A host that grants the rights of the runtime role by hand grants
+  `SELECT`, `INSERT`, `UPDATE` and `DELETE` on the new table; `migrate --grant-to` does it.
+- Internal seams for the later `AdminKit.Mcp` package (ADR-0024), with no effect on a host that
+  does not add that package: a branch endpoint with its own bearer scheme inside the admin branch,
+  a section slot on the sessions pages, a read of an entity row that masks every sensitive member,
+  and the module ID `adminkit_mcp` for that package (inside the reserved prefix; the list of
+  reserved IDs does not grow). No public API changes.
 
 ### Changed
 
+- With such a branch endpoint (only then): a host without an authentication scheme of its own gets
+  `DefaultChallengeScheme = AdminKit` and no default authenticate scheme, so the admin login stays
+  its challenge and the admin cookie is never authenticated before the admin branch. The start
+  fails when the host sets `DefaultScheme` or `DefaultAuthenticateScheme` to `AdminKit`, or when an
+  admin route can match a path below the endpoint (for example a host static file under
+  `wwwroot/adminkit_mcp/`). A host `IClaimsTransformation` that returns a new principal is refused
+  on the endpoint (`401`, fail closed); the admin pages do not change. A default policy scheme that
+  forwards to `AdminKit` is not detected; do not use one.
 - Documentation: the next release is 2.0.0. It contains the `AdminKit.Mcp` package and the breaking API
   cleanup. 1.x stays at 1.2.1 and gets critical fixes only ([ADR-0025](docs/adr/0025-2.0-release-scope.md),
   [upgrade guide](docs/upgrade-2.0.md)).
