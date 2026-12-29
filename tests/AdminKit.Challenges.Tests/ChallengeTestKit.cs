@@ -77,6 +77,9 @@ internal sealed class MemoryChallengeStore : IChallengeStore
 
     public Exception? FailNext { get; set; }
 
+    /// <summary>The options of the module; the locales get the fallback text on publish.</summary>
+    public ChallengeOptions Options { get; } = new();
+
     public ChallengeSummary Seed(string key, string title, params ChallengeDay[] days) => Seed(key, title, "en", days);
 
     public ChallengeSummary Seed(string key, string title, string locale, params ChallengeDay[] days)
@@ -151,7 +154,7 @@ internal sealed class MemoryChallengeStore : IChallengeStore
         row.LastVersion++;
         row.PublishedVersion = row.LastVersion;
         row.Version++;
-        Snapshots.Add((id, row.LastVersion, new ChallengeSnapshot(ChallengeSnapshot.CurrentSchemaVersion, row.Key, row.Title, row.Locale, row.LastVersion, [.. row.Days])));
+        Snapshots.Add((id, row.LastVersion, new ChallengeSnapshot(ChallengeSnapshot.CurrentSchemaVersion, row.Key, row.Title, row.Locale, row.LastVersion, ChallengeValidator.WithFallback(row.Days, row.Locale, Options.Normalized()))));
         return Task.FromResult(row.Summary());
     }
 

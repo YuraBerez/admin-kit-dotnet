@@ -23,6 +23,7 @@ public abstract class ChallengePageContext : BunitContext, IAsyncLifetime
         Services.AddSingleton(typeof(ILogger<>), typeof(NullLogger<>));
         Services.AddSingleton(Store);
         Services.AddSingleton<IChallengeStore>(Store);
+        Services.AddSingleton(Store.Options);
         Services.AddSingleton<IAdminAuthorization>(Access = new FakeAuthorization(permissions));
         Services.AddSingleton<IAdminContext>(new FakeAdminContext());
         Services.AddSingleton<IAdminAuditLog>(Audit);

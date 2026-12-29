@@ -21,6 +21,29 @@ public sealed class ChallengeModuleTests
         Assert.Throws<ArgumentNullException>(() => AdminKitBuilderChallengesExtensions.AddChallenges(null!));
 
     [Fact]
+    public void The_options_normalize_the_locales_and_validate_refuses_a_bad_one()
+    {
+        var options = new ChallengeOptions { Locales = { "pt-br", "uk", "PT-BR" } };
+
+        Assert.Equal(["pt-BR", "uk"], options.Normalized());
+        Assert.Throws<ArgumentException>(new ChallengeOptions { Locales = { "not a locale" } }.Validate);
+    }
+
+    [Fact]
+    public void The_fallback_fills_only_a_missing_or_blank_text_of_a_configured_locale()
+    {
+        var day = new ChallengeDay(
+            new Dictionary<string, string> { ["en"] = "L", ["uk"] = " ", ["fr"] = "F" },
+            ChallengeFixtures.Text("A", "Б"),
+            ChallengeFixtures.Text("C"));
+
+        var filled = ChallengeValidator.WithFallback([day], "en", ["uk", "de"])[0];
+
+        Assert.Equal(("L", "L", "F"), (filled.Lesson["uk"], filled.Lesson["de"], filled.Lesson["fr"]));
+        Assert.Equal(("Б", "A"), (filled.MicroAction["uk"], filled.MicroAction["de"]));
+    }
+
+    [Fact]
     public void A_snapshot_survives_a_JSON_round_trip_with_every_locale_and_leaves_out_a_missing_art_key()
     {
         var snapshot = ChallengeFixtures.Snapshot(ChallengeFixtures.Day(), ChallengeFixtures.Translated("pt-BR-art"));

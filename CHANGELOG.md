@@ -8,6 +8,7 @@ All notable changes are listed here. The format follows
 
 ### Added
 
+- `AdminKit.Challenges`: the day editor has one tab per locale (`AddChallenges(o => o.Locales.Add("uk"))`). The default locale is the source of truth: a text that is empty in a configured locale shows its fallback on the tab and is published as the default text.
 - A visual baseline of the sample UI kit page: a browser test takes screenshots of it in light and dark
   at 360 and 1280 px (into `artifacts/uikit/`) and runs an axe accessibility scan. The violations that
   exist today are recorded in `tests/AdminKit.IntegrationTests/Baselines/uikit-axe.txt`; a new violation
