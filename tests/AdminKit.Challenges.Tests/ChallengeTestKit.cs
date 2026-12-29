@@ -111,6 +111,7 @@ internal sealed class MemoryChallengeStore : IChallengeStore
     {
         Actors.Add("create:" + actor);
         Fail();
+        defaultLocale = defaultLocale is null ? null! : ChallengeValidator.NormalizeLocale(defaultLocale);
         Throw(ChallengeValidator.ValidateHeader(key, title, defaultLocale, checkKey: true));
         if (_rows.Values.Any(r => r.Key == key))
         {
@@ -124,6 +125,7 @@ internal sealed class MemoryChallengeStore : IChallengeStore
     {
         Actors.Add("save:" + actor);
         Fail();
+        days = ChallengeValidator.NormalizeDays(days);
         var row = Load(id, expectedVersion);
         var problems = ChallengeValidator.ValidateHeader(null, title, null, checkKey: false);
         problems.AddRange(ChallengeValidator.ValidateDays(days, row.Locale));

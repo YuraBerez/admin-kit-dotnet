@@ -56,6 +56,24 @@ public sealed class ChallengeServiceTests
     }
 
     [Fact]
+    public async Task The_fake_store_collapses_locale_tags_that_differ_in_case_like_the_real_store()
+    {
+        var service = Service(ChallengePermissions.View, ChallengePermissions.Manage);
+        var created = await service.CreateAsync("case", "Case", "PT-br", CancellationToken.None);
+        var day = new ChallengeDay(
+            new Dictionary<string, string> { ["pt-BR"] = "Primeiro", ["PT-br"] = "Segundo" },
+            new Dictionary<string, string> { ["pt-br"] = "Faça" },
+            new Dictionary<string, string> { ["pt-BR"] = "Bom" });
+
+        await service.SaveDraftAsync(created, "Case", [day], CancellationToken.None);
+        var draft = await _store.GetDraftAsync(created.Id, CancellationToken.None);
+
+        Assert.Equal("pt-BR", created.DefaultLocale);
+        Assert.Equal(["pt-BR"], draft!.Days[0].Lesson.Keys);
+        Assert.Equal(["pt-BR"], draft.Days[0].MicroAction.Keys);
+    }
+
+    [Fact]
     public async Task A_refused_change_is_audited_as_failed_and_reaches_the_caller()
     {
         var service = Service(ChallengePermissions.Manage);
