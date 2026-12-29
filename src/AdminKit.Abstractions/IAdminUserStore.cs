@@ -111,6 +111,26 @@ public interface IAdminUserStatsStore : IAdminUserStore
     /// <returns>The count.</returns>
     Task<long> CountCreatedAsync(DateTimeOffset since, DateTimeOffset before, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// The users created in each of <paramref name="ranges"/>, in one result list. The same answer as one
+    /// <see cref="CountCreatedAsync"/> call for each range. A store should override it to count all ranges
+    /// in one pass over its data; the default runs the calls one after the other.
+    /// </summary>
+    /// <param name="ranges">The ranges, at most 16 for one database pass.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>One count for each range, in the order of <paramref name="ranges"/>.</returns>
+    async Task<IReadOnlyList<long>> CountCreatedRangesAsync(IReadOnlyList<AdminTimeRange> ranges, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(ranges);
+        var counts = new List<long>(ranges.Count);
+        foreach (var range in ranges)
+        {
+            counts.Add(await CountCreatedAsync(range.Since, range.Before, cancellationToken).ConfigureAwait(false));
+        }
+
+        return counts;
+    }
+
     /// <summary>The users created on each of <paramref name="days"/> calendar days of <paramref name="zone"/>, from <paramref name="firstDay"/>. Days without a user are in the result with count 0.</summary>
     /// <param name="firstDay">The first day, in <paramref name="zone"/>.</param>
     /// <param name="days">The number of days, 1 to 62.</param>
@@ -125,6 +145,26 @@ public interface IAdminUserStatsStore : IAdminUserStore
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The count.</returns>
     Task<long> CountActiveAsync(DateTimeOffset since, DateTimeOffset before, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The users whose last sign-in is in each of <paramref name="ranges"/>. The same answer as one
+    /// <see cref="CountActiveAsync"/> call for each range. A store should override it to count all ranges
+    /// in one pass over its data; the default runs the calls one after the other.
+    /// </summary>
+    /// <param name="ranges">The ranges, at most 16 for one database pass.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>One count for each range, in the order of <paramref name="ranges"/>.</returns>
+    async Task<IReadOnlyList<long>> CountActiveRangesAsync(IReadOnlyList<AdminTimeRange> ranges, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(ranges);
+        var counts = new List<long>(ranges.Count);
+        foreach (var range in ranges)
+        {
+            counts.Add(await CountActiveAsync(range.Since, range.Before, cancellationToken).ConfigureAwait(false));
+        }
+
+        return counts;
+    }
 
     /// <summary>The blocked users. A lockout that ends later (after failed sign-ins) is not a block, as in the user list filter.</summary>
     /// <param name="cancellationToken">Cancels the call.</param>

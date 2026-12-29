@@ -2,8 +2,8 @@ namespace AdminKit.Files.Tests;
 
 public sealed class ContentTypeRulesTests
 {
-    private static readonly string[] AttachmentExtensions = ["txt", "csv", "json", "zip"];
-    private static readonly string[] InlineExtensions = ["png", "pdf", "mp4"];
+    private static readonly string[] AttachmentExtensions = ["txt", "csv", "json", "zip", "pdf"];
+    private static readonly string[] InlineExtensions = ["png", "mp4"];
     private static readonly string[] DeniedExtensions = ["svg", "html", "exe", "js", "php"];
 
     public static TheoryData<string, byte[]> Valid => new()
@@ -111,7 +111,7 @@ public sealed class ContentTypeRulesTests
     }
 
     [Fact]
-    public void Text_json_and_zip_are_attachments_and_images_are_not()
+    public void Text_json_pdf_and_zip_are_attachments_and_images_are_not()
     {
         Assert.All(AttachmentExtensions, e => Assert.True(ContentTypeRules.ForExtension(e)!.Attachment));
         Assert.All(InlineExtensions, e => Assert.False(ContentTypeRules.ForExtension(e)!.Attachment));

@@ -29,12 +29,10 @@ Verdict: **passed**. One low hardening item for the cloud stores goes to a follo
 | V16.2, V16.3 | Audit of writes; no secret in logs | Passed. Upload, folder create and delete are audited (path, size, content type). A store failure log has the kind only, not a path or a credential. | `FilesService` (`AuditedAsync`, `LogStoreFailure`) |
 | V12.1 | Public URLs use TLS | Passed. `PublicBaseUrl` must be an absolute `https` URL (`http` only for a loopback host). | `src/AdminKit.Files/FilesSettings.cs` |
 
-Follow-up:
-
-- [#170](https://github.com/YuraBerez/admin-kit-dotnet/issues/170) (low): the S3 and Azure Blob stores
-  cannot send `nosniff` and the sandbox CSP, because the storage service or the CDN sends the
-  response. The type checks keep the risk low; the host guide must tell the host to add the two
-  headers at the CDN.
+Resolved ([#170](https://github.com/YuraBerez/admin-kit-dotnet/issues/170)): AdminKit makes no
+pre-signed URL or SAS, so it has no response override to set. A PDF is now stored as an
+attachment like the other risky types. `docs/files.md` has a section with the exact `nosniff` and
+sandbox CSP headers and the CDN setup (CloudFront, Azure Front Door, Cloudflare).
 
 ## 2. CSV export ticket
 
@@ -56,11 +54,9 @@ Fixed in this pull request:
   full-width forms of `=`, `+`, `-` and `@` (U+FF1D, U+FF0B, U+FF0D, U+FF20), which some
   spreadsheet locales read as formula starts. Tests: `AdminEntityCsvTests`.
 
-Follow-up:
-
-- [#171](https://github.com/YuraBerez/admin-kit-dotnet/issues/171) (low): the ticket store keeps at
-  most 1,000 live tickets for the process. One admin with the export permission can remove the
-  tickets of other admins. A limit for each admin fixes it.
+Resolved ([#171](https://github.com/YuraBerez/admin-kit-dotnet/issues/171)): one admin keeps at
+most 5 live tickets, and a new ticket removes the oldest ticket of the same admin only. The limit
+of 1,000 for the process stays as a backstop.
 
 ## 3. Masking of sensitive entity members
 
@@ -141,8 +137,8 @@ Verdict: **fixed in this pull request** (admin-kit-dotnet#151).
 
 | Area | Verdict | Fixed here | Follow-up |
 |---|---|---|---|
-| File uploads | Passed | none | #170 (low) |
-| CSV export ticket | Passed | Formula start set (null, full-width) | #171 (low) |
+| File uploads | Passed | none | #170 (low, resolved) |
+| CSV export ticket | Passed | Formula start set (null, full-width) | #171 (low, resolved) |
 | Entity masking | Passed | Reference display or search of a sensitive member stops the start | none |
 | CSP | Passed | none | none (inline styles accepted) |
 | StoreBilling | Fixed | Subject-scoped revoke; B7 table check (logs, never stops the host) | none |

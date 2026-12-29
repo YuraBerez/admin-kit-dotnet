@@ -13,6 +13,18 @@ All notable changes are listed here. The format follows
   visible text. A new browser test runs axe on every admin page that the test host serves (sign-in,
   shell, identity, users, entities, profile, and the Files, FeatureFlags, StoreBilling, Quiz and
   Challenges modules) in light and dark; no violation remains.
+### Security
+
+- The CSV export keeps at most 5 live tickets for each admin (a new ticket removes the oldest ticket
+  of the same admin), so one admin can no longer push out the tickets of other admins. The limit of
+  1,000 for the process stays as a backstop.
+- A PDF is now stored and served by the local store as `Content-Disposition: attachment`, like the
+  other risky types. `docs/files.md` lists the `nosniff` and sandbox CSP headers that a host sets at
+  the CDN for the S3 and Azure Blob stores.
+- Behavior change: a PDF link, `<iframe>` or `<embed>` that showed the PDF in the browser now
+  downloads it. On the local store this applies to existing PDFs at once. S3 and Azure Blob objects
+  keep the old inline disposition until they are uploaded again or their metadata is rewritten; see
+  [docs/files.md](docs/files.md).
 
 ### Changed
 
@@ -25,6 +37,12 @@ All notable changes are listed here. The format follows
 
 ### Added
 
+- `IAdminUserStatsStore.CountCreatedRangesAsync` and `CountActiveRangesAsync` (default interface
+  members, so an existing store keeps working) with the new `AdminTimeRange` type. The Identity
+  store counts all ranges in one conditional aggregate query.
+- `docs/performance-1x.md`: measured numbers on 100 000 and 1 000 000 users, the recommended host
+  indexes and the settings for large data. The opt-in harness is `tests/AdminKit.PerformanceTests`
+  (skipped unless `ADMINKIT_PERF=1` is set, so CI and release do not run it).
 - A theme switch (automatic, light, dark) in the app bar and under the sign-in card. Automatic stays
   the default and follows the system setting; the choice is kept in the browser of the admin.
   `AdminKitOptions.ShowThemeSwitch` (default `true`) hides it. The colour tokens now also apply under
@@ -71,6 +89,8 @@ All notable changes are listed here. The format follows
 
 ### Changed
 
+- The dashboard widgets "new users" and "recently active" read the user table once instead of
+  nine and three times (3.6 and 2.2 times faster at one million users).
 - Shell and sign-in look: the selected menu entry has a bar and bold text, the page header has a
   bottom line, the content is at most 80rem wide (before: the 1920 px container), and the sign-in card
   is flat. One focus ring for every control (the 2 px brand-colour ring with a 2 px offset) and one
@@ -163,6 +183,13 @@ All notable changes are listed here. The format follows
 ### Docs
 
 - A new getting-started guide for 1.x (new host on SQLite or PostgreSQL), the upgrade guide [docs/upgrade-to-1.0.md](docs/upgrade-to-1.0.md) from 0.x, and a demo host: the sample host now seeds more data and a demo SuperAdmin in Development ([docs/demo.md](docs/demo.md)).
+
+### Tests
+
+- The packed-host tests now also pack `AdminKit.StoreBilling`, `AdminKit.Quiz`, `AdminKit.Identity` and
+  `AdminKit.Challenges`. A host that uses the packed packages loads the billing catalog and dead-letter page,
+  the Identity users list, and the quiz and challenges lists and editors, and checks their style at 360 and
+  1280 px.
 
 ## [1.1.0] - 2026-12-23
 

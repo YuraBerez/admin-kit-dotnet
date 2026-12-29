@@ -42,7 +42,7 @@ internal static class ContentTypeRules
         new("image/gif", "image/gif", ["gif"], false, (h, _) => h.StartsWith("GIF87a"u8) || h.StartsWith("GIF89a"u8)),
         new("image/webp", "image/webp", ["webp"], false, (h, _) => h.Length >= 12 && h[..4].SequenceEqual("RIFF"u8) && h.Slice(8, 4).SequenceEqual("WEBP"u8)),
         new("image/avif", "image/avif", ["avif"], false, (h, _) => h.Length >= 12 && h.Slice(4, 4).SequenceEqual("ftyp"u8) && (h.Slice(8, 4).SequenceEqual("avif"u8) || h.Slice(8, 4).SequenceEqual("avis"u8))),
-        new("application/pdf", "application/pdf", ["pdf"], false, (h, _) => h[..Math.Min(h.Length, 1024)].IndexOf("%PDF-"u8) >= 0),
+        new("application/pdf", "application/pdf", ["pdf"], true, (h, _) => h[..Math.Min(h.Length, 1024)].IndexOf("%PDF-"u8) >= 0),
         new("video/mp4", "video/mp4", ["mp4"], false, (h, _) => h.Length >= 12 && h.Slice(4, 4).SequenceEqual("ftyp"u8)),
         new("video/webm", "video/webm", ["webm"], false, (h, _) => h.StartsWith(new byte[] { 0x1A, 0x45, 0xDF, 0xA3 })),
         new("audio/mpeg", "audio/mpeg", ["mp3"], false, (h, _) => h.StartsWith("ID3"u8) || (h.Length >= 2 && h[0] == 0xFF && (h[1] & 0xE0) == 0xE0)),
