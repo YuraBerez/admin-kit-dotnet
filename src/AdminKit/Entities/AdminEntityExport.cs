@@ -20,14 +20,17 @@ internal sealed record AdminEntityExportResult(long Rows, bool Truncated);
 /// The single-use tickets of the CSV export (docs/plans/entity-crud.md, section 10): 32 random bytes
 /// as base64url, kept in memory for <see cref="Lifetime"/>, bound to the admin ID and the security
 /// stamp of the session that made them. <see cref="Take"/> removes a ticket, so a second request
-/// with it gets nothing. At most <see cref="Capacity"/> live tickets; the oldest goes first.
-/// Singleton.
+/// with it gets nothing. At most <see cref="PerAdminCapacity"/> live tickets for one admin (a new
+/// ticket removes the oldest ticket of the same admin, never one of another admin) and at most
+/// <see cref="Capacity"/> for the process, as a backstop; the oldest goes first. Singleton.
 /// </summary>
 internal sealed class AdminEntityExportTickets(TimeProvider time)
 {
     public static readonly TimeSpan Lifetime = TimeSpan.FromSeconds(60);
 
     public const int Capacity = 1000;
+
+    public const int PerAdminCapacity = 5;
 
     private readonly Dictionary<string, AdminEntityExportTicket> _tickets = new(StringComparer.Ordinal);
     private readonly Lock _lock = new();
@@ -48,6 +51,12 @@ internal sealed class AdminEntityExportTickets(TimeProvider time)
             foreach (var old in _tickets.Where(t => t.Value.Expires <= now).Select(t => t.Key).ToList())
             {
                 _tickets.Remove(old);
+            }
+
+            var own = _tickets.Where(t => t.Value.AdminId == adminId).ToList();
+            if (own.Count >= PerAdminCapacity)
+            {
+                _tickets.Remove(own.MinBy(t => t.Value.Expires).Key);
             }
 
             if (_tickets.Count >= Capacity)
