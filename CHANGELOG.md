@@ -8,6 +8,11 @@ All notable changes are listed here. The format follows
 
 ### Added
 
+- `AdminDataTable.Density` (`AdminDataTableDensity.Comfortable` or `Compact`, default `Comfortable`) for
+  denser rows, and `AdminDataTable.StickyHeader` (default `false`) to keep the header row at the top of a
+  scrolling box. Both are additive.
+  The sticky box is keyboard-focusable. In card mode (under 480 px) it has no height limit and the header does not stick.
+
 - Kit form wrappers `AdminTextField`, `AdminSelect<T>` (choices as `AdminSelectOption<T>` data) and
   `AdminAlert` (four tones, optional close button), so a module needs no raw `MudTextField`,
   `MudSelect` or `MudAlert`. They are outlined and dense, take `@bind-Value` and the validation of an
@@ -32,6 +37,14 @@ All notable changes are listed here. The format follows
 - `AdminKit.Challenges`, a new optional package (ADR-0023): a challenges builder with programs of days (lesson, micro action, cheer, optional art key) whose texts are kept for each locale, a draft and publish lifecycle with immutable snapshots, a program list and a basic editor, a published read model (`ChallengeDelivery`) for the host, and one `ChallengeTables` migration in each provider.
 
 ### Changed
+
+- One table look: the data table and the simple tables of the pages (detail pages, billing lists, the
+  entity list) share one set of table tokens (`--adminkit-table-pad-block`, `--adminkit-table-pad-inline`,
+  `--adminkit-table-radius`, `--adminkit-table-sticky-height`). The header is on the surface in the text
+  colour (it was grey, small text on the page background), rows have a hover state, and long text wraps
+  instead of widening the table. The card layout under 480 px is unchanged, except that a sticky data table
+  there has no height limit (see `StickyHeader`). A host CSS that overrides
+  the old simple-table header or padding can shift; the markup and class names stay.
 
 - The Roles, Admins, Entities, Profile, MFA enrollment and sign-in pages use the UI kit instead of
   their own markup. The roles list and the admins and invitations lists are `AdminDataTable`s (a

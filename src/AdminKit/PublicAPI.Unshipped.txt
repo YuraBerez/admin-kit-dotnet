@@ -3,6 +3,13 @@ AdminKit.Components.AdminDataTable<TItem>.Paged.get -> bool
 AdminKit.Components.AdminDataTable<TItem>.Paged.set -> void
 AdminKit.Components.AdminFormActions.CancelDisabled.get -> bool
 AdminKit.Components.AdminFormActions.CancelDisabled.set -> void
+AdminKit.Components.AdminDataTable<TItem>.Density.get -> AdminKit.Components.AdminDataTableDensity
+AdminKit.Components.AdminDataTable<TItem>.Density.set -> void
+AdminKit.Components.AdminDataTable<TItem>.StickyHeader.get -> bool
+AdminKit.Components.AdminDataTable<TItem>.StickyHeader.set -> void
+AdminKit.Components.AdminDataTableDensity
+AdminKit.Components.AdminDataTableDensity.Comfortable = 0 -> AdminKit.Components.AdminDataTableDensity
+AdminKit.Components.AdminDataTableDensity.Compact = 1 -> AdminKit.Components.AdminDataTableDensity
 ~override AdminKit.Components.AdminAlert.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
 ~override AdminKit.Components.AdminSelect<T>.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
 ~override AdminKit.Components.AdminTextField.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void

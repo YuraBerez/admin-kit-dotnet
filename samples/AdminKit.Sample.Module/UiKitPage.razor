@@ -1,5 +1,6 @@
 @using AdminKit.Components
 @using Microsoft.AspNetCore.Components
+@using MudBlazor
 @namespace AdminKit.Sample.Orders
 @page "/sample/ui-kit"
 @attribute [AdminPermission(SampleModule.ReadPermission)]
@@ -81,12 +82,25 @@
   </AdminFormSection>
   <AdminFormSection Title="Activity" Help="A list that pages with cursors and has no total.">
     <ChildContent>
-      <AdminDataTable TItem="SampleOrder" Caption="Sample activity" Load="LoadActivity" RowKey="o => o.Id" PageSize="10" PageSizes="@(new[] { 10, 25 })" data-sample="activity">
+      <AdminDataTable TItem="SampleOrder" Caption="Sample activity" Load="LoadActivity" RowKey="o => o.Id" PageSize="25" PageSizes="@(new[] { 10, 25 })" Density="AdminDataTableDensity.Compact" StickyHeader="true" data-sample="activity">
         <Columns>
           <AdminColumn TItem="SampleOrder" Title="Event" RowHeader="true" Value="o => o.Number" />
           <AdminColumn TItem="SampleOrder" Title="When" Value="o => Format.DateTime(o.Created)" />
         </Columns>
       </AdminDataTable>
+    </ChildContent>
+  </AdminFormSection>
+  <AdminFormSection Title="Simple table" Help="A table with no paging. It has the same header, text and hover tokens as the data table.">
+    <ChildContent>
+      <MudSimpleTable Dense="true" Hover="true" data-sample="simple">
+        <thead>
+          <tr><th>Plan</th><th>Price</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>Starter</td><td>Free</td></tr>
+          <tr><td>Team</td><td>Paid</td></tr>
+        </tbody>
+      </MudSimpleTable>
     </ChildContent>
   </AdminFormSection>
   <AdminFormSection Title="Customer" Help="A search select over a callback of the host: it asks for one page at a time and the list has a Show more option.">
