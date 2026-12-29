@@ -28,3 +28,4 @@ One file per decision: `NNNN-short-title.md`, numbered in order. Copy
 | [0021](0021-quiz-module.md) | Quiz module: steps, publish snapshots, anonymous answer sessions | ACCEPTED |
 | [0022](0022-visual-language-tokens.md) | Visual language: one generated token layer | ACCEPTED |
 | [0023](0023-challenges-module.md) | Challenges module: programs of days, localizable texts, publish snapshots | ACCEPTED |
+| [0024](0024-mcp-server-package.md) | MCP server package: AI agents read and change admin data through the admin services | PROPOSED (D1 to D3 ACCEPTED) |
