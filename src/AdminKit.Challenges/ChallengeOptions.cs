@@ -14,12 +14,24 @@ public sealed class ChallengeOptions
     internal IReadOnlyList<string> Normalized() =>
         [.. Locales.Where(ChallengeValidator.IsLocale).Select(ChallengeValidator.NormalizeLocale).Distinct(StringComparer.Ordinal)];
 
+    /// <summary>
+    /// Refuses a locale tag that is not valid, and a list that with the default locale of a program would exceed
+    /// <see cref="ChallengeValidator.MaxLocales"/> locales in one text. The default locale is not known here, so
+    /// one slot is kept for it.
+    /// </summary>
     internal void Validate()
     {
         var bad = Locales.FirstOrDefault(l => !ChallengeValidator.IsLocale(l));
-        if (bad is not null || Locales.Count > ChallengeValidator.MaxLocales)
+        if (bad is not null)
         {
-            throw new ArgumentException($"ChallengeOptions.Locales must hold at most {ChallengeValidator.MaxLocales} locale tags such as 'uk' or 'pt-BR'; got '{bad}'.", nameof(Locales));
+            throw new ArgumentException($"ChallengeOptions.Locales must hold locale tags such as 'uk' or 'pt-BR'; got '{bad}'.", nameof(Locales));
+        }
+
+        var distinct = Normalized().Count;
+        var limit = ChallengeValidator.MaxLocales - 1;
+        if (distinct > limit)
+        {
+            throw new ArgumentException($"ChallengeOptions.Locales must hold at most {limit} distinct locale tags, because the default locale of a program is one of the {ChallengeValidator.MaxLocales} locales of a text; got {distinct}.", nameof(Locales));
         }
     }
 }

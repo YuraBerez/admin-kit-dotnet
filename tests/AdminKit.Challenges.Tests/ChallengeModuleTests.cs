@@ -30,6 +30,30 @@ public sealed class ChallengeModuleTests
     }
 
     [Fact]
+    public void The_locale_cap_counts_the_default_locale_so_49_configured_locales_are_the_most_allowed()
+    {
+        var locales = Enumerable.Range(0, ChallengeValidator.MaxLocales).Select(i => $"{(char)('a' + i / 26)}{(char)('a' + i % 26)}").ToList();
+
+        var allowed = new ChallengeOptions();
+        foreach (var locale in locales.Take(ChallengeValidator.MaxLocales - 1))
+        {
+            allowed.Locales.Add(locale);
+        }
+
+        allowed.Validate();
+
+        var tooMany = new ChallengeOptions();
+        foreach (var locale in locales)
+        {
+            tooMany.Locales.Add(locale);
+        }
+
+        var error = Assert.Throws<ArgumentException>(tooMany.Validate);
+        Assert.Contains("got 50.", error.Message, StringComparison.Ordinal);
+        Assert.Contains("at most 49", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void The_fallback_fills_only_a_missing_or_blank_text_of_a_configured_locale()
     {
         var day = new ChallengeDay(
