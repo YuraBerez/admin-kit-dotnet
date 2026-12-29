@@ -47,6 +47,8 @@ public sealed class PostgresEntityConcurrencyTests(PostgresDatabase database) : 
 
 public sealed class PostgresSessionTests(PostgresDatabase database) : SessionSuite(database), IClassFixture<PostgresDatabase>;
 
+public sealed class PostgresMcpTokenTests(PostgresDatabase database) : McpTokenSuite(database), IClassFixture<PostgresDatabase>;
+
 public sealed class PostgresUpgradeTests(PostgresDatabase database) : UpgradeSuite(database), IClassFixture<PostgresDatabase>
 {
     [Fact]

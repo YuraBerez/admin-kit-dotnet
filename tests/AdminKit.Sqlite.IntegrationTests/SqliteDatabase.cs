@@ -52,6 +52,8 @@ public sealed class SqliteChallengeTests(SqliteDatabase database) : ChallengeSui
 public sealed class SqliteDashboardLayoutTests(SqliteDatabase database) : DashboardLayoutSuite(database), IClassFixture<SqliteDatabase>;
 public sealed class SqliteSessionTests(SqliteDatabase database) : SessionSuite(database), IClassFixture<SqliteDatabase>;
 
+public sealed class SqliteMcpTokenTests(SqliteDatabase database) : McpTokenSuite(database), IClassFixture<SqliteDatabase>;
+
 public sealed class SqliteUpgradeTests(SqliteDatabase database) : UpgradeSuite(database), IClassFixture<SqliteDatabase>
 {
     [Fact(Skip = "0.3.0 shipped PostgreSQL only: this provider has no 0.3.0 schema.")]

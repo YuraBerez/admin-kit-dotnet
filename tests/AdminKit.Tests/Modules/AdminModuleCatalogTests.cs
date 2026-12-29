@@ -116,6 +116,7 @@ public sealed class AdminModuleCatalogTests
     [InlineData("flags", "AdminKit.FeatureFlags")]
     [InlineData("adminkit_quiz", "AdminKit.Quiz")]
     [InlineData("adminkit_challenges", "AdminKit.Challenges")]
+    [InlineData("adminkit_mcp", "AdminKit.Mcp")]
     [InlineData("billing", "AdminKit.StoreBilling")]
     public void V4_a_host_module_with_the_ID_of_an_AdminKit_package(string id, string package)
     {
@@ -155,6 +156,17 @@ public sealed class AdminModuleCatalogTests
 
         AssertError(catalog, "the module ID 'files' belongs to the AdminKit package AdminKit.Files");
         AssertError(catalog, "the module ID 'files' is already used by");
+    }
+
+    [Fact]
+    public void The_list_of_reserved_IDs_does_not_grow_for_a_package_in_the_reserved_prefix()
+    {
+        Assert.Equal(
+            ["admin", "admins", "audit", "auth", "billing", "dashboard", "entities", "files", "flags", "invite", "login", "logout", "profile", "roles", "settings", "setup", "system", "users"],
+            AdminReservedIds.All.Order(StringComparer.Ordinal));
+        Assert.DoesNotContain("adminkit_mcp", (IReadOnlySet<string>)AdminReservedIds.All);
+        Assert.True(AdminReservedIds.IsReserved("adminkit_mcp"));
+        Assert.Equal("AdminKit.Mcp", AdminReservedIds.PackageOf("adminkit_mcp"));
     }
 
     [Fact]

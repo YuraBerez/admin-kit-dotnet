@@ -10,6 +10,7 @@ using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Net.Http.Headers;
 
 namespace AdminKit.Hosting;
 
@@ -22,6 +23,8 @@ internal static class AdminKitBranch
     private const string GlobalEndpointRouteBuilderKey = "__GlobalEndpointRouteBuilder";
 
     private static readonly object AdminRequestKey = new();
+
+    private static readonly object BearerPrincipalKey = new();
 
     /// <summary>The page that the branch re-executes to for an admin path without an endpoint.</summary>
     public const string NotFoundPath = "/not-found";
@@ -93,6 +96,7 @@ internal static class AdminKitBranch
 
         // 7. to 9.
         branch.UseAuthorization();
+        branch.Use(PrincipalGuardAsync);
         branch.UseAntiforgery();
         branch.UseEndpoints(endpoints =>
         {
@@ -129,6 +133,32 @@ internal static class AdminKitBranch
                 .AddInteractiveServerRenderMode(o => o.ContentSecurityFrameAncestorsPolicy = null)
                 .RequireAuthorization(AdminKitAuthentication.Policy);
             endpoints.ServiceProvider.GetService<AdminKitTestEndpoints>()?.Map(endpoints);
+
+            // The endpoints of the friend assemblies (ADR-0024): each group and a catch-all below its
+            // pattern carry the marker, so every path below the pattern selects a marked endpoint.
+            var registrations = endpoints.ServiceProvider.GetServices<AdminBranchEndpoint>().ToArray();
+            foreach (var registration in registrations)
+            {
+                var group = endpoints.MapGroup(registration.Pattern)
+                    .WithMetadata(new McpEndpointMarker(registration.Scheme))
+                    .RequireAuthorization(registration.Policy);
+                registration.Map(group);
+
+                // No route constraint (not MapFallback, which adds nonfile), no method metadata, order 0:
+                // the literal first segment wins on precedence against every unmarked parameter route.
+                group.Map("{**rest}", static context =>
+                {
+                    context.Response.StatusCode = StatusCodes.Status404NotFound;
+                    return Task.CompletedTask;
+                });
+            }
+
+            // After all conventions: the route table of the branch is final here.
+            var shadows = AdminBranchRoutes.Check(endpoints.DataSources, registrations);
+            if (shadows.Count > 0)
+            {
+                throw new InvalidOperationException(string.Join(Environment.NewLine, shadows));
+            }
         });
     }
 
@@ -173,14 +203,105 @@ internal static class AdminKitBranch
 
     // Not UseAuthentication(): it uses the host's default scheme, and a host principal (for example
     // JWT) must never be the user in the branch.
-    private static async Task AuthenticateAsync(HttpContext context, RequestDelegate next)
+    private static Task AuthenticateAsync(HttpContext context, RequestDelegate next)
     {
         SetAuthenticationFeature(context);
+
+        // Selected from the endpoint that routing set, never from the path text (ADR-0024).
+        return context.GetEndpoint()?.Metadata.GetMetadata<McpEndpointMarker>() is { } marker
+            ? BearerPathAsync(context, next, marker)
+            : CookiePathAsync(context, next);
+    }
+
+    /// <summary>
+    /// The bearer path of a marked endpoint: no <c>Origin</c>, no admin cookie, and only the scheme of
+    /// the marker. The cookie handler never runs, so there is no login redirect and no renewal.
+    /// </summary>
+    private static async Task BearerPathAsync(HttpContext context, RequestDelegate next, McpEndpointMarker marker)
+    {
+        if (context.Request.Headers.ContainsKey(HeaderNames.Origin))
+        {
+            context.Response.StatusCode = StatusCodes.Status403Forbidden;
+            return;
+        }
+
+        if (HasAdminCookie(context.Request))
+        {
+            context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+            context.Response.Headers.WWWAuthenticate = "Bearer error=\"invalid_request\"";
+            return;
+        }
+
+        var result = await context.AuthenticateAsync(marker.Scheme).ConfigureAwait(false);
+        context.User = result.Succeeded ? result.Principal : new ClaimsPrincipal(new ClaimsIdentity());
+        context.Items[BearerPrincipalKey] = context.User;
+        context.RequestServices.GetRequiredService<AdminContext>().Capture(context);
+
+        await next(context).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// The cookie path of every other endpoint. Fail closed: a marked endpoint, or a path whose first
+    /// segment is a registered pattern (a host matcher policy can make a lower route win), never gets
+    /// a cookie principal.
+    /// </summary>
+    internal static async Task CookiePathAsync(HttpContext context, RequestDelegate next)
+    {
+        if (context.GetEndpoint()?.Metadata.GetMetadata<McpEndpointMarker>() is not null || IsBelowRegisteredPattern(context))
+        {
+            if (context.Features.Get<IStatusCodePagesFeature>() is { } statusCodePages)
+            {
+                statusCodePages.Enabled = false;
+            }
+
+            context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+            return;
+        }
 
         var result = await context.AuthenticateAsync(AdminKitAuthentication.Scheme).ConfigureAwait(false);
         context.User = result.Succeeded ? result.Principal : new ClaimsPrincipal(new ClaimsIdentity());
         context.RequestServices.GetRequiredService<AdminContext>().Capture(context);
 
         await next(context).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// After the authorization step: on a marked endpoint the user must still be the principal that
+    /// the bearer path captured. A host claims transformation that returns a new principal gives
+    /// the authorization step another object; such a request fails closed.
+    /// </summary>
+    private static Task PrincipalGuardAsync(HttpContext context, RequestDelegate next)
+    {
+        if (context.GetEndpoint()?.Metadata.GetMetadata<McpEndpointMarker>() is null)
+        {
+            return next(context);
+        }
+
+        if (!context.Items.TryGetValue(BearerPrincipalKey, out var captured) || !ReferenceEquals(captured, context.User))
+        {
+            context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+            context.Response.Headers.WWWAuthenticate = "Bearer";
+            return Task.CompletedTask;
+        }
+
+        return next(context);
+    }
+
+    /// <summary>True when the request carries the admin cookie, also only its chunks or a name in another case.</summary>
+    internal static bool HasAdminCookie(HttpRequest request) =>
+        request.Cookies.Keys.Any(name => name.StartsWith(AdminKitAuthentication.CookieName, StringComparison.OrdinalIgnoreCase));
+
+    private static bool IsBelowRegisteredPattern(HttpContext context)
+    {
+        var path = context.Request.Path.Value;
+        if (string.IsNullOrEmpty(path) || path.Length < 2)
+        {
+            return false;
+        }
+
+        var end = path.IndexOf('/', 1);
+        var first = end < 0 ? path[1..] : path[1..end];
+        return context.RequestServices.GetServices<AdminBranchEndpoint>()
+            .Any(r => string.Equals(first, r.Segment, StringComparison.OrdinalIgnoreCase));
     }
 }

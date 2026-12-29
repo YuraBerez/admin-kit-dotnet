@@ -37,6 +37,9 @@ internal sealed class FakeEntityService : IAdminEntityService
     public Task<AdminEntityRecord?> FindAsync(AdminEntity entity, string id, CancellationToken cancellationToken = default) =>
         Throw is { } ex ? Task.FromException<AdminEntityRecord?>(ex) : Task.FromResult(Record(id));
 
+    public Task<AdminEntityRecord?> FindAsync(AdminEntity entity, string id, AdminSensitiveRead sensitiveRead, CancellationToken cancellationToken = default) =>
+        FindAsync(entity, id, cancellationToken);
+
     /// <summary>The writes: the operation, the ID, the values, the version and the reason.</summary>
     public List<(string Operation, string? Id, IReadOnlyDictionary<string, object?> Values, IReadOnlyList<object?>? Version, string? Reason)> Writes { get; } = [];
 

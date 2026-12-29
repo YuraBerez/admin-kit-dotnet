@@ -245,7 +245,9 @@ that this ADR takes: it only narrows what a token can do, never widens it, so it
   the test endpoints (`Hosting/AdminKitBranch.cs:131`).
 - `AdminKitDefaultScheme` ignores every AdminKit scheme, not only the cookie scheme
   (`Security/AdminKitDefaultScheme.cs:30`), so the new `AdminKit.Mcp` scheme does not remove the
-  implicit default scheme of a host.
+  implicit default scheme of a host. A host with no scheme of its own keeps the AdminKit login as
+  its challenge, but no default authenticate scheme, so the admin cookie is never authenticated
+  before the branch.
 - `IAdminEntityService.FindAsync` gets an internal overload with an `AdminSensitiveRead`
   argument: `AsUi` (the current rule, `Entities/AdminEntityService.cs:200-201`) or `Never` (every
   sensitive member is `***`). The current overload keeps `AsUi`.
@@ -608,6 +610,7 @@ own endpoint instead:
     principal in `AdminAuthenticationState`;
   - fail closed: a test branch that routes the marked endpoint through the cookie path returns
     `401` and `Capture` is not called.
+  - note: the principal guard returns `401` for an anonymous endpoint below the MCP pattern (`[AllowAnonymous]` still replaces `User`), so no anonymous endpoint may live there.
 - End-to-end test: a host built from the packed `.nupkg` (as `AdminKit.PackageTests`) runs on
   Kestrel; a real MCP client (the SDK `McpClient` over Streamable HTTP, not an in-process test
   server) issues no cookie, lists tools, reads a row, runs one opt-in write, and the audit log has

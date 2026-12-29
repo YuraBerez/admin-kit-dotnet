@@ -104,7 +104,7 @@ module uses a reserved ID.
   the packages AdminKit.Files, AdminKit.FeatureFlags and AdminKit.StoreBilling. The module of such a
   package keeps its ID (the check reads the assembly of the module type); a host module with it gets
   an error that names the package, also when the host does not add the package. The list is fixed in 1.0.0 and does not grow in 1.x.
-  The map of package IDs is not the same as the list: AdminKit.Quiz and AdminKit.Challenges own `adminkit_quiz` and `adminkit_challenges`, IDs inside the
+  The map of package IDs is not the same as the list: AdminKit.Quiz, AdminKit.Challenges and AdminKit.Mcp own `adminkit_quiz`, `adminkit_challenges` and `adminkit_mcp`, IDs inside the
   reserved prefix below, so a package of 1.x can have its own ID without a new entry in the list.
 - **The prefix.** An ID that is `adminkit` or starts with `adminkit_` is reserved for built-in
   modules that a later version adds. `adminkits` and `my_adminkit` are not reserved.

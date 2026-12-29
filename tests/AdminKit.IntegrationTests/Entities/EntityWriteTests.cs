@@ -33,6 +33,25 @@ public sealed class EntityWriteTests(PostgresFixture postgres) : IClassFixture<P
     private static readonly string Lamp = TestShop.Lamp.ToString();
 
     [Fact]
+    public async Task Find_with_never_masks_every_sensitive_member_also_for_an_admin_with_update()
+    {
+        var db = await MigratedDatabaseAsync();
+        await using var host = Host(db);
+        await using var scope = Circuit(host, await RoleRows.AdminWithAsync(db, AllProduct));
+        var (rows, product) = Service(scope, "product");
+
+        var asUi = (await rows.FindAsync(product, Lamp, AdminSensitiveRead.AsUi))!;
+        var never = (await rows.FindAsync(product, Lamp, AdminSensitiveRead.Never))!;
+
+        Assert.DoesNotContain(asUi.Values, v => ReferenceEquals(v, AdminEntityValues.Masked));
+        var masked = Enumerable.Range(0, never.Values.Count).Where(i => ReferenceEquals(never.Values[i], AdminEntityValues.Masked)).ToList();
+        Assert.NotEmpty(masked);
+        Assert.All(masked, i => Assert.NotNull(asUi.Values[i]));
+        Assert.Equal(asUi.Values.Where((_, i) => !masked.Contains(i)), never.Values.Where((_, i) => !masked.Contains(i)));
+        Assert.Equal(asUi.Version, never.Version);
+    }
+
+    [Fact]
     public async Task An_update_writes_the_changed_fields_and_audits_keys_and_only_the_opted_in_values()
     {
         var db = await MigratedDatabaseAsync();
