@@ -67,6 +67,39 @@ public sealed class AdminTextFieldTests : ShellTestContext
     }
 
     [Fact]
+    public void Without_max_length_the_input_has_no_limit_of_zero()
+    {
+        var input = Render<AdminTextField>().Find("input");
+
+        // maxlength="0" would stop a browser from accepting any typed character.
+        Assert.NotEqual("0", input.GetAttribute("maxlength"));
+        Assert.Equal(MudDefaultMaxLength(), int.Parse(input.GetAttribute("maxlength")!, System.Globalization.CultureInfo.InvariantCulture));
+    }
+
+    [Fact]
+    public void Without_max_length_a_text_area_has_no_limit_of_zero()
+    {
+        var area = Render<AdminTextField>(p => p.Add(x => x.Lines, 3)).Find("textarea");
+
+        Assert.NotEqual("0", area.GetAttribute("maxlength"));
+    }
+
+    [Fact]
+    public void A_max_length_sets_the_maxlength_attribute()
+    {
+        Assert.Equal("50", Render<AdminTextField>(p => p.Add(x => x.MaxLength, 50)).Find("input").GetAttribute("maxlength"));
+    }
+
+    [Fact]
+    public void A_negative_max_length_is_no_limit()
+    {
+        Assert.Equal(MudDefaultMaxLength().ToString(System.Globalization.CultureInfo.InvariantCulture),
+            Render<AdminTextField>(p => p.Add(x => x.MaxLength, -1)).Find("input").GetAttribute("maxlength"));
+    }
+
+    private static int MudDefaultMaxLength() => new MudBlazor.MudTextField<string>().MaxLength;
+
+    [Fact]
     public void Lines_make_a_text_area()
     {
         Assert.NotNull(Render<AdminTextField>(p => p.Add(x => x.Lines, 3)).Find("textarea"));

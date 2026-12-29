@@ -7,7 +7,7 @@
    validation message of the field. *@
 <MudTextField T="string" Value="@Value" ValueChanged="ValueChanged" For="ValueExpression" Label="@Label" HelperText="@HelperText"
               Placeholder="@Placeholder" Error="@Error" ErrorText="@ErrorText" Immediate="@Immediate" DebounceInterval="@DebounceInterval"
-              MaxLength="@MaxLength" Disabled="@Disabled" ReadOnly="@ReadOnly" Required="@Required" Lines="@Lines" Sizing="@(AutoGrow ? InputSizing.Auto : InputSizing.Fixed)" MaxLines="@MaxLines" InputType="@MudInputType"
+              MaxLength="@EffectiveMaxLength" Disabled="@Disabled" ReadOnly="@ReadOnly" Required="@Required" Lines="@Lines" Sizing="@(AutoGrow ? InputSizing.Auto : InputSizing.Fixed)" MaxLines="@MaxLines" InputType="@MudInputType"
               Clearable="@Clearable" AutoFocus="@AutoFocus" Adornment="@AdornmentPlace" AdornmentIcon="@Icon" AdornmentText="@(string.IsNullOrEmpty(EndText) ? null : EndText)"
               Variant="Variant.Outlined" Margin="Margin.Dense" Class="@CssClass" @attributes="SafeAttributes" />
 
@@ -52,7 +52,7 @@
     [Parameter]
     public double DebounceInterval { get; set; }
 
-    /// <summary>The maximum length of the text. 0 (default) means no limit.</summary>
+    /// <summary>The maximum length of the text. 0 (default) means no limit: the input then has the default length limit of MudBlazor, not a limit of 0.</summary>
     [Parameter]
     public int MaxLength { get; set; }
 
@@ -109,6 +109,11 @@
     /// </summary>
     [Parameter(CaptureUnmatchedValues = true)]
     public IReadOnlyDictionary<string, object>? AdditionalAttributes { get; set; }
+
+    // MudBlazor renders maxlength="0" for 0, and a browser then accepts no character. Pass a limit only when it is above 0.
+    private static readonly int DefaultMaxLength = new MudTextField<string>().MaxLength;
+
+    private int EffectiveMaxLength => MaxLength > 0 ? MaxLength : DefaultMaxLength;
 
     private IReadOnlyDictionary<string, object>? SafeAttributes => AdminAttributes.Safe(AdditionalAttributes);
 
