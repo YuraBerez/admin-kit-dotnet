@@ -373,6 +373,28 @@ entry).
 - Failure reasons: `not_found`, `invalid (<keys>)`, `conflict`, `in_use`, `duplicate`,
   `rejected` (a handler), or the exception type name.
 
+## Row links
+
+A row link opens a page of your own for one row. It shows as a link button in the actions column of
+the list and in the row bar of the detail page:
+
+```csharp
+e.AddRowLink(
+    "Media",                                // a key of the AdminKit strings or a text
+    "/admin/places/media?id={id}",          // a relative URL with {id}
+    icon: null,                             // optional Material icon (SVG path string)
+    permission: "places.media.read");       // optional registered permission
+```
+
+- `{id}` is replaced with the row key as invariant text, URL-encoded with `Uri.EscapeDataString`.
+- `AddRowLink` throws `ArgumentException` when the template has no `{id}`, has a scheme
+  (`https:`, `javascript:`), starts with `//`, or has a space or a backslash. A link never leaves
+  your site.
+- With a permission, the link shows only for an admin who has it. Without one, it shows for every
+  admin who can read the entity. The link is not an action: nothing runs and nothing is audited.
+  The target page must check its own permission.
+- The list hides the links on the deleted rows.
+
 ## Actions
 
 An action is a button that calls your code for one row (`AdminActionScope.Row`: on each row of

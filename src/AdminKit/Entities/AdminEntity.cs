@@ -79,6 +79,9 @@ internal abstract class AdminEntity
     /// <summary>The actions of <c>e.AddAction</c>, in call order.</summary>
     public IReadOnlyList<AdminActionDefinition<AdminEntityRef>> HostActions { get; private protected set; } = [];
 
+    /// <summary>The links of <c>e.AddRowLink</c>, in call order.</summary>
+    public IReadOnlyList<AdminEntityRowLink> RowLinks { get; private protected set; } = [];
+
     /// <summary>The most rows of one CSV export.</summary>
     public int ExportMaxRows { get; private protected set; }
 

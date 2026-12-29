@@ -36,6 +36,8 @@ public sealed class EntityActionPageTests : ShellTestContext
                 return Task.FromResult(AdminActionResult.Success(message: "Published"));
             },
         });
+        options.AddRowLink("Media", "/admin/items/media?id={id}", permission: "entities.item.update");
+        options.AddRowLink("History", "/admin/items/history?id={id}");
         var entity = new AdminEntity<ShopDbContext, ShopItem>("item", options);
         var set = new AdminModuleSet(new ServiceCollection());
         foreach (var module in AdminBuiltInModules.Create())
@@ -91,7 +93,7 @@ public sealed class EntityActionPageTests : ShellTestContext
 
         Assert.Empty(page.FindAll(".adminkit-entity-select"));
         Assert.Empty(page.FindAll(".adminkit-entities-bulk"));
-        Assert.Empty(page.FindAll(".adminkit-entity-actions"));
+        Assert.Empty(page.FindAll(".adminkit-entity-actions .adminkit-action"));
         Assert.Empty(page.FindAll("[data-action='export']"));
         Assert.Empty(page.FindAll(".adminkit-entities-deleted"));
     }
@@ -187,6 +189,50 @@ public sealed class EntityActionPageTests : ShellTestContext
 
         page.WaitForAssertion(() => Assert.Equal(["1"], Published));
         Assert.Equal("Published", page.Find(".adminkit-action-result").TextContent.Trim());
+    }
+
+    [Fact]
+    public void Row_links_show_on_each_list_row_and_on_the_detail_page_for_an_admin_with_the_permission()
+    {
+        Access.Allowed.UnionWith(["entities.item.read", "entities.item.update"]);
+
+        var list = List();
+        Navigation.NavigateTo("entities/item/details?id=1");
+        var detail = Render<EntityDetail>(p => p.Add(c => c.Entity, "item"));
+
+        foreach (var row in list.FindAll("tr.adminkit-entity-row"))
+        {
+            var id = row.GetAttribute("data-id");
+            Assert.Equal([$"/admin/items/media?id={id}", $"/admin/items/history?id={id}"], row.QuerySelectorAll("a[data-row-link]").Select(a => a.GetAttribute("href")));
+        }
+
+        Assert.Equal(["Media", "History"], list.FindAll("tr.adminkit-entity-row")[0].QuerySelectorAll("a[data-row-link]").Select(a => a.TextContent.Trim()));
+        Assert.Equal(["/admin/items/media?id=1", "/admin/items/history?id=1"], detail.FindAll(".adminkit-entity-row-actions a[data-row-link]").Select(a => a.GetAttribute("href")));
+    }
+
+    [Fact]
+    public void A_row_link_with_a_permission_is_hidden_without_it_and_the_link_without_one_stays()
+    {
+        Access.Allowed.Add("entities.item.read");
+
+        var list = List();
+        Navigation.NavigateTo("entities/item/details?id=1");
+        var detail = Render<EntityDetail>(p => p.Add(c => c.Entity, "item"));
+
+        Assert.All(list.FindAll("tr.adminkit-entity-row"), r => Assert.Equal(["History"], r.QuerySelectorAll("a[data-row-link]").Select(a => a.TextContent.Trim())));
+        Assert.Equal(["History"], detail.FindAll("a[data-row-link]").Select(a => a.TextContent.Trim()));
+    }
+
+    [Fact]
+    public void The_deleted_rows_have_no_row_links()
+    {
+        Access.Allowed.UnionWith(["entities.item.read", "entities.item.update", "entities.item.delete"]);
+        var page = List();
+
+        page.FindComponent<MudSwitch<bool>>().Find("input").Change(true);
+
+        page.WaitForAssertion(() => Assert.True(Rows.Queries[^1].Deleted));
+        Assert.Empty(page.FindAll("a[data-row-link]"));
     }
 
     private static List<string> Buttons(AngleSharp.Dom.IElement root) => [.. root.QuerySelectorAll(".adminkit-action").Select(b => b.TextContent.Trim())];
