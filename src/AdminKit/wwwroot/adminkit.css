@@ -347,11 +347,6 @@
   text-transform: none;
 }
 
-.adminkit-shell .mud-button-root.adminkit-button:focus-visible {
-  outline: var(--adminkit-focus-ring);
-  outline-offset: var(--adminkit-focus-offset);
-}
-
 /* A raw MudButton that is disabled (no kit class) gets the same look, so the buttons that are not yet
    AdminButton do not fall back to the MudBlazor default. */
 .adminkit-shell .mud-button-root:disabled,
@@ -1427,7 +1422,7 @@
 .adminkit-form-section {
   margin-block-end: var(--adminkit-space-5);
   padding: var(--adminkit-space-5);
-  box-shadow: var(--adminkit-shadow-sm);
+  box-shadow: none;
 }
 
 .adminkit-form-section-title {
@@ -1467,7 +1462,7 @@
   padding-inline: var(--adminkit-space-4);
   background: var(--adminkit-surface);
   border-block-start: 1px solid var(--adminkit-line);
-  box-shadow: var(--adminkit-shadow-md);
+  box-shadow: none;
 }
 
 .adminkit-form-actions-reason {
@@ -1781,7 +1776,7 @@
   position: sticky;
   inset-block-start: 0;
   z-index: 1;
-  box-shadow: 0 1px 0 var(--adminkit-line);
+  box-shadow: inset 0 -1px 0 var(--adminkit-line);
 }
 
 .adminkit-table tbody th {
