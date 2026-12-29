@@ -6,6 +6,10 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `AdminKit.Sqlite`: `ModelConfigurationBuilder.UseAdminKitSqliteDateTimes()` maps the `DateTimeOffset` columns of the host's own context for SQLite, so a host adds no converter itself. The upgrade of a database that has text dates is in [docs/identity.md](docs/identity.md).
+
 ## [1.1.0] - 2026-12-23
 
 This release adds `AdminKit.Quiz`, a new optional package: an admin builds and publishes a quiz

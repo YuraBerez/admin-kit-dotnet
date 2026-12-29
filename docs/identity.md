@@ -182,16 +182,42 @@ the type.
 - "Blocked" is the same as the user list filter: a timed lockout after failed sign-ins is not
   blocked. "Unconfirmed" is a user with an email that is not confirmed.
 - Add an index on the mapped date columns (and on `LockoutEnd`) for a large user table.
-- **SQLite:** SQLite stores a `DateTimeOffset` as text and cannot compare or sort it. For the date
-  columns that AdminKit reads (`CreatedAt`, `LastSignInAt` and `LockoutEnd`), map a value
-  converter, for example `DateTimeOffsetToBinaryConverter`, in `OnModelCreating`. The same holds
-  for the `created_at` sort of the user list. PostgreSQL and SQL Server need nothing.
-  - The converter changes the column type from TEXT to INTEGER. A database that already has rows
-    must convert them before you add the converter: add a migration that rewrites the existing
-    values, or rebuild the table. This includes Identity's own `LockoutEnd` column. Without the
-    conversion, reading an old text value fails.
-  - Store every `DateTimeOffset` value in UTC. The binary form keeps the offset, so a value with
-    a non-UTC offset can fall on the wrong side of a `since` or `before` range boundary.
+- **SQLite:** SQLite stores a `DateTimeOffset` as text and cannot compare or sort it. AdminKit maps
+  its own tables itself. For your own user table, call `UseAdminKitSqliteDateTimes()` (package
+  `AdminKit.Sqlite`) in `ConfigureConventions` of your context. It stores each `DateTimeOffset`
+  property as an INTEGER of UTC microseconds, so the date columns that AdminKit reads (`CreatedAt`,
+  `LastSignInAt` and Identity's `LockoutEnd`) and the `created_at` sort of the user list work.
+  PostgreSQL and SQL Server need nothing: do not call it there.
+
+  ```csharp
+  protected override void ConfigureConventions(ModelConfigurationBuilder builder)
+  {
+      if (Database.IsSqlite())
+      {
+          builder.UseAdminKitSqliteDateTimes();
+      }
+  }
+  ```
+
+  - A new database needs nothing more. Add the call before you create the first migration.
+  - A database that already has rows has TEXT date columns. The call changes the column type, so
+    the next migration rebuilds each table that has such a column (EF Core does this for an
+    `AlterColumn` on SQLite) and must convert the values first. Put this statement before the
+    `AlterColumn` in the migration, once for each date column (here `Users.CreatedAt`). It is safe
+    to run again, and it leaves `NULL` unchanged:
+
+    ```sql
+    UPDATE "Users" SET "CreatedAt" = CAST(unixepoch("CreatedAt") AS INTEGER) * 1000000
+      + CASE WHEN instr("CreatedAt", '.') > 0
+          THEN CAST(substr(substr("CreatedAt", instr("CreatedAt", '.') + 1,
+                 length("CreatedAt") - instr("CreatedAt", '.') - 6) || '000000', 1, 6) AS INTEGER)
+          ELSE 0 END
+    WHERE "CreatedAt" LIKE '____-__-__ __:__:__%';
+    ```
+
+  - If you already map your own converter (for example `DateTimeOffsetToBinaryConverter`), you
+    can keep it. Do not mix it with this call on the same column.
+  - A value is stored in UTC and read back with a zero offset. The instant stays the same.
 
 ## Callbacks and tokens
 
