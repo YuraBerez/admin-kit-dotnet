@@ -768,7 +768,7 @@
 
 .adminkit-signin-card .adminkit-form-section-title {
   margin: 0 0 0.5rem;
-  font-size: 1.0625rem;
+  font-size: var(--adminkit-font-lg);
   font-weight: 600;
 }
 
