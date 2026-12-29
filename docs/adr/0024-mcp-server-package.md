@@ -266,8 +266,14 @@ branch:
 
 1. Steps 1 to 4 of the branch run as for every admin path (security headers, host and IP
    allowlist, `Sec-Fetch-Site` check, routing).
-2. Step 5 (`AuthenticateAsync`) finds that the path is a registered `AdminBranchEndpoint` path
-   (`/adminkit_mcp`, exact, case-insensitive) and runs the bearer path:
+2. Step 5 (`AuthenticateAsync`) selects the bearer path from the endpoint, not from the path
+   string. Routing runs first: `branch.UseRouting()` is at `Hosting/AdminKitBranch.cs:77` and the
+   authentication step `branch.Use(AuthenticateAsync)` is at line 92, so `HttpContext.GetEndpoint()`
+   is set when step 5 runs (the step after routing already reads it, lines 80-90). `MapMcp` adds
+   a marker (`McpEndpointMarker`) to the endpoint metadata, and step 5 runs the bearer path when
+   `GetEndpoint()?.Metadata.GetMetadata<McpEndpointMarker>()` is not null. Routing decides what
+   matches (a trailing slash, case, an encoded slash, a dot segment, the prefix), so no second
+   path comparison can disagree with it. The step does this:
    - A request with an `Origin` header gets `403`. MCP clients are not browsers; this blocks DNS
      rebinding and cross-site calls.
    - A request that carries the admin cookie (any cookie whose name starts with
@@ -279,6 +285,10 @@ branch:
      principal (or to an anonymous principal), and calls `AdminContext.Capture`. So
      `AdminAuthenticationState.User` is the token principal, and `AdminAuthorization` and the
      audit writer see the token's admin.
+   - Fail closed: the cookie path (steps 5 and 6 as for every other path) checks the same marker
+     before it authenticates anything. If an endpoint that carries the marker reaches the cookie
+     path for any reason, the step returns `401` and never calls `AdminContext.Capture`. So a
+     cookie principal is never captured for the MCP endpoint, whatever the path looks like.
 3. The endpoint is `endpoints.MapMcp("/adminkit_mcp").RequireAuthorization(AdminKitMcp.Policy)`.
    The policy names only the `AdminKit.Mcp` scheme and requires an authenticated user. It is not
    `AdminKitAuthentication.Policy` (which names the cookie scheme,
@@ -582,7 +592,17 @@ own endpoint instead:
   - the row budget: refused after the budget, not for an admin with `.export` in an MFA window;
   - `update_row` without a version, with a stale version and with a `byte[]` token (SQL Server):
     `conflict` or schema error, and a correct `byte[]` version passes;
-  - a host with one authentication scheme keeps its implicit default scheme.
+  - a host with one authentication scheme keeps its implicit default scheme;
+  - path variants of the MCP endpoint, each with the cookie of admin A and the token of admin B,
+    and each with the cookie only: a trailing slash (`/admin/adminkit_mcp/`), case variants
+    (`/ADMINKIT_MCP`, `/AdminKit_Mcp`), an encoded slash and encoded characters
+    (`/admin%2Fadminkit_mcp`, `/admin/adminkit%5Fmcp`), dot segments
+    (`/admin/x/../adminkit_mcp`, `/admin/./adminkit_mcp`), and the admin prefix with and without a
+    trailing slash. Each request either does not match the endpoint (the 404 page, no `Capture`) or
+    gets the same `401` or `403` as the exact path. None reaches the endpoint with a cookie
+    principal in `AdminAuthenticationState`;
+  - fail closed: a test branch that routes the marked endpoint through the cookie path returns
+    `401` and `Capture` is not called.
 - End-to-end test: a host built from the packed `.nupkg` (as `AdminKit.PackageTests`) runs on
   Kestrel; a real MCP client (the SDK `McpClient` over Streamable HTTP, not an in-process test
   server) issues no cookie, lists tools, reads a row, runs one opt-in write, and the audit log has
@@ -620,9 +640,12 @@ own endpoint instead:
   4 × 1,440 = 5,760 aggregated entries a day; writes, reveals and audit reads add one entry each.
 - Rate limits and row budgets are for each instance, not global. A crash loses at most one minute
   of aggregated read entries.
+- Accepted limitation: the isolation design does not reset `Capabilities` (the feature list that
+  the MCP server sends in `initialize`). It is advertisement only: it shows what the server can do
+  and no code runs for it. The tool and permission checks do not depend on it.
 - Billing, experiments and a public tool contract for third-party modules come later, as
   additive changes.
-- More work in `AdminKit`: the `via` column, the token table, the branch authentication by path,
+- More work in `AdminKit`: the `via` column, the token table, the branch authentication by endpoint marker,
   the `FindAsync` overload, the `Expect` comparer, the default-scheme fix, the sessions slot and the
   reserved package ID.
 
