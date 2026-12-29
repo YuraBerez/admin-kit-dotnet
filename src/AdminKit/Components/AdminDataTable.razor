@@ -28,7 +28,7 @@
   }
   else if (_data is not null)
   {
-    <div class="adminkit-datatable-box" aria-busy="@(_loading ? "true" : "false")">
+    <div class="@BoxClass" tabindex="@(StickyHeader ? 0 : null)" aria-busy="@(_loading ? "true" : "false")">
       @if (_loading)
       {
         <MudProgressLinear Indeterminate="true" Class="adminkit-datatable-progress" aria-label="@L["StateLoading"]" />
@@ -39,7 +39,7 @@
       }
       else
       {
-        <table class="adminkit-table" role="table">
+        <table class="@TableClass" role="table">
           <caption class="adminkit-sr-only">@Caption</caption>
           <thead role="rowgroup">
             <tr role="row">

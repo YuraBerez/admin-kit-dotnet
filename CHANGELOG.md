@@ -14,6 +14,11 @@ All notable changes are listed here. The format follows
 - `docs/performance-1x.md`: measured numbers on 100 000 and 1 000 000 users, the recommended host
   indexes and the settings for large data. The opt-in harness is `tests/AdminKit.PerformanceTests`
   (not run by `scripts/check.sh` or CI).
+- `AdminDataTable.Density` (`AdminDataTableDensity.Comfortable` or `Compact`, default `Comfortable`) for
+  denser rows, and `AdminDataTable.StickyHeader` (default `false`) to keep the header row at the top of a
+  scrolling box. Both are additive.
+  The sticky box is keyboard-focusable. In card mode (under 480 px) it has no height limit and the header does not stick.
+
 - Kit form wrappers `AdminTextField`, `AdminSelect<T>` (choices as `AdminSelectOption<T>` data) and
   `AdminAlert` (four tones, optional close button), so a module needs no raw `MudTextField`,
   `MudSelect` or `MudAlert`. They are outlined and dense, take `@bind-Value` and the validation of an
@@ -41,6 +46,14 @@ All notable changes are listed here. The format follows
 
 - The dashboard widgets "new users" and "recently active" read the user table once instead of
   nine and three times (3.6 and 2.2 times faster at one million users).
+- One table look: the data table and the simple tables of the pages (detail pages, billing lists, the
+  entity list) share one set of table tokens (`--adminkit-table-pad-block`, `--adminkit-table-pad-inline`,
+  `--adminkit-table-radius`, `--adminkit-table-sticky-height`). The header is on the surface in the text
+  colour (it was grey, small text on the page background), rows have a hover state, and long text wraps
+  instead of widening the table. The card layout under 480 px is unchanged, except that a sticky data table
+  there has no height limit (see `StickyHeader`). A host CSS that overrides
+  the old simple-table header or padding can shift; the markup and class names stay.
+
 - The Roles, Admins, Entities, Profile, MFA enrollment and sign-in pages use the UI kit instead of
   their own markup. The roles list and the admins and invitations lists are `AdminDataTable`s (a
   pager and an empty text). The delete of a role, the revoke of an invitation and the actions of an
