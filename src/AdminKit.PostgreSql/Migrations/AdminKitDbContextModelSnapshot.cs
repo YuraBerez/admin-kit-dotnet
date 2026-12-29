@@ -114,11 +114,6 @@ namespace AdminKit.Data.Migrations
                         .HasColumnType("character varying(100)")
                         .HasColumnName("target_type");
 
-                    b.Property<string>("Via")
-                        .HasMaxLength(20)
-                        .HasColumnType("character varying(20)")
-                        .HasColumnName("via");
-
                     b.HasKey("Id")
                         .HasName("pk_audit_entries");
 

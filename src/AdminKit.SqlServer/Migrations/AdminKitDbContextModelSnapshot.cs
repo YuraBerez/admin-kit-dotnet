@@ -122,11 +122,6 @@ namespace AdminKit.Data.Migrations
                         .HasColumnName("target_type")
                         .UseCollation("Latin1_General_100_BIN2");
 
-                    b.Property<string>("Via")
-                        .HasMaxLength(20)
-                        .HasColumnType("nvarchar(20)")
-                        .HasColumnName("via");
-
                     b.HasKey("Id")
                         .HasName("pk_audit_entries");
 
