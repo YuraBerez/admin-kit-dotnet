@@ -15,7 +15,7 @@
    roles.manage again. Not a contract. *@
 <AdminPage Title="@L["RolesTitle"]" Subtitle="@L["RolesSubtitle"]">
   <Actions>
-    <MudButton Href="roles/new" Variant="Variant.Filled" Color="Color.Primary" Class="adminkit-role-new">@L["RoleNew"]</MudButton>
+    <AdminButton Kind="AdminButtonKind.Primary" Href="roles/new" AdditionalAttributes="@(new Dictionary<string, object> { ["data-action"] = "new-role" })">@L["RoleNew"]</AdminButton>
   </Actions>
   <ChildContent>
     @if (_roles is null)
@@ -32,27 +32,18 @@
       {
         <MudAlert Severity="Severity.Warning" Class="adminkit-role-removed">@L["RoleRemovedWarning", role.Name]</MudAlert>
       }
-      <MudSimpleTable Dense="true" Hover="true" Class="adminkit-roles">
-        <thead>
-          <tr>
-            <th>@L["RoleName"]</th>
-            <th>@L["RoleKind"]</th>
-            <th>@L["RolePermissionCount"]</th>
-            <th>@L["RoleAdminCount"]</th>
-          </tr>
-        </thead>
-        <tbody>
-          @foreach (var role in _roles)
-          {
-            <tr class="adminkit-role-row">
-              <td><MudLink Href="@("roles/" + role.Id)">@role.Name</MudLink></td>
-              <td>@KindText(role.Kind)</td>
-              <td>@role.PermissionCount</td>
-              <td>@role.AdminCount</td>
-            </tr>
-          }
-        </tbody>
-      </MudSimpleTable>
+      <AdminDataTable TItem="AdminRoleSummary" Caption="@L["RolesTitle"]" Load="LoadAsync" RowKey="r => r.Id.ToString()" Paged="false" EmptyText="@L["RolesEmpty"]">
+        <Columns>
+          <AdminColumn TItem="AdminRoleSummary" Title="@L["RoleName"]" RowHeader="true">
+            <Cell>
+              <MudLink Href="@("roles/" + context.Id)">@context.Name</MudLink>
+            </Cell>
+          </AdminColumn>
+          <AdminColumn TItem="AdminRoleSummary" Title="@L["RoleKind"]" Value="r => KindText(r.Kind)" />
+          <AdminColumn TItem="AdminRoleSummary" Title="@L["RolePermissionCount"]" Value="r => r.PermissionCount.ToString(System.Globalization.CultureInfo.InvariantCulture)" Priority="AdminColumnPriority.Low" />
+          <AdminColumn TItem="AdminRoleSummary" Title="@L["RoleAdminCount"]" Value="r => r.AdminCount.ToString(System.Globalization.CultureInfo.InvariantCulture)" Priority="AdminColumnPriority.Low" />
+        </Columns>
+      </AdminDataTable>
     }
   </ChildContent>
 </AdminPage>
@@ -62,6 +53,16 @@
 
     /// <inheritdoc />
     protected override async Task OnInitializedAsync() => _roles = await Roles.ListAsync();
+
+    private Task<AdminDataPage<AdminRoleSummary>> LoadAsync(AdminDataRequest request, CancellationToken cancellationToken)
+    {
+        var all = _roles ?? [];
+        return Task.FromResult(new AdminDataPage<AdminRoleSummary>
+        {
+            Items = all,
+            TotalCount = all.Count,
+        });
+    }
 
     private string KindText(string kind) => L[RoleKindKey(kind)];
 

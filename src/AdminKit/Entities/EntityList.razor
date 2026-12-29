@@ -39,7 +39,7 @@
     <Actions>
       @if (_canExport)
       {
-        <MudButton Variant="Variant.Outlined" OnClick="ExportAsync" Disabled="_exporting" Class="adminkit-entity-export">@L["EntitiesExport"]</MudButton>
+        <AdminButton OnClick="ExportAsync" Disabled="_exporting" AdditionalAttributes="@Attr("export")">@L["EntitiesExport"]</AdminButton>
         @if (_entity.Columns.Any(c => c.Kind == AdminEntityKind.DateTime && !c.LocalTimestamp))
         {
           <span class="adminkit-entity-export-note">@L["EntitiesExportUtc"]</span>
@@ -47,7 +47,7 @@
       }
       @if (_canCreate)
       {
-        <MudButton Href="@(AdminEntityCatalog.ModuleId + "/" + _entity.Key + "/new")" Variant="Variant.Filled" Color="Color.Primary" Class="adminkit-entity-new">@L["EntitiesNew"]</MudButton>
+        <AdminButton Kind="AdminButtonKind.Primary" Href="@(AdminEntityCatalog.ModuleId + "/" + _entity.Key + "/new")" AdditionalAttributes="@Attr("new")">@L["EntitiesNew"]</AdminButton>
       }
     </Actions>
     <ChildContent>
@@ -122,18 +122,15 @@
 
     @if (_error is not null)
     {
-      <MudAlert Severity="Severity.Error" Class="adminkit-entities-error mt-4">
-        @_error
-        <MudButton Variant="Variant.Outlined" Size="Size.Small" OnClick="LoadAsync" Class="adminkit-entities-retry">@L["EntitiesRetry"]</MudButton>
-      </MudAlert>
+      <div class="adminkit-entities-error mt-4"><AdminStateView State="AdminViewState.Error" ErrorText="@_error" OnRetry="@(() => LoadAsync(keep: false))" /></div>
     }
     else if (_page is null)
     {
-      <MudProgressLinear Indeterminate="true" Class="mt-4" />
+      <div class="mt-4"><AdminStateView State="AdminViewState.Loading" /></div>
     }
     else if (_page.Rows.Count == 0)
     {
-      <MudText Typo="Typo.body1" Class="adminkit-entities-empty mt-4">@L["EntitiesEmpty"]</MudText>
+      <div class="adminkit-entities-empty mt-4"><AdminStateView State="AdminViewState.Empty" EmptyText="@L["EntitiesEmpty"]" /></div>
     }
     else
     {
@@ -208,6 +205,8 @@
 }
 
 @code {
+    private static Dictionary<string, object> Attr(string action) => new() { ["data-action"] = action };
+
     internal const string BoolTrue = "true";
     internal const string BoolFalse = "false";
     internal const string MinSuffix = ".min";

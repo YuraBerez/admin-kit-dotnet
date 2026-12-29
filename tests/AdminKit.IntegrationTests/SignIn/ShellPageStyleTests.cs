@@ -70,7 +70,11 @@ public sealed class ShellPageStyleTests(PostgresFixture postgres) : IClassFixtur
             const id = 'button "' + button.textContent.trim() + '"';
             const border = parseFloat(s.borderTopWidth) >= 1 && s.borderTopStyle !== 'none' && !transparent(s.borderTopColor) && s.borderTopColor !== background(button.parentElement);
             const fill = !transparent(s.backgroundColor) && s.backgroundColor !== background(button.parentElement);
-            if (!border && !fill) problems.push(id + ': no border and no background');
+            // A quiet button (Cancel) is text only by design: its text must still stand out from the surface.
+            const quiet = button.classList.contains('adminkit-button-quiet');
+            if (quiet) {
+              if (transparent(s.color) || s.color === background(button.parentElement)) problems.push(id + ': quiet button text does not stand out');
+            } else if (!border && !fill) problems.push(id + ': no border and no background');
           }
           const overflow = document.documentElement.scrollWidth - document.documentElement.clientWidth;
           if (overflow > 0) {
@@ -107,16 +111,16 @@ public sealed class ShellPageStyleTests(PostgresFixture postgres) : IClassFixtur
         await page.WaitForURLAsync(url => new Uri(url).AbsolutePath == "/admin/");
 
         await CheckAsync(page, "dashboard");
-        await OpenAsync(page, origin, "admins", ".adminkit-admins");
+        await OpenAsync(page, origin, "admins", ".adminkit-table");
         await CheckAsync(page, "admins");
-        await page.ClickAsync(".adminkit-admin-row a");
+        await page.ClickAsync(".adminkit-table tbody a");
         await page.Locator(".adminkit-admin-details").First.WaitForAsync();
         await CheckAsync(page, "admin-detail");
         await OpenAsync(page, origin, "admins/invite", ".adminkit-invite-email");
         await CheckAsync(page, "admin-invite");
-        await OpenAsync(page, origin, "roles", ".adminkit-roles");
+        await OpenAsync(page, origin, "roles", ".adminkit-table");
         await CheckAsync(page, "roles");
-        await page.ClickAsync(".adminkit-roles a");
+        await page.ClickAsync(".adminkit-table tbody a");
         await page.Locator(".adminkit-role-permissions").First.WaitForAsync();
         await CheckAsync(page, "role-read-only");
         await OpenAsync(page, origin, "roles/new", ".adminkit-picker-module");
@@ -137,7 +141,7 @@ public sealed class ShellPageStyleTests(PostgresFixture postgres) : IClassFixtur
         await page.ClickAsync(".adminkit-action-cancel");
 
         // The export is a download: the page and its circuit stay.
-        var download = await page.RunAndWaitForDownloadAsync(() => page.ClickAsync(".adminkit-entity-export"));
+        var download = await page.RunAndWaitForDownloadAsync(() => page.ClickAsync("[data-action='export']"));
         Assert.Matches(@"^product-\d{8}T\d{6}Z\.csv$", download.SuggestedFilename);
         await SwitchDeletedOnAsync(page);
         await page.Locator("[data-adminkit-action='entities.product.restore']").First.WaitForAsync();
@@ -146,10 +150,10 @@ public sealed class ShellPageStyleTests(PostgresFixture postgres) : IClassFixtur
         await page.ClickAsync(".adminkit-entity-link");
         await page.Locator(".adminkit-entity-fields").First.WaitForAsync();
         await CheckAsync(page, "entity-detail");
-        await page.ClickAsync(".adminkit-entity-delete");
+        await page.ClickAsync("[data-action='delete']");
         await page.Locator(".adminkit-entity-delete-reason").First.WaitForAsync();
         await CheckAsync(page, "entity-delete");
-        await page.ClickAsync(".adminkit-entity-edit");
+        await page.ClickAsync("[data-action='edit']");
         await page.Locator(".adminkit-entity-form").First.WaitForAsync();
         await CheckAsync(page, "entity-edit");
         await OpenAsync(page, origin, "entities/product/new", ".adminkit-entity-form");

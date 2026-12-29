@@ -1,6 +1,7 @@
 @page "/login/enroll"
 @using System.ComponentModel
 @using AdminKit.Auth
+@using AdminKit.Components
 @using Microsoft.AspNetCore.Authorization
 @using Microsoft.AspNetCore.Components
 @using Microsoft.AspNetCore.Components.Forms
@@ -21,13 +22,14 @@
 {
   <PageTitle>@(L["PageTitle", L["EnrollDoneTitle"], Options.Value.ProductName])</PageTitle>
   <h1>@L["EnrollDoneTitle"]</h1>
-  <p>@L["EnrollDoneText"]</p>
-  <ul class="adminkit-recovery-codes">
-    @foreach (var recoveryCode in _codes)
-    {
-      <li><code>@recoveryCode</code></li>
-    }
-  </ul>
+  <AdminFormSection Title="@L["RecoveryCodesTitle"]" Help="@L["EnrollDoneText"]">
+    <ul class="adminkit-recovery-codes">
+      @foreach (var recoveryCode in _codes)
+      {
+        <li><code>@recoveryCode</code></li>
+      }
+    </ul>
+  </AdminFormSection>
   <p><a href="@_continue">@L["Continue"]</a></p>
 }
 else if (_start is not null)

@@ -30,11 +30,12 @@ public sealed class AdminPagesTests : ShellTestContext
 
         var page = Render<AdminList>();
 
-        var row = page.Find(".adminkit-admin-row");
+        var tables = page.FindAll("table");
+        var row = tables[0].QuerySelector("tbody tr")!;
         Assert.Contains("Reader, Support", row.TextContent, StringComparison.Ordinal);
-        Assert.Equal("Locked", row.QuerySelector(".adminkit-admin-status")!.TextContent.Trim());
+        Assert.Equal("Locked", row.QuerySelector(".adminkit-status-chip")!.TextContent.Trim());
         Assert.Equal("admins/" + _id, row.QuerySelector("a")!.GetAttribute("href"));
-        Assert.Contains("Expired", page.Find(".adminkit-invitation-row").TextContent, StringComparison.Ordinal);
+        Assert.Contains("Expired", tables[1].QuerySelector("tbody tr")!.TextContent, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -42,13 +43,17 @@ public sealed class AdminPagesTests : ShellTestContext
     {
         var invitation = Guid.NewGuid();
         _admins.Invitations.Add(new AdminInvitationSummary(invitation, "bob@example.com", [], Time.GetUtcNow(), Time.GetUtcNow().AddDays(1), Expired: false));
+        RenderDialogs();
         var page = Render<AdminList>();
 
-        page.Find(".adminkit-invitation-revoke").Click();
+        page.Find("[data-action='revoke']").Click();
+        Assert.Contains("bob@example.com", DialogText(), StringComparison.Ordinal);
+        Answer(false);
         Assert.Empty(_admins.Calls);
-        page.Find(".adminkit-invitation-revoke-yes").Click();
+        page.Find("[data-action='revoke']").Click();
+        Answer(true);
 
-        Assert.Equal([$"revoke {invitation}"], _admins.Calls);
+        page.WaitForAssertion(() => Assert.Equal([$"revoke {invitation}"], _admins.Calls));
     }
 
     [Fact]
@@ -58,14 +63,14 @@ public sealed class AdminPagesTests : ShellTestContext
 
         page.Find(".adminkit-invite-email input").Change("new@example.com");
         page.Find($"[data-role='{Reader}'] input").Change(true);
-        page.Find(".adminkit-invite-create").Click();
+        page.Find(".adminkit-form-actions .adminkit-button-primary").Click();
 
         Assert.Equal([$"invite new@example.com [{Reader}]"], _admins.Calls);
         var link = page.Find(".adminkit-invite-link input").GetAttribute("value");
         Assert.Equal(Services.GetRequiredService<NavigationManager>().BaseUri + "invite#t=" + _admins.Token, link);
         Assert.DoesNotContain("?", link, StringComparison.Ordinal);
 
-        page.Find(".adminkit-invite-another").Click();
+        page.Find("[data-action='invite-another']").Click();
         Assert.Empty(page.FindAll(".adminkit-invite-link"));
     }
 
@@ -77,7 +82,7 @@ public sealed class AdminPagesTests : ShellTestContext
         _admins.NextError = new AdminAccountException(Enum.Parse<AdminAccountError>(error), "x");
         var page = Render<AdminInvite>();
 
-        page.Find(".adminkit-invite-create").Click();
+        page.Find(".adminkit-form-actions .adminkit-button-primary").Click();
 
         Assert.Equal(text, page.Find(".adminkit-admin-error").TextContent.Trim());
         Assert.Empty(page.FindAll(".adminkit-invite-link"));
@@ -90,8 +95,8 @@ public sealed class AdminPagesTests : ShellTestContext
 
         var page = Render<AdminDetail>(p => p.Add(x => x.Id, _id));
 
-        Assert.Empty(page.FindAll(".adminkit-admin-deactivate"));
-        Assert.Empty(page.FindAll(".adminkit-admin-delete"));
+        Assert.Empty(page.FindAll("[data-action='deactivate']"));
+        Assert.Empty(page.FindAll("[data-action='delete']"));
         Assert.Single(page.FindAll(".adminkit-admin-self"));
     }
 
@@ -103,22 +108,23 @@ public sealed class AdminPagesTests : ShellTestContext
     public void An_action_runs_only_after_its_confirmation_and_sends_the_version_that_was_read(string action)
     {
         _admins.Details[_id] = Details();
+        RenderDialogs();
         var page = Render<AdminDetail>(p => p.Add(x => x.Id, _id));
 
-        page.Find(".adminkit-admin-" + action).Click();
-        Assert.Contains("Test Admin", page.Find(".adminkit-admin-confirm").TextContent, StringComparison.Ordinal);
-        page.Find(".adminkit-admin-confirm-no").Click();
+        page.Find("[data-action='" + action + "']").Click();
+        Assert.Contains("Test Admin", DialogText(), StringComparison.Ordinal);
+        Answer(false);
         Assert.Empty(_admins.Calls);
 
-        page.Find(".adminkit-admin-" + action).Click();
-        page.Find(".adminkit-admin-confirm-yes").Click();
+        page.Find("[data-action='" + action + "']").Click();
+        Answer(true);
 
         var expected = action switch
         {
             "sign-out-everywhere" => "sign-out",
             _ => action,
         };
-        Assert.Equal([$"{expected} {_id} v7"], _admins.Calls);
+        page.WaitForAssertion(() => Assert.Equal([$"{expected} {_id} v7"], _admins.Calls));
     }
 
     [Fact]
@@ -126,26 +132,27 @@ public sealed class AdminPagesTests : ShellTestContext
     {
         _admins.Details[_id] = Details(status: AdminAccountStatus.Deactivated);
         var page = Render<AdminDetail>(p => p.Add(x => x.Id, _id));
-        Assert.Single(page.FindAll(".adminkit-admin-reactivate"));
-        Assert.Empty(page.FindAll(".adminkit-admin-deactivate"));
-        Assert.Empty(page.FindAll(".adminkit-admin-unlock"));
+        Assert.Single(page.FindAll("[data-action='reactivate']"));
+        Assert.Empty(page.FindAll("[data-action='deactivate']"));
+        Assert.Empty(page.FindAll("[data-action='unlock']"));
 
         _admins.Details[_id] = Details(status: AdminAccountStatus.Locked);
         var locked = Render<AdminDetail>(p => p.Add(x => x.Id, _id));
-        Assert.Single(locked.FindAll(".adminkit-admin-unlock"));
+        Assert.Single(locked.FindAll("[data-action='unlock']"));
     }
 
     [Fact]
     public void A_password_reset_shows_its_link_once()
     {
         _admins.Details[_id] = Details();
+        RenderDialogs();
         var page = Render<AdminDetail>(p => p.Add(x => x.Id, _id));
 
-        page.Find(".adminkit-admin-reset-password").Click();
-        page.Find(".adminkit-admin-confirm-yes").Click();
+        page.Find("[data-action='reset-password']").Click();
+        Answer(true);
 
-        Assert.Equal(Services.GetRequiredService<NavigationManager>().BaseUri + "reset-password#t=" + _admins.Token, page.Find(".adminkit-reset-link input").GetAttribute("value"));
-        page.Find(".adminkit-admin-unlock, .adminkit-admin-sign-out-everywhere").Click();
+        page.WaitForAssertion(() => Assert.Equal(Services.GetRequiredService<NavigationManager>().BaseUri + "reset-password#t=" + _admins.Token, page.Find(".adminkit-reset-link input").GetAttribute("value")));
+        page.Find("[data-action='unlock'], [data-action='sign-out-everywhere']").Click();
         Assert.Empty(page.FindAll(".adminkit-reset-link"));
     }
 
@@ -157,12 +164,13 @@ public sealed class AdminPagesTests : ShellTestContext
     {
         _admins.Details[_id] = Details();
         _admins.NextError = new AdminAccountException(Enum.Parse<AdminAccountError>(error), "x");
+        RenderDialogs();
         var page = Render<AdminDetail>(p => p.Add(x => x.Id, _id));
 
-        page.Find(".adminkit-admin-deactivate").Click();
-        page.Find(".adminkit-admin-confirm-yes").Click();
+        page.Find("[data-action='deactivate']").Click();
+        Answer(true);
 
-        Assert.Equal(text, page.Find(".adminkit-admin-error").TextContent.Trim());
+        page.WaitForAssertion(() => Assert.Equal(text, page.Find(".adminkit-admin-error").TextContent.Trim()));
     }
 
     [Fact]
@@ -172,12 +180,12 @@ public sealed class AdminPagesTests : ShellTestContext
         var page = Render<AdminDetail>(p => p.Add(x => x.Id, _id));
 
         page.Find($"[data-role='{Reader}'] input").Change(true);
-        page.Find(".adminkit-admin-roles-save").Click();
+        page.Find(".adminkit-form-actions .adminkit-button-primary").Click();
         Assert.Equal(_id, Assert.Single(_assignments.Sets).AdminId);
         Assert.Equal([Reader], _assignments.Sets[0].Roles);
 
         _assignments.NextError = new AdminRoleException(AdminRoleError.LastSuperAdmin, "x");
-        page.Find(".adminkit-admin-roles-save").Click();
+        page.Find(".adminkit-form-actions .adminkit-button-primary").Click();
         Assert.Equal("At least one active admin must keep the SuperAdmin role.", page.Find(".adminkit-admin-error").TextContent.Trim());
     }
 
