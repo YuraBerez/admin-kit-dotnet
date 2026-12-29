@@ -72,6 +72,14 @@ internal sealed class MemoryStore : IAdminFileStore
 
     public string? NextToken { get; set; }
 
+    /// <summary>When set, the listing is cut into pages of this many entries, ordered by path; the continuation is the start index.</summary>
+    public int? ForcedPageSize { get; set; }
+
+    /// <summary>When set, a folder is not created until this task completes.</summary>
+    public Task? CreateFolderGate { get; set; }
+
+    public int CreateFolderCalls { get; private set; }
+
     public Task<AdminFilePage> ListAsync(AdminFilePath? folder, string? continuation, int pageSize, CancellationToken cancellationToken)
     {
         if (Fail is not null)
@@ -85,6 +93,14 @@ internal sealed class MemoryStore : IAdminFileStore
             .Select(kv => new AdminFileEntry(AdminFilePath.Parse(kv.Key), false, kv.Value.Bytes.Length, kv.Value.Request.ContentType, DateTimeOffset.UnixEpoch))
             .ToList();
         entries.AddRange(Folders.Where(k => k.StartsWith(prefix, StringComparison.Ordinal) && !k[prefix.Length..].Contains('/')).Select(k => new AdminFileEntry(AdminFilePath.Parse(k), true, null, null, null)));
+        if (ForcedPageSize is { } size)
+        {
+            var start = continuation is null ? 0 : int.Parse(continuation, System.Globalization.CultureInfo.InvariantCulture);
+            var ordered = entries.OrderBy(e => e.Path.Value, StringComparer.Ordinal).ToList();
+            var next = start + size < ordered.Count ? (start + size).ToString(System.Globalization.CultureInfo.InvariantCulture) : null;
+            return Task.FromResult(new AdminFilePage(ordered.Skip(start).Take(size).ToList(), next, Skipped));
+        }
+
         return Task.FromResult(new AdminFilePage(entries, continuation is null ? NextToken : null, Skipped));
     }
 
@@ -110,10 +126,15 @@ internal sealed class MemoryStore : IAdminFileStore
 
     public Task<bool> DeleteAsync(AdminFilePath path, CancellationToken cancellationToken) => Task.FromResult(Files.Remove(path.Value));
 
-    public Task CreateFolderAsync(AdminFilePath folder, CancellationToken cancellationToken)
+    public async Task CreateFolderAsync(AdminFilePath folder, CancellationToken cancellationToken)
     {
+        CreateFolderCalls++;
+        if (CreateFolderGate is not null)
+        {
+            await CreateFolderGate;
+        }
+
         Folders.Add(folder.Value);
-        return Task.CompletedTask;
     }
 
     public Task<AdminFileFolderDeleteOutcome> DeleteFolderAsync(AdminFilePath folder, CancellationToken cancellationToken)

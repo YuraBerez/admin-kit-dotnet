@@ -115,6 +115,7 @@ public sealed class AdminModuleCatalogTests
     [InlineData("files", "AdminKit.Files")]
     [InlineData("flags", "AdminKit.FeatureFlags")]
     [InlineData("adminkit_quiz", "AdminKit.Quiz")]
+    [InlineData("adminkit_challenges", "AdminKit.Challenges")]
     [InlineData("billing", "AdminKit.StoreBilling")]
     public void V4_a_host_module_with_the_ID_of_an_AdminKit_package(string id, string package)
     {
@@ -164,6 +165,7 @@ public sealed class AdminModuleCatalogTests
         Assert.True(AdminReservedIds.IsOwnPackageId(typeof(AdminKitBuilderFeatureFlagsExtensions), "flags"));
         Assert.True(AdminReservedIds.IsOwnPackageId(typeof(AdminKitBuilderStoreBillingExtensions), "billing"));
         Assert.True(AdminReservedIds.IsOwnPackageId(typeof(AdminKitBuilderQuizExtensions), "adminkit_quiz"));
+        Assert.True(AdminReservedIds.IsOwnPackageId(typeof(AdminKitBuilderChallengesExtensions), "adminkit_challenges"));
         Assert.False(AdminReservedIds.IsOwnPackageId(typeof(LambdaModule), "adminkit_quiz"));
         Assert.False(AdminReservedIds.IsOwnPackageId(typeof(LambdaModule), "files"));
         Assert.False(AdminReservedIds.IsOwnPackageId(typeof(AdminKitBuilderFilesExtensions), "flags"));

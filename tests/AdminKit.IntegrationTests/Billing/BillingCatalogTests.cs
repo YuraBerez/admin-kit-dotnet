@@ -52,10 +52,10 @@ public sealed class BillingCatalogTests(PostgresFixture postgres) : IClassFixtur
 
         Assert.Contains("billing/catalog", dashboard, StringComparison.Ordinal);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Contains("data-product=\"com.example.premium.monthly\"", page, StringComparison.Ordinal);
-        Assert.Contains("data-product=\"premium\"", page, StringComparison.Ordinal);
-        Assert.Contains("data-key=\"premium\"", page, StringComparison.Ordinal);
-        Assert.Contains("data-key=\"offline_maps\"", page, StringComparison.Ordinal);
+        // AdminDataTable starts its load after the first render, so the prerender holds the page and the catalog version,
+        // not the rows; the page unit tests check the rows.
+        Assert.Contains("adminkit-billing-version", page, StringComparison.Ordinal);
+        Assert.Contains("adminkit-billing-products", page, StringComparison.Ordinal);
         Assert.DoesNotContain("adminkit-billing-readonly", page, StringComparison.Ordinal);
         Assert.DoesNotContain("adminkit-billing-error", page, StringComparison.Ordinal);
     }
@@ -71,7 +71,6 @@ public sealed class BillingCatalogTests(PostgresFixture postgres) : IClassFixtur
         var page = await (await client.GetAsync("/admin/billing/catalog", host.AdminCookie(admin, mfa: true))).Content.ReadAsStringAsync();
 
         Assert.Contains("The catalog comes from the application code. Change it there.", page, StringComparison.Ordinal);
-        Assert.Contains("data-product=\"com.example.premium.monthly\"", page, StringComparison.Ordinal);
     }
 
     private static Dictionary<string, string?> Billing(string mode) => new() { ["AdminKit:Billing"] = mode };
