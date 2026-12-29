@@ -3,3 +3,5 @@ AdminKit.Components.AdminDataTable<TItem>.Paged.get -> bool
 AdminKit.Components.AdminDataTable<TItem>.Paged.set -> void
 AdminKit.Components.AdminFormActions.CancelDisabled.get -> bool
 AdminKit.Components.AdminFormActions.CancelDisabled.set -> void
+AdminKit.AdminKitOptions.ShowThemeSwitch.get -> bool
+AdminKit.AdminKitOptions.ShowThemeSwitch.set -> void

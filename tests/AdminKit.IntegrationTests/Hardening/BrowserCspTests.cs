@@ -88,7 +88,8 @@ public sealed class BrowserCspTests(PostgresFixture postgres) : IClassFixture<Po
         await page.ClickAsync("button[type=submit]");
         await page.WaitForURLAsync("**/admin/login/enroll**");
 
-        Assert.Equal(1, await page.Locator("svg").CountAsync());
+        // The QR code in the card (the theme switch icons are SVG too).
+        Assert.Equal(1, await page.Locator(".adminkit-signin-card svg").CountAsync());
         await AssertNoViolationAsync(page, "/login/enroll", []);
     }
 

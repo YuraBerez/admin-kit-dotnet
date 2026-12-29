@@ -70,6 +70,14 @@ public sealed class AdminKitOptions
     /// </summary>
     public string? PrimaryColor { get; set; }
 
+    /// <summary>
+    /// Shows the light, dark and automatic theme switch in the app bar and under the sign-in card. The
+    /// choice is kept in the browser of the admin. Without a choice (automatic) the theme follows the
+    /// system setting <c>prefers-color-scheme</c>. Set <c>false</c> to hide the switch: the theme then
+    /// always follows the system setting. The default is <c>true</c>.
+    /// </summary>
+    public bool ShowThemeSwitch { get; set; } = true;
+
     /// <summary>Session lifetimes.</summary>
     public AdminSessionOptions Session { get; } = new();
 

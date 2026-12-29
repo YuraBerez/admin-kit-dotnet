@@ -8,6 +8,12 @@ All notable changes are listed here. The format follows
 
 ### Added
 
+- A theme switch (automatic, light, dark) in the app bar and under the sign-in card. Automatic stays
+  the default and follows the system setting; the choice is kept in the browser of the admin.
+  `AdminKitOptions.ShowThemeSwitch` (default `true`) hides it. The colour tokens now also apply under
+  `:root[data-theme="dark"]`, and `:root[data-theme="light"]` turns the dark media query off.
+  `--adminkit-content-width` (80rem) is a new token.
+
 - A visual baseline of the sample UI kit page: a browser test takes screenshots of it in light and dark
   at 360 and 1280 px (into `artifacts/uikit/`) and runs an axe accessibility scan. The violations that
   exist today are recorded in `tests/AdminKit.IntegrationTests/Baselines/uikit-axe.txt`; a new violation
@@ -22,6 +28,12 @@ All notable changes are listed here. The format follows
 
 ### Changed
 
+- Shell and sign-in look: the selected menu entry has a bar and bold text, the page header has a
+  bottom line, the content is at most 80rem wide (before: the 1920 px container), and the sign-in card
+  is flat. One focus ring for every control (the 2 px brand-colour ring with a 2 px offset) and one
+  shadow rule (surfaces are flat; menus, popovers, the picker list and dialogs have the large shadow).
+  A host CSS rule that targets `.adminkit-content` or sets a per-control focus outline can need a
+  change (markup and CSS are not public API, ADR-0020).
 - The Roles, Admins, Entities, Profile, MFA enrollment and sign-in pages use the UI kit instead of
   their own markup. The roles list and the admins and invitations lists are `AdminDataTable`s (a
   pager and an empty text). The delete of a role, the revoke of an invitation and the actions of an

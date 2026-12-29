@@ -1511,8 +1511,13 @@ The theme: `AdminTheme` (internal) makes one `MudTheme` from the brand colour
 colour and a bottom border, and a light and a dark palette. The brand colour gets a light-mode and
 a dark-mode variant with enough contrast. `AdminLayout` renders the light palette with
 `MudThemeProvider` and the dark palette with `AdminDarkThemeStyle` under
-`@media (prefers-color-scheme: dark)`, so the system setting selects it without a script, also on
-the static pages and before the circuit starts. The sign-in layout writes the same primary
+`@media (prefers-color-scheme: dark)` (and under `data-theme="dark"`), so the system setting
+selects it without a script, also on the static pages and before the circuit starts. The theme
+switch (`AdminThemeSwitch`, three plain buttons in the app bar and under the sign-in card) sets
+`data-theme` on `<html>` through `adminkit-theme.js`, which loads in the head, keeps the choice in
+`localStorage` (per browser, not per admin account) and sets it before the first paint. Automatic
+removes the attribute. `AdminKitOptions.ShowThemeSwitch = false` hides the switch and does not load
+the script. The sign-in layout writes the same primary
 colours as `--adminkit-primary*` tokens. The rest of the look (flat bordered cards and tables,
 page header, menu, role editor cards) is the shell section of `adminkit.css`. Browser tests check
 each page at 360 and 1280 px in light and dark mode (`SignInPageStyleTests`,

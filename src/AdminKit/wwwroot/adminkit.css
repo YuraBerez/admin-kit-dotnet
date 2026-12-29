@@ -1,8 +1,28 @@
 /* AdminKit styles. Every colour, radius, font size, shadow and the focus ring is a --adminkit-* token.
    The tokens are generated from AdminTheme (a <style> element that the shell layout and the sign-in
-   layout render: light values on :root, dark values under prefers-color-scheme), so the colours are
-   defined once in C# and are the same as the MudBlazor palette. Do not write a colour literal here;
-   add a token to AdminTheme instead (ADR-0022). The spacing tokens are at the form kit below. */
+   layout render: light values on :root, dark values under prefers-color-scheme and under
+   data-theme="dark", which the theme switch sets), so the colours are defined once in C# and are the
+   same as the MudBlazor palette. Do not write a colour literal here; add a token to AdminTheme
+   instead (ADR-0022). The spacing tokens are at the form kit below. */
+
+/* ---- One focus ring, one shadow rule ----
+   Every focusable element gets the same ring (--adminkit-focus-ring, --adminkit-focus-offset). Do not
+   write another :focus-visible rule. The exceptions have their own visible focus: a MudBlazor field
+   (its border turns to the brand colour) and the text input of the picker (the ring is on its box).
+   Surfaces are flat: papers, cards, tables, the app bar and the drawer have no shadow. Only what floats
+   over the page is raised, with --adminkit-shadow-lg: menus, popovers, the picker list and dialogs. */
+:root :focus-visible:not(.mud-input-slot, .adminkit-picker-input),
+.adminkit-picker-box:focus-within,
+.adminkit-dropzone:focus-within {
+  outline: var(--adminkit-focus-ring);
+  outline-offset: var(--adminkit-focus-offset);
+}
+
+:root .mud-popover,
+:root .mud-dialog,
+.adminkit-picker-list {
+  box-shadow: var(--adminkit-shadow-lg);
+}
 
 /* ---- Shell: app bar, drawer, content ---- */
 
@@ -39,8 +59,6 @@
 }
 
 .adminkit-brand:focus-visible {
-  outline: var(--adminkit-focus-ring);
-  outline-offset: 4px;
   border-radius: var(--adminkit-radius-sm);
 }
 
@@ -50,6 +68,42 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* The theme switch: automatic, light, dark. The pressed button has the surface of a selected item. */
+.adminkit-theme-switch {
+  display: inline-flex;
+  flex: none;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--adminkit-line);
+  border-radius: var(--adminkit-radius-md);
+  background: var(--adminkit-background-gray);
+}
+
+.adminkit-theme-switch button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--adminkit-radius-sm);
+  background: transparent;
+  color: var(--adminkit-text-secondary);
+  cursor: pointer;
+}
+
+.adminkit-theme-switch button:hover {
+  background: var(--adminkit-hover);
+  color: var(--adminkit-text);
+}
+
+.adminkit-theme-switch button[aria-pressed="true"] {
+  background: var(--adminkit-surface);
+  box-shadow: inset 0 0 0 1px var(--adminkit-border);
+  color: var(--adminkit-primary);
 }
 
 @media (max-width: 600px) {
@@ -95,22 +149,41 @@
   background: var(--adminkit-hover);
 }
 
+.adminkit-nav .mud-nav-link {
+  position: relative;
+}
+
 .adminkit-nav a.mud-nav-link.active {
   background: color-mix(in srgb, var(--adminkit-primary) 12%, transparent);
   color: var(--adminkit-primary);
+  font-weight: 600;
+}
+
+/* The selected entry also has a bar at the start, so it does not rely on colour alone. */
+.adminkit-nav a.mud-nav-link.active::before {
+  position: absolute;
+  top: 0.5rem;
+  bottom: 0.5rem;
+  left: 0;
+  width: 3px;
+  border-radius: var(--adminkit-radius-pill);
+  background: var(--adminkit-primary);
+  content: "";
 }
 
 .adminkit-nav a.mud-nav-link.active .mud-nav-link-icon {
   color: var(--adminkit-primary);
 }
 
-.adminkit-content {
+/* The content is as wide as --adminkit-content-width and centred; the text stays readable on a wide screen. */
+.adminkit-content.mud-container {
+  max-width: var(--adminkit-content-width);
   padding-top: 2rem;
   padding-bottom: 3rem;
 }
 
 @media (max-width: 600px) {
-  .adminkit-content {
+  .adminkit-content.mud-container {
     padding-top: 1.25rem;
   }
 }
@@ -122,8 +195,10 @@
   flex-wrap: wrap;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 1rem;
+  gap: 0.75rem 1rem;
   margin-bottom: 1.5rem;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid var(--adminkit-line);
 }
 
 .adminkit-page-heading {
@@ -617,8 +692,14 @@
   background: var(--adminkit-surface);
   border: 1px solid var(--adminkit-card-border);
   border-radius: var(--adminkit-radius-lg);
-  box-shadow: var(--adminkit-shadow);
   overflow-wrap: anywhere;
+}
+
+/* The theme switch under the card: the card is flat, the page background shows around it. */
+.adminkit-signin-footer {
+  display: flex;
+  justify-content: center;
+  margin-top: 1.5rem;
 }
 
 @media (max-width: 480px) {
@@ -669,7 +750,7 @@
   color: var(--adminkit-text);
   font: inherit;
   appearance: none;
-  transition: border-color 0.15s, box-shadow 0.15s;
+  transition: border-color 0.15s;
 }
 
 .adminkit-signin-card input:not([type="hidden"]):hover {
@@ -678,8 +759,6 @@
 
 .adminkit-signin-card input:not([type="hidden"]):focus {
   border-color: var(--adminkit-primary);
-  outline: var(--adminkit-focus-ring);
-  outline-offset: 0;
 }
 
 .adminkit-signin-card input[readonly] {
@@ -707,11 +786,6 @@
   background: var(--adminkit-primary-hover);
 }
 
-.adminkit-signin-card button:focus-visible {
-  outline: var(--adminkit-focus-ring);
-  outline-offset: var(--adminkit-focus-offset);
-}
-
 @media (prefers-reduced-motion: reduce) {
   .adminkit-signin-card input:not([type="hidden"]),
   .adminkit-signin-card button {
@@ -730,8 +804,6 @@
 }
 
 .adminkit-signin-card a:focus-visible {
-  outline: var(--adminkit-focus-ring);
-  outline-offset: var(--adminkit-focus-offset);
   border-radius: var(--adminkit-radius-sm);
 }
 
@@ -929,8 +1001,6 @@
 
 .adminkit-picker-box:focus-within {
   border-color: var(--adminkit-primary);
-  outline: var(--adminkit-focus-ring);
-  outline-offset: -1px;
 }
 
 .adminkit-picker-invalid,
@@ -987,7 +1057,6 @@
   border: 1px solid var(--adminkit-line);
   border-radius: var(--adminkit-radius-sm);
   background: var(--adminkit-surface);
-  box-shadow: var(--adminkit-shadow-lg);
   list-style: none;
 }
 
@@ -1290,11 +1359,6 @@
   border-color: var(--adminkit-primary);
 }
 
-.adminkit-dropzone:focus-within {
-  outline: var(--adminkit-focus-ring);
-  outline-offset: var(--adminkit-focus-offset);
-}
-
 .adminkit-dropzone-disabled {
   cursor: not-allowed;
   opacity: 0.6;
@@ -1549,12 +1613,6 @@
   background: var(--adminkit-hover);
 }
 
-.adminkit-sort:focus-visible,
-.adminkit-truncated:focus-visible {
-  outline: var(--adminkit-focus-ring);
-  outline-offset: var(--adminkit-focus-offset);
-}
-
 .adminkit-sort-icon {
   color: var(--adminkit-text-secondary);
 }
@@ -1762,21 +1820,11 @@
   font-weight: 600;
 }
 
-.adminkit-audit-more > summary:focus-visible {
-  outline: var(--adminkit-focus-ring);
-  outline-offset: var(--adminkit-focus-offset);
-}
-
 .adminkit-audit-detail {
   display: flex;
   flex-direction: column;
   gap: var(--adminkit-space-3);
   margin-block: var(--adminkit-space-4);
-}
-
-.adminkit-audit-detail:focus-visible {
-  outline: var(--adminkit-focus-ring);
-  outline-offset: var(--adminkit-focus-offset);
 }
 
 .adminkit-audit-detail-head,
