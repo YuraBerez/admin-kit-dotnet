@@ -1,4 +1,5 @@
 using AdminKit.Data;
+using AdminKit.Security;
 using Microsoft.Extensions.Logging;
 
 namespace AdminKit.Audit;
@@ -6,13 +7,11 @@ namespace AdminKit.Audit;
 /// <summary>The <see cref="IAdminAuditLog"/> of a scope: the actor, IP and correlation ID come from <see cref="IAdminContext"/>.</summary>
 internal sealed partial class AdminAuditLog(
     IAdminContext context,
+    IAdminChannel channel,
     AdminAuditWriter writer,
     AdminUnitOfWork unitOfWork,
     ILogger<AdminAuditLog> logger) : IAdminAuditLog
 {
-    // IAdminContext does not carry the channel; the scope's own context does.
-    private static string? ViaOf(IAdminContext context) => (context as Security.AdminContext)?.Via;
-
     public Task WriteAsync(AdminAuditEntry entry, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(entry);
@@ -23,7 +22,7 @@ internal sealed partial class AdminAuditLog(
             throw new ArgumentException("WriteAsync does not write an attempted entry. Use Succeeded or Failed.", nameof(entry));
         }
 
-        return writer.WriteAsync(context.Actor, entry, context.RemoteIp, context.CorrelationId, attemptId: null, ViaOf(context), cancellationToken);
+        return writer.WriteAsync(context.Actor, entry, context.RemoteIp, context.CorrelationId, attemptId: null, channel.Via, cancellationToken);
     }
 
     public Task<T> WriteAroundAsync<T>(AdminAuditEntry entry, Func<CancellationToken, Task<T>> operation, CancellationToken cancellationToken)
@@ -50,7 +49,7 @@ internal sealed partial class AdminAuditLog(
         var actor = context.Actor;
         var ip = context.RemoteIp;
         var correlationId = context.CorrelationId;
-        var via = ViaOf(context);
+        var via = channel.Via;
         var attempt = entry with { Outcome = AdminAuditOutcome.Attempted };
         var attemptId = await unitOfWork.ExecuteAsync(ct => writer.WriteAsync(actor, attempt, ip, correlationId, attemptId: null, via, ct), cancellationToken).ConfigureAwait(false);
 

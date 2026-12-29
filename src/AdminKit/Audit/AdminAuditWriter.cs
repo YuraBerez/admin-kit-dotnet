@@ -77,7 +77,7 @@ internal sealed partial class AdminAuditWriter(
         Require(!string.IsNullOrEmpty(actor.Id) && actor.Id.Length <= AdminAuditEntryRow.ActorMaxLength,
             $"The actor ID must have 1 to {AdminAuditEntryRow.ActorMaxLength} characters.");
 
-        Require(via is null || (via.Length is > 0 and <= AdminAuditEntryRow.ViaMaxLength), $"The audit via value must have 1 to {AdminAuditEntryRow.ViaMaxLength} characters.");
+        Require(via is null || AdminAuditValues.IsKnownVia(via), $"The audit via value must be null or \"{AdminAuditValues.ViaMcp}\".");
 
         return new AdminAuditEntryRow
         {

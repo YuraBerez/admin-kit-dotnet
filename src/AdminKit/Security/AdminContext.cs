@@ -12,7 +12,7 @@ namespace AdminKit.Security;
 /// circuit handler captures the hub request at circuit start. It never reads the current
 /// <see cref="HttpContext"/> later.
 /// </summary>
-internal sealed class AdminContext(AdminAuthenticationState authentication) : IAdminContext
+internal sealed class AdminContext(AdminAuthenticationState authentication) : IAdminContext, IAdminChannel
 {
     public AdminActor Actor => ActorOf(authentication.User);
 
@@ -20,10 +20,18 @@ internal sealed class AdminContext(AdminAuthenticationState authentication) : IA
     public bool IsMfaSession => AdminClaims.IsMfa(authentication.User);
 
     /// <summary>
-    /// The value of the claim <c>adminkit:via</c> on the <c>AdminKit</c> identity of the principal
-    /// (for example <c>mcp</c>); null for the UI. A claim on another identity does not count.
+    /// The channel of the call: <c>adminkit:via</c> of the <c>AdminKit</c> identity, only when it is a
+    /// known value and the same identity has the token ID claim <c>adminkit:tid</c> (a token principal,
+    /// ADR-0024). Otherwise null (the UI): a claim that a claims transformation adds to a cookie
+    /// principal does not count.
     /// </summary>
-    public string? Via => AdminSessionClaims.AdminIdentity(authentication.User)?.FindFirst(AdminClaims.Via) is { Value: { Length: > 0 and <= AdminAuditEntryRow.ViaMaxLength } value } ? value : null;
+    public string? Via =>
+        AdminSessionClaims.AdminIdentity(authentication.User) is { } identity
+        && identity.FindFirst(AdminClaims.TokenId) is { Value.Length: > 0 }
+        && identity.FindFirst(AdminClaims.Via) is { Value: var value }
+        && AdminAuditValues.IsKnownVia(value)
+            ? value
+            : null;
 
     public IPAddress? RemoteIp { get; private set; }
 

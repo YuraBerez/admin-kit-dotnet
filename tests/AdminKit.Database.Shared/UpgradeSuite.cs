@@ -126,8 +126,14 @@ public abstract class UpgradeSuite(IAdminDatabase database)
             var detail = await reader.GetAsync(oldAuditId);
             Assert.NotNull(detail);
             Assert.Equal(("tests.old", "t1", "Ticket 7", "old-correlation"), (detail.Entry.Action, detail.Entry.TargetId, detail.Reason, detail.CorrelationId));
+            Assert.Null(detail.Entry.Via);
             var page = await reader.ListAsync(new AdminAuditPageRequest(new AdminAuditFilter(), 50));
             Assert.Contains(page.Items, i => i.Id == oldAuditId);
+        }
+
+        await using (var viaContext = await host.ContextAsync())
+        {
+            Assert.Null(await viaContext.AuditEntries.Where(e => e.Id == oldAuditId).Select(e => e.Via).SingleAsync());
         }
 
         var update = await Assert.ThrowsAnyAsync<System.Data.Common.DbException>(() => host.InUnitAsync((c, ct) =>

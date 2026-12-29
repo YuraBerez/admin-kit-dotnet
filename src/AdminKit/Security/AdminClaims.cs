@@ -21,6 +21,9 @@ internal static class AdminClaims
     /// <summary>The ID of the stored session (<c>admin.admin_sessions</c>); copied unchanged on every renewal.</summary>
     public const string SessionId = "adminkit:sid";
 
+    /// <summary>The ID of the MCP token of a token principal (ADR-0024). Only a token principal carries it.</summary>
+    public const string TokenId = "adminkit:tid";
+
     /// <summary>The channel of the call (<c>mcp</c> for an MCP token principal). Absent for a UI session.</summary>
     public const string Via = "adminkit:via";
 

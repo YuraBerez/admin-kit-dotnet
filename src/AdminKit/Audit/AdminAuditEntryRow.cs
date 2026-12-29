@@ -78,6 +78,9 @@ internal static class AdminAuditValues
     /// <summary>The <c>via</c> value of an entry that an MCP call causes.</summary>
     public const string ViaMcp = "mcp";
 
+    /// <summary>True for a channel value that the audit log stores: today only <see cref="ViaMcp"/> (the one place of the allow-list).</summary>
+    public static bool IsKnownVia(string? via) => string.Equals(via, ViaMcp, StringComparison.Ordinal);
+
     /// <summary>The action rule of the check constraint and of the writer: two to four segments.</summary>
     public const string ActionPattern = "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*){1,3}$";
 

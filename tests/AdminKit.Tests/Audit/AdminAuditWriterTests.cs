@@ -46,7 +46,9 @@ public sealed class AdminAuditWriterTests
     [Theory]
     [InlineData("")]
     [InlineData("012345678901234567890")]
-    public void A_via_value_outside_1_to_20_characters_is_refused(string via) =>
+    [InlineData("web")]
+    [InlineData("MCP")]
+    public void A_via_value_other_than_mcp_is_refused(string via) =>
         Assert.Throws<ArgumentException>(() => _writer.CreateRow(Admin, new AdminAuditEntry("orders.refund", "order", "1"), null, "corr", via));
 
     [Theory]
@@ -134,7 +136,7 @@ public sealed class AdminAuditWriterTests
     [Fact]
     public async Task The_public_log_rejects_an_attempted_entry()
     {
-        var log = new AdminAuditLog(new AdminContext(new AdminAuthenticationState()), _writer, null!, NullLogger<AdminAuditLog>.Instance);
+        var log = new AdminAuditLog(new AdminContext(new AdminAuthenticationState()), new AdminContext(new AdminAuthenticationState()), _writer, null!, NullLogger<AdminAuditLog>.Instance);
 
         await Assert.ThrowsAsync<ArgumentException>(() => log.WriteAsync(new AdminAuditEntry("orders.refund", "order", "1") { Outcome = AdminAuditOutcome.Attempted }));
     }
