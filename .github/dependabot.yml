@@ -34,6 +34,16 @@ updates:
       # restore it on purpose. Dependabot raises the lower bound, which drops support for hosts.
       # Change these ranges by hand when the package needs a newer version.
       - dependency-name: "StoreBilling.Entitlements"
+      # Same for the other ranges (ADR-0008, ADR-0020): the floor is the lowest supported version, and
+      # CI restores it. The weekly group must not raise it. Microsoft.Data.SqlClient and Npgsql come
+      # through the EF Core providers and have no own reference in a package. NuGetAudit in CI still
+      # fails on a vulnerable version.
+      - dependency-name: "MudBlazor"
+      - dependency-name: "Microsoft.EntityFrameworkCore.Relational"
+      - dependency-name: "Microsoft.EntityFrameworkCore.SqlServer"
+      - dependency-name: "Microsoft.EntityFrameworkCore.Sqlite"
+      - dependency-name: "Npgsql.EntityFrameworkCore.PostgreSQL"
+      - dependency-name: "Azure.Storage.Blobs"
       - dependency-name: "AWSSDK.S3"
     groups:
       test-tools:

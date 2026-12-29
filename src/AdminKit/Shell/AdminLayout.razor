@@ -24,7 +24,8 @@
    the circuit and checks the page again; a missing two-factor step sends the browser to the
    step-up page, which comes back to this page. Not a contract. *@
 @* One theme from AdminKitOptions.PrimaryColor: the light palette, then the dark palette under
-   prefers-color-scheme (AdminDarkThemeStyle), so the system setting picks it without a script. *@
+   prefers-color-scheme or data-theme="dark" (AdminDarkThemeStyle), so the system setting or the
+   theme switch picks it without a round trip. *@
 <a href="#adminkit-main" class="adminkit-skip-link">@L["SkipToContent"]</a>
 @* The --adminkit-* token layer (colours, radius, font size, shadow, focus ring), generated from the same theme. *@
 @TokenStyle
@@ -49,6 +50,7 @@
       <span class="adminkit-product">@Options.Value.ProductName</span>
     </a>
     <MudSpacer />
+    <DynamicComponent Type="typeof(AdminThemeSwitch)" />
     @if (_signedIn)
     {
       <MudButton Href="profile" Color="Color.Inherit" Variant="Variant.Text" StartIcon="@Icons.Material.Outlined.AccountCircle" Class="adminkit-user" title="@L["ProfileTitle"]" aria-label="@(_userName + " - " + L["ProfileTitle"])"><span class="adminkit-user-name">@_userName</span></MudButton>

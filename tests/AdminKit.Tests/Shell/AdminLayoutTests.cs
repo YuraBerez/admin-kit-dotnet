@@ -65,7 +65,8 @@ public sealed class AdminLayoutTests : ShellTestContext
         Assert.Contains("--mud-palette-primary: rgba(15,118,110,1);", light, StringComparison.Ordinal);
         Assert.Contains("--mud-palette-appbar-background: rgba(255,255,255,1);", light, StringComparison.Ordinal);
         var dark = layout.Find("style.adminkit-dark-theme").TextContent;
-        Assert.StartsWith("@media (prefers-color-scheme: dark){", dark, StringComparison.Ordinal);
+        Assert.StartsWith("@media (prefers-color-scheme: dark){:root:not([data-theme=\"light\"]){", dark, StringComparison.Ordinal);
+        Assert.Contains(":root[data-theme=\"dark\"]{", dark, StringComparison.Ordinal);
         Assert.Contains("--mud-palette-primary: " + Rgba(theme.DarkPrimary) + ";", dark, StringComparison.Ordinal);
         Assert.Contains("--mud-palette-surface: rgba(24,24,27,1);", dark, StringComparison.Ordinal);
     }

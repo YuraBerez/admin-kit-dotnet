@@ -85,7 +85,7 @@ internal sealed class AdminTheme
         ShadowLarge = "0 5px 5px -3px rgba(0, 0, 0, 0.5), 0 8px 10px 1px rgba(0, 0, 0, 0.4), 0 3px 14px 2px rgba(0, 0, 0, 0.4)",
     };
 
-    // Radius, font size and focus ring: the same in both modes.
+    // Radius, font size, content width and focus ring: the same in both modes.
     private static readonly List<KeyValuePair<string, string>> CommonTokens =
     [
         new("--adminkit-radius-sm", "4px"),
@@ -98,6 +98,7 @@ internal sealed class AdminTheme
         new("--adminkit-font-lg", "1rem"),
         new("--adminkit-font-xl", "1.25rem"),
         new("--adminkit-font-2xl", "1.75rem"),
+        new("--adminkit-content-width", "80rem"),
         new("--adminkit-focus-ring", "2px solid var(--adminkit-primary)"),
         new("--adminkit-focus-offset", "2px"),
     ];
@@ -141,14 +142,17 @@ internal sealed class AdminTheme
 
     /// <summary>
     /// A <c>&lt;style&gt;</c> element with the one token layer of the shell and the sign-in pages
-    /// (<c>--adminkit-*</c> custom properties on <c>:root</c>), with the dark values under
-    /// <c>prefers-color-scheme: dark</c>. Only validated hex colours and fixed values go in.
+    /// (<c>--adminkit-*</c> custom properties on <c>:root</c>). The light values are the default. The
+    /// dark values are under <c>prefers-color-scheme: dark</c> (the auto case, unless the page has
+    /// <c>data-theme="light"</c>) and under <c>data-theme="dark"</c> (the choice of the theme switch).
+    /// Only validated hex colours and fixed values go in.
     /// </summary>
     public string TokenStyle =>
-        "<style>:root{" + Declarations(Common) + Declarations(LightTokens) + "}"
-        + "@media (prefers-color-scheme: dark){:root{" + Declarations(DarkTokens) + "}}</style>";
+        "<style>:root{color-scheme:light;" + Declarations(Common) + Declarations(LightTokens) + "}"
+        + "@media (prefers-color-scheme: dark){:root:not([data-theme=\"light\"]){color-scheme:dark;" + Declarations(DarkTokens) + "}}"
+        + ":root[data-theme=\"dark\"]{color-scheme:dark;" + Declarations(DarkTokens) + "}</style>";
 
-    /// <summary>The tokens that are the same in light and dark mode: radius, font size, focus ring.</summary>
+    /// <summary>The tokens that are the same in light and dark mode: radius, font size, content width, focus ring.</summary>
     public IReadOnlyList<KeyValuePair<string, string>> Common { get; } = CommonTokens;
 
     /// <summary>The <c>--adminkit-*</c> tokens of light mode: colours and shadows.</summary>

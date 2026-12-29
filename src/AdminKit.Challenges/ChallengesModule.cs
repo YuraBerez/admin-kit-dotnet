@@ -20,6 +20,10 @@ internal sealed class ChallengesModule : IAdminModule
 {
     public const string ModuleId = "adminkit_challenges";
 
+    private readonly ChallengeOptions _options;
+
+    public ChallengesModule(ChallengeOptions? options = null) => _options = options ?? new ChallengeOptions();
+
     public string Id => ModuleId;
 
     public string DisplayName => "Challenges";
@@ -34,6 +38,7 @@ internal sealed class ChallengesModule : IAdminModule
             .AddMenuGroup(ModuleId, "Challenges", Icons.Material.Outlined.EmojiEvents, 1210)
             .AddMenuItem<ChallengeListPage>("Programs", ModuleId, order: 1);
         builder.Services.TryAddSingleton(TimeProvider.System);
+        builder.Services.TryAddSingleton(_options);
         builder.Services.TryAddScoped<ChallengeStore>();
         builder.Services.TryAddScoped<IChallengeStore>(sp => sp.GetRequiredService<ChallengeStore>());
         builder.Services.TryAddScoped<ChallengeService>();

@@ -52,6 +52,32 @@ internal static partial class ChallengeValidator
     public static IReadOnlyList<ChallengeDay> NormalizeDays(IReadOnlyList<ChallengeDay> days) =>
         [.. days.Select(d => d with { Lesson = NormalizeTexts(d.Lesson)!, MicroAction = NormalizeTexts(d.MicroAction)!, Cheer = NormalizeTexts(d.Cheer)! })];
 
+    /// <summary>
+    /// The days as they are published: in each configured locale, a text that is missing or blank gets the text of
+    /// the default locale (the source of truth). Locales that are not configured are kept as they are.
+    /// </summary>
+    public static IReadOnlyList<ChallengeDay> WithFallback(IReadOnlyList<ChallengeDay> days, string defaultLocale, IReadOnlyList<string> locales) =>
+        [.. days.Select(d => d with { Lesson = Fill(d.Lesson, defaultLocale, locales), MicroAction = Fill(d.MicroAction, defaultLocale, locales), Cheer = Fill(d.Cheer, defaultLocale, locales) })];
+
+    private static Dictionary<string, string> Fill(IReadOnlyDictionary<string, string> text, string defaultLocale, IReadOnlyList<string> locales)
+    {
+        var map = new Dictionary<string, string>(text, StringComparer.Ordinal);
+        if (!map.TryGetValue(defaultLocale, out var source))
+        {
+            return map;
+        }
+
+        foreach (var locale in locales)
+        {
+            if (!map.TryGetValue(locale, out var own) || string.IsNullOrWhiteSpace(own))
+            {
+                map[locale] = source;
+            }
+        }
+
+        return map;
+    }
+
     private static Dictionary<string, string>? NormalizeTexts(IReadOnlyDictionary<string, string>? text)
     {
         if (text is null)

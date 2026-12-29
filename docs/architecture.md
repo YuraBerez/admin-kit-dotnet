@@ -30,6 +30,31 @@ through contracts that the host implements (`IAdminUserStore`, modules, register
 | PostgreSQL | Other databases |
 | Browser access to the admin | API tokens for admin endpoints in 0.x |
 
+## Dependency ranges
+
+The supported range of each dependency (ADR-0008, ADR-0020). The floor is the lowest version that CI
+restores and tests. A range is bounded by the next major version.
+
+| Package | Used by | Range | Notes |
+|---|---|---|---|
+| MudBlazor | AdminKit | `[9.17.0, 10.0.0)` | CI runs the tests on 9.17.0 and on the newest 9.x |
+| Microsoft.EntityFrameworkCore.Relational | AdminKit | `[10.0.16, 11.0.0)` | stays on .NET major 10 |
+| Npgsql.EntityFrameworkCore.PostgreSQL | AdminKit.PostgreSql | `[10.0.4, 11.0.0)` | brings Npgsql |
+| Microsoft.EntityFrameworkCore.SqlServer | AdminKit.SqlServer | `[10.0.16, 11.0.0)` | brings Microsoft.Data.SqlClient |
+| Microsoft.EntityFrameworkCore.Sqlite | AdminKit.Sqlite | `[10.0.16, 11.0.0)` | brings Microsoft.Data.Sqlite |
+| Azure.Storage.Blobs | AdminKit.Files.AzureBlob | `[12.30.2, 13.0.0)` | |
+| AWSSDK.S3 | AdminKit.Files.S3 | `[4.0.14, 5.0.0)` | |
+| StoreBilling.Entitlements | AdminKit.StoreBilling | `[1.2.0, 2.0.0)` | |
+| Net.Codecrete.QrCodeGenerator | AdminKit | `3.2.1` (pinned) | no package dependencies |
+
+**MudBlazor support.** AdminKit 1.x supports MudBlazor 9.17.0 and every later 9.x release. No public
+signature exposes a MudBlazor type (ADR-0002), so a host that uses its own MudBlazor components
+only needs a version in this range. A host on MudBlazor 8.x or older must upgrade it first. The
+floor moves only in a minor release of AdminKit, for a security advisory or an API that AdminKit
+needs, with an ADR-0008 amendment and the CHANGELOG text "Requires MudBlazor x.y.z or later"
+(ADR-0020). MudBlazor 10 is a new major version of AdminKit unless the API that AdminKit uses does
+not change. Dependabot ignores the ranged packages; change a range by hand.
+
 ## Packages
 
 ```text
@@ -1530,8 +1555,14 @@ The theme: `AdminTheme` (internal) makes one `MudTheme` from the brand colour
 colour and a bottom border, and a light and a dark palette. The brand colour gets a light-mode and
 a dark-mode variant with enough contrast. `AdminLayout` renders the light palette with
 `MudThemeProvider` and the dark palette with `AdminDarkThemeStyle` under
-`@media (prefers-color-scheme: dark)`, so the system setting selects it without a script, also on
-the static pages and before the circuit starts. The sign-in layout writes the same primary
+`@media (prefers-color-scheme: dark)` (and under `data-theme="dark"`), so the system setting
+selects it without a script, also on the static pages and before the circuit starts. The theme
+switch (`AdminThemeSwitch`, three plain buttons in the app bar and under the sign-in card) sets
+`data-theme` on `<html>` through `adminkit-theme.js`, which loads in the head, keeps the choice in
+`localStorage` (per browser, not per admin account) and sets it before the first paint. If the
+browser blocks storage, the choice is kept in memory only and resets to automatic on each full page
+load. Automatic removes the attribute. `AdminKitOptions.ShowThemeSwitch = false` hides the switch and does not load
+the script. The sign-in layout writes the same primary
 colours as `--adminkit-primary*` tokens. The rest of the look (flat bordered cards and tables,
 page header, menu, role editor cards) is the shell section of `adminkit.css`. Browser tests check
 each page at 360 and 1280 px in light and dark mode (`SignInPageStyleTests`,
