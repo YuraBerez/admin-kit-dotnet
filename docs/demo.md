@@ -23,6 +23,14 @@ Open `http://localhost:5080/admin` and sign in:
 The first sign-in enrolls the authenticator app (TOTP) and shows the recovery codes. This is the
 real sign-in flow. Scan the code with any authenticator app.
 
+Sign in right after the first start. Whoever signs in first enrolls the authenticator app.
+
+> **Warning: never expose the demo host.** The demo password is public. The first sign-in enrolls
+> the TOTP factor. On a host that a stranger can reach, that stranger can sign in first, enroll
+> their own authenticator and become a SuperAdmin. Run the demo on `localhost` only: do not pass
+> `--urls` with a public address, do not publish the container or port, and do not deploy it with
+> `ASPNETCORE_ENVIRONMENT=Development`.
+
 If port 5432 is in use, set `ADMINKIT_PG_PORT` for `docker compose`. Set the same port in
 `ConnectionStrings__AdminKit`.
 
@@ -52,11 +60,16 @@ and seeds the data. Later starts change nothing.
 
 ## Safety
 
-The demo password is public. The host makes the demo SuperAdmin only when all of these are true:
+The demo password is public, and the demo host is for local Development use only. It is never for a
+host that other people can reach. The host makes the demo SuperAdmin only when all of these are true:
 
 - the environment is Development,
 - the setting `Demo:CreateAdmin` is `true` (it is, in `appsettings.Development.json`),
 - the database is new (the sample tables had no customers).
+
+If creating the SuperAdmin fails, the host does not start and prints the reason. The customers are
+already saved, so a start after that does not retry. To retry, remove the demo database with
+`docker compose down -v` and start the host again.
 
 Never copy these settings into a real host. A real host creates its first SuperAdmin with the
 setup token. See [getting-started.md](getting-started.md#4-create-the-first-superadmin).

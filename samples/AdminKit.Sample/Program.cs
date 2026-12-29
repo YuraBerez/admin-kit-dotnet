@@ -127,11 +127,13 @@ if (await app.RunAdminKitCommandsAsync(args))
 }
 
 // The sample tables, and sample data in Development.
-var freshDemo = await SampleData.InitializeAsync(app.Services, seed: app.Environment.IsDevelopment(), app.Lifetime.ApplicationStopping);
-await MemberData.InitializeAsync(app.Services, seed: app.Environment.IsDevelopment(), app.Lifetime.ApplicationStopping);
+var isDevelopment = app.Environment.IsDevelopment();
+var freshDemo = await SampleData.InitializeAsync(app.Services, seed: isDevelopment, app.Lifetime.ApplicationStopping);
+await MemberData.InitializeAsync(app.Services, seed: isDevelopment, app.Lifetime.ApplicationStopping);
 
-// Development only, on a new demo database: create the demo SuperAdmin (see docs/getting-started.md).
-if (freshDemo && app.Configuration.GetValue<bool>("Demo:CreateAdmin"))
+// The demo SuperAdmin has a public password. Create it only in Development, and only on a new demo database.
+// The environment check is here, at the call site, so that it is readable in one place.
+if (isDevelopment && freshDemo && app.Configuration.GetValue<bool>("Demo:CreateAdmin"))
 {
     await DemoAdmin.CreateAsync(app, app.Configuration["Demo:AdminEmail"]!, app.Configuration["Demo:AdminPassword"]!);
 }
