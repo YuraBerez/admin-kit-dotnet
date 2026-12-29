@@ -8,6 +8,7 @@ All notable changes are listed here. The format follows
 
 ### Added
 
+- `AdminKit.Challenges`: the day editor has one tab per locale (`AddChallenges(o => o.Locales.Add("uk"))`). The default locale is the source of truth: a text that is empty in a configured locale shows its fallback on the tab and is published as the default text.
 - `AddFiles` adds the Files module. It replaces `AddAdminFiles`.
 - `AdminDataTable.Density` (`AdminDataTableDensity.Comfortable` or `Compact`, default `Comfortable`) for
   denser rows, and `AdminDataTable.StickyHeader` (default `false`) to keep the header row at the top of a

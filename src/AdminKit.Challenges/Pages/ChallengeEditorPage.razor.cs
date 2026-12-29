@@ -32,6 +32,9 @@ public sealed partial class ChallengeEditorPage : IDisposable
     private ChallengeService Programs { get; set; } = default!;
 
     [Inject]
+    private ChallengeOptions Options { get; set; } = default!;
+
+    [Inject]
     private AdminConfirmDialog Confirm { get; set; } = default!;
 
     [Inject]
@@ -86,6 +89,19 @@ public sealed partial class ChallengeEditorPage : IDisposable
 
         return attributes;
     }
+
+    private static Dictionary<string, object> TabAttrs(string locale, bool active, IReadOnlyList<string> fallbackParts)
+    {
+        var attributes = Attrs("locale-tab");
+        attributes["aria-pressed"] = active ? "true" : "false";
+        attributes["data-locale"] = locale;
+        attributes["data-fallback"] = fallbackParts.Count == 0 ? "none" : fallbackParts.Count == DayForm.Parts.Count ? "all" : "some";
+        return attributes;
+    }
+
+    // The default text, shown in an empty field of another locale so the admin sees what is published.
+    private static string? FallbackHint(DayForm form, int part) =>
+        form.ActiveLocale == form.DefaultLocale || string.IsNullOrWhiteSpace(form.DefaultText(part)) ? null : $"{form.DefaultLocale}: {form.DefaultText(part)}";
 
     private Dictionary<string, object> PublishAttrs()
     {
@@ -162,9 +178,9 @@ public sealed partial class ChallengeEditorPage : IDisposable
         _dirty = true;
     }
 
-    private void AddDay() => OpenEditor(DayForm.New(_program!.DefaultLocale), -1);
+    private void AddDay() => OpenEditor(DayForm.New(_program!.DefaultLocale, Options.Normalized()), -1);
 
-    private void EditDay(int index) => OpenEditor(DayForm.From(_days[index], _program!.DefaultLocale), index);
+    private void EditDay(int index) => OpenEditor(DayForm.From(_days[index], _program!.DefaultLocale, Options.Normalized()), index);
 
     private void OpenEditor(DayForm form, int index)
     {

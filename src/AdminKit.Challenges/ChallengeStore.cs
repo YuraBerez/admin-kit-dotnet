@@ -55,7 +55,7 @@ internal interface IChallengeStore
 /// change runs in one unit of work and checks the version of the program that the caller read, so two
 /// admins cannot overwrite each other. The admin service writes the audit entry.
 /// </summary>
-internal sealed class ChallengeStore(AdminUnitOfWork unitOfWork, AdminDbContextFactory contexts, TimeProvider time) : IChallengeStore, IChallengeDeliveryStore
+internal sealed class ChallengeStore(AdminUnitOfWork unitOfWork, AdminDbContextFactory contexts, TimeProvider time, ChallengeOptions options) : IChallengeStore, IChallengeDeliveryStore
 {
     /// <summary>All programs, by title.</summary>
     public async Task<IReadOnlyList<ChallengeSummary>> ListAsync(CancellationToken cancellationToken)
@@ -193,7 +193,7 @@ internal sealed class ChallengeStore(AdminUnitOfWork unitOfWork, AdminDbContextF
                 Id = Guid.CreateVersion7(),
                 ProgramId = id,
                 Version = version,
-                Content = ChallengeJson.Write(new ChallengeSnapshot(ChallengeSnapshot.CurrentSchemaVersion, program.Key, program.Title, program.DefaultLocale, version, days)),
+                Content = ChallengeJson.Write(new ChallengeSnapshot(ChallengeSnapshot.CurrentSchemaVersion, program.Key, program.Title, program.DefaultLocale, version, ChallengeValidator.WithFallback(days, program.DefaultLocale, options.Normalized()))),
                 PublishedAt = now,
                 PublishedBy = actor,
             });

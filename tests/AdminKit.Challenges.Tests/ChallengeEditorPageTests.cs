@@ -211,6 +211,95 @@ public sealed class ChallengeEditorPageTests : ChallengePageContext
 
         page.WaitForAssertion(() => Assert.Contains("Could not load the program", page.Markup, StringComparison.Ordinal));
     }
+
+    private IRenderedComponent<ChallengeEditorPage> OpenWithLocales(params ChallengeDay[] days)
+    {
+        Store.Options.Locales.Add("uk");
+        Store.Options.Locales.Add("pt-br");
+        return Open(days);
+    }
+
+    private static string Tab(IRenderedComponent<ChallengeEditorPage> page, string locale) => page.Find($"[data-action='locale-tab'][data-locale='{locale}']").GetAttribute("data-fallback")!;
+
+    [Fact]
+    public void Without_configured_locales_the_editor_has_no_tabs()
+    {
+        var page = Open(ChallengeFixtures.Day());
+        Action(page, "edit").Click();
+
+        Assert.Empty(page.FindAll("[data-action='locale-tab']"));
+    }
+
+    [Fact]
+    public void The_tabs_follow_the_configured_locales_and_mark_the_fallback_state()
+    {
+        var page = OpenWithLocales(ChallengeFixtures.Translated());
+        Action(page, "edit").Click();
+
+        Assert.Equal(["en", "uk", "pt-BR"], page.FindAll("[data-action='locale-tab']").Select(t => t.GetAttribute("data-locale")!).ToList());
+        Assert.Equal("true", page.Find("[data-locale='en']").GetAttribute("aria-pressed"));
+        Assert.Equal(("none", "none", "all"), (Tab(page, "en"), Tab(page, "uk"), Tab(page, "pt-BR")));
+        Assert.Contains("uses en", page.Find("[data-locale='pt-BR']").TextContent, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void An_empty_locale_shows_the_default_text_as_the_fallback_and_a_note()
+    {
+        var page = OpenWithLocales(ChallengeFixtures.Translated());
+        Action(page, "edit").Click();
+        page.Find("[data-locale='pt-BR']").Click();
+
+        Assert.Equal("true", page.Find("[data-locale='pt-BR']").GetAttribute("aria-pressed"));
+        Assert.Equal("en: Lesson", page.Find(".adminkit-challenges-lesson textarea").GetAttribute("placeholder"));
+        Assert.Contains("the en text is published for: lesson, micro action, cheer", page.Find("[data-challenges='fallback-note']").TextContent, StringComparison.Ordinal);
+        Assert.Contains("pt-BR", page.Find(".adminkit-challenges-lesson").TextContent, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Typing_in_a_tab_updates_its_fallback_state_and_keeps_the_other_locales_when_saved()
+    {
+        var page = OpenWithLocales(ChallengeFixtures.Translated());
+        Action(page, "edit").Click();
+        page.Find("[data-locale='pt-BR']").Click();
+        Type(page, "adminkit-challenges-lesson", "Lição");
+        Type(page, "adminkit-challenges-micro-action", "Faça");
+        Type(page, "adminkit-challenges-cheer", "Parabéns");
+
+        Assert.Equal("none", Tab(page, "pt-BR"));
+        page.Find("[data-locale='en']").Click();
+        Type(page, "adminkit-challenges-lesson", "Changed");
+        Action(page, "day-apply").Click();
+        Save(page);
+
+        page.WaitForAssertion(() => Assert.Equal("Changed", Saved()[0].Lesson["en"]));
+        Assert.Equal(("Урок", "Lição"), (Saved()[0].Lesson["uk"], Saved()[0].Lesson["pt-BR"]));
+        Assert.Equal("Parabéns", Saved()[0].Cheer["pt-BR"]);
+    }
+
+    [Fact]
+    public void A_day_without_the_default_text_is_refused_even_when_another_locale_has_text()
+    {
+        var page = OpenWithLocales(ChallengeFixtures.Translated());
+        Action(page, "edit").Click();
+        Type(page, "adminkit-challenges-lesson", " ");
+        Action(page, "day-apply").Click();
+
+        Assert.Contains("default locale 'en'", page.Find(".adminkit-challenges-day-problems").TextContent, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Publish_fills_each_configured_locale_that_is_empty_with_the_default_text()
+    {
+        var page = OpenWithLocales(ChallengeFixtures.Translated());
+        Action(page, "publish").Click();
+        Answer(confirm: true);
+
+        page.WaitForAssertion(() => Assert.Single(Store.Snapshots));
+        var day = Store.Snapshots[0].Snapshot.Days[0];
+        Assert.Equal(("Урок", "Lesson"), (day.Lesson["uk"], day.Lesson["pt-BR"]));
+        Assert.Equal("Well done", day.Cheer["pt-BR"]);
+        Assert.Equal("Молодець", day.Cheer["uk"]);
+    }
 }
 
 public sealed class ChallengeEditorViewerTests : ChallengePageContext
