@@ -26,6 +26,8 @@
 @* One theme from AdminKitOptions.PrimaryColor: the light palette, then the dark palette under
    prefers-color-scheme (AdminDarkThemeStyle), so the system setting picks it without a script. *@
 <a href="#adminkit-main" class="adminkit-skip-link">@L["SkipToContent"]</a>
+@* The --adminkit-* token layer (colours, radius, font size, shadow, focus ring), generated from the same theme. *@
+@TokenStyle
 <MudThemeProvider Theme="Theme.Theme" ObserveSystemDarkModeChange="false" />
 <DynamicComponent Type="typeof(AdminDarkThemeStyle)" Parameters="DarkTheme" />
 @* The keeper is internal: rendered by type, so it is not a public component. *@
@@ -104,6 +106,8 @@
 
     [CascadingParameter]
     private Task<AuthenticationState>? AuthenticationState { get; set; }
+
+    private MarkupString TokenStyle => new(Theme.TokenStyle);
 
     private AdminTheme Theme => _theme ??= new AdminTheme(Options.Value.PrimaryColor);
 
