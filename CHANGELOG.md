@@ -22,6 +22,7 @@ AdminKit 2.0.0 collects these breaks ([admin-kit-dotnet#165](https://github.com/
 - `QuizAnswersRequest` moves from the namespace `Microsoft.AspNetCore.Builder` to `AdminKit.Quiz`.
   Migration: add `using AdminKit.Quiz;` where you name the type.
 - `AddAdminFiles` is removed. Migration: use `AddFiles` (same signature and behavior).
+
 ### Changed
 
 - Documentation: the next release is 2.0.0. It contains the `AdminKit.Mcp` package and the breaking API
