@@ -9,7 +9,12 @@ All notable changes are listed here. The format follows
 ### Added
 
 - Catalog form: Paddle rows get the same courtesy checks as Stripe. An add needs a price ID (`pri_...`)
-  as the product ID and no offer ID. The package now needs StoreBilling 1.2.0 or later.
+  as the product ID and no offer ID.
+
+### Changed
+
+- `AdminKit.StoreBilling` requires `StoreBilling.Entitlements` 1.2.0 or later (the range is `[1.2.0, 2.0.0)`).
+  A host on StoreBilling 1.1 must upgrade StoreBilling to 1.2.0 first.
 
 ## [1.1.0] - 2026-12-23
 
