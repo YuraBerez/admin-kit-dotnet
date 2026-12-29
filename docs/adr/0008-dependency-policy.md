@@ -134,7 +134,7 @@ restore with NuGetAudit passes at the lowest version. The tests restore the lowe
 range; the store contract tests also ran on the newest 4.x release. The 4.x major version is
 pinned; a new major version is a reviewed change. `Testcontainers.Minio` is test-only.
 
-## Amendment (2026-12-29, #81)
+## Amendment (2026-12-29, major-version bounds)
 
 Every dependency that a host can also reference has a range bounded by the major version
 (ADR-0020): `MudBlazor` `[9.17.0, 10.0.0)`, the EF Core packages `[10.0.16, 11.0.0)`,

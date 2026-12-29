@@ -9,9 +9,11 @@ All notable changes are listed here. The format follows
 ### Changed
 
 - The package references of MudBlazor, EF Core, the EF Core providers and `Azure.Storage.Blobs` are
-  now ranges bounded by the next major version (for example MudBlazor `[9.17.0, 10.0.0)`), so a host
-  can use a newer minor version without a conflict. The lowest versions are the same as before. The
-  supported range of each dependency is in [docs/architecture.md](docs/architecture.md).
+  now ranges bounded by the next major version (for example MudBlazor `[9.17.0, 10.0.0)`). The upper
+  bound protects a host from a silent incompatibility: a host that already runs the next major version
+  of one of these packages gets a restore error against AdminKit 1.x, not an incompatible build. A host
+  on a newer minor version needs no change. The lowest versions are the same as before. The supported
+  range of each dependency is in [docs/architecture.md](docs/architecture.md).
 
 ### Added
 
