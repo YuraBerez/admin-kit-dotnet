@@ -1,1 +1,53 @@
 #nullable enable
+AdminKit.AdminKitBuilderChallengesExtensions
+AdminKit.Challenges.ChallengeDelivery
+AdminKit.Challenges.ChallengeDelivery.GetPublishedAsync(string! programKey, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<AdminKit.Challenges.ChallengePublishedDocument?>!
+AdminKit.Challenges.ChallengeDelivery.ListPublishedAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<AdminKit.Challenges.ChallengePublishedInfo!>!>!
+AdminKit.Challenges.ChallengeOptions
+AdminKit.Challenges.ChallengeOptions.ChallengeOptions() -> void
+AdminKit.Challenges.ChallengeOptions.Locales.get -> System.Collections.Generic.IList<string!>!
+AdminKit.Challenges.ChallengePublishedDocument
+AdminKit.Challenges.ChallengePublishedDocument.<Clone>$() -> AdminKit.Challenges.ChallengePublishedDocument!
+AdminKit.Challenges.ChallengePublishedDocument.ChallengePublishedDocument(string! ProgramKey, int Version, string! Json) -> void
+AdminKit.Challenges.ChallengePublishedDocument.Deconstruct(out string! ProgramKey, out int Version, out string! Json) -> void
+AdminKit.Challenges.ChallengePublishedDocument.Equals(AdminKit.Challenges.ChallengePublishedDocument? other) -> bool
+AdminKit.Challenges.ChallengePublishedDocument.Json.get -> string!
+AdminKit.Challenges.ChallengePublishedDocument.Json.init -> void
+AdminKit.Challenges.ChallengePublishedDocument.ProgramKey.get -> string!
+AdminKit.Challenges.ChallengePublishedDocument.ProgramKey.init -> void
+AdminKit.Challenges.ChallengePublishedDocument.Version.get -> int
+AdminKit.Challenges.ChallengePublishedDocument.Version.init -> void
+AdminKit.Challenges.ChallengePublishedInfo
+AdminKit.Challenges.ChallengePublishedInfo.<Clone>$() -> AdminKit.Challenges.ChallengePublishedInfo!
+AdminKit.Challenges.ChallengePublishedInfo.ChallengePublishedInfo(string! ProgramKey, string! Title, int Version, string! DefaultLocale, int DayCount) -> void
+AdminKit.Challenges.ChallengePublishedInfo.DayCount.get -> int
+AdminKit.Challenges.ChallengePublishedInfo.DayCount.init -> void
+AdminKit.Challenges.ChallengePublishedInfo.Deconstruct(out string! ProgramKey, out string! Title, out int Version, out string! DefaultLocale, out int DayCount) -> void
+AdminKit.Challenges.ChallengePublishedInfo.DefaultLocale.get -> string!
+AdminKit.Challenges.ChallengePublishedInfo.DefaultLocale.init -> void
+AdminKit.Challenges.ChallengePublishedInfo.Equals(AdminKit.Challenges.ChallengePublishedInfo? other) -> bool
+AdminKit.Challenges.ChallengePublishedInfo.ProgramKey.get -> string!
+AdminKit.Challenges.ChallengePublishedInfo.ProgramKey.init -> void
+AdminKit.Challenges.ChallengePublishedInfo.Title.get -> string!
+AdminKit.Challenges.ChallengePublishedInfo.Title.init -> void
+AdminKit.Challenges.ChallengePublishedInfo.Version.get -> int
+AdminKit.Challenges.ChallengePublishedInfo.Version.init -> void
+AdminKit.Challenges.Pages.ChallengeEditorPage
+AdminKit.Challenges.Pages.ChallengeEditorPage.ChallengeEditorPage() -> void
+AdminKit.Challenges.Pages.ChallengeEditorPage.Dispose() -> void
+AdminKit.Challenges.Pages.ChallengeEditorPage.Id.get -> System.Guid
+AdminKit.Challenges.Pages.ChallengeEditorPage.Id.set -> void
+AdminKit.Challenges.Pages.ChallengeListPage
+AdminKit.Challenges.Pages.ChallengeListPage.ChallengeListPage() -> void
+AdminKit.Challenges.Pages.ChallengeListPage.Dispose() -> void
+override AdminKit.Challenges.ChallengePublishedDocument.Equals(object? obj) -> bool
+override AdminKit.Challenges.ChallengePublishedDocument.GetHashCode() -> int
+override AdminKit.Challenges.ChallengePublishedDocument.ToString() -> string!
+override AdminKit.Challenges.ChallengePublishedInfo.Equals(object? obj) -> bool
+override AdminKit.Challenges.ChallengePublishedInfo.GetHashCode() -> int
+override AdminKit.Challenges.ChallengePublishedInfo.ToString() -> string!
+static AdminKit.AdminKitBuilderChallengesExtensions.AddChallenges(this AdminKit.AdminKitBuilder! builder, System.Action<AdminKit.Challenges.ChallengeOptions!>? configure = null) -> AdminKit.AdminKitBuilder!
+static AdminKit.Challenges.ChallengePublishedDocument.operator !=(AdminKit.Challenges.ChallengePublishedDocument? left, AdminKit.Challenges.ChallengePublishedDocument? right) -> bool
+static AdminKit.Challenges.ChallengePublishedDocument.operator ==(AdminKit.Challenges.ChallengePublishedDocument? left, AdminKit.Challenges.ChallengePublishedDocument? right) -> bool
+static AdminKit.Challenges.ChallengePublishedInfo.operator !=(AdminKit.Challenges.ChallengePublishedInfo? left, AdminKit.Challenges.ChallengePublishedInfo? right) -> bool
+static AdminKit.Challenges.ChallengePublishedInfo.operator ==(AdminKit.Challenges.ChallengePublishedInfo? left, AdminKit.Challenges.ChallengePublishedInfo? right) -> bool

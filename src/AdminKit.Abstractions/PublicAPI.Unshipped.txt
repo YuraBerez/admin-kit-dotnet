@@ -1,17 +1,1 @@
 #nullable enable
-~override AdminKit.AdminTimeRange.Equals(object obj) -> bool
-~override AdminKit.AdminTimeRange.ToString() -> string
-AdminKit.AdminTimeRange
-AdminKit.AdminTimeRange.AdminTimeRange() -> void
-AdminKit.AdminTimeRange.AdminTimeRange(System.DateTimeOffset Since, System.DateTimeOffset Before) -> void
-AdminKit.AdminTimeRange.Before.get -> System.DateTimeOffset
-AdminKit.AdminTimeRange.Before.init -> void
-AdminKit.AdminTimeRange.Deconstruct(out System.DateTimeOffset Since, out System.DateTimeOffset Before) -> void
-AdminKit.AdminTimeRange.Equals(AdminKit.AdminTimeRange other) -> bool
-AdminKit.AdminTimeRange.Since.get -> System.DateTimeOffset
-AdminKit.AdminTimeRange.Since.init -> void
-AdminKit.IAdminUserStatsStore.CountActiveRangesAsync(System.Collections.Generic.IReadOnlyList<AdminKit.AdminTimeRange>! ranges, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<long>!>!
-AdminKit.IAdminUserStatsStore.CountCreatedRangesAsync(System.Collections.Generic.IReadOnlyList<AdminKit.AdminTimeRange>! ranges, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<long>!>!
-override AdminKit.AdminTimeRange.GetHashCode() -> int
-static AdminKit.AdminTimeRange.operator !=(AdminKit.AdminTimeRange left, AdminKit.AdminTimeRange right) -> bool
-static AdminKit.AdminTimeRange.operator ==(AdminKit.AdminTimeRange left, AdminKit.AdminTimeRange right) -> bool

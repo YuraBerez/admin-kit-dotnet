@@ -81,8 +81,7 @@ each locale (locale tabs) is a later issue and builds on this model.
 
 - Each host gets three more tables in the AdminKit schema, also when it does not use the package (the same
   cost as ADR-0014 and ADR-0021). Schema changes only add (ADR-0020).
-- The module is in the same state as the quiz module before its first release: it ships with the next minor
-  version, together with the provider migrations, which only add tables.
+- The module first ships in 1.2.0, together with the provider migrations, which only add tables.
 - The locale maps cost some space for each extra locale, but a day stays one row and a snapshot is one
   document that a client can read in full.
 - Progress of people (who finished which day) is not stored here. A later issue can add it with a new table

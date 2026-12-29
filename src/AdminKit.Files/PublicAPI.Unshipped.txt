@@ -1,2 +1,1 @@
 #nullable enable
-static AdminKit.AdminKitBuilderFilesExtensions.AddFiles(this AdminKit.AdminKitBuilder! builder, System.Action<AdminKit.AdminFilesOptions!>! configure) -> AdminKit.AdminFilesBuilder!
