@@ -7,7 +7,8 @@
    text: an error shows a text and a reference ID only (ADR-0015). *@
 @if (State == AdminViewState.Loading)
 {
-  <div class="adminkit-state adminkit-state-loading" role="status" aria-busy="true" aria-label="@L["StateLoading"]">
+  <div class="adminkit-state adminkit-state-loading" role="status" aria-busy="true">
+    <span class="adminkit-sr-only">@L["StateLoading"]</span>
     <span class="adminkit-skeleton adminkit-skeleton-title"></span>
     <span class="adminkit-skeleton"></span>
     <span class="adminkit-skeleton adminkit-skeleton-short"></span>

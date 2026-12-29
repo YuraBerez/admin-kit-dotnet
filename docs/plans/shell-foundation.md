@@ -24,7 +24,7 @@ New: `Components/AdminStateView.razor`, `Components/AdminButton.razor`, `Compone
 - Error boundary: `AdminLayout` shows `AdminStateView` in `Error` with `OnRetry` = `_errorBoundary.Recover()`, plus the correlation ID from `IAdminContext` and a link to the dashboard. `AdminForbiddenException` path stays as is.
 - Theme: private check in the `AdminTheme` constructor; if `Contrast(OnPrimary, Primary) < 4.5` choose near-black. Public `Contrast` already exists.
 
-**Button rules (for `docs/ui-kit.md`).** One `Primary` per view; `Secondary` for other actions; `Danger` only inside a confirm dialog and for a delete row action; `Quiet` for cancel and low-risk links. A disabled button has a muted fill, dashed border and `cursor:not-allowed`.
+**Button rules (for `docs/ui-kit.md`).** One `Primary` per view; `Secondary` for other actions; `Danger` only inside a confirm dialog and for a delete row action; `Quiet` for cancel and low-risk links. A disabled button has a muted fill, plain border and `cursor:not-allowed`.
 
 **Tests.** bUnit: confirm returns true/false/cancel; destructive style; toast shows each kind and dedups; state view for each state and retry call; boundary retry recovers; `AdminButton` kind to class. Unit: theme contrast over default, dark and 20 host colours (label vs primary ≥ 4.5 in both modes). Browser style tests in `tests/AdminKit.IntegrationTests/SignIn/ShellFoundationStyleTests.cs` (next to `ShellPageStyleTests.cs`; no new test project) at 360 and 1280 px, light and dark: label contrast at rest and on hover (Danger fill included), disabled look, dialog, toasts, error view, no horizontal scroll. The unit test also covers hover and the Danger fill.
 

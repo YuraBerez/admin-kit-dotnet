@@ -67,7 +67,7 @@ public sealed class AdminStateViewTests : ShellTestContext
 
         var box = view.Find(".adminkit-state-loading");
         Assert.Equal("status", box.GetAttribute("role"));
-        Assert.Equal("Loading", box.GetAttribute("aria-label"));
+        Assert.Equal("Loading", box.QuerySelector(".adminkit-sr-only")?.TextContent);
         Assert.Equal(3, view.FindAll(".adminkit-skeleton").Count);
         Assert.Empty(view.FindAll(".mud-progress-linear"));
     }

@@ -260,6 +260,17 @@
   outline-offset: var(--adminkit-focus-offset);
 }
 
+/* A raw MudButton that is disabled (no kit class) gets the same look, so the buttons that are not yet
+   AdminButton do not fall back to the MudBlazor default. */
+.adminkit-shell .mud-button-root:disabled,
+.adminkit-shell .mud-button-root.mud-disabled {
+  border: 1px solid var(--adminkit-line);
+  background-color: var(--adminkit-disabled-background);
+  color: var(--adminkit-disabled);
+  cursor: not-allowed;
+  pointer-events: auto;
+}
+
 /* A disabled button: a quiet fill, a plain line and a not-allowed cursor. The selector is more specific
    than the MudBlazor rules, so it needs no !important. MudBlazor sets pointer-events:none on a disabled
    button; the cursor needs events, and a disabled button gets no click anyway. */
@@ -327,15 +338,12 @@
   margin-top: 0;
 }
 
-/* The loading state: grey bars that shimmer, not a bar at the top. No motion when the admin asks for less. */
+/* The loading state: grey bars that shimmer, not a bar at the top. No border or padding, so a widget or a
+   table does not get a second box while it loads. No motion when the admin asks for less. */
 .adminkit-state-loading {
   display: flex;
   flex-direction: column;
-  gap: var(--adminkit-space-3);
-  padding: var(--adminkit-space-4);
-  border: 1px solid var(--adminkit-line);
-  border-radius: var(--adminkit-radius-lg);
-  background: var(--adminkit-surface);
+  gap: var(--adminkit-space-2);
 }
 
 .adminkit-skeleton {
