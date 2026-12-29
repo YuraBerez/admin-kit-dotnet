@@ -1515,8 +1515,9 @@ a dark-mode variant with enough contrast. `AdminLayout` renders the light palett
 selects it without a script, also on the static pages and before the circuit starts. The theme
 switch (`AdminThemeSwitch`, three plain buttons in the app bar and under the sign-in card) sets
 `data-theme` on `<html>` through `adminkit-theme.js`, which loads in the head, keeps the choice in
-`localStorage` (per browser, not per admin account) and sets it before the first paint. Automatic
-removes the attribute. `AdminKitOptions.ShowThemeSwitch = false` hides the switch and does not load
+`localStorage` (per browser, not per admin account) and sets it before the first paint. If the
+browser blocks storage, the choice is kept in memory only and resets to automatic on each full page
+load. Automatic removes the attribute. `AdminKitOptions.ShowThemeSwitch = false` hides the switch and does not load
 the script. The sign-in layout writes the same primary
 colours as `--adminkit-primary*` tokens. The rest of the look (flat bordered cards and tables,
 page header, menu, role editor cards) is the shell section of `adminkit.css`. Browser tests check

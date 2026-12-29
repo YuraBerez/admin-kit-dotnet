@@ -5,7 +5,8 @@
   const key = 'adminkit-theme';
   const root = document.documentElement;
 
-  // When the storage is blocked, the choice holds in memory until the page is closed.
+  // When the storage is blocked, the choice is kept in memory only, so it lasts until the next full
+  // page load. The sign-in pages are static, so it resets to automatic after each form post or link.
   let chosen = 'auto';
 
   const read = () => {
