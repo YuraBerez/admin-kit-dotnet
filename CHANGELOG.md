@@ -6,6 +6,12 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- `AdminTextField` with the default `MaxLength` (0, no limit) rendered `maxlength="0"`, so a browser
+  accepted no typed character. The field now has no limit of its own in that case. A `MaxLength`
+  above 0 is unchanged. The other kit components do not forward a numeric default as a limit.
+
 ## [1.2.0] - 2026-12-29
 
 This release gives the admin UI a visual refresh and adds two optional capabilities. The refresh: one
