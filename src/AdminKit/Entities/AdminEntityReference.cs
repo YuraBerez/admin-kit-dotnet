@@ -54,6 +54,9 @@ internal abstract class AdminEntityReference
         return (AdminEntityReference)Activator.CreateInstance(type, display, search)!;
     }
 
+    /// <summary>The member keys of the target that the display and the search expressions read (for the E9 check).</summary>
+    public abstract IReadOnlySet<string> Reads { get; }
+
     /// <summary>E5: the member is a foreign key to the target in the model of the context, and the expressions translate to SQL.</summary>
     public abstract void Check(DbContext context, IEntityType owner, AdminEntityMember member, string name, List<string> errors);
 
@@ -77,6 +80,8 @@ internal sealed class AdminEntityReference<TTarget, TKey>(Expression<Func<TTarge
     private static readonly ConstructorInfo Pair = typeof(KeyValuePair<TKey, string?>).GetConstructor([typeof(TKey), typeof(string)])!;
 
     public override Type TargetType => typeof(TTarget);
+
+    public override IReadOnlySet<string> Reads { get; } = new HashSet<string>(AdminEntityExpressions.ReadKeys(display).Concat(AdminEntityExpressions.ReadKeys(search)), StringComparer.Ordinal);
 
     public override void Check(DbContext context, IEntityType owner, AdminEntityMember member, string name, List<string> errors)
     {

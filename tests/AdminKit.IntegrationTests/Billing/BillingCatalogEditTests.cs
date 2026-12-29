@@ -112,11 +112,6 @@ public sealed class BillingCatalogEditTests(PostgresFixture postgres) : IClassFi
         var port = CircuitBrowser.FreePort();
         var origin = "http://localhost:" + port;
         await using var host = await SignInHost.CreateAsync(postgres, extra: new Dictionary<string, string?> { ["AdminKit:Billing"] = "ef" }, kestrel: true, kestrelPort: port);
-        await using (var scope = host.Factory.Services.CreateAsyncScope())
-        {
-            await scope.ServiceProvider.GetRequiredService<TestBillingDbContext>().GetService<IRelationalDatabaseCreator>().CreateTablesAsync();
-        }
-
         var (playwright, browser) = await CircuitBrowser.LaunchAsync();
         using var _ = playwright;
         await using var __ = browser;
@@ -138,6 +133,19 @@ public sealed class BillingCatalogEditTests(PostgresFixture postgres) : IClassFi
         Assert.Equal(1, await holder.Locator("[data-action='billing-add-product']").CountAsync());
     }
 
+    [Theory]
+    [InlineData("false")]
+    [InlineData("background")]
+    public async Task B7_a_host_without_the_StoreBilling_tables_still_starts(string tables)
+    {
+        // "false": a forgotten migration. "background": a migration in BackgroundService.ExecuteAsync, which
+        // StartedAsync does not wait for. The check logs and never stops either host (1.x compatibility).
+        var db = await MigratedDatabaseAsync();
+        await using var host = PipelineHost.Create("plain", connectionString: db, extra: new Dictionary<string, string?> { ["AdminKit:Billing"] = "ef", ["AdminKit:BillingTables"] = tables });
+
+        host.CreateClient().Dispose();
+    }
+
     /// <summary>A DI scope with a signed-in admin, as a circuit.</summary>
     private static AsyncServiceScope Circuit(TestHostFactory host, Guid adminId, bool mfa = true)
     {
@@ -152,14 +160,12 @@ public sealed class BillingCatalogEditTests(PostgresFixture postgres) : IClassFi
         return scope;
     }
 
-    /// <summary>The host with the EF Core store; the tables of <see cref="TestBillingDbContext"/> are created here (the host owns its migrations).</summary>
-    private static async Task<TestHostFactory> EfHostAsync(string db)
+    /// <summary>The host with the EF Core store; the host creates the tables of <see cref="TestBillingDbContext"/> at start (TestBillingTables).</summary>
+    private static Task<TestHostFactory> EfHostAsync(string db)
     {
         var host = PipelineHost.Create("plain", connectionString: db, extra: new Dictionary<string, string?> { ["AdminKit:Billing"] = "ef" });
         host.CreateClient().Dispose();
-        await using var scope = host.Services.CreateAsyncScope();
-        await scope.ServiceProvider.GetRequiredService<TestBillingDbContext>().GetService<IRelationalDatabaseCreator>().CreateTablesAsync();
-        return host;
+        return Task.FromResult(host);
     }
 
     private static async Task<string> GetAsync(HttpClient client, string url, string cookie)

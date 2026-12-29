@@ -105,6 +105,46 @@ public sealed class AdminEntityHandlerTests
         Assert.Same(kit.Catalog.Find("item"), kit.Catalog.Find("tag")!.Field("shop_item_id")!.Reference!.Target);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task E9_a_reference_that_shows_or_searches_a_sensitive_member_of_its_target_stops_the_start(bool search)
+    {
+        await using var kit = new EntityTestKit(b => b
+            .AddEntity<ShopDbContext, ShopItem>("item", e =>
+            {
+                e.DisplayName = "Items";
+                e.Column(p => p.Name);
+                e.Sensitive(p => p.Secret);
+            })
+            .AddEntity<ShopDbContext, ShopTag>("tag", e =>
+            {
+                e.DisplayName = "Tags";
+                e.Operations = AdminEntityOperations.Read | AdminEntityOperations.Update;
+                e.Column(t => t.ShopItemId);
+                if (search)
+                {
+                    e.Field(t => t.ShopItemId).Reference<ShopItem>(i => i.Name, search: i => i.Secret);
+                }
+                else
+                {
+                    e.Field(t => t.ShopItemId).Reference<ShopItem>(i => i.Name + " " + i.Secret);
+                }
+            }));
+
+        var error = Assert.Single(kit.StartErrors());
+
+        Assert.Contains("Reference<ShopItem> reads the sensitive member 'secret' of Entity 'item'", error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task E9_a_reference_to_an_unregistered_target_is_not_checked_for_sensitive_members()
+    {
+        await using var kit = Tags(e => e.Field(t => t.ShopItemId).Reference<ShopItem>(i => i.Secret));
+
+        Assert.Empty(kit.StartErrors());
+    }
+
     [Fact]
     public async Task The_picker_of_a_registered_target_needs_its_read_permission_too()
     {

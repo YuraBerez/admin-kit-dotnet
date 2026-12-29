@@ -119,6 +119,29 @@ All notable changes are listed here. The format follows
   the page and the loading state and the rows appear on the first circuit render. Cancel stays
   disabled while a save or a delete runs.
 
+### Security
+
+- The 1.x security review ([docs/security-review-1x.md](docs/security-review-1x.md)): file uploads,
+  the CSV export ticket, the masking of sensitive entity members and the CSP against OWASP ASVS 5.0.
+- `AdminKit.StoreBilling`: a revoke finds the grant with `FindManualGrantAsync(subject, id)` and
+  calls the subject-scoped `RevokeGrantAsync(subject, id, ...)`. Before, the owner check read at
+  most 1,000 grants of the user, so a user with more manual grants got a false "not found", and the
+  revoke itself took only the grant ID.
+- `AdminKit.StoreBilling`: a new start check (B7) reads one empty page of the StoreBilling tables
+  (manual grants, store grants and, with the statistics queries, the event history) after the host
+  has started. When a read fails (a forgotten migration), it LOGS an error that names the missing
+  table and the fix (`AddStoreBilling: the StoreBilling tables cannot be read`), not later only as
+  a failed subscriptions tab and failed widgets. It never stops the host, so every host that
+  starts on 1.1.0 still starts. A migration in `IHostedService.StartAsync` runs before the check;
+  a migration in `BackgroundService.ExecuteAsync` may finish after it, and then the logged error
+  is not a problem.
+- CSV export: a text cell that starts with a null character or the full-width `=`, `+`, `-` or `@`
+  (U+FF1D, U+FF0B, U+FF0D, U+FF20), also after a `,` or `;`, now gets a leading `'` too.
+- **Breaking** for a misconfigured host: a `Reference<T>` whose `display` or `search` text reads a
+  sensitive member of a registered target entity now stops the start (E9). Its text shows on the
+  list and in the export, and the picker searches it. Fix: remove the sensitive member from the
+  `display` or `search` expression, or show another member of the target.
+
 ### Docs
 
 - A new getting-started guide for 1.x (new host on SQLite or PostgreSQL), the upgrade guide [docs/upgrade-to-1.0.md](docs/upgrade-to-1.0.md) from 0.x, and a demo host: the sample host now seeds more data and a demo SuperAdmin in Development ([docs/demo.md](docs/demo.md)).
