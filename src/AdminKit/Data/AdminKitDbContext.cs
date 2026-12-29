@@ -37,6 +37,8 @@ internal sealed class AdminKitDbContext(DbContextOptions<AdminKitDbContext> opti
 
     public DbSet<AdminToken> Tokens => Set<AdminToken>();
 
+    public DbSet<AdminSession> Sessions => Set<AdminSession>();
+
     public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
 
     public DbSet<AdminAuditEntryRow> AuditEntries => Set<AdminAuditEntryRow>();
@@ -147,6 +149,18 @@ internal sealed class AdminKitDbContext(DbContextOptions<AdminKitDbContext> opti
             token.Property(t => t.Id).ValueGeneratedNever();
             token.HasIndex(t => t.TokenHash).IsUnique();
             token.HasOne<AdminAccount>().WithMany().HasForeignKey(t => t.AdminId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<AdminSession>(session =>
+        {
+            session.ToTable("admin_sessions");
+            session.HasKey(x => x.Id);
+            session.Property(x => x.Id).ValueGeneratedNever();
+            session.Property(x => x.Device).HasMaxLength(AdminSession.DeviceMaxLength);
+            session.Property(x => x.IpSummary).HasMaxLength(AdminSession.IpMaxLength);
+            session.Property(x => x.RevokedBy).HasMaxLength(64);
+            session.HasIndex(x => new { x.AdminId, x.ExpiresAt });
+            session.HasOne<AdminAccount>().WithMany().HasForeignKey(x => x.AdminId).OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<DataProtectionKey>(key =>

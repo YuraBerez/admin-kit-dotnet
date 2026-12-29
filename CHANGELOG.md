@@ -36,6 +36,8 @@ All notable changes are listed here. The format follows
   the form is busy.
 - `AdminKit.Challenges`, a new optional package (ADR-0023): a challenges builder with programs of days (lesson, micro action, cheer, optional art key) whose texts are kept for each locale, a draft and publish lifecycle with immutable snapshots, a program list and a basic editor, a published read model (`ChallengeDelivery`) for the host, and one `ChallengeTables` migration in each provider.
 
+- Admin sessions: every sign-in is stored (`admin_sessions`, one `AdminSessions` migration in each provider), `/profile/sessions` and `/admins/{id}/sessions` list the active sessions and end one or all of them, and an ended session is rejected at its next request. Existing cookies end once, because they carry no session ID.
+
 ### Changed
 
 - Core components on the design tokens (ADR-0022): `AdminButton` is as tall as a text input (2.75 rem)
@@ -97,6 +99,10 @@ All notable changes are listed here. The format follows
   (the destructive confirm has the danger look), and the pages use no MudBlazor spacing classes or
   plain `MudButton`. The public API does not change. The Files list pages with Next and Previous
   instead of "Load more".
+
+### Docs
+
+- A new getting-started guide for 1.x (new host on SQLite or PostgreSQL), the upgrade guide [docs/upgrade-to-1.0.md](docs/upgrade-to-1.0.md) from 0.x, and a demo host: the sample host now seeds more data and a demo SuperAdmin in Development ([docs/demo.md](docs/demo.md)).
 
 ## [1.1.0] - 2026-12-23
 
