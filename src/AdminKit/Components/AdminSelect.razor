@@ -1,0 +1,71 @@
+@typeparam T
+@using System.Linq.Expressions
+@using Microsoft.AspNetCore.Components
+@using MudBlazor
+@namespace AdminKit.Components
+@* A single choice list with one look: outlined and dense. The choices are data (Options), so a page never
+   builds a MudBlazor item. MudBlazor is an internal detail (ADR-0002, ADR-0010, ADR-0015). *@
+<MudSelect T="T" Value="@Value" ValueChanged="ValueChanged" For="ValueExpression" Label="@Label" HelperText="@HelperText"
+           Error="@Error" ErrorText="@ErrorText" Disabled="@Disabled" Required="@Required" Variant="Variant.Outlined" Margin="Margin.Dense"
+           Dense="true" Class="@CssClass" @attributes="SafeAttributes">
+  @foreach (var option in Options)
+  {
+    <MudSelectItem T="T" Value="@option.Value">@option.Text</MudSelectItem>
+  }
+</MudSelect>
+
+@code {
+    /// <summary>The chosen value.</summary>
+    [Parameter]
+    public T? Value { get; set; }
+
+    /// <summary>Called when the user chooses a value.</summary>
+    [Parameter]
+    public EventCallback<T?> ValueChanged { get; set; }
+
+    /// <summary>Set by <c>@bind-Value</c>. It links the field to the validation of an <c>EditForm</c>.</summary>
+    [Parameter]
+    public Expression<Func<T?>>? ValueExpression { get; set; }
+
+    /// <summary>The choices, in the order to show.</summary>
+    [Parameter, EditorRequired]
+    public IEnumerable<AdminSelectOption<T>> Options { get; set; } = [];
+
+    /// <summary>The label. Use a translated text.</summary>
+    [Parameter]
+    public string? Label { get; set; }
+
+    /// <summary>A hint under the field.</summary>
+    [Parameter]
+    public string? HelperText { get; set; }
+
+    /// <summary>True to show the field as invalid, with <see cref="ErrorText"/> under it.</summary>
+    [Parameter]
+    public bool Error { get; set; }
+
+    /// <summary>The message under an invalid field.</summary>
+    [Parameter]
+    public string? ErrorText { get; set; }
+
+    /// <summary>True to disable the field.</summary>
+    [Parameter]
+    public bool Disabled { get; set; }
+
+    /// <summary>True to mark the field as required.</summary>
+    [Parameter]
+    public bool Required { get; set; }
+
+    /// <summary>An extra CSS class, for example a hook for a test. It cannot change the look.</summary>
+    [Parameter]
+    public string? Class { get; set; }
+
+    /// <summary>
+    /// Extra HTML attributes. Only <c>aria-*</c>, <c>data-*</c> and <c>autocomplete</c> keys are used. Any other key is dropped.
+    /// </summary>
+    [Parameter(CaptureUnmatchedValues = true)]
+    public IReadOnlyDictionary<string, object>? AdditionalAttributes { get; set; }
+
+    private IReadOnlyDictionary<string, object>? SafeAttributes => AdminAttributes.Safe(AdditionalAttributes);
+
+    private string CssClass => string.IsNullOrWhiteSpace(Class) ? "adminkit-select" : "adminkit-select " + Class;
+}

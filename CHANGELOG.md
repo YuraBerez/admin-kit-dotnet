@@ -8,6 +8,21 @@ All notable changes are listed here. The format follows
 
 ### Added
 
+- `AdminDataTable.Density` (`AdminDataTableDensity.Comfortable` or `Compact`, default `Comfortable`) for
+  denser rows, and `AdminDataTable.StickyHeader` (default `false`) to keep the header row at the top of a
+  scrolling box. Both are additive.
+  The sticky box is keyboard-focusable. In card mode (under 480 px) it has no height limit and the header does not stick.
+
+- Kit form wrappers `AdminTextField`, `AdminSelect<T>` (choices as `AdminSelectOption<T>` data) and
+  `AdminAlert` (four tones, optional close button), so a module needs no raw `MudTextField`,
+  `MudSelect` or `MudAlert`. They are outlined and dense, take `@bind-Value` and the validation of an
+  `EditForm`, and pass through only `aria-*`, `data-*` and `autocomplete` attributes. The sample UI kit
+  page shows them.
+- `AdminMultiSelect<T>` (`SelectedValues` / `SelectedValuesChanged`, over the same `AdminSelectOption<T>`;
+  it shows the `EditForm` message of the collection) and `AdminNumericField<T>` (`Min`, `Max`, `Step`,
+  `HideSpinButtons`, `EndText` such as "%"; works with `@bind-Value:after`). `AdminTextField` gets
+  `EndText`, `AutoGrow` with `Lines` and `MaxLines`. `AdminAlert` gets `Role`: by default only an
+  error has `role="alert"`; info, success and warning have `role="status"`.
 - A visual baseline of the sample UI kit page: a browser test takes screenshots of it in light and dark
   at 360 and 1280 px (into `artifacts/uikit/`) and runs an axe accessibility scan. The violations that
   exist today are recorded in `tests/AdminKit.IntegrationTests/Baselines/uikit-axe.txt`; a new violation
@@ -19,10 +34,27 @@ All notable changes are listed here. The format follows
 - `AdminDataTable.Paged` (default `true`): `false` shows every row that the load callback gives, with
   no pager. `AdminFormActions.CancelDisabled` (default `false`) disables Cancel, for example while
   the form is busy.
+- `AdminKit.Challenges`, a new optional package (ADR-0023): a challenges builder with programs of days (lesson, micro action, cheer, optional art key) whose texts are kept for each locale, a draft and publish lifecycle with immutable snapshots, a program list and a basic editor, a published read model (`ChallengeDelivery`) for the host, and one `ChallengeTables` migration in each provider.
 
 - Admin sessions: every sign-in is stored (`admin_sessions`, one `AdminSessions` migration in each provider), `/profile/sessions` and `/admins/{id}/sessions` list the active sessions and end one or all of them, and an ended session is rejected at its next request. Existing cookies end once, because they carry no session ID.
 
 ### Changed
+
+- Core components on the design tokens (ADR-0022): `AdminButton` is as tall as a text input (2.75 rem)
+  and a disabled button has a quiet fill and a plain border (no dashed border, no `!important`).
+  `AdminStatusChip` is a soft tinted chip with the normal text colour, which fixes the low contrast
+  of the success tone. `AdminFormSection`, `AdminFormActions` and the `AdminConfirmDialog` use the
+  space, radius, shadow and font scales. `AdminStateView` shows a skeleton while it loads, and the
+  empty state has an icon and a primary next-step button. New optional parameters:
+  `AdminStateView.EmptyIcon` and `AdminStateView.EmptyActionContent` (a slot for a next-step button).
+  Host CSS that overrides the old look of these components may need an update.
+- One table look: the data table and the simple tables of the pages (detail pages, billing lists, the
+  entity list) share one set of table tokens (`--adminkit-table-pad-block`, `--adminkit-table-pad-inline`,
+  `--adminkit-table-radius`, `--adminkit-table-sticky-height`). The header is on the surface in the text
+  colour (it was grey, small text on the page background), rows have a hover state, and long text wraps
+  instead of widening the table. The card layout under 480 px is unchanged, except that a sticky data table
+  there has no height limit (see `StickyHeader`). A host CSS that overrides
+  the old simple-table header or padding can shift; the markup and class names stay.
 
 - The Roles, Admins, Entities, Profile, MFA enrollment and sign-in pages use the UI kit instead of
   their own markup. The roles list and the admins and invitations lists are `AdminDataTable`s (a
@@ -57,6 +89,11 @@ All notable changes are listed here. The format follows
   `AdminDataTable`, they start their load after the first render, so the server-rendered HTML holds
   the page and the loading state and the rows appear on the first circuit render. Cancel stays
   disabled while a save or a delete runs.
+
+### Docs
+
+- A new getting-started guide for 1.x (new host on SQLite or PostgreSQL), the upgrade guide [docs/upgrade-to-1.0.md](docs/upgrade-to-1.0.md) from 0.x, and a demo host: the sample host now seeds more data and a demo SuperAdmin in Development ([docs/demo.md](docs/demo.md)).
+
 - The Feature flags, Files and Store billing pages use the UI kit: lists are `AdminDataTable`s, the
   file delete asks in the `AdminConfirmDialog`, forms use `AdminFormSection` and `AdminFormActions`
   (the destructive confirm has the danger look), and the pages use no MudBlazor spacing classes or

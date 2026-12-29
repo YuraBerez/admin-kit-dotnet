@@ -7,16 +7,23 @@
    text: an error shows a text and a reference ID only (ADR-0015). *@
 @if (State == AdminViewState.Loading)
 {
-  <MudProgressLinear Indeterminate="true" Class="adminkit-state adminkit-state-loading" aria-label="@L["StateLoading"]" />
+  <div class="adminkit-state adminkit-state-loading" role="status" aria-busy="true">
+    <span class="adminkit-sr-only">@L["StateLoading"]</span>
+    <span class="adminkit-skeleton adminkit-skeleton-title"></span>
+    <span class="adminkit-skeleton"></span>
+    <span class="adminkit-skeleton adminkit-skeleton-short"></span>
+  </div>
 }
 else if (State == AdminViewState.Empty)
 {
   <div class="adminkit-empty adminkit-state adminkit-state-empty">
+    <MudIcon Icon="@(EmptyIcon ?? Icons.Material.Outlined.Inbox)" Class="adminkit-empty-icon" aria-hidden="true" />
     <p>@(EmptyText ?? L["StateEmpty"])</p>
     @if (HasEmptyAction)
     {
-      <AdminButton Kind="AdminButtonKind.Secondary" Href="@EmptyHref">@EmptyAction</AdminButton>
+      <AdminButton Kind="AdminButtonKind.Primary" Href="@EmptyHref">@EmptyAction</AdminButton>
     }
+    @EmptyActionContent
   </div>
 }
 else if (State == AdminViewState.Error)
@@ -54,6 +61,17 @@ else
     /// <summary>The target of the next-step link of the empty state. It needs <see cref="EmptyAction"/>.</summary>
     [Parameter]
     public string? EmptyHref { get; set; }
+
+    /// <summary>A Material icon (the SVG path string of an icon) above the text of the empty state. Without a value an inbox icon shows.</summary>
+    [Parameter]
+    public string? EmptyIcon { get; set; }
+
+    /// <summary>
+    /// A slot under the text of the empty state for the next step that is not a link, for example an
+    /// <see cref="AdminButton"/> with a click handler. It shows after the link of <see cref="EmptyAction"/>, if any.
+    /// </summary>
+    [Parameter]
+    public RenderFragment? EmptyActionContent { get; set; }
 
     /// <summary>The text of the error state. Do not pass exception text. Without a value a default text shows.</summary>
     [Parameter]

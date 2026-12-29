@@ -16,3 +16,205 @@ AdminKit.Shell.SessionsPage.SessionsPage() -> void
 ~override AdminKit.Shell.AdminSessionTable.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
 ~override AdminKit.Shell.AdminSessionsPage.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
 ~override AdminKit.Shell.SessionsPage.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+AdminKit.Components.AdminStateView.EmptyActionContent.get -> Microsoft.AspNetCore.Components.RenderFragment?
+AdminKit.Components.AdminStateView.EmptyActionContent.set -> void
+AdminKit.Components.AdminStateView.EmptyIcon.get -> string?
+AdminKit.Components.AdminStateView.EmptyIcon.set -> void
+AdminKit.Components.AdminDataTable<TItem>.Density.get -> AdminKit.Components.AdminDataTableDensity
+AdminKit.Components.AdminDataTable<TItem>.Density.set -> void
+AdminKit.Components.AdminDataTable<TItem>.StickyHeader.get -> bool
+AdminKit.Components.AdminDataTable<TItem>.StickyHeader.set -> void
+AdminKit.Components.AdminDataTableDensity
+AdminKit.Components.AdminDataTableDensity.Comfortable = 0 -> AdminKit.Components.AdminDataTableDensity
+AdminKit.Components.AdminDataTableDensity.Compact = 1 -> AdminKit.Components.AdminDataTableDensity
+~override AdminKit.Components.AdminAlert.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+~override AdminKit.Components.AdminSelect<T>.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+~override AdminKit.Components.AdminTextField.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+AdminKit.Components.AdminAlert
+AdminKit.Components.AdminAlert.AdditionalAttributes.get -> System.Collections.Generic.IReadOnlyDictionary<string!, object!>?
+AdminKit.Components.AdminAlert.AdditionalAttributes.set -> void
+AdminKit.Components.AdminAlert.AdminAlert() -> void
+AdminKit.Components.AdminAlert.ChildContent.get -> Microsoft.AspNetCore.Components.RenderFragment?
+AdminKit.Components.AdminAlert.ChildContent.set -> void
+AdminKit.Components.AdminAlert.Class.get -> string?
+AdminKit.Components.AdminAlert.Class.set -> void
+AdminKit.Components.AdminAlert.OnDismiss.get -> Microsoft.AspNetCore.Components.EventCallback
+AdminKit.Components.AdminAlert.OnDismiss.set -> void
+AdminKit.Components.AdminAlert.Tone.get -> AdminKit.Components.AdminAlertTone
+AdminKit.Components.AdminAlert.Tone.set -> void
+AdminKit.Components.AdminAlertTone
+AdminKit.Components.AdminAlertTone.Error = 3 -> AdminKit.Components.AdminAlertTone
+AdminKit.Components.AdminAlertTone.Info = 0 -> AdminKit.Components.AdminAlertTone
+AdminKit.Components.AdminAlertTone.Success = 1 -> AdminKit.Components.AdminAlertTone
+AdminKit.Components.AdminAlertTone.Warning = 2 -> AdminKit.Components.AdminAlertTone
+AdminKit.Components.AdminSelect<T>
+AdminKit.Components.AdminSelect<T>.AdditionalAttributes.get -> System.Collections.Generic.IReadOnlyDictionary<string!, object!>?
+AdminKit.Components.AdminSelect<T>.AdditionalAttributes.set -> void
+AdminKit.Components.AdminSelect<T>.AdminSelect() -> void
+AdminKit.Components.AdminSelect<T>.Class.get -> string?
+AdminKit.Components.AdminSelect<T>.Class.set -> void
+AdminKit.Components.AdminSelect<T>.Disabled.get -> bool
+AdminKit.Components.AdminSelect<T>.Disabled.set -> void
+AdminKit.Components.AdminSelect<T>.Error.get -> bool
+AdminKit.Components.AdminSelect<T>.Error.set -> void
+AdminKit.Components.AdminSelect<T>.ErrorText.get -> string?
+AdminKit.Components.AdminSelect<T>.ErrorText.set -> void
+AdminKit.Components.AdminSelect<T>.HelperText.get -> string?
+AdminKit.Components.AdminSelect<T>.HelperText.set -> void
+AdminKit.Components.AdminSelect<T>.Label.get -> string?
+AdminKit.Components.AdminSelect<T>.Label.set -> void
+AdminKit.Components.AdminSelect<T>.Options.get -> System.Collections.Generic.IEnumerable<AdminKit.Components.AdminSelectOption<T>!>!
+AdminKit.Components.AdminSelect<T>.Options.set -> void
+AdminKit.Components.AdminSelect<T>.Required.get -> bool
+AdminKit.Components.AdminSelect<T>.Required.set -> void
+AdminKit.Components.AdminSelect<T>.Value.get -> T?
+AdminKit.Components.AdminSelect<T>.Value.set -> void
+AdminKit.Components.AdminSelect<T>.ValueChanged.get -> Microsoft.AspNetCore.Components.EventCallback<T?>
+AdminKit.Components.AdminSelect<T>.ValueChanged.set -> void
+AdminKit.Components.AdminSelect<T>.ValueExpression.get -> System.Linq.Expressions.Expression<System.Func<T?>!>?
+AdminKit.Components.AdminSelect<T>.ValueExpression.set -> void
+AdminKit.Components.AdminSelectOption<T>
+AdminKit.Components.AdminSelectOption<T>.<Clone>$() -> AdminKit.Components.AdminSelectOption<T>!
+AdminKit.Components.AdminSelectOption<T>.AdminSelectOption(T Value, string! Text) -> void
+AdminKit.Components.AdminSelectOption<T>.Deconstruct(out T Value, out string! Text) -> void
+AdminKit.Components.AdminSelectOption<T>.Equals(AdminKit.Components.AdminSelectOption<T>? other) -> bool
+AdminKit.Components.AdminSelectOption<T>.Text.get -> string!
+AdminKit.Components.AdminSelectOption<T>.Text.init -> void
+AdminKit.Components.AdminSelectOption<T>.Value.get -> T
+AdminKit.Components.AdminSelectOption<T>.Value.init -> void
+AdminKit.Components.AdminTextField
+AdminKit.Components.AdminTextField.AdditionalAttributes.get -> System.Collections.Generic.IReadOnlyDictionary<string!, object!>?
+AdminKit.Components.AdminTextField.AdditionalAttributes.set -> void
+AdminKit.Components.AdminTextField.AdminTextField() -> void
+AdminKit.Components.AdminTextField.AutoFocus.get -> bool
+AdminKit.Components.AdminTextField.AutoFocus.set -> void
+AdminKit.Components.AdminTextField.Class.get -> string?
+AdminKit.Components.AdminTextField.Class.set -> void
+AdminKit.Components.AdminTextField.Clearable.get -> bool
+AdminKit.Components.AdminTextField.Clearable.set -> void
+AdminKit.Components.AdminTextField.DebounceInterval.get -> double
+AdminKit.Components.AdminTextField.DebounceInterval.set -> void
+AdminKit.Components.AdminTextField.Disabled.get -> bool
+AdminKit.Components.AdminTextField.Disabled.set -> void
+AdminKit.Components.AdminTextField.Error.get -> bool
+AdminKit.Components.AdminTextField.Error.set -> void
+AdminKit.Components.AdminTextField.ErrorText.get -> string?
+AdminKit.Components.AdminTextField.ErrorText.set -> void
+AdminKit.Components.AdminTextField.HelperText.get -> string?
+AdminKit.Components.AdminTextField.HelperText.set -> void
+AdminKit.Components.AdminTextField.Icon.get -> string?
+AdminKit.Components.AdminTextField.Icon.set -> void
+AdminKit.Components.AdminTextField.Immediate.get -> bool
+AdminKit.Components.AdminTextField.Immediate.set -> void
+AdminKit.Components.AdminTextField.Kind.get -> AdminKit.Components.AdminTextInputKind
+AdminKit.Components.AdminTextField.Kind.set -> void
+AdminKit.Components.AdminTextField.Label.get -> string?
+AdminKit.Components.AdminTextField.Label.set -> void
+AdminKit.Components.AdminTextField.Lines.get -> int
+AdminKit.Components.AdminTextField.Lines.set -> void
+AdminKit.Components.AdminTextField.MaxLength.get -> int
+AdminKit.Components.AdminTextField.MaxLength.set -> void
+AdminKit.Components.AdminTextField.Placeholder.get -> string?
+AdminKit.Components.AdminTextField.Placeholder.set -> void
+AdminKit.Components.AdminTextField.ReadOnly.get -> bool
+AdminKit.Components.AdminTextField.ReadOnly.set -> void
+AdminKit.Components.AdminTextField.Required.get -> bool
+AdminKit.Components.AdminTextField.Required.set -> void
+AdminKit.Components.AdminTextField.Value.get -> string?
+AdminKit.Components.AdminTextField.Value.set -> void
+AdminKit.Components.AdminTextField.ValueChanged.get -> Microsoft.AspNetCore.Components.EventCallback<string?>
+AdminKit.Components.AdminTextField.ValueChanged.set -> void
+AdminKit.Components.AdminTextField.ValueExpression.get -> System.Linq.Expressions.Expression<System.Func<string?>!>?
+AdminKit.Components.AdminTextField.ValueExpression.set -> void
+AdminKit.Components.AdminTextInputKind
+AdminKit.Components.AdminTextInputKind.DateTimeLocal = 3 -> AdminKit.Components.AdminTextInputKind
+AdminKit.Components.AdminTextInputKind.Email = 1 -> AdminKit.Components.AdminTextInputKind
+AdminKit.Components.AdminTextInputKind.Password = 2 -> AdminKit.Components.AdminTextInputKind
+AdminKit.Components.AdminTextInputKind.Text = 0 -> AdminKit.Components.AdminTextInputKind
+override AdminKit.Components.AdminSelectOption<T>.Equals(object? obj) -> bool
+override AdminKit.Components.AdminSelectOption<T>.GetHashCode() -> int
+override AdminKit.Components.AdminSelectOption<T>.ToString() -> string!
+static AdminKit.Components.AdminSelectOption<T>.operator !=(AdminKit.Components.AdminSelectOption<T>? left, AdminKit.Components.AdminSelectOption<T>? right) -> bool
+static AdminKit.Components.AdminSelectOption<T>.operator ==(AdminKit.Components.AdminSelectOption<T>? left, AdminKit.Components.AdminSelectOption<T>? right) -> bool
+~override AdminKit.Components.AdminMultiSelect<T>.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+~override AdminKit.Components.AdminNumericField<T>.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+AdminKit.Components.AdminAlert.Role.get -> AdminKit.Components.AdminAlertRole?
+AdminKit.Components.AdminAlert.Role.set -> void
+AdminKit.Components.AdminAlertRole
+AdminKit.Components.AdminAlertRole.Alert = 1 -> AdminKit.Components.AdminAlertRole
+AdminKit.Components.AdminAlertRole.Status = 0 -> AdminKit.Components.AdminAlertRole
+AdminKit.Components.AdminMultiSelect<T>
+AdminKit.Components.AdminMultiSelect<T>.AdditionalAttributes.get -> System.Collections.Generic.IReadOnlyDictionary<string!, object!>?
+AdminKit.Components.AdminMultiSelect<T>.AdditionalAttributes.set -> void
+AdminKit.Components.AdminMultiSelect<T>.AdminMultiSelect() -> void
+AdminKit.Components.AdminMultiSelect<T>.Class.get -> string?
+AdminKit.Components.AdminMultiSelect<T>.Class.set -> void
+AdminKit.Components.AdminMultiSelect<T>.Disabled.get -> bool
+AdminKit.Components.AdminMultiSelect<T>.Disabled.set -> void
+AdminKit.Components.AdminMultiSelect<T>.Dispose() -> void
+AdminKit.Components.AdminMultiSelect<T>.Error.get -> bool
+AdminKit.Components.AdminMultiSelect<T>.Error.set -> void
+AdminKit.Components.AdminMultiSelect<T>.ErrorText.get -> string?
+AdminKit.Components.AdminMultiSelect<T>.ErrorText.set -> void
+AdminKit.Components.AdminMultiSelect<T>.HelperText.get -> string?
+AdminKit.Components.AdminMultiSelect<T>.HelperText.set -> void
+AdminKit.Components.AdminMultiSelect<T>.Label.get -> string?
+AdminKit.Components.AdminMultiSelect<T>.Label.set -> void
+AdminKit.Components.AdminMultiSelect<T>.Options.get -> System.Collections.Generic.IEnumerable<AdminKit.Components.AdminSelectOption<T>!>!
+AdminKit.Components.AdminMultiSelect<T>.Options.set -> void
+AdminKit.Components.AdminMultiSelect<T>.Required.get -> bool
+AdminKit.Components.AdminMultiSelect<T>.Required.set -> void
+AdminKit.Components.AdminMultiSelect<T>.SelectedValues.get -> System.Collections.Generic.IReadOnlyCollection<T>?
+AdminKit.Components.AdminMultiSelect<T>.SelectedValues.set -> void
+AdminKit.Components.AdminMultiSelect<T>.SelectedValuesChanged.get -> Microsoft.AspNetCore.Components.EventCallback<System.Collections.Generic.IReadOnlyCollection<T>?>
+AdminKit.Components.AdminMultiSelect<T>.SelectedValuesChanged.set -> void
+AdminKit.Components.AdminMultiSelect<T>.SelectedValuesExpression.get -> System.Linq.Expressions.Expression<System.Func<System.Collections.Generic.IReadOnlyCollection<T>?>!>?
+AdminKit.Components.AdminMultiSelect<T>.SelectedValuesExpression.set -> void
+AdminKit.Components.AdminNumericField<T>
+AdminKit.Components.AdminNumericField<T>.AdditionalAttributes.get -> System.Collections.Generic.IReadOnlyDictionary<string!, object!>?
+AdminKit.Components.AdminNumericField<T>.AdditionalAttributes.set -> void
+AdminKit.Components.AdminNumericField<T>.AdminNumericField() -> void
+AdminKit.Components.AdminNumericField<T>.Class.get -> string?
+AdminKit.Components.AdminNumericField<T>.Class.set -> void
+AdminKit.Components.AdminNumericField<T>.Disabled.get -> bool
+AdminKit.Components.AdminNumericField<T>.Disabled.set -> void
+AdminKit.Components.AdminNumericField<T>.EndText.get -> string?
+AdminKit.Components.AdminNumericField<T>.EndText.set -> void
+AdminKit.Components.AdminNumericField<T>.Error.get -> bool
+AdminKit.Components.AdminNumericField<T>.Error.set -> void
+AdminKit.Components.AdminNumericField<T>.ErrorText.get -> string?
+AdminKit.Components.AdminNumericField<T>.ErrorText.set -> void
+AdminKit.Components.AdminNumericField<T>.HelperText.get -> string?
+AdminKit.Components.AdminNumericField<T>.HelperText.set -> void
+AdminKit.Components.AdminNumericField<T>.HideSpinButtons.get -> bool
+AdminKit.Components.AdminNumericField<T>.HideSpinButtons.set -> void
+AdminKit.Components.AdminNumericField<T>.Immediate.get -> bool
+AdminKit.Components.AdminNumericField<T>.Immediate.set -> void
+AdminKit.Components.AdminNumericField<T>.Label.get -> string?
+AdminKit.Components.AdminNumericField<T>.Label.set -> void
+AdminKit.Components.AdminNumericField<T>.Max.get -> T?
+AdminKit.Components.AdminNumericField<T>.Max.set -> void
+AdminKit.Components.AdminNumericField<T>.Min.get -> T?
+AdminKit.Components.AdminNumericField<T>.Min.set -> void
+AdminKit.Components.AdminNumericField<T>.Placeholder.get -> string?
+AdminKit.Components.AdminNumericField<T>.Placeholder.set -> void
+AdminKit.Components.AdminNumericField<T>.ReadOnly.get -> bool
+AdminKit.Components.AdminNumericField<T>.ReadOnly.set -> void
+AdminKit.Components.AdminNumericField<T>.Required.get -> bool
+AdminKit.Components.AdminNumericField<T>.Required.set -> void
+AdminKit.Components.AdminNumericField<T>.Step.get -> T?
+AdminKit.Components.AdminNumericField<T>.Step.set -> void
+AdminKit.Components.AdminNumericField<T>.Value.get -> T?
+AdminKit.Components.AdminNumericField<T>.Value.set -> void
+AdminKit.Components.AdminNumericField<T>.ValueChanged.get -> Microsoft.AspNetCore.Components.EventCallback<T?>
+AdminKit.Components.AdminNumericField<T>.ValueChanged.set -> void
+AdminKit.Components.AdminNumericField<T>.ValueExpression.get -> System.Linq.Expressions.Expression<System.Func<T?>!>?
+AdminKit.Components.AdminNumericField<T>.ValueExpression.set -> void
+AdminKit.Components.AdminTextField.AutoGrow.get -> bool
+AdminKit.Components.AdminTextField.AutoGrow.set -> void
+AdminKit.Components.AdminTextField.EndText.get -> string?
+AdminKit.Components.AdminTextField.EndText.set -> void
+AdminKit.Components.AdminTextField.MaxLines.get -> int
+AdminKit.Components.AdminTextField.MaxLines.set -> void
+override AdminKit.Components.AdminMultiSelect<T>.OnParametersSet() -> void
+override AdminKit.Components.AdminNumericField<T>.SetParametersAsync(Microsoft.AspNetCore.Components.ParameterView parameters) -> System.Threading.Tasks.Task!

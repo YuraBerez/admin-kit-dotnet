@@ -39,6 +39,7 @@ PostgreSQL, SQL Server or SQLite database, behind its own authentication.
 | `AdminKit.Files.S3` | Files store on AWS S3, Cloudflare R2 or MinIO (`UseS3`). Guide: [docs/files.md](docs/files.md#s3-cloudflare-r2-and-minio) |
 | `AdminKit.FeatureFlags` | Feature flags and remote config: the host declares keys in code, admins change them on a page, every process applies the change with no restart. Typed values, dynamic keys, live options, a client endpoint. Guide: [docs/feature-flags.md](docs/feature-flags.md) |
 | `AdminKit.Quiz` | Quiz builder: ordered steps (info, single choice, multiple choice, slider), a draft and publish lifecycle with immutable snapshots, a delivery endpoint and anonymous answer sessions. Guide: [docs/quiz.md](docs/quiz.md) |
+| `AdminKit.Challenges` | Challenges builder: programs of days (lesson, micro action, cheer, optional art key) with texts per locale, a draft and publish lifecycle with immutable snapshots and a published read model for the host. Guide: [docs/challenges.md](docs/challenges.md) |
 
 ## Requirements
 

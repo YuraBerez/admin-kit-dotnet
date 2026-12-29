@@ -113,6 +113,9 @@ public sealed class SqlServerFeatureFlagTests(SqlServerServer server) : FeatureF
 public sealed class SqlServerQuizTests(SqlServerServer server) : QuizSuite(server.Snapshot);
 
 [Collection(SqlServerTestGroup.Name)]
+public sealed class SqlServerChallengeTests(SqlServerServer server) : ChallengeSuite(server.Snapshot);
+
+[Collection(SqlServerTestGroup.Name)]
 public sealed class SqlServerDashboardLayoutTests(SqlServerServer server) : DashboardLayoutSuite(server.Snapshot);
 
 [Collection(SqlServerTestGroup.Name)]
