@@ -51,7 +51,21 @@ internal static class PipelineHost
             settings[key] = value;
         }
 
-        return new TestHostFactory(settings, services);
+        // The forged cookies of these hosts have no stored session row: the registry says every session is active.
+        return new TestHostFactory(settings, sc =>
+        {
+            sc.AddSingleton<AdminKit.Security.IAdminSessionRegistry, ActiveSessions>();
+            services?.Invoke(sc);
+        });
+    }
+
+    private sealed class ActiveSessions : AdminKit.Security.IAdminSessionRegistry
+    {
+        public Task<bool> IsActiveAsync(Guid sessionId, Guid adminId, CancellationToken cancellationToken) => Task.FromResult(true);
+
+        public Task StartAsync(AdminKit.Security.AdminSessionStart start, CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public Task<bool> ContinueAsync(Guid sessionId, string stamp, CancellationToken cancellationToken) => Task.FromResult(true);
     }
 
     /// <summary>A client that does not follow redirects and keeps no cookies.</summary>
@@ -75,6 +89,7 @@ internal static class PipelineHost
             new(ClaimTypes.NameIdentifier, adminId),
             new(ClaimTypes.Name, AdminName),
             new(AdminClaims.Stamp, "stamp"),
+            new(AdminClaims.SessionId, Guid.NewGuid().ToString()),
             new(AdminClaims.AuthTime, (authTime ?? now).ToUnixTimeSeconds().ToString(System.Globalization.CultureInfo.InvariantCulture)),
             new(AdminClaims.Amr, AdminClaims.Password),
         ];

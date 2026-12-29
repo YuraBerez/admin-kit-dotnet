@@ -13,7 +13,7 @@ public static class AdminKitBuilderFilesExtensions
     /// <param name="builder">The AdminKit builder.</param>
     /// <param name="configure">Sets the options. <see cref="AdminFilesOptions.PublicBaseUrl"/> is required.</param>
     /// <returns>The builder to choose the store.</returns>
-    public static AdminFilesBuilder AddAdminFiles(this AdminKitBuilder builder, Action<AdminFilesOptions> configure)
+    public static AdminFilesBuilder AddFiles(this AdminKitBuilder builder, Action<AdminFilesOptions> configure)
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentNullException.ThrowIfNull(configure);
@@ -22,4 +22,12 @@ public static class AdminKitBuilderFilesExtensions
         builder.AddModule(new FilesModule(new FilesSettings(options)));
         return new AdminFilesBuilder(builder.Services);
     }
+
+    /// <summary>Adds the Files module. Use <see cref="AddFiles"/>, the same call under the name that the other modules follow.</summary>
+    /// <param name="builder">The AdminKit builder.</param>
+    /// <param name="configure">Sets the options. <see cref="AdminFilesOptions.PublicBaseUrl"/> is required.</param>
+    /// <returns>The builder to choose the store.</returns>
+    [Obsolete("Use AddFiles. Removed in 2.0.")]
+    public static AdminFilesBuilder AddAdminFiles(this AdminKitBuilder builder, Action<AdminFilesOptions> configure)
+        => AddFiles(builder, configure);
 }

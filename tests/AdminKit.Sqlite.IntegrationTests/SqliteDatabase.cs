@@ -50,6 +50,7 @@ public sealed class SqliteQuizTests(SqliteDatabase database) : QuizSuite(databas
 public sealed class SqliteChallengeTests(SqliteDatabase database) : ChallengeSuite(database), IClassFixture<SqliteDatabase>;
 
 public sealed class SqliteDashboardLayoutTests(SqliteDatabase database) : DashboardLayoutSuite(database), IClassFixture<SqliteDatabase>;
+public sealed class SqliteSessionTests(SqliteDatabase database) : SessionSuite(database), IClassFixture<SqliteDatabase>;
 
 public sealed class SqliteUpgradeTests(SqliteDatabase database) : UpgradeSuite(database), IClassFixture<SqliteDatabase>
 {

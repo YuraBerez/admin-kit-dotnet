@@ -1,0 +1,13 @@
+@page "/profile/sessions"
+@using System.ComponentModel
+@using AdminKit.Components
+@using Microsoft.AspNetCore.Components
+@using Microsoft.Extensions.Localization
+@namespace AdminKit.Shell
+@attribute [EditorBrowsable(EditorBrowsableState.Never)]
+@attribute [AdminAnyAdmin]
+@inject IStringLocalizer<AdminKitStrings> L
+@* The sessions of the signed-in admin, with the forced sign-out. Not a contract. *@
+<AdminPage Title="@L["SessionsTitle"]" Subtitle="@L["SessionsPageSubtitle"]">
+  <AdminSessionTable />
+</AdminPage>

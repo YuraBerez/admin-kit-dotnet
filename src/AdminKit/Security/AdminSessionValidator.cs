@@ -44,10 +44,10 @@ internal readonly record struct AdminSessionCheck(bool IsValid, DateTimeOffset? 
 /// <summary>
 /// The session rules of a request (cookie <c>OnValidatePrincipal</c>) and of a circuit (its timer):
 /// the absolute limit from <see cref="AdminClaims.AuthTime"/>; with <see cref="AdminMfaPolicy.Required"/>
-/// an <c>mfa</c> claim; and, at most once per <see cref="AdminSessionOptions.SecurityStampValidationInterval"/>,
+/// an <c>mfa</c> claim; an active stored session (<see cref="IAdminSessionRegistry"/>); and, at most once per <see cref="AdminSessionOptions.SecurityStampValidationInterval"/>,
 /// the stored stamp and the active state.
 /// </summary>
-internal sealed class AdminSessionValidator(IAdminSessionStore store, IOptions<AdminKitOptions> options, TimeProvider time)
+internal sealed class AdminSessionValidator(IAdminSessionStore store, IAdminSessionRegistry registry, IOptions<AdminKitOptions> options, TimeProvider time)
 {
     public async Task<AdminSessionCheck> ValidateAsync(ClaimsPrincipal user, DateTimeOffset? lastCheck, CancellationToken cancellationToken)
     {
@@ -61,6 +61,17 @@ internal sealed class AdminSessionValidator(IAdminSessionStore store, IOptions<A
         }
 
         if (o.Mfa == AdminMfaPolicy.Required && !AdminClaims.IsMfa(user))
+        {
+            return AdminSessionCheck.Rejected;
+        }
+
+        // Every request: the stored session must be active (a revoke ends it now; the registry caches
+        // the answer for a few seconds). A cookie without a session ID is from before sessions were
+        // stored and ends here.
+        // The row must belong to the admin of the cookie. A cookie without a readable admin ID asks
+        // for the empty ID, which no row has: it fails closed.
+        if (AdminClaims.GetSessionId(user) is not { } sessionId
+            || !await registry.IsActiveAsync(sessionId, AdminClaims.GetAdminId(user) ?? Guid.Empty, cancellationToken).ConfigureAwait(false))
         {
             return AdminSessionCheck.Rejected;
         }
