@@ -36,7 +36,7 @@ contract (ADR-0009), so the shape of these wrappers is hard to change after the 
    a time. An error stays until the admin closes it and can carry a reference ID.
 3. Option b: `AdminButton` with `AdminButtonKind` `Primary` (filled, one for each view),
    `Secondary` (outlined), `Danger` (filled error, only in a confirm dialog and for a delete row
-   action) and `Quiet` (text). A disabled button has a muted fill, a dashed border and the
+   action) and `Quiet` (text). A disabled button has a muted fill, a plain border and the
    not-allowed cursor.
 4. Option b: `AdminStateView` shows `Ready`, `Loading`, `Empty` or `Error`. The layout error
    content uses it with the correlation ID, a "Try again" button that recovers the error boundary

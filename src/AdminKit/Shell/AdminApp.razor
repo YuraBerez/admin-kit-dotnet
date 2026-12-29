@@ -7,6 +7,7 @@
 @namespace AdminKit.Shell
 @attribute [EditorBrowsable(EditorBrowsableState.Never)]
 @inject IStringLocalizer<AdminKitStrings> L
+@inject Microsoft.Extensions.Options.IOptions<AdminKitOptions> Options
 @* The root of the admin. Not a contract: the shell can change in any version. The reconnect UI
    is here and not in the interactive layout: Blazor finds #components-reconnect-modal once at
    start, and the interactive render replaces the prerendered layout. No <ImportMap />: the shell
@@ -19,6 +20,11 @@
   <base href="@BaseHref" />
   <link rel="stylesheet" href="@Assets["_content/MudBlazor/MudBlazor.min.css"]" />
   <link rel="stylesheet" href="@Assets["_content/AdminKit/adminkit.css"]" />
+  @if (Options.Value.ShowThemeSwitch)
+  {
+    @* Blocking, in the head: sets data-theme from the saved choice before the first paint (no flash). *@
+    <script nonce="@Nonce" src="@Assets["_content/AdminKit/adminkit-theme.js"]"></script>
+  }
   <HeadOutlet @rendermode="PageRenderMode" />
 </head>
 <body>

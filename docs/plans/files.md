@@ -1,5 +1,7 @@
 # Implementation plan: Files module (#88)
 
+> Historical plan; the current name is `AddFiles`. `AddAdminFiles` is deprecated in 1.x. See [api-audit-1x.md](../api-audit-1x.md).
+
 - Issue: #88 (Files: upload static files and copy a permanent public URL).
 - Status: round 3. Plan review of round 1 (c2574c1) gave four changes, all folded in (revision log).
   The owner accepted the recommended answers of Q1 to Q14 (section 17). PR 1 (core) is implemented;

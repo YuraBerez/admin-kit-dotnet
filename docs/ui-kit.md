@@ -21,7 +21,7 @@ fixes or adds a violation, run it with `ADMINKIT_UPDATE_BASELINE=1` and commit t
 | `Danger` | filled, error colour | the confirm button of a destructive dialog, and a delete row action |
 | `Quiet` | text only | cancel and low-risk links |
 
-A disabled button has a muted fill, a dashed border and the not-allowed cursor. Parameters:
+A disabled button has a quiet fill, a plain border and the not-allowed cursor. Every button is 2.75 rem tall, as a text input. Parameters:
 `Kind`, `Icon` (a Material icon), `Href`, `Disabled`, `OnClick`, `ChildContent`.
 
 ## Confirm dialog: `AdminConfirmDialog`
@@ -54,7 +54,9 @@ An error stays until the admin closes it. Never pass exception text.
 ```
 
 `State` is `Ready` (shows the child content), `Loading`, `Empty` or `Error`. "Try again" shows
-only when `OnRetry` has a delegate.
+only when `OnRetry` has a delegate. `Loading` shows a skeleton (`role="status"`). `Empty` shows an
+icon (`EmptyIcon`, an inbox by default), the text, a primary link from `EmptyAction` and `EmptyHref`,
+and the `EmptyActionContent` slot for a next step that is not a link.
 
 ## Page and error boundary
 
@@ -112,7 +114,8 @@ Rules:
 
 Colour, radius, font size, shadow and focus ring are `--adminkit-*` tokens generated from `AdminTheme`
 ([ADR-0022](adr/0022-visual-language-tokens.md)); the stylesheet and the module pages read them and
-never write a colour literal.
+never write a colour literal. There is one focus ring (`--adminkit-focus-ring`, one rule at the top
+of the stylesheet) and one shadow rule: surfaces are flat, only menus, popovers and dialogs are raised.
 
 Layout tokens in `adminkit.css`: `--adminkit-space-1` to `--adminkit-space-6` (0.25 to 2 rem) and the
 classes `adminkit-stack` (column, 1 rem gap), `adminkit-row` (wrapping row, 0.5 rem gap),

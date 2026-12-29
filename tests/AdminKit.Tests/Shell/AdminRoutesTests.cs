@@ -55,7 +55,7 @@ public sealed class AdminRoutesTests : ShellTestContext
 
         Assert.Empty(routes.FindAll(".mud-drawer"));
         Assert.Empty(routes.FindAll("a.mud-nav-link"));
-        Assert.Empty(routes.FindAll("button[aria-label]"));
+        Assert.Empty(routes.FindAll("button[aria-label]:not([data-adminkit-theme])"));
         Assert.Equal("Page not found", routes.Find("main h1").TextContent.Trim());
     }
 

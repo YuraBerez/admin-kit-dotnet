@@ -1,0 +1,112 @@
+@using System.ComponentModel
+@using AdminKit.Accounts
+@using AdminKit.Components
+@using Microsoft.AspNetCore.Components
+@using Microsoft.Extensions.Localization
+@using MudBlazor
+@namespace AdminKit.Shell
+@attribute [EditorBrowsable(EditorBrowsableState.Never)]
+@inject IAdminSessionService Sessions
+@inject AdminConfirmDialog Confirm
+@inject AdminToast Toast
+@inject IStringLocalizer<AdminKitStrings> L
+@* The active sessions of one admin (the caller when AdminId is null) with "End session" and "End all",
+   each after a confirm dialog. The service checks the permission again. Not a contract. *@
+@if (_error is not null)
+{
+  <MudAlert Severity="Severity.Error" Class="adminkit-session-error">@_error</MudAlert>
+}
+<div class="adminkit-page-actions">
+  <AdminButton Kind="AdminButtonKind.Danger" OnClick="EndAllAsync" Disabled="@(_busy || !_hasOthers)" AdditionalAttributes="@(new Dictionary<string, object> { ["data-session-button"] = "end-all" })">@L[AdminId is null ? "SessionEndAllOthers" : "SessionEndAll"]</AdminButton>
+</div>
+<AdminDataTable @key="AdminId" @ref="_table" TItem="AdminSessionSummary" Caption="@L["SessionsTitle"]" Load="LoadAsync" RowKey="s => s.Id.ToString()" Paged="false" EmptyText="@L["SessionsEmpty"]"
+                AdditionalAttributes="@(new Dictionary<string, object> { ["class"] = "adminkit-sessions" })">
+  <Columns>
+    <AdminColumn TItem="AdminSessionSummary" Title="@L["SessionDevice"]" RowHeader="true">
+      <Cell>
+        @context.Device
+        @if (context.IsCurrent)
+        {
+          <AdminStatusChip Tone="AdminStatusTone.Success" Text="@L["SessionCurrent"]" />
+        }
+      </Cell>
+    </AdminColumn>
+    <AdminColumn TItem="AdminSessionSummary" Title="@L["SessionIp"]" Value="IpText" Priority="AdminColumnPriority.Low" />
+    <AdminColumn TItem="AdminSessionSummary" Title="@L["SessionSignedIn"]" Value="s => AdminList.Time(s.CreatedAt)" Priority="AdminColumnPriority.Low" />
+    <AdminColumn TItem="AdminSessionSummary" Title="@L["SessionLastSeen"]" Value="s => AdminList.Time(s.LastSeenAt)" />
+  </Columns>
+  <RowActions>
+    @if (!context.IsCurrent)
+    {
+      <AdminButton Kind="AdminButtonKind.Secondary" OnClick="@(() => EndAsync(context.Id))" Disabled="_busy" AdditionalAttributes="@(new Dictionary<string, object> { ["data-session-button"] = "end" })">@L["SessionEnd"]</AdminButton>
+    }
+  </RowActions>
+</AdminDataTable>
+
+@code {
+    private AdminDataTable<AdminSessionSummary>? _table;
+    private bool _hasOthers;
+
+    private static string IpText(AdminSessionSummary session) => session.Ip ?? "—";
+    private string? _error;
+    private bool _busy;
+
+    /// <summary>The admin whose sessions to show; null for the signed-in admin.</summary>
+    [Parameter]
+    public Guid? AdminId { get; set; }
+
+    private async Task<AdminDataPage<AdminSessionSummary>> LoadAsync(AdminDataRequest request, CancellationToken cancellationToken)
+    {
+        var list = await Sessions.ListAsync(AdminId, cancellationToken);
+        var hasOthers = list.Any(s => !s.IsCurrent);
+        if (hasOthers != _hasOthers)
+        {
+            _hasOthers = hasOthers;
+            await InvokeAsync(StateHasChanged);
+        }
+
+        return new AdminDataPage<AdminSessionSummary> { Items = list, TotalCount = list.Count };
+    }
+
+    private Task EndAsync(Guid sessionId) => RunAsync(
+        L["SessionEndTitle"], L["SessionEndText"], L["SessionEnd"],
+        async () =>
+        {
+            await Sessions.RevokeAsync(sessionId);
+            Toast.Success(L["SessionEnded"]);
+        });
+
+    private Task EndAllAsync() => RunAsync(
+        L["SessionEndAllTitle"], L["SessionEndAllText"], L[AdminId is null ? "SessionEndAllOthers" : "SessionEndAll"],
+        async () => Toast.Success(L["SessionsEnded", await Sessions.RevokeAllAsync(AdminId)]));
+
+    // A rule error shows its text and the list is read again. AdminForbiddenException is not caught:
+    // the layout's error boundary handles it.
+    private async Task RunAsync(string title, string text, string confirm, Func<Task> action)
+    {
+        if (!await Confirm.ConfirmAsync(title, text, confirm, destructive: true))
+        {
+            return;
+        }
+
+        _error = null;
+        _busy = true;
+        try
+        {
+            await action();
+        }
+        catch (AdminAccountException ex)
+        {
+            _error = AdminAccountMessages.For(L, ex);
+        }
+        finally
+        {
+            _busy = false;
+        }
+
+        if (_table is not null)
+        {
+            await _table.Reload();
+        }
+    }
+}

@@ -6,6 +6,15 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- The package references of MudBlazor, EF Core, the EF Core providers and `Azure.Storage.Blobs` are
+  now ranges bounded by the next major version (for example MudBlazor `[9.17.0, 10.0.0)`). The upper
+  bound protects a host from a silent incompatibility: a host that already runs the next major version
+  of one of these packages gets a restore error against AdminKit 1.x, not an incompatible build. A host
+  on a newer minor version needs no change. The lowest versions are the same as before. The supported
+  range of each dependency is in [docs/architecture.md](docs/architecture.md).
+
 ### Added
 
 - `IAdminUserStatsStore.CountCreatedRangesAsync` and `CountActiveRangesAsync` (default interface
@@ -14,6 +23,14 @@ All notable changes are listed here. The format follows
 - `docs/performance-1x.md`: measured numbers on 100 000 and 1 000 000 users, the recommended host
   indexes and the settings for large data. The opt-in harness is `tests/AdminKit.PerformanceTests`
   (skipped unless `ADMINKIT_PERF=1` is set, so CI and release do not run it).
+- A theme switch (automatic, light, dark) in the app bar and under the sign-in card. Automatic stays
+  the default and follows the system setting; the choice is kept in the browser of the admin.
+  `AdminKitOptions.ShowThemeSwitch` (default `true`) hides it. The colour tokens now also apply under
+  `:root[data-theme="dark"]`, and `:root[data-theme="light"]` turns the dark media query off.
+  `--adminkit-content-width` (80rem) is a new token.
+
+- `AdminKit.Challenges`: the day editor has one tab per locale (`AddChallenges(o => o.Locales.Add("uk"))`). The default locale is the source of truth: a text that is empty in a configured locale shows its fallback on the tab and is published as the default text.
+- `AddFiles` adds the Files module. It replaces `AddAdminFiles`.
 - `AdminDataTable.Density` (`AdminDataTableDensity.Comfortable` or `Compact`, default `Comfortable`) for
   denser rows, and `AdminDataTable.StickyHeader` (default `false`) to keep the header row at the top of a
   scrolling box. Both are additive.
@@ -42,10 +59,32 @@ All notable changes are listed here. The format follows
   the form is busy.
 - `AdminKit.Challenges`, a new optional package (ADR-0023): a challenges builder with programs of days (lesson, micro action, cheer, optional art key) whose texts are kept for each locale, a draft and publish lifecycle with immutable snapshots, a program list and a basic editor, a published read model (`ChallengeDelivery`) for the host, and one `ChallengeTables` migration in each provider.
 
+- Admin sessions: every sign-in is stored (`admin_sessions`, one `AdminSessions` migration in each provider), `/profile/sessions` and `/admins/{id}/sessions` list the active sessions and end one or all of them, and an ended session is rejected at its next request. Existing cookies end once, because they carry no session ID.
+
+### Deprecated
+
+- `AddAdminFiles` is `[Obsolete]`. Use `AddFiles` (same signature, same behavior), the name that
+  `AddFeatureFlags`, `AddQuiz` and `AddStoreBilling` follow. `AddAdminFiles` works in 1.x and 2.0 removes it.
+  The public API audit of 1.x is in [docs/api-audit-1x.md](docs/api-audit-1x.md).
+
 ### Changed
 
 - The dashboard widgets "new users" and "recently active" read the user table once instead of
   nine and three times (3.6 and 2.2 times faster at one million users).
+- Shell and sign-in look: the selected menu entry has a bar and bold text, the page header has a
+  bottom line, the content is at most 80rem wide (before: the 1920 px container), and the sign-in card
+  is flat. One focus ring for every control (the 2 px brand-colour ring with a 2 px offset) and one
+  shadow rule (surfaces are flat; menus, popovers, the picker list and dialogs have the large shadow).
+  A host CSS rule that targets `.adminkit-content` or sets a per-control focus outline can need a
+  change (markup and CSS are not public API, ADR-0020).
+- Core components on the design tokens (ADR-0022): `AdminButton` is as tall as a text input (2.75 rem)
+  and a disabled button has a quiet fill and a plain border (no dashed border, no `!important`).
+  `AdminStatusChip` is a soft tinted chip with the normal text colour, which fixes the low contrast
+  of the success tone. `AdminFormSection`, `AdminFormActions` and the `AdminConfirmDialog` use the
+  space, radius, shadow and font scales. `AdminStateView` shows a skeleton while it loads, and the
+  empty state has an icon and a primary next-step button. New optional parameters:
+  `AdminStateView.EmptyIcon` and `AdminStateView.EmptyActionContent` (a slot for a next-step button).
+  Host CSS that overrides the old look of these components may need an update.
 - One table look: the data table and the simple tables of the pages (detail pages, billing lists, the
   entity list) share one set of table tokens (`--adminkit-table-pad-block`, `--adminkit-table-pad-inline`,
   `--adminkit-table-radius`, `--adminkit-table-sticky-height`). The header is on the surface in the text
@@ -97,6 +136,10 @@ All notable changes are listed here. The format follows
   (the destructive confirm has the danger look), and the pages use no MudBlazor spacing classes or
   plain `MudButton`. The public API does not change. The Files list pages with Next and Previous
   instead of "Load more".
+
+### Docs
+
+- A new getting-started guide for 1.x (new host on SQLite or PostgreSQL), the upgrade guide [docs/upgrade-to-1.0.md](docs/upgrade-to-1.0.md) from 0.x, and a demo host: the sample host now seeds more data and a demo SuperAdmin in Development ([docs/demo.md](docs/demo.md)).
 
 ## [1.1.0] - 2026-12-23
 
