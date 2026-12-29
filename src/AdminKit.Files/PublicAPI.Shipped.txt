@@ -137,3 +137,4 @@ static AdminKit.AdminFilePutRequest.operator !=(AdminKit.AdminFilePutRequest? le
 static AdminKit.AdminFilePutRequest.operator ==(AdminKit.AdminFilePutRequest? left, AdminKit.AdminFilePutRequest? right) -> bool
 static AdminKit.AdminKitBuilderFilesExtensions.AddAdminFiles(this AdminKit.AdminKitBuilder! builder, System.Action<AdminKit.AdminFilesOptions!>! configure) -> AdminKit.AdminFilesBuilder!
 static AdminKit.LocalFilesApplicationBuilderExtensions.UseAdminLocalFiles(this Microsoft.AspNetCore.Builder.IApplicationBuilder! app, string! requestPath, string! rootDirectory, string! cacheControl = "public, max-age=86400") -> Microsoft.AspNetCore.Builder.IApplicationBuilder!
+static AdminKit.AdminKitBuilderFilesExtensions.AddFiles(this AdminKit.AdminKitBuilder! builder, System.Action<AdminKit.AdminFilesOptions!>! configure) -> AdminKit.AdminFilesBuilder!

@@ -6,44 +6,25 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-29
+
+This release gives the admin UI a visual refresh and adds two optional capabilities. The refresh: one
+design token layer, a new shell and sign-in look with a light, dark and automatic theme switch, one
+table look (density and a sticky header), and new kit components (`AdminTextField`, `AdminSelect`,
+`AdminAlert`, `AdminMultiSelect`, `AdminNumericField`) that the Identity, Feature flags, Files and
+Store billing pages now use. New: the optional package `AdminKit.Challenges` (programs of days with
+a draft and publish lifecycle), stored admin sessions with a forced sign-out, row links on entity
+registrations, and an opt-in distributed cache for the dashboard widgets. The 1.x security review,
+the public API audit and the measured large-data guide are included. The provider packages ship the
+`AdminSessions` and `ChallengeTables` migrations (they only add tables). The look of the pages
+changed, so host CSS overrides of `adminkit-*` classes may need a check.
+
 ### Added
 
 - `e.AddRowLink(label, urlTemplate, icon, permission)` on an entity registration adds a link to a page
   of the host on each row of the list and on the detail page. The template is a relative URL with
   `{id}` (the row ID is URL-encoded); it is checked at registration. The link hides when the admin
   lacks the permission.
-### Fixed
-
-- Accessibility: the dashboard widget titles are level-two headings (the heading levels no longer skip
-  a level), and the "Add day" button of the challenge editor has an accessible name that contains its
-  visible text. A new browser test runs axe on every admin page that the test host serves (sign-in,
-  shell, identity, users, entities, profile, and the Files, FeatureFlags, StoreBilling, Quiz and
-  Challenges modules) in light and dark at 1280 and 360 px; no violation remains.
-
-### Security
-
-- The CSV export keeps at most 5 live tickets for each admin (a new ticket removes the oldest ticket
-  of the same admin), so one admin can no longer push out the tickets of other admins. The limit of
-  1,000 for the process stays as a backstop.
-- A PDF is now stored and served by the local store as `Content-Disposition: attachment`, like the
-  other risky types. `docs/files.md` lists the `nosniff` and sandbox CSP headers that a host sets at
-  the CDN for the S3 and Azure Blob stores.
-- Behavior change: a PDF link, `<iframe>` or `<embed>` that showed the PDF in the browser now
-  downloads it. On the local store this applies to existing PDFs at once. S3 and Azure Blob objects
-  keep the old inline disposition until they are uploaded again or their metadata is rewritten; see
-  [docs/files.md](docs/files.md).
-
-### Changed
-
-- The package references of MudBlazor, EF Core, the EF Core providers and `Azure.Storage.Blobs` are
-  now ranges bounded by the next major version (for example MudBlazor `[9.17.0, 10.0.0)`). The upper
-  bound protects a host from a silent incompatibility: a host that already runs the next major version
-  of one of these packages gets a restore error against AdminKit 1.x, not an incompatible build. A host
-  on a newer minor version needs no change. The lowest versions are the same as before. The supported
-  range of each dependency is in [docs/architecture.md](docs/architecture.md).
-
-### Added
-
 - An opt-in distributed cache for the dashboard widget results (`AdminWidgetCache`) and the names of
   admin accounts: `AdminKitOptions.Cache` (`AdminCacheOptions`) with `UseDistributedCache` (default
   `false`) and `KeyPrefix` (required when on, so two hosts that share one Redis do not collide). It
@@ -64,14 +45,12 @@ All notable changes are listed here. The format follows
   `AdminKitOptions.ShowThemeSwitch` (default `true`) hides it. The colour tokens now also apply under
   `:root[data-theme="dark"]`, and `:root[data-theme="light"]` turns the dark media query off.
   `--adminkit-content-width` (80rem) is a new token.
-
 - `AdminKit.Challenges`: the day editor has one tab per locale (`AddChallenges(o => o.Locales.Add("uk"))`). The default locale is the source of truth: a text that is empty in a configured locale shows its fallback on the tab and is published as the default text.
 - `AddFiles` adds the Files module. It replaces `AddAdminFiles`.
 - `AdminDataTable.Density` (`AdminDataTableDensity.Comfortable` or `Compact`, default `Comfortable`) for
   denser rows, and `AdminDataTable.StickyHeader` (default `false`) to keep the header row at the top of a
   scrolling box. Both are additive.
   The sticky box is keyboard-focusable. In card mode (under 480 px) it has no height limit and the header does not stick.
-
 - Kit form wrappers `AdminTextField`, `AdminSelect<T>` (choices as `AdminSelectOption<T>` data) and
   `AdminAlert` (four tones, optional close button), so a module needs no raw `MudTextField`,
   `MudSelect` or `MudAlert`. They are outlined and dense, take `@bind-Value` and the validation of an
@@ -86,7 +65,6 @@ All notable changes are listed here. The format follows
   at 360 and 1280 px (into `artifacts/uikit/`) and runs an axe accessibility scan. The violations that
   exist today are recorded in `tests/AdminKit.IntegrationTests/Baselines/uikit-axe.txt`; a new violation
   or a stale line fails the test. The sample page also shows all four chip tones, stat tiles and a trend chart.
-
 - `AdminKit.Sqlite`: `ModelConfigurationBuilder.UseAdminKitSqliteDateTimes()` maps the `DateTimeOffset` columns of the host's own context for SQLite, so a host adds no converter itself. The upgrade of a database that has text dates is in [docs/identity.md](docs/identity.md).
 - Catalog form: Paddle rows get the same courtesy checks as Stripe. An add needs a price ID (`pri_...`)
   as the product ID and no offer ID.
@@ -94,17 +72,16 @@ All notable changes are listed here. The format follows
   no pager. `AdminFormActions.CancelDisabled` (default `false`) disables Cancel, for example while
   the form is busy.
 - `AdminKit.Challenges`, a new optional package (ADR-0023): a challenges builder with programs of days (lesson, micro action, cheer, optional art key) whose texts are kept for each locale, a draft and publish lifecycle with immutable snapshots, a program list and a basic editor, a published read model (`ChallengeDelivery`) for the host, and one `ChallengeTables` migration in each provider.
-
 - Admin sessions: every sign-in is stored (`admin_sessions`, one `AdminSessions` migration in each provider), `/profile/sessions` and `/admins/{id}/sessions` list the active sessions and end one or all of them, and an ended session is rejected at its next request. Existing cookies end once, because they carry no session ID.
-
-### Deprecated
-
-- `AddAdminFiles` is `[Obsolete]`. Use `AddFiles` (same signature, same behavior), the name that
-  `AddFeatureFlags`, `AddQuiz` and `AddStoreBilling` follow. `AddAdminFiles` works in 1.x and 2.0 removes it.
-  The public API audit of 1.x is in [docs/api-audit-1x.md](docs/api-audit-1x.md).
 
 ### Changed
 
+- The package references of MudBlazor, EF Core, the EF Core providers and `Azure.Storage.Blobs` are
+  now ranges bounded by the next major version (for example MudBlazor `[9.17.0, 10.0.0)`). The upper
+  bound protects a host from a silent incompatibility: a host that already runs the next major version
+  of one of these packages gets a restore error against AdminKit 1.x, not an incompatible build. A host
+  on a newer minor version needs no change. The lowest versions are the same as before. The supported
+  range of each dependency is in [docs/architecture.md](docs/architecture.md).
 - The dashboard widgets "new users" and "recently active" read the user table once instead of
   nine and three times (3.6 and 2.2 times faster at one million users).
 - Shell and sign-in look: the selected menu entry has a bar and bold text, the page header has a
@@ -128,7 +105,6 @@ All notable changes are listed here. The format follows
   instead of widening the table. The card layout under 480 px is unchanged, except that a sticky data table
   there has no height limit (see `StickyHeader`). A host CSS that overrides
   the old simple-table header or padding can shift; the markup and class names stay.
-
 - The Roles, Admins, Entities, Profile, MFA enrollment and sign-in pages use the UI kit instead of
   their own markup. The roles list and the admins and invitations lists are `AdminDataTable`s (a
   pager and an empty text). The delete of a role, the revoke of an invitation and the actions of an
@@ -146,25 +122,38 @@ All notable changes are listed here. The format follows
 - `AdminKit.StoreBilling` requires `StoreBilling.Entitlements` 1.2.0 or later (the range is `[1.2.0, 2.0.0)`).
   A host on StoreBilling 1.1 must upgrade StoreBilling to 1.2.0 first.
 - One design token layer (ADR-0022): the `--adminkit-*` colour, radius, font size, shadow and focus ring tokens are generated from `AdminTheme` for the shell and the sign-in pages, light and dark; the stylesheet has no colour literals. Radii and font sizes move to a scale (a few differ by 1 to 2 px), and host CSS that overrides `--adminkit-*` values may need a more specific selector.
+- The Feature flags, Files and Store billing pages use the UI kit: lists are `AdminDataTable`s, the
+  file delete asks in the `AdminConfirmDialog`, forms use `AdminFormSection` and `AdminFormActions`
+  (the destructive confirm has the danger look), and the pages use no MudBlazor spacing classes or
+  plain `MudButton`. The public API does not change. The Files list pages with Next and Previous
+  instead of "Load more".
 
+### Deprecated
 
-- The Roles, Admins, Entities, Profile, MFA enrollment and sign-in pages use the UI kit instead of
-  their own markup. The roles list and the admins and invitations lists are `AdminDataTable`s (a
-  pager and an empty text). The delete of a role, the revoke of an invitation and the actions of an
-  admin ask in the `AdminConfirmDialog` (the confirm button of a destructive action has the danger
-  look). The forms are `AdminFormSection`s with `AdminFormActions` (a busy spinner, and a reason
-  under a disabled Save). The entity list shows its load, empty and error states with
-  `AdminStateView`, and the header buttons are `AdminButton`s. The Profile, MFA and recovery-code
-  pages group their forms in `AdminFormSection`s. The public API, the routes and the behavior do not
-  change. The stable CSS hooks of the replaced buttons and tables (for example
-  `adminkit-role-save`) are replaced by the kit classes and `data-action` attributes.
-  The roles, admins and invitations lists still show every row (no pager). Like every
-  `AdminDataTable`, they start their load after the first render, so the server-rendered HTML holds
-  the page and the loading state and the rows appear on the first circuit render. Cancel stays
-  disabled while a save or a delete runs.
+- `AddAdminFiles` is `[Obsolete]`. Use `AddFiles` (same signature, same behavior), the name that
+  `AddFeatureFlags`, `AddQuiz` and `AddStoreBilling` follow. `AddAdminFiles` works in 1.x and 2.0 removes it.
+  The public API audit of 1.x is in [docs/api-audit-1x.md](docs/api-audit-1x.md).
+
+### Fixed
+
+- Accessibility: the dashboard widget titles are level-two headings (the heading levels no longer skip
+  a level), and the "Add day" button of the challenge editor has an accessible name that contains its
+  visible text. A new browser test runs axe on every admin page that the test host serves (sign-in,
+  shell, identity, users, entities, profile, and the Files, FeatureFlags, StoreBilling, Quiz and
+  Challenges modules) in light and dark at 1280 and 360 px; no violation remains.
 
 ### Security
 
+- The CSV export keeps at most 5 live tickets for each admin (a new ticket removes the oldest ticket
+  of the same admin), so one admin can no longer push out the tickets of other admins. The limit of
+  1,000 for the process stays as a backstop.
+- A PDF is now stored and served by the local store as `Content-Disposition: attachment`, like the
+  other risky types. `docs/files.md` lists the `nosniff` and sandbox CSP headers that a host sets at
+  the CDN for the S3 and Azure Blob stores.
+- Behavior change: a PDF link, `<iframe>` or `<embed>` that showed the PDF in the browser now
+  downloads it. On the local store this applies to existing PDFs at once. S3 and Azure Blob objects
+  keep the old inline disposition until they are uploaded again or their metadata is rewritten; see
+  [docs/files.md](docs/files.md).
 - The 1.x security review ([docs/security-review-1x.md](docs/security-review-1x.md)): file uploads,
   the CSV export ticket, the masking of sensitive entity members and the CSP against OWASP ASVS 5.0.
 - `AdminKit.StoreBilling`: a revoke finds the grant with `FindManualGrantAsync(subject, id)` and
@@ -185,16 +174,6 @@ All notable changes are listed here. The format follows
   sensitive member of a registered target entity now stops the start (E9). Its text shows on the
   list and in the export, and the picker searches it. Fix: remove the sensitive member from the
   `display` or `search` expression, or show another member of the target.
-
-### Docs
-
-- A new getting-started guide for 1.x (new host on SQLite or PostgreSQL), the upgrade guide [docs/upgrade-to-1.0.md](docs/upgrade-to-1.0.md) from 0.x, and a demo host: the sample host now seeds more data and a demo SuperAdmin in Development ([docs/demo.md](docs/demo.md)).
-
-- The Feature flags, Files and Store billing pages use the UI kit: lists are `AdminDataTable`s, the
-  file delete asks in the `AdminConfirmDialog`, forms use `AdminFormSection` and `AdminFormActions`
-  (the destructive confirm has the danger look), and the pages use no MudBlazor spacing classes or
-  plain `MudButton`. The public API does not change. The Files list pages with Next and Previous
-  instead of "Load more".
 
 ### Docs
 
@@ -1154,7 +1133,8 @@ for ASP.NET Core Identity. Getting started: [docs/getting-started.md](docs/getti
   navigations (GET or HEAD, `navigate`, `document`). So a same-site page on another origin, which
   gets the `SameSite=Strict` cookie, cannot use an admin session in the background.
 
-[Unreleased]: https://github.com/YuraBerez/admin-kit-dotnet/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/YuraBerez/admin-kit-dotnet/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/YuraBerez/admin-kit-dotnet/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/YuraBerez/admin-kit-dotnet/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/YuraBerez/admin-kit-dotnet/compare/v0.6.0...v1.0.0
 [0.6.0]: https://github.com/YuraBerez/admin-kit-dotnet/compare/v0.5.2...v0.6.0
