@@ -1,8 +1,8 @@
 # 0024. MCP server package: AI agents read and change admin data through the admin services
 
-- Status: PROPOSED. Decisions D1, D2 and D3 are ACCEPTED (maintainer, 2026-12-29). D4 to D8 are
-  the recommended defaults after the security review; each is marked "owner to confirm". The rest
-  of the design is PROPOSED until review.
+- Status: ACCEPTED (2026-12-29). The maintainer accepted decisions D1 to D3, then D4 to D8 (the
+  defaults that the security review recommended). The rest of the design passed two security
+  reviews.
 - Date: 2026-12-29
 
 ## Context
