@@ -30,7 +30,7 @@ public sealed class PackagedHost : IAsyncLifetime
     // cache, and the host must get the packages of this build.
     private static readonly string TestVersion = "99.0.0-packagetest." + DateTime.UtcNow.ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture);
 
-    private static readonly string[] Projects = ["AdminKit.Abstractions", "AdminKit", "AdminKit.PostgreSql", "AdminKit.SqlServer", "AdminKit.Sqlite", "AdminKit.Files", "AdminKit.Files.AzureBlob", "AdminKit.Files.S3", "AdminKit.FeatureFlags"];
+    private static readonly string[] Projects = ["AdminKit.Abstractions", "AdminKit", "AdminKit.PostgreSql", "AdminKit.SqlServer", "AdminKit.Sqlite", "AdminKit.Files", "AdminKit.Files.AzureBlob", "AdminKit.Files.S3", "AdminKit.FeatureFlags", "AdminKit.StoreBilling", "AdminKit.Quiz", "AdminKit.Identity", "AdminKit.Challenges"];
 
     private string Feed => Path.Combine(_work, "feed");
 
@@ -272,6 +272,107 @@ public sealed class PackagedHost : IAsyncLifetime
             {
                 public int MaxItems { get; set; } = 20;
                 public bool NewFlow { get; set; }
+            }
+            """);
+        var build = await RunAsync(dir, "dotnet", ["build", "-c", "Release", "-nodeReuse:false", "--disable-build-servers"]);
+        Assert.True(build.ExitCode == 0, build.Output);
+        return dir;
+    }
+
+    /// <summary>
+    /// Builds a PostgreSQL host with the billing, quiz, challenges and identity packages from the packed
+    /// packages: the billing module (in-memory entitlements store) and the three app user pages of one
+    /// Identity user type <c>member</c> (one seeded member). One host serves all four page groups, so the
+    /// tests pay for one build.
+    /// </summary>
+    public async Task<string> BuildModulesHostAsync(string name)
+    {
+        var dir = Path.Combine(_work, name);
+        Directory.CreateDirectory(dir);
+        await WriteNuGetConfigAsync(dir);
+        await File.WriteAllTextAsync(Path.Combine(dir, "Host.csproj"), $"""
+            <Project Sdk="Microsoft.NET.Sdk.Web">
+              <PropertyGroup>
+                <TargetFramework>net10.0</TargetFramework>
+                <ImplicitUsings>enable</ImplicitUsings>
+                <Nullable>enable</Nullable>
+                <RequiresAspNetWebAssets>true</RequiresAspNetWebAssets>
+              </PropertyGroup>
+              <ItemGroup>
+                <PackageReference Include="AdminKit" Version="{_version}" />
+                <PackageReference Include="AdminKit.PostgreSql" Version="{_version}" />
+                <PackageReference Include="AdminKit.StoreBilling" Version="{_version}" />
+                <PackageReference Include="AdminKit.Quiz" Version="{_version}" />
+                <PackageReference Include="AdminKit.Identity" Version="{_version}" />
+                <PackageReference Include="AdminKit.Challenges" Version="{_version}" />
+                <PackageReference Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" Version="10.0.16" />
+              </ItemGroup>
+            </Project>
+            """);
+        await File.WriteAllTextAsync(Path.Combine(dir, "Program.cs"), """
+            using AdminKit;
+            using Microsoft.AspNetCore.Identity;
+            using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
+            using Microsoft.EntityFrameworkCore;
+            using Microsoft.EntityFrameworkCore.Infrastructure;
+            using Microsoft.EntityFrameworkCore.Storage;
+            using StoreBilling;
+            using StoreBilling.Entitlements;
+
+            var builder = WebApplication.CreateBuilder(args);
+            var connection = builder.Configuration.GetConnectionString("AdminKit")!;
+            builder.Services.AddDbContext<MemberDbContext>(o => o.UseNpgsql(connection));
+            builder.Services.AddIdentityCore<IdentityUser>().AddEntityFrameworkStores<MemberDbContext>();
+            builder.Services.AddStoreBilling().AddEntitlements(e => e
+                .AddFeature("no_ads", "No ads")
+                .AddEntitlement("premium", "no_ads")
+                .MapProduct(Store.AppStore, "com.example.premium.monthly", "premium")
+                .UseInMemoryStore());
+            builder.Services.AddAdminKit(o =>
+                {
+                    o.UseNpgsql(connection);
+                    o.TotpIssuer = "Example Admin";
+                    o.ApplyMigrationsOnStart = true;
+                    o.AllowUnpersistedDataProtectionKeys = true;
+                })
+                .AddIdentityUsers<IdentityUser>("member", filter: u => true, configure: o => o.Type.DisplayName = "Members")
+                .AddStoreBilling(b => b.MapUserType("member"))
+                .AddQuiz()
+                .AddChallenges();
+
+            var app = builder.Build();
+            if (await app.RunAdminKitCommandsAsync(args))
+            {
+                return;
+            }
+
+            using (var scope = app.Services.CreateScope())
+            {
+                var db = scope.ServiceProvider.GetRequiredService<MemberDbContext>();
+                await db.Database.ExecuteSqlRawAsync("CREATE SCHEMA IF NOT EXISTS members;");
+                var exists = await db.Database.SqlQueryRaw<string>("SELECT coalesce(to_regclass('members.\"AspNetUsers\"')::text, '') AS \"Value\"").SingleAsync();
+                if (exists.Length == 0)
+                {
+                    await db.GetService<IRelationalDatabaseCreator>().CreateTablesAsync();
+                }
+
+                if (!await db.Users.AnyAsync())
+                {
+                    await scope.ServiceProvider.GetRequiredService<UserManager<IdentityUser>>()
+                        .CreateAsync(new IdentityUser { UserName = "jordan", Email = "jordan@example.com", EmailConfirmed = true });
+                }
+            }
+
+            app.MapAdminKit("/admin");
+            app.Run();
+
+            sealed class MemberDbContext(DbContextOptions<MemberDbContext> options) : IdentityDbContext<IdentityUser>(options)
+            {
+                protected override void OnModelCreating(ModelBuilder builder)
+                {
+                    base.OnModelCreating(builder);
+                    builder.HasDefaultSchema("members");
+                }
             }
             """);
         var build = await RunAsync(dir, "dotnet", ["build", "-c", "Release", "-nodeReuse:false", "--disable-build-servers"]);

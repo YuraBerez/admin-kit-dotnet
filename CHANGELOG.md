@@ -17,6 +17,9 @@ All notable changes are listed here. The format follows
 
 ### Added
 
+- The packed-host tests now also pack `AdminKit.StoreBilling`, `AdminKit.Quiz`, `AdminKit.Identity` and
+  `AdminKit.Challenges`. A host that uses the packed packages loads the billing catalog, the Identity users list,
+  and the quiz and challenges lists and editors, and checks their style at 360 and 1280 px.
 - `IAdminUserStatsStore.CountCreatedRangesAsync` and `CountActiveRangesAsync` (default interface
   members, so an existing store keeps working) with the new `AdminTimeRange` type. The Identity
   store counts all ranges in one conditional aggregate query.
