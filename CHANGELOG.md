@@ -14,6 +14,10 @@ All notable changes are listed here. The format follows
 - A PDF is now stored and served by the local store as `Content-Disposition: attachment`, like the
   other risky types. `docs/files.md` lists the `nosniff` and sandbox CSP headers that a host sets at
   the CDN for the S3 and Azure Blob stores.
+- Behavior change: a PDF link, `<iframe>` or `<embed>` that showed the PDF in the browser now
+  downloads it. On the local store this applies to existing PDFs at once. S3 and Azure Blob objects
+  keep the old inline disposition until they are uploaded again or their metadata is rewritten; see
+  [docs/files.md](docs/files.md).
 
 ### Changed
 

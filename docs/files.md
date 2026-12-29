@@ -166,8 +166,17 @@ Content-Security-Policy: default-src 'none'; sandbox
   "Modify response header", operation "Overwrite", for the two headers above.
 - **Cloudflare** (R2): a Transform Rule "Modify Response Header" that sets both headers.
 
-A file that was stored before 1.x got this change keeps its old disposition. Upload it again to
-store a PDF as an attachment.
+A PDF that was stored before this change is served as `attachment` at once by the local store,
+because the local store sets the disposition from the file extension when it serves the file.
+The S3 and Azure Blob stores keep the disposition that they stored with each object. A PDF
+uploaded before this change keeps `inline` until you upload it again or rewrite its metadata:
+
+- **S3**: copy each PDF onto itself with the new metadata (this resets the other metadata, so
+  add back any you set):
+  `aws s3 cp s3://BUCKET/ s3://BUCKET/ --recursive --exclude "*" --include "*.pdf" --metadata-directive REPLACE --content-type application/pdf --content-disposition attachment`
+- **Azure Blob**: set `x-ms-blob-content-disposition: attachment` on each blob (Set Blob Properties).
+  The Azure CLI does this in one line:
+  `az storage blob list -c CONTAINER --account-name ACCOUNT --query "[?ends_with(name, '.pdf')].name" -o tsv | xargs -I{} az storage blob update -c CONTAINER -n {} --account-name ACCOUNT --content-type application/pdf --content-disposition attachment --auth-mode login`
 
 ## S3, Cloudflare R2 and MinIO
 
