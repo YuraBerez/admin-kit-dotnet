@@ -196,7 +196,7 @@ public sealed class TokenAuthTests
         await using var host = await TokenWorld.StartAsync(time);
         var admin = await TokenWorld.AdminAsync(host.Services, "ada@example.com", [McpPermissions.Use]);
         var readOnly = await TokenWorld.IssueAsync(host.Services, admin, mfa: false);
-        var writer = await TokenWorld.IssueAsync(host.Services, admin, mfa: false, readOnly: false);
+        var writer = await TokenWorld.IssueAsync(host.Services, admin, readOnly: false);
 
         var result = await TokenWorld.AuthAsync(host, readOnly.Token);
         var write = (await TokenWorld.AuthAsync(host, writer.Token)).Principal!;

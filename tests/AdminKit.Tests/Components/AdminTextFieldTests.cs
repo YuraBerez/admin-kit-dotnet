@@ -136,6 +136,47 @@ public sealed class AdminTextFieldTests : ShellTestContext
     }
 
     [Fact]
+    public void A_one_time_code_is_plain_text_with_a_numeric_keyboard_and_the_one_time_code_hint()
+    {
+        var input = Render<AdminTextField>(p => p.Add(x => x.Kind, AdminTextInputKind.OneTimeCode)).Find("input");
+
+        Assert.Equal("text", input.GetAttribute("type"));
+        Assert.Equal("numeric", input.GetAttribute("inputmode"));
+        Assert.Equal("one-time-code", input.GetAttribute("autocomplete"));
+    }
+
+    [Fact]
+    public void An_autocomplete_attribute_wins_over_the_one_time_code_hint_and_other_kinds_get_no_hint()
+    {
+        var attributes = new Dictionary<string, object> { ["autocomplete"] = "off", ["data-test"] = "t" };
+
+        var code = Render<AdminTextField>(p => p.Add(x => x.Kind, AdminTextInputKind.OneTimeCode).Add(x => x.AdditionalAttributes, attributes)).Find("input");
+        var text = Render<AdminTextField>().Find("input");
+
+        Assert.Equal("off", code.GetAttribute("autocomplete"));
+        Assert.Equal("t", code.GetAttribute("data-test"));
+        Assert.Null(text.GetAttribute("autocomplete"));
+        Assert.Equal("text", text.GetAttribute("inputmode"));
+    }
+
+    [Fact]
+    public async Task FocusAsync_moves_the_focus_to_the_input()
+    {
+        JSInterop.Mode = JSRuntimeMode.Loose;
+        var field = Render<AdminTextField>(p => p.Add(x => x.Label, "Code"));
+
+        await field.InvokeAsync(() => field.Instance.FocusAsync().AsTask());
+
+        Assert.Contains(JSInterop.Invocations, i => i.Identifier.Contains("focus", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public async Task FocusAsync_before_the_first_render_does_nothing()
+    {
+        await new AdminTextField().FocusAsync();
+    }
+
+    [Fact]
     public void Only_aria_and_data_attributes_pass_through()
     {
         var attributes = new Dictionary<string, object> { ["aria-describedby"] = "x", ["data-test"] = "t", ["style"] = "color:red", ["onclick"] = "alert(1)" };

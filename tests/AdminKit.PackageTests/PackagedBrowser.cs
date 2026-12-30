@@ -9,7 +9,8 @@ internal static class PackagedBrowser
     internal const string Password = "correct horse battery staple";
 
     // The first sign-in enrolls the authenticator: the page shows the key, and the code of that key confirms it.
-    internal static async Task SignInAsync(IPage page, string origin)
+    // Returns the time step that the sign-in used and the key, so a later proof can wait for a new step.
+    internal static async Task<(long Step, string Key)> SignInAsync(IPage page, string origin)
     {
         await page.GotoAsync(origin + "/admin/login");
         await page.FillAsync("#adminkit-email", "owner@example.com");
@@ -17,13 +18,31 @@ internal static class PackagedBrowser
         await page.ClickAsync("button[type=submit]");
         await page.WaitForURLAsync("**/admin/login/enroll**");
         var key = (await page.Locator(".adminkit-totp-key").InnerTextAsync()).Replace(" ", string.Empty, StringComparison.Ordinal);
-        await page.FillAsync("#adminkit-code", TotpCode(key));
+        var step = CurrentStep();
+        await page.FillAsync("#adminkit-code", TotpCode(key, step));
         await page.ClickAsync("button[type=submit]");
         await page.Locator("a[href='/admin/']").First.WaitForAsync();
+        return (step, key);
     }
 
+    /// <summary>
+    /// A code of a time step after <paramref name="usedStep"/> on the real clock: it waits for the next 30-second step
+    /// when needed, because a step is accepted once (the sign-in used it).
+    /// </summary>
+    internal static async Task<string> NextCodeAsync(string key, long usedStep)
+    {
+        while (CurrentStep() <= usedStep)
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(500));
+        }
+
+        return TotpCode(key, CurrentStep());
+    }
+
+    private static long CurrentStep() => DateTimeOffset.UtcNow.ToUnixTimeSeconds() / 30;
+
     // RFC 6238: HMAC-SHA1, 6 digits, 30-second steps. The key is the Base32 text of the enrollment page.
-    private static string TotpCode(string base32)
+    private static string TotpCode(string base32, long step)
     {
         const string alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
         var bytes = new List<byte>();
@@ -40,7 +59,6 @@ internal static class PackagedBrowser
             }
         }
 
-        var step = DateTimeOffset.UtcNow.ToUnixTimeSeconds() / 30;
         var counter = new byte[8];
         for (var i = 7; i >= 0; i--)
         {

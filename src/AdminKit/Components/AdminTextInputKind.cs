@@ -14,4 +14,10 @@ public enum AdminTextInputKind
 
     /// <summary>A date and a time without a zone, as the browser shows it.</summary>
     DateTimeLocal,
+
+    /// <summary>
+    /// A one-time code, for example from an authenticator app: plain text with a numeric keyboard on phones and the
+    /// <c>one-time-code</c> autocomplete hint (an <c>autocomplete</c> attribute of the field wins).
+    /// </summary>
+    OneTimeCode,
 }

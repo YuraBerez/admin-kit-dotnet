@@ -149,6 +149,34 @@ first 12 characters (a display prefix), and never logs or audits the token.
   admin gives a name (1 to 100 characters), a lifetime of 1, 7 or 30 days (only the lifetimes up to
   `MaxTokenLifetime`; a longer one is refused, not cut) and the "read only" flag (on by default). An
   admin has at most 10 usable tokens. See [MFA window](#mfa-window) for the MFA grade.
+- **Fresh proof at issue.** The session alone does not issue a token. The admin also gives a fresh
+  proof in the create dialog: a current TOTP code when the admin has MFA enrolled (the password alone
+  is not accepted), else the password. Recovery codes are not accepted. The server checks the proof
+  (a direct call of the service without a proof gets `proof_required`), in this order:
+  1. the checks that count no attempt: `adminkit_mcp.use`, a read-write token needs an MFA session
+     (`mfa_required`, see below), and the session must still be valid (a signed-out or revoked
+     session gets `session_ended`, so a copied cookie cannot lock the admin out);
+  2. the proof, with the attempt counter and the lockout of the sign-in (`SignIn.MaxFailedAttempts`,
+     `SignIn.LockoutDuration`). Failures in the dialog count toward the sign-in lockout, and failed
+     sign-ins count toward the dialog. A correct proof resets the counter, so correct issues never
+     lock an admin out. A locked account gets `locked_out`; the session stays.
+  3. the issue itself, under the row lock (a session that ends between the proof and the issue still
+     gets `session_ended`).
+
+  A TOTP time step is accepted once: a code that the sign-in, a step-up or an earlier token already
+  used gets `proof_replay` ("Wait for the next code"), and two parallel issues with one code give one
+  token. An admin whose TOTP secret cannot be decrypted gets `proof_unavailable`: sign in with a
+  recovery code, then enroll the authenticator again. The proof is never stored, logged or audited.
+  The `adminkit_mcp.token.create` entry gets `Proof` = `totp` or `pwd`; a refused issue gets a failed
+  `adminkit_mcp.token.create` entry with the reason (`proof_required`, `proof_failed`,
+  `proof_replay`, `proof_unavailable`, `locked_out`, `mfa_required`, `session_ended`) and only the
+  name, the lifetime and the flag. The credential checks write their own entries (`auth.mfa`;
+  `auth.reauth` for the password).
+- **Read-write tokens need an MFA session.** A token that is not read only needs a session with an
+  MFA step whose window is still open (see [MFA window](#mfa-window)); else `mfa_required`. With
+  `AdminMfaPolicy.Required` (the default) every session has it. With `SensitivePermissionsOnly`, a
+  password-only session does the step-up first. A fresh TOTP code in the dialog does not make a
+  password-only session MFA-grade.
 - **Use**: `Authorization: Bearer <token>` on `POST {prefix}/adminkit_mcp`. Every call also needs
   `adminkit_mcp.use` (`403` without it). A sensitive permission passes only while the token is
   MFA-grade.
@@ -213,9 +241,13 @@ them either. A lockout after wrong passwords does not stop them (as for cookie s
   and "Revoke" for that admin. This section cannot create a token.
 
 The create dialog asks for a name (at most 100 characters), a lifetime (1, 7 or 30 days, only up to
-`MaxTokenLifetime`; 7 days is the default) and "read only" (on by default). It says whether the new
-token is MFA-grade and until when; a session without an MFA step gets a link to the step-up page
-first. After "Create token" the dialog shows the token once, with a copy button. The text lives only
+`MaxTokenLifetime`; 7 days is the default), "read only" (on by default) and the proof: "Authenticator
+code" (a one-time-code field) for an admin with MFA enrolled, else "Your password". "Create token"
+stays off until the name and the proof have text. It says whether the new token is MFA-grade and
+until when; a session without an MFA step gets a link to the step-up page first, and when "read only"
+is cleared in such a session the dialog shows a warning with the step-up link and keeps "Create token"
+off. A refusal shows in an alert and on the proof field; the field is cleared after every submit and
+gets the focus again. After "Create token" the dialog shows the token once, with a copy button. The text lives only
 in the dialog: it is cleared when the dialog closes, it is not in a toast, a log or the audit log,
 and a later page load never shows it. The strings are in the module resources (English).
 
@@ -743,11 +775,6 @@ through them.
 
 ### Known limits
 
-- A token outlives the cookie session that issued it (up to `MaxTokenLifetime`), and the issue needs
-  only the session, not a new proof of the password or the second factor. A stolen session can so
-  make a token. The `adminkit_mcp.token.create` audit entry, the token list on the sessions page and
-  "sign out everywhere" (it ends every token) are the controls. Keep `MaxTokenLifetime` short when
-  this matters.
 - A call of a tool name that the server does not have is a JSON-RPC error (`-32602`), and it writes no
   `adminkit_mcp.tool.call` entry. It still uses a slot of the call limit.
 - Limits, budgets and the token cache are for each instance of the host (see [Limits](#limits)).

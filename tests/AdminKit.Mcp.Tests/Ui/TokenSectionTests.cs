@@ -122,6 +122,7 @@ public sealed class TokenSectionTests : TokenUiContext
         Assert.True(Dialogs.Find("[data-mcp-action=submit]").HasAttribute("disabled"));
 
         Dialogs.Find("input[data-mcp-field=name]").Input("  build agent ");
+        Dialogs.Find("input[data-mcp-field=proof]").Input("123456");
         Dialogs.Find("[data-mcp-action=submit]").Click();
 
         var request = Assert.Single(Tokens.Issued);
@@ -136,6 +137,7 @@ public sealed class TokenSectionTests : TokenUiContext
         var section = Own();
         Open(section);
         Dialogs.Find("input[data-mcp-field=name]").Input("agent");
+        Dialogs.Find("input[data-mcp-field=proof]").Input("123456");
         Dialogs.Find("[data-mcp-action=submit]").Click();
 
         var shown = Dialogs.WaitForElement("input[data-mcp-token]").GetAttribute("value");
@@ -162,6 +164,7 @@ public sealed class TokenSectionTests : TokenUiContext
         var section = Own();
         Open(section);
         Dialogs.Find("input[data-mcp-field=name]").Input("agent");
+        Dialogs.Find("input[data-mcp-field=proof]").Input("123456");
         Dialogs.Find("[data-mcp-action=submit]").Click();
         Dialogs.WaitForElement("[data-mcp-action=copy]").Click();
 
@@ -177,6 +180,7 @@ public sealed class TokenSectionTests : TokenUiContext
         var provider = Services.GetRequiredService<IDialogService>();
         var reference = await Dialogs.InvokeAsync(() => provider.ShowAsync<McpTokenCreateDialog>("New"));
         Dialogs.WaitForElement("input[data-mcp-field=name]").Input("agent");
+        Dialogs.Find("input[data-mcp-field=proof]").Input("123456");
         Dialogs.Find("[data-mcp-action=submit]").Click();
         Dialogs.WaitForElement("input[data-mcp-token]");
         var field = typeof(McpTokenCreateDialog).GetField("_token", BindingFlags.Instance | BindingFlags.NonPublic)!;
@@ -198,6 +202,7 @@ public sealed class TokenSectionTests : TokenUiContext
         var section = Render<McpTokensSection>();
         Open(section);
         Dialogs.Find("input[data-mcp-field=name]").Input("agent");
+        Dialogs.Find("input[data-mcp-field=proof]").Input("123456");
         Dialogs.Find("[data-mcp-action=submit]").Click();
 
         var error = Dialogs.WaitForElement("[data-mcp-error]");
@@ -296,6 +301,127 @@ public sealed class TokenSectionTests : TokenUiContext
         var section = Assert.Single(host.Services.GetServices<AdminSessionsSection>());
 
         Assert.Equal(typeof(McpTokensSection), section.Component);
+    }
+
+    [Fact]
+    public void An_admin_with_MFA_gets_an_authenticator_code_field_with_the_one_time_code_hints()
+    {
+        var section = Own();
+        Open(section);
+
+        var field = Dialogs.Find("input[data-mcp-field=proof]");
+
+        Assert.Equal("totp", field.GetAttribute("data-mcp-proof"));
+        Assert.Equal("one-time-code", field.GetAttribute("autocomplete"));
+        Assert.Equal("numeric", field.GetAttribute("inputmode"));
+        Assert.Equal("10", field.GetAttribute("maxlength"));
+        Assert.NotEqual("password", field.GetAttribute("type"));
+        Assert.Contains("Authenticator code", Dialogs.Markup, StringComparison.Ordinal);
+        Assert.Contains("Confirm that it is you before a token is made.", Dialogs.Markup, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void An_admin_without_MFA_gets_a_password_field()
+    {
+        Setup(McpPermissions.Use);
+        Tokens.ProofKind = McpProofKind.Password;
+        var section = Render<McpTokensSection>();
+        Open(section);
+
+        var field = Dialogs.Find("input[data-mcp-field=proof]");
+
+        Assert.Equal("password", field.GetAttribute("data-mcp-proof"));
+        Assert.Equal("password", field.GetAttribute("type"));
+        Assert.Equal("current-password", field.GetAttribute("autocomplete"));
+        Assert.Contains("Your password", Dialogs.Markup, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Create_stays_off_with_a_name_but_no_proof_and_sends_the_proof_as_its_own_argument()
+    {
+        var section = Own();
+        Open(section);
+        Dialogs.Find("input[data-mcp-field=name]").Input("agent");
+
+        Assert.True(Dialogs.Find("[data-mcp-action=submit]").HasAttribute("disabled"));
+        Dialogs.Find("input[data-mcp-field=proof]").Input("123456");
+        Assert.False(Dialogs.Find("[data-mcp-action=submit]").HasAttribute("disabled"));
+        Dialogs.Find("[data-mcp-action=submit]").Click();
+
+        Assert.Equal("123456", Assert.Single(Tokens.Proofs));
+        Assert.DoesNotContain("123456", Assert.Single(Tokens.Issued).ToString(), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(McpTokenException.ProofFailed, "is not correct")]
+    [InlineData(McpTokenException.ProofReplay, "Wait for the next code")]
+    [InlineData(McpTokenException.LockedOut, "Too many attempts")]
+    [InlineData(McpTokenException.ProofUnavailable, "Sign in with a recovery code")]
+    public void A_refused_proof_shows_the_error_on_the_field_clears_it_and_focuses_it(string code, string text)
+    {
+        Setup(McpPermissions.Use);
+        Tokens.FailWith = code;
+        var section = Render<McpTokensSection>();
+        Open(section);
+        Dialogs.Find("input[data-mcp-field=name]").Input("agent");
+        Dialogs.Find("input[data-mcp-field=proof]").Input("123456");
+        Dialogs.Find("[data-mcp-action=submit]").Click();
+
+        var alert = Dialogs.WaitForElement("[data-mcp-error]");
+        var field = Dialogs.Find("input[data-mcp-field=proof]");
+
+        Assert.Contains(text, alert.TextContent, StringComparison.Ordinal);
+        Assert.Equal("alert", alert.GetAttribute("role") ?? alert.QuerySelector("[role=alert]")?.GetAttribute("role"));
+        Assert.Equal("true", field.GetAttribute("aria-invalid"));
+        var helper = Dialogs.Find(".mud-input-helper-text.mud-input-error > div");
+        Assert.Contains(text, helper.TextContent, StringComparison.Ordinal);
+        Assert.Contains(helper.Id!, field.GetAttribute("aria-describedby") ?? string.Empty, StringComparison.Ordinal);
+        Assert.True(string.IsNullOrEmpty(field.GetAttribute("value")));
+        Assert.True(Dialogs.Find("[data-mcp-action=submit]").HasAttribute("disabled"));
+        Assert.Contains(JSInterop.Invocations, i => i.Identifier.Contains("focus", StringComparison.OrdinalIgnoreCase));
+        Assert.DoesNotContain("123456", Dialogs.Markup, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Until_the_proof_kind_loads_the_dialog_shows_a_loading_state_and_no_field_then_the_right_field()
+    {
+        Setup(McpPermissions.Use);
+        Tokens.ProofKindGate = new TaskCompletionSource<McpProofKind>();
+        var section = Render<McpTokensSection>();
+        section.WaitForElement("[data-mcp-action=create]").Click();
+
+        var loading = Dialogs.WaitForElement("[data-mcp-dialog=loading]");
+
+        Assert.NotNull(loading.QuerySelector("[aria-busy=true]"));
+        Assert.Empty(Dialogs.FindAll("[data-mcp-dialog=form]"));
+        Assert.Empty(Dialogs.FindAll("input[data-mcp-field=proof]"));
+        Assert.Empty(Dialogs.FindAll("[data-mcp-field=lifetime]"));
+        Assert.True(Dialogs.Find("[data-mcp-action=submit]").HasAttribute("disabled"));
+
+        Dialogs.InvokeAsync(() => Tokens.ProofKindGate.SetResult(McpProofKind.Password));
+
+        var field = Dialogs.WaitForElement("input[data-mcp-field=proof]");
+        Assert.Equal("password", field.GetAttribute("type"));
+        Assert.Empty(Dialogs.FindAll("[data-mcp-dialog=loading]"));
+        Assert.Equal("7 days", Dialogs.Find("[data-mcp-field=lifetime]").TextContent.Trim());
+    }
+
+    [Fact]
+    public void A_read_write_token_in_a_session_without_MFA_shows_the_step_up_warning_and_keeps_create_off()
+    {
+        Setup(McpPermissions.Use);
+        Tokens.Mfa = false;
+        var section = Render<McpTokensSection>();
+        Open(section);
+        Dialogs.Find("input[data-mcp-field=name]").Input("agent");
+        Dialogs.Find("input[data-mcp-field=proof]").Input("123456");
+        Assert.Empty(Dialogs.FindAll("[data-mcp-write-needs-mfa]"));
+
+        Dialogs.Find("input[data-mcp-field=read-only]").Change(false);
+
+        Dialogs.WaitForElement("[data-mcp-write-needs-mfa]");
+        Assert.StartsWith("step-up?ReturnUrl=", Dialogs.Find("[data-mcp-action=step-up-write]").GetAttribute("href"), StringComparison.Ordinal);
+        Assert.True(Dialogs.Find("[data-mcp-action=submit]").HasAttribute("disabled"));
     }
 
     [Fact]

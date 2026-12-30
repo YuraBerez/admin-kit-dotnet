@@ -76,7 +76,11 @@ An admin issues tokens in the browser, in the admin, not over MCP:
    **New token**.
 3. Give a name (1 to 100 characters), a lifetime (1, 7 or 30 days, up to `MaxTokenLifetime`) and
    keep **Read only** on unless the agent must write (it is on by default).
-4. **Create token**. The token (`akmcp_...`, 49 characters) shows **once**, with a copy button.
+4. Confirm that it is you: enter the current code of the authenticator app (or your password when you
+   have no two-factor authentication). The code of the sign-in is already used: wait for the next
+   one. Wrong codes count toward the sign-in lockout (5 tries, then 15 minutes). A read-write token
+   needs an MFA session.
+5. **Create token**. The token (`akmcp_...`, 49 characters) shows **once**, with a copy button.
    Store it in a secret store or an environment variable. It is never shown again, and it is not in
    logs or the audit log.
 

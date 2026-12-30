@@ -160,4 +160,34 @@
   <data name="McpLoadFailed" xml:space="preserve">
     <value>Could not load the tokens.</value>
   </data>
+  <data name="McpProofCode" xml:space="preserve">
+    <value>Authenticator code</value>
+  </data>
+  <data name="McpProofPassword" xml:space="preserve">
+    <value>Your password</value>
+  </data>
+  <data name="McpProofHelp" xml:space="preserve">
+    <value>Confirm that it is you before a token is made.</value>
+  </data>
+  <data name="McpWriteNeedsMfa" xml:space="preserve">
+    <value>A read-write token needs a session with two-factor authentication. Confirm with two-factor authentication first, or keep the token read-only.</value>
+  </data>
+  <data name="McpErrorProofRequired" xml:space="preserve">
+    <value>Enter the code or the password.</value>
+  </data>
+  <data name="McpErrorProofFailed" xml:space="preserve">
+    <value>The code or the password is not correct.</value>
+  </data>
+  <data name="McpErrorProofReplay" xml:space="preserve">
+    <value>This code was already used. Wait for the next code.</value>
+  </data>
+  <data name="McpErrorProofUnavailable" xml:space="preserve">
+    <value>Your authenticator cannot be checked. Sign in with a recovery code, then enroll the authenticator again on your profile page.</value>
+  </data>
+  <data name="McpErrorLockedOut" xml:space="preserve">
+    <value>Too many attempts. Try again later.</value>
+  </data>
+  <data name="McpErrorMfaRequired" xml:space="preserve">
+    <value>A read-write token needs a session with two-factor authentication. Confirm with two-factor authentication first.</value>
+  </data>
 </root>
