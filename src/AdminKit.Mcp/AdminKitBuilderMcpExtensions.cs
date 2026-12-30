@@ -70,6 +70,11 @@ public static class AdminKitBuilderMcpExtensions
         services.AddSingleton(EntityReadTools.DescribeEntity());
         services.AddSingleton(EntityReadTools.SearchRows());
         services.AddSingleton(EntityReadTools.GetRow());
+
+        // The entity write tools (ADR-0024, amendment "entity write tools"): listed only for the opt-ins and permissions.
+        services.AddSingleton(EntityWriteTools.CreateRow());
+        services.AddSingleton(EntityWriteTools.UpdateRow());
+        services.AddSingleton(EntityWriteTools.RunRowAction());
         services.TryAddSingleton<IMcpAuditSink, McpAuditSink>();
         services.AddSingleton<McpAuditFlusher>();
         services.AddHostedService(sp => sp.GetRequiredService<McpAuditFlusher>());

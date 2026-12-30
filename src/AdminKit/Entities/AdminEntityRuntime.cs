@@ -487,14 +487,14 @@ internal sealed partial class AdminEntity<TContext, TEntity> : AdminEntity
         return Expression.Lambda<Func<TEntity, bool>>(test, parameter);
     }
 
-    public override async Task<bool> ExistsAsync(IServiceProvider services, string id, CancellationToken cancellationToken)
+    public override async Task<bool> ExistsAsync(IServiceProvider services, string id, CancellationToken cancellationToken, bool deleted = false)
     {
         var (context, owned) = Required(services);
         using (owned)
         {
             var key = KeyOf(context);
             return ParseId(key.ClrType, id) is { } value
-                && await Base(context).Where(KeyIs(key, value)).AnyAsync(cancellationToken).ConfigureAwait(false);
+                && await Base(context, deleted).Where(KeyIs(key, value)).AnyAsync(cancellationToken).ConfigureAwait(false);
         }
     }
 

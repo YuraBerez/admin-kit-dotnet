@@ -37,14 +37,21 @@ internal sealed class AdminEntityWriteResult
 {
     private static readonly IReadOnlyDictionary<string, string> NoErrors = new Dictionary<string, string>(StringComparer.Ordinal);
 
-    private AdminEntityWriteResult(AdminEntityWriteStatus status, string? id, IReadOnlyDictionary<string, string>? errors, object? auditAfter, string? message = null)
+    private AdminEntityWriteResult(AdminEntityWriteStatus status, string? id, IReadOnlyDictionary<string, string>? errors, object? auditAfter, string? message = null, IReadOnlyDictionary<string, string>? codes = null)
     {
         Status = status;
         Id = id;
         Errors = errors ?? NoErrors;
+        ErrorCodes = codes ?? NoErrors;
         AuditAfter = auditAfter;
         Message = message;
     }
+
+    /// <summary>
+    /// The fixed code of each error of <see cref="Errors"/> that has one (<see cref="AdminEntityErrorCodes"/>), by the
+    /// same key. A channel that must not show host text shows the code; an error without a code is <see cref="AdminEntityErrorCodes.Rule"/>.
+    /// </summary>
+    public IReadOnlyDictionary<string, string> ErrorCodes { get; }
 
     /// <summary>The message of a host handler (localized) for <see cref="AdminEntityWriteStatus.Rejected"/> or <see cref="AdminEntityWriteStatus.Conflict"/>, or null for the default text. Never audited.</summary>
     public string? Message { get; }
@@ -66,7 +73,7 @@ internal sealed class AdminEntityWriteResult
 
     public static AdminEntityWriteResult NotFound() => new(AdminEntityWriteStatus.NotFound, null, null, null);
 
-    public static AdminEntityWriteResult Invalid(IReadOnlyDictionary<string, string> errors) => new(AdminEntityWriteStatus.Invalid, null, errors, null);
+    public static AdminEntityWriteResult Invalid(IReadOnlyDictionary<string, string> errors, IReadOnlyDictionary<string, string>? codes = null) => new(AdminEntityWriteStatus.Invalid, null, errors, null, codes: codes);
 
     public static AdminEntityWriteResult Conflict(string? message = null) => new(AdminEntityWriteStatus.Conflict, null, null, null, message);
 
@@ -75,6 +82,23 @@ internal sealed class AdminEntityWriteResult
     public static AdminEntityWriteResult InUse() => new(AdminEntityWriteStatus.InUse, null, null, null);
 
     public static AdminEntityWriteResult Duplicate() => new(AdminEntityWriteStatus.Duplicate, null, null, null);
+}
+
+/// <summary>The fixed codes of the field and row errors of a write (no host text).</summary>
+internal static class AdminEntityErrorCodes
+{
+    public const string Required = "required";
+    public const string TooLong = "too_long";
+    public const string Precision = "precision";
+    public const string Range = "range";
+    public const string Pattern = "pattern";
+    public const string NotValid = "not_valid";
+
+    /// <summary>A row rule (<c>e.Validate</c>, <see cref="System.ComponentModel.DataAnnotations.IValidatableObject"/>) or a handler error.</summary>
+    public const string Rule = "rule";
+
+    /// <summary>A foreign key value whose row does not exist (or is outside the scope of its target).</summary>
+    public const string ReferenceNotFound = "reference_not_found";
 }
 
 /// <summary>

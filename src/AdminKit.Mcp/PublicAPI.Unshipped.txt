@@ -5,6 +5,7 @@ AdminKit.Mcp.AdminMcpEntityOptions.AllowActions(params string![]! ids) -> AdminK
 AdminKit.Mcp.AdminMcpEntityOptions.AllowCreate() -> AdminKit.Mcp.AdminMcpEntityOptions!
 AdminKit.Mcp.AdminMcpEntityOptions.AllowUpdate() -> AdminKit.Mcp.AdminMcpEntityOptions!
 AdminKit.Mcp.AdminMcpEntityOptions.RevealSensitive() -> AdminKit.Mcp.AdminMcpEntityOptions!
+AdminKit.Mcp.AdminMcpEntityOptions.TrustHandler() -> AdminKit.Mcp.AdminMcpEntityOptions!
 AdminKit.Mcp.AdminMcpFeatureFlagsOptions
 AdminKit.Mcp.AdminMcpFeatureFlagsOptions.AllowWrites.get -> bool
 AdminKit.Mcp.AdminMcpFeatureFlagsOptions.AllowWrites.set -> void

@@ -1,6 +1,8 @@
+using System.Collections.Frozen;
 using AdminKit.Audit;
 using AdminKit.Entities;
 using AdminKit.Mcp.Tokens;
+using AdminKit.Modules;
 
 namespace AdminKit.Mcp.Pipeline;
 
@@ -240,17 +242,34 @@ internal sealed record McpChildTable(AdminEntityChildSet Set, IReadOnlyList<IRea
 }
 
 /// <summary>
-/// The only path of a tool to the entity writes. Each method requires a <see cref="AdminMcpToolKind.Write"/> tool and a
-/// token that can write (<see cref="AdminMcpCallState.RequireWrite"/>), then calls <see cref="IAdminEntityService"/>,
-/// which checks the permissions and audits the write with <c>via = mcp</c>.
+/// The only path of a tool to the entity writes (ADR-0024, amendment "entity write tools"). Each method requires a
+/// <see cref="AdminMcpToolKind.Write"/> tool and a token that can write (<see cref="AdminMcpCallState.RequireWrite"/>),
+/// then calls <see cref="IAdminEntityService"/> (the form path) or <see cref="AdminActionRunner"/> (the action bar
+/// path, also the built-in delete and restore), which check the permissions and audit the write with <c>via = mcp</c>.
+/// No method returns host text: an action run is reduced to its status and a fixed code.
 /// </summary>
-internal sealed class AdminMcpWrites(AdminMcpCallState state, IAdminEntityService entities)
+internal sealed class AdminMcpWrites(
+    AdminMcpCallState state,
+    IAdminEntityService entities,
+    IAdminAuthorization authorization,
+    AdminModuleCatalog modules,
+    AdminActionRunner runner,
+    McpEntityExposure exposure,
+    IServiceProvider services)
 {
     /// <exception cref="AdminMcpRefusal"><c>read_only_token</c>.</exception>
     public Task<AdminEntityWriteResult> CreateAsync(AdminEntity entity, IReadOnlyDictionary<string, object?> values, string? reason, CancellationToken cancellationToken)
     {
         state.RequireWrite();
         return entities.CreateAsync(entity, values, reason, cancellationToken);
+    }
+
+    /// <summary>The create without the save and the audit (<see cref="IAdminEntityService.PreviewCreateAsync"/>).</summary>
+    /// <exception cref="AdminMcpRefusal"><c>read_only_token</c>.</exception>
+    public Task<AdminEntityWriteResult> PreviewCreateAsync(AdminEntity entity, IReadOnlyDictionary<string, object?> values, string? reason, CancellationToken cancellationToken)
+    {
+        state.RequireWrite();
+        return entities.PreviewCreateAsync(entity, values, reason, cancellationToken);
     }
 
     /// <exception cref="AdminMcpRefusal"><c>read_only_token</c>.</exception>
@@ -260,19 +279,135 @@ internal sealed class AdminMcpWrites(AdminMcpCallState state, IAdminEntityServic
         return entities.UpdateAsync(entity, id, changes, version, reason, cancellationToken);
     }
 
+    /// <summary>The update without the save and the audit (<see cref="IAdminEntityService.PreviewUpdateAsync"/>).</summary>
     /// <exception cref="AdminMcpRefusal"><c>read_only_token</c>.</exception>
-    public Task<AdminEntityWriteResult> DeleteAsync(AdminEntity entity, string id, string reason, CancellationToken cancellationToken)
+    public Task<AdminEntityWriteResult> PreviewUpdateAsync(AdminEntity entity, string id, IReadOnlyDictionary<string, object?> changes, IReadOnlyList<object?>? version, string? reason, CancellationToken cancellationToken)
     {
         state.RequireWrite();
-        return entities.DeleteAsync(entity, id, reason, cancellationToken);
+        return entities.PreviewUpdateAsync(entity, id, changes, version, reason, cancellationToken);
     }
 
+    /// <summary>
+    /// The scope check of a foreign key value: the admin needs <c>entities.&lt;target&gt;.read</c> (else it throws),
+    /// and the row must be in the base scope of the target (another tenant's row is not).
+    /// </summary>
     /// <exception cref="AdminMcpRefusal"><c>read_only_token</c>.</exception>
-    public Task<AdminEntityWriteResult> RestoreAsync(AdminEntity entity, string id, string reason, CancellationToken cancellationToken)
+    /// <exception cref="AdminForbiddenException">The admin may not read the target.</exception>
+    public async Task<bool> ReferenceInScopeAsync(AdminEntity target, string id, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        state.RequireWrite();
+        await authorization.EnsurePermissionAsync(target.Permission(AdminEntityVerbs.Read), cancellationToken).ConfigureAwait(false);
+        return await entities.InScopeAsync(target, id, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// The keys of <paramref name="keys"/> that the base scope (<c>e.Query</c>) reads for this admin now: the scope is
+    /// applied to the context of the request (no query runs) and walked. All keys when the walk cannot read it (unless
+    /// the entity trusts its handler).
+    /// </summary>
+    /// <exception cref="AdminMcpRefusal"><c>read_only_token</c>.</exception>
+    public IReadOnlyList<string> ScopeReads(AdminEntity entity, IEnumerable<string> keys)
+    {
+        ArgumentNullException.ThrowIfNull(entity);
+        ArgumentNullException.ThrowIfNull(keys);
+        state.RequireWrite();
+        var view = exposure.View(entity);
+        if (entity.ScopeExpression(services) is not { } expression)
+        {
+            return [];
+        }
+
+        var reads = McpFilterReads.Collect(entity.EntityType, [expression], view.Writes.Navigations);
+        var all = reads.Unreadable && !view.Writes.TrustsHandler;
+        return [.. keys.Where(k => all || entity.Field(k) is not { Path: [var first, ..] } || reads.Names.Contains(first.Name))];
+    }
+
+    /// <summary>The scope guard of an action target (a deleted row for a restore, which needs <c>.delete</c>).</summary>
+    /// <exception cref="AdminMcpRefusal"><c>read_only_token</c>.</exception>
+    public Task<bool> InScopeAsync(AdminEntity entity, string id, bool deleted, CancellationToken cancellationToken)
     {
         state.RequireWrite();
-        return entities.RestoreAsync(entity, id, reason, cancellationToken);
+        return entities.InScopeAsync(entity, id, deleted, cancellationToken);
     }
+
+    /// <summary>
+    /// Runs the action through the runner, with the method of its scope: a <see cref="AdminActionScope.Row"/> action on
+    /// one ID with <c>RunAsync</c>, else <c>RunBulkAsync</c>. The tool checked the ID count of the scope before.
+    /// </summary>
+    /// <exception cref="AdminMcpRefusal"><c>read_only_token</c>.</exception>
+    public async Task<IReadOnlyList<McpActionRun>> RunActionAsync(AdminEntity entity, string actionId, IReadOnlyList<string> ids, string reason, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(entity);
+        ArgumentNullException.ThrowIfNull(ids);
+        state.RequireWrite();
+        var action = modules.FindAction(actionId) ?? throw new InvalidOperationException($"AdminKit MCP: the action '{actionId}' is not in the catalog.");
+        var targets = ids.Select(id => new AdminEntityRef(entity.Key, id)).ToList();
+        if (ids.Count == 1 && action.Action.Scope.HasFlag(AdminActionScope.Row))
+        {
+            var run = await runner.RunAsync(actionId, targets[0], reason, cancellationToken).ConfigureAwait(false);
+            return [Map(ids[0], run)];
+        }
+
+        var bulk = await runner.RunBulkAsync(actionId, targets, reason, cancellationToken).ConfigureAwait(false);
+        if (bulk.Refusal != AdminActionRefusal.None)
+        {
+            return [.. ids.Select(id => new McpActionRun(id, McpActionRun.Refused, Snake(bulk.Refusal)))];
+        }
+
+        var result = new List<McpActionRun>(ids.Count);
+        for (var i = 0; i < ids.Count; i++)
+        {
+            result.Add(i < bulk.Runs.Count ? Map(ids[i], bulk.Runs[i]) : new McpActionRun(ids[i], McpActionRun.NotRun, null));
+        }
+
+        return result;
+    }
+
+    /// <summary>Adds the write to the call entry of the pipeline: the entity, the row IDs, the status and the preview flag.</summary>
+    public void Record(AdminEntity entity, IReadOnlyList<string> ids, string status, bool preview)
+    {
+        ArgumentNullException.ThrowIfNull(entity);
+        state.Wrote(entity.Key, ids, status, preview);
+    }
+
+    // The fixed codes of the AdminKit texts of a failed run; any other text (a module or host text) gives no code.
+    private static readonly FrozenDictionary<string, string> FailureCodes = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["EntityWriteNotFound"] = "not_found",
+        ["EntityWriteInUse"] = "in_use",
+        ["EntityWriteConflict"] = "conflict",
+        ["EntityWriteDuplicate"] = "duplicate",
+        ["EntityWriteInvalid"] = "invalid",
+        ["EntityWriteRejected"] = "rejected",
+        ["EntityWriteTimeout"] = AdminMcpErrorCodes.ServiceError,
+        ["EntityWriteFailed"] = AdminMcpErrorCodes.ServiceError,
+    }.ToFrozenDictionary(StringComparer.Ordinal);
+
+    private static McpActionRun Map(string id, AdminActionRun run) => run.Status switch
+    {
+        AdminActionStatus.Succeeded => new McpActionRun(id, McpActionRun.Succeeded, null),
+        AdminActionStatus.Failed => new McpActionRun(id, McpActionRun.Failed, run.Message is { } m && FailureCodes.TryGetValue(m, out var code) ? code : null),
+        AdminActionStatus.Error => new McpActionRun(id, McpActionRun.Failed, AdminMcpErrorCodes.ServiceError),
+        AdminActionStatus.Refused => new McpActionRun(id, McpActionRun.Refused, Snake(run.Refusal)),
+        AdminActionStatus.Forbidden => new McpActionRun(id, McpActionRun.Denied, run.Forbidden == AdminForbiddenReason.MfaRequired ? AdminMcpErrorCodes.MfaRequired : AdminMcpErrorCodes.MissingPermission),
+        _ => new McpActionRun(id, McpActionRun.Failed, null),
+    };
+
+    private static string Snake(AdminActionRefusal refusal) => AdminEntityExpressions.SnakeCase(refusal.ToString());
+}
+
+/// <summary>The outcome of an action for one ID over MCP: a status and a fixed code, never a text.</summary>
+/// <param name="Id">The row ID.</param>
+/// <param name="Status"><see cref="Succeeded"/>, <see cref="Failed"/>, <see cref="Refused"/>, <see cref="Denied"/> or <see cref="NotRun"/>.</param>
+/// <param name="Code">A fixed code, or null.</param>
+internal sealed record McpActionRun(string Id, string Status, string? Code)
+{
+    public const string Succeeded = "succeeded";
+    public const string Failed = "failed";
+    public const string Refused = "refused";
+    public const string Denied = "denied";
+    public const string NotRun = "not_run";
 }
 
 /// <summary>

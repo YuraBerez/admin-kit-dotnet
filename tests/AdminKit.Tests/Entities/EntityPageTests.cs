@@ -65,6 +65,15 @@ internal sealed class FakeEntityService : IAdminEntityService
 
     public List<string> Guarded { get; } = [];
 
+    public Task<bool> InScopeAsync(AdminEntity entity, string id, bool deleted, CancellationToken cancellationToken = default) =>
+        InScopeAsync(entity, id, cancellationToken);
+
+    public Task<AdminEntityWriteResult> PreviewCreateAsync(AdminEntity entity, IReadOnlyDictionary<string, object?> values, string? reason, CancellationToken cancellationToken = default) =>
+        Task.FromResult(WriteResult);
+
+    public Task<AdminEntityWriteResult> PreviewUpdateAsync(AdminEntity entity, string id, IReadOnlyDictionary<string, object?> changes, IReadOnlyList<object?>? version, string? reason, CancellationToken cancellationToken = default) =>
+        Task.FromResult(WriteResult);
+
     public Task<bool> InScopeAsync(AdminEntity entity, string id, CancellationToken cancellationToken = default)
     {
         Guarded.Add(id);

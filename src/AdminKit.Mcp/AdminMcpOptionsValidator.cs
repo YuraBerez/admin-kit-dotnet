@@ -81,7 +81,11 @@ internal sealed class AdminMcpOptionsValidator(AdminMcpOptions mcp, AdminEntityC
         {
             try
             {
-                _ = services.GetService(typeof(McpEntityExposure));
+                // The write opt-ins are checked against the EF model at start (ADR-0024, amendment "entity write tools").
+                if (services.GetService(typeof(McpEntityExposure)) is McpEntityExposure exposure)
+                {
+                    errors.AddRange(exposure.StartErrors);
+                }
             }
             catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or NotSupportedException)
             {

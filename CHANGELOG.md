@@ -35,6 +35,18 @@ AdminKit 2.0.0 collects these breaks ([admin-kit-dotnet#165](https://github.com/
   process, which must be stateless. The server has no tools yet. Dependency:
   `ModelContextProtocol.AspNetCore` `[2.4.1, 3.0.0)` (ADR-0008 amendment). Guide:
   [docs/mcp.md](docs/mcp.md). The release now publishes 14 packages.
+- `AdminKit.Mcp` entity write tools `create_row`, `update_row` and `run_row_action` (ADR-0024, amendment
+  "entity write tools"): writes only through the entity service of the form and the action runner;
+  `confirm = false` is a preview that runs the checks and saves nothing (a handler is never called);
+  only MCP-writable fields (no host setter, a mapped scalar path, not sensitive also with
+  `RevealSensitive()`, not the soft-delete member, not read by a query filter or the base scope, a
+  foreign key only to the primary key of one registered entity of the same context, checked against
+  the scope of its target); results with statuses and codes only; the built-in delete and restore take
+  1 ID. New start errors for a delete with a cascading dependent, a crossing title on delete or restore,
+  a required field that MCP cannot write, a filter that the check cannot read, and a handler entity.
+  New `AdminMcpEntityOptions.TrustHandler()`. Internal in the core: `IAdminEntityService.PreviewCreateAsync`,
+  `PreviewUpdateAsync`, `InScopeAsync(entity, id, deleted)` and fixed codes of the field errors.
+  Guide: [docs/mcp.md](docs/mcp.md#entity-write-tools).
 - `AdminKit.Mcp` feature flag tools `list_feature_flags`, `set_feature_flag` and `reset_feature_flag` (ADR-0024,
   amendment "tool sources and flag tools"): a page of the flags in key order; a preview with `confirm = false`
   that writes nothing; the version rule with 0 for a key that has no override; results with codes only; the

@@ -116,6 +116,38 @@ internal interface IAdminEntityService
     Task<bool> InScopeAsync(AdminEntity entity, string id, CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// The scope guard of a restore target: with <paramref name="deleted"/>, true when the row is deleted and in the
+    /// base scope (<see cref="AdminEntity.CanRestore"/>). A deleted row needs <c>entities.&lt;key&gt;.read</c> and
+    /// <c>.delete</c>, as the list of deleted rows. Without <paramref name="deleted"/> it is the other overload.
+    /// </summary>
+    /// <exception cref="InvalidOperationException"><paramref name="deleted"/> for an entity that cannot restore rows.</exception>
+    /// <exception cref="AdminForbiddenException">The admin may not read the entity, or may not delete rows.</exception>
+    /// <exception cref="AdminEntityException">The database call failed or did not answer in time.</exception>
+    Task<bool> InScopeAsync(AdminEntity entity, string id, bool deleted, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// The checks of <see cref="CreateAsync"/> without the save and the audit: the same input checks, permissions and
+    /// prepare step (the values on a new row and validation step 5). Success (with no ID) when the create would
+    /// reach the save. For an entity with a handler, the handler is not called.
+    /// </summary>
+    /// <exception cref="ArgumentException">As <see cref="CreateAsync"/>.</exception>
+    /// <exception cref="InvalidOperationException">The entity does not enable Create.</exception>
+    /// <exception cref="AdminForbiddenException">The admin may not create rows.</exception>
+    /// <exception cref="AdminEntityException">The database call failed or did not answer in time.</exception>
+    Task<AdminEntityWriteResult> PreviewCreateAsync(AdminEntity entity, IReadOnlyDictionary<string, object?> values, string? reason, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// The checks of <see cref="UpdateAsync"/> without the save and the audit: the same input checks, permissions,
+    /// scope guard, concurrency token check and prepare step. Success when the update would reach the save. For an
+    /// entity with a handler, only the scope guard runs; the handler is not called.
+    /// </summary>
+    /// <exception cref="ArgumentException">As <see cref="UpdateAsync"/>.</exception>
+    /// <exception cref="InvalidOperationException">The entity does not enable Update.</exception>
+    /// <exception cref="AdminForbiddenException">The admin may not update rows.</exception>
+    /// <exception cref="AdminEntityException">The database call failed or did not answer in time.</exception>
+    Task<AdminEntityWriteResult> PreviewUpdateAsync(AdminEntity entity, string id, IReadOnlyDictionary<string, object?> changes, IReadOnlyList<object?>? version, string? reason, CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Checks the query and the permissions <c>entities.&lt;key&gt;.read</c> and <c>.export</c> (and
     /// <c>.delete</c> for the deleted rows) on the database path, and returns a single-use ticket of
     /// the export endpoint for the session of the admin (60 seconds). The ticket holds the query, so
@@ -252,6 +284,19 @@ internal sealed partial class AdminEntityService(
 
     public async Task<AdminEntityWriteResult> CreateAsync(AdminEntity entity, IReadOnlyDictionary<string, object?> values, string? reason, CancellationToken cancellationToken = default)
     {
+        var (write, invalid) = await BeforeCreateAsync(entity, values, reason, cancellationToken).ConfigureAwait(false);
+        return invalid ?? await CallAsync(entity, "create", (services, ct) => entity.CreateAsync(services, write!, ct), cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<AdminEntityWriteResult> PreviewCreateAsync(AdminEntity entity, IReadOnlyDictionary<string, object?> values, string? reason, CancellationToken cancellationToken = default)
+    {
+        var (write, invalid) = await BeforeCreateAsync(entity, values, reason, cancellationToken).ConfigureAwait(false);
+        return invalid ?? await CallAsync(entity, "create", (services, ct) => entity.PreviewCreateAsync(services, write!, ct), cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>The steps of a create before the runtime (the commit and the preview): input, field rules, permissions.</summary>
+    private async Task<(AdminEntityWrite? Write, AdminEntityWriteResult? Invalid)> BeforeCreateAsync(AdminEntity entity, IReadOnlyDictionary<string, object?> values, string? reason, CancellationToken cancellationToken)
+    {
         ArgumentNullException.ThrowIfNull(entity);
         ArgumentNullException.ThrowIfNull(values);
         RequireOperation(entity, AdminEntityOperations.Create);
@@ -259,15 +304,27 @@ internal sealed partial class AdminEntityService(
         var copy = CheckValues(entity, values, create: true);
         if (Invalid(entity, copy, create: true) is { } invalid)
         {
-            return invalid;
+            return (null, invalid);
         }
 
         await EnsureAsync(entity, AdminEntityVerbs.Create, cancellationToken).ConfigureAwait(false);
-        var write = new AdminEntityWrite(null, copy, null, trimmed);
-        return await CallAsync(entity, "create", (services, ct) => entity.CreateAsync(services, write, ct), cancellationToken).ConfigureAwait(false);
+        return (new AdminEntityWrite(null, copy, null, trimmed), null);
     }
 
     public async Task<AdminEntityWriteResult> UpdateAsync(AdminEntity entity, string id, IReadOnlyDictionary<string, object?> changes, IReadOnlyList<object?>? version, string? reason, CancellationToken cancellationToken = default)
+    {
+        var (write, invalid) = await BeforeUpdateAsync(entity, id, changes, version, reason, cancellationToken).ConfigureAwait(false);
+        return invalid ?? await CallAsync(entity, "update", (services, ct) => entity.UpdateAsync(services, write!, ct), cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<AdminEntityWriteResult> PreviewUpdateAsync(AdminEntity entity, string id, IReadOnlyDictionary<string, object?> changes, IReadOnlyList<object?>? version, string? reason, CancellationToken cancellationToken = default)
+    {
+        var (write, invalid) = await BeforeUpdateAsync(entity, id, changes, version, reason, cancellationToken).ConfigureAwait(false);
+        return invalid ?? await CallAsync(entity, "update", (services, ct) => entity.PreviewUpdateAsync(services, write!, ct), cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>The steps of an update before the runtime (the commit and the preview): input, field rules, permissions.</summary>
+    private async Task<(AdminEntityWrite? Write, AdminEntityWriteResult? Invalid)> BeforeUpdateAsync(AdminEntity entity, string id, IReadOnlyDictionary<string, object?> changes, IReadOnlyList<object?>? version, string? reason, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(entity);
         ArgumentNullException.ThrowIfNull(changes);
@@ -282,12 +339,11 @@ internal sealed partial class AdminEntityService(
         var copy = CheckValues(entity, changes, create: false);
         if (Invalid(entity, copy, create: false) is { } invalid)
         {
-            return invalid;
+            return (null, invalid);
         }
 
         await EnsureAsync(entity, AdminEntityVerbs.Update, cancellationToken).ConfigureAwait(false);
-        var write = new AdminEntityWrite(id, copy, version is null ? null : [.. version], trimmed);
-        return await CallAsync(entity, "update", (services, ct) => entity.UpdateAsync(services, write, ct), cancellationToken).ConfigureAwait(false);
+        return (new AdminEntityWrite(id, copy, version is null ? null : [.. version], trimmed), null);
     }
 
     public async Task<AdminEntityWriteResult> DeleteAsync(AdminEntity entity, string id, string reason, CancellationToken cancellationToken = default)
@@ -326,6 +382,30 @@ internal sealed partial class AdminEntityService(
 
         await authorization.EnsurePermissionAsync(entity.Permission(AdminEntityVerbs.Read), cancellationToken).ConfigureAwait(false);
         return await CallAsync(entity, "find", (services, ct) => entity.ExistsAsync(services, id, ct), cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<bool> InScopeAsync(AdminEntity entity, string id, bool deleted, CancellationToken cancellationToken = default)
+    {
+        if (!deleted)
+        {
+            return await InScopeAsync(entity, id, cancellationToken).ConfigureAwait(false);
+        }
+
+        ArgumentNullException.ThrowIfNull(entity);
+        if (!entity.CanRestore)
+        {
+            throw new InvalidOperationException($"The entity '{entity.Key}' has no deleted rows to check: it cannot restore rows.");
+        }
+
+        if (id is not { Length: > 0 and <= 200 })
+        {
+            return false;
+        }
+
+        // The deleted rows show to an admin who can restore them (as SearchAsync).
+        await authorization.EnsurePermissionAsync(entity.Permission(AdminEntityVerbs.Read), cancellationToken).ConfigureAwait(false);
+        await authorization.EnsurePermissionAsync(entity.Permission(AdminEntityVerbs.Delete), cancellationToken).ConfigureAwait(false);
+        return await CallAsync(entity, "find", (services, ct) => entity.ExistsAsync(services, id, ct, deleted: true), cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<string> PrepareExportAsync(AdminEntity entity, AdminEntityQuery query, CancellationToken cancellationToken = default)
@@ -508,16 +588,18 @@ internal sealed partial class AdminEntityService(
     private AdminEntityWriteResult? Invalid(AdminEntity entity, Dictionary<string, object?> copy, bool create)
     {
         var errors = new Dictionary<string, string>(StringComparer.Ordinal);
+        var codes = new Dictionary<string, string>(StringComparer.Ordinal);
         var fields = create ? entity.WritableFields(create: true) : entity.Fields.Where(f => copy.ContainsKey(f.Key));
         foreach (var field in fields)
         {
-            if (entityValues.Check(entity, field, copy.GetValueOrDefault(field.Key)) is { } error)
+            if (entityValues.Check(entity, field, copy.GetValueOrDefault(field.Key), out var code) is { } error)
             {
                 errors[field.Key] = error;
+                codes[field.Key] = code ?? AdminEntityErrorCodes.NotValid;
             }
         }
 
-        return errors.Count == 0 ? null : AdminEntityWriteResult.Invalid(errors);
+        return errors.Count == 0 ? null : AdminEntityWriteResult.Invalid(errors, codes);
     }
 
     /// <summary>The permission check of a write: a short unit, so it reads the database and not the cache (a revoke after the page rendered denies the write).</summary>

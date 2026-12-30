@@ -48,6 +48,37 @@ internal sealed class EntityAccess(
             },
             cancellationToken);
 
+    /// <summary>A permission on the database path (a short unit of work), before a write.</summary>
+    public Task EnsureOnDatabaseAsync(string permission, CancellationToken cancellationToken) =>
+        unitOfWork.ExecuteAsync(
+            async ct =>
+            {
+                await authorization.EnsurePermissionAsync(permission, ct).ConfigureAwait(false);
+                return true;
+            },
+            cancellationToken);
+
+    /// <summary>The MCP opt-ins of the entity, or null.</summary>
+    public AdminMcpEntityOptions? OptionsOf(AdminEntity entity) => Options(entity);
+
+    /// <summary>The permission and scope of an action of the entity that the host opted in to, or null.</summary>
+    public (string Permission, AdminActionScope Scope)? OptedAction(AdminEntity entity, string id)
+    {
+        if (Options(entity) is not { } opts || !opts.Actions.Contains(id))
+        {
+            return null;
+        }
+
+        if (AdminEntityActions.For(entity).FirstOrDefault(a => string.Equals(a.Id, id, StringComparison.Ordinal)) is { } own)
+        {
+            return (own.Permission, own.Scope);
+        }
+
+        return modules.Actions.FirstOrDefault(a => a.FitsEntity(entity.Key) && string.Equals(a.Action.Id, id, StringComparison.Ordinal)) is { } entry
+            ? (entry.Action.Permission, entry.Action.Scope)
+            : null;
+    }
+
     /// <summary>True when the entity opted in to the reveal.</summary>
     public bool CanReveal(AdminEntity entity) => Options(entity)?.CanReveal == true;
 
@@ -123,8 +154,9 @@ internal sealed class EntityAccess(
             var crosses = view.CrossingKeys.Contains(field.Key);
             var item = Member(entity, view, field, reveal);
             item["reference"] = await ReferenceAsync(view, field, cancellationToken).ConfigureAwait(false);
-            var onCreate = create && !crosses && entity.Fields.Contains(field) && field.CanWrite(create: true);
-            var onUpdate = update && !crosses && entity.Fields.Contains(field) && field.CanWrite(create: false);
+            // The MCP-writable fields (ADR-0024, amendment "entity write tools"), not every field that the form can write.
+            var onCreate = create && !crosses && entity.Fields.Contains(field) && view.Writes.OnCreate.Contains(field.Key);
+            var onUpdate = update && !crosses && entity.Fields.Contains(field) && view.Writes.OnUpdate.Contains(field.Key);
             item["writable_on_create"] = onCreate;
             item["writable_on_update"] = onUpdate;
             if (onCreate || onUpdate)
@@ -133,6 +165,7 @@ internal sealed class EntityAccess(
                 item["max_length"] = field.MaxLength;
                 item["min"] = McpValues.ToJson(field.RuleMin, McpValues.ListLength, list: true, out _, out _);
                 item["max"] = McpValues.ToJson(field.RuleMax, McpValues.ListLength, list: true, out _, out _);
+                item["target_entity"] = view.Writes.References.TryGetValue(field.Key, out var target) ? target.Key : null;
             }
 
             fields.Add(item);

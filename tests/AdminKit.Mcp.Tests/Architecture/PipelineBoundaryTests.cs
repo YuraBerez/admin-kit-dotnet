@@ -61,6 +61,30 @@ public sealed class PipelineBoundaryTests
         Assert.Empty(BoundaryScanner.ScanTool(write.Method!, write.Kind));
     }
 
+    [Fact]
+    public void A_preview_or_the_deleted_scope_guard_in_a_read_tool_fails_the_scan()
+    {
+        var helper = PreviewAsReadShape.ThroughHelper();
+        var service = PreviewAsReadShape.ThroughService();
+
+        Assert.Contains(BoundaryScanner.ScanTool(helper.Method!, helper.Kind), v => v.Member.StartsWith("AdminMcpWrites.PreviewCreateAsync", StringComparison.Ordinal));
+        var violations = BoundaryScanner.ScanTool(service.Method!, service.Kind);
+        Assert.Contains(violations, v => v.Member.Contains("PreviewUpdateAsync (a write in a tool that is not a Write tool)", StringComparison.Ordinal));
+        Assert.Contains(violations, v => v.Member.Contains("InScopeAsync(deleted) (a write in a tool that is not a Write tool)", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void The_write_tools_are_scanned_as_write_tools_and_reach_the_writes_only_through_the_helper()
+    {
+        var registrations = RegisteredTools();
+        var writes = registrations.Where(r => BoundaryScanner.Outermost(r.Method!.DeclaringType!) == typeof(AdminKit.Mcp.Tools.EntityWriteTools)).ToList();
+
+        Assert.Equal(3, writes.Count);
+        Assert.All(writes, w => Assert.Equal(AdminMcpToolKind.Write, w.Kind));
+        Assert.All(writes, w => Assert.Empty(BoundaryScanner.ScanTool(w.Method!, w.Kind, PipelineNamespace, TokensNamespace)));
+        Assert.All(registrations.Where(r => r.Kind == AdminMcpToolKind.Read), r => Assert.DoesNotContain(BoundaryScanner.ScanTool(r.Method!, r.Kind, PipelineNamespace, TokensNamespace), v => v.Member.Contains("Preview", StringComparison.Ordinal)));
+    }
+
     [Theory]
     [InlineData(typeof(AsyncShape), "IAdminEntityService.SearchAsync")]
     [InlineData(typeof(ClosureShape), "QueryAsync")]
@@ -99,6 +123,7 @@ public sealed class PipelineBoundaryTests
     [InlineData(typeof(ConcurrencyTokenShape), "ConcurrencyTokenTypes (a direct entity read)")]
     [InlineData(typeof(MappedPropertiesShape), "MappedProperties (a direct entity read)")]
     [InlineData(typeof(ExpressionWalkShape), "get_Member (reflection: a member lookup)")]
+    [InlineData(typeof(ActionRunnerShape), "AdminActionRunner.RunAsync (an action run outside AdminMcpWrites)")]
     public void The_scanner_finds_each_IL_shape(Type fixture, string expected)
     {
         var violations = BoundaryScanner.Scan([fixture], typeof(PipelineBoundaryTests).Assembly);
