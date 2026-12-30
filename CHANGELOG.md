@@ -55,6 +55,15 @@ AdminKit 2.0.0 collects these breaks ([admin-kit-dotnet#165](https://github.com/
   (`adminkit_mcp.tool.read`) and limit refusals (`adminkit_mcp.tool.denied`), written about 5 seconds
   after each minute and on host stop. Tools read rows only through the pipeline helpers; an
   architecture test checks the IL of the tool types. Guide: [docs/mcp.md](docs/mcp.md).
+- `AdminKit.Mcp` entity read tools (ADR-0024, amendment "entity read tools"): `whoami`, `list_entities`,
+  `describe_entity`, `search_rows` (page of at most 50 rows, filters, sort, search, deleted rows) and
+  `get_row` (detail values, title, child tables of at most 20 rows, the `v1.` version text, and the
+  opt-in reveal of sensitive values). Each tool has a fixed input schema and a strict argument reader
+  (`invalid_argument` with `error.argument`, the key path). New error codes `entity_not_found` (also
+  for an excluded entity), `row_not_found` and `reveal_not_allowed`. Members that read another
+  entity's sensitive member, an excluded entity or host code are masked over MCP, and child rows count
+  against the row budget. Internal: `AdminEntityQuery.KeyOrder` in the core. Guide:
+  [docs/mcp.md](docs/mcp.md#tools).
 - `AdminKit.Mcp` audit-log tools (ADR-0024, amendment "audit tools"): `search_audit` (filters, a 7 day
   default window and a 31 day cap, older-only paging with an opaque cursor, no `before`/`after`, no IP) and
   `get_audit_entry` (stored `before` and `after` as JSON; top-level keys named like an IP address are left

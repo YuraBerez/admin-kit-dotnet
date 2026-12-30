@@ -38,7 +38,7 @@ internal static class AdminMcpResult
 
     /// <summary>
     /// The tool error of a refusal: <c>IsError = true</c>, the structured content
-    /// <c>{ "error": { "code", "message", "retry_after_seconds"?, "retry_at"?, "rows_left"? }, "notice" }</c>
+    /// <c>{ "error": { "code", "message", "retry_after_seconds"?, "retry_at"?, "rows_left"?, "argument"? }, "notice" }</c>
     /// and one text block with the same JSON. The message is the fixed text of the code.
     /// </summary>
     public static CallToolResult Error(AdminMcpRefusal refusal)
@@ -94,6 +94,15 @@ internal static class AdminMcpErrorCodes
     /// <summary>A semantic argument error that the input schema cannot express (a value over a cap, a bad or expired cursor, an unknown entity key).</summary>
     public const string InvalidArgument = "invalid_argument";
 
+    /// <summary>The entity is not registered or is excluded from MCP (the same answer for both).</summary>
+    public const string EntityNotFound = "entity_not_found";
+
+    /// <summary>No row with the ID in the base scope of the entity.</summary>
+    public const string RowNotFound = "row_not_found";
+
+    /// <summary>A reveal on an entity without <c>RevealSensitive()</c>.</summary>
+    public const string RevealNotAllowed = "reveal_not_allowed";
+
     /// <summary>A tool that <c>tools/list</c> hides for the caller (the host allows no such write, or the admin has no permission for it).</summary>
     public const string ToolUnavailable = "tool_unavailable";
 
@@ -109,6 +118,9 @@ internal static class AdminMcpErrorCodes
         ServiceError => "The call failed. Try again later.",
         InvalidArgument => "An argument of the call is not valid. Check the tool description and the input schema.",
         ToolUnavailable => "This tool is not available for this token.",
+        EntityNotFound => "No entity with this key is available over MCP. Use list_entities for the keys.",
+        RowNotFound => "No row with this id. Use search_rows for the ids.",
+        RevealNotAllowed => "This entity does not allow a reveal of sensitive values over MCP.",
         _ => null,
     };
 }
@@ -159,6 +171,10 @@ internal sealed partial class AdminMcpRefusal : Exception
 
     /// <summary>The name (key) of the argument that is not valid (<c>invalid_argument</c>), a name of the tool definition; never a value.</summary>
     public string? Argument { get; init; }
+
+    /// <summary>An <c>invalid_argument</c> refusal for the argument path (null: the key is not echoed).</summary>
+    public static AdminMcpRefusal InvalidArgument(string? argument) =>
+        new(AdminMcpErrorCodes.InvalidArgument) { Argument = argument };
 
     /// <summary>The refusal of the write limit.</summary>
     public static AdminMcpRefusal RateLimited(TimeSpan retryAfter) =>

@@ -13,6 +13,8 @@ namespace AdminKit.Mcp.Tests;
 /// <summary>The endpoint in the admin branch with the bearer scheme only (ADR-0024, "Endpoint authentication").</summary>
 public sealed class EndpointTests
 {
+    private static readonly string[] AdminKitTools = [.. new[] { "search_audit", "get_audit_entry", "whoami", "list_entities", "describe_entity", "search_rows", "get_row" }.Order(StringComparer.Ordinal)];
+
     [Fact]
     public async Task A_POST_without_a_token_gets_the_bearer_challenge_never_the_login_redirect_or_a_cookie()
     {
@@ -100,7 +102,7 @@ public sealed class EndpointTests
         await using var client = await host.McpClientAsync(McpHost.Endpoint);
         var tools = await client.ListToolsAsync();
 
-        Assert.Equal(["search_audit", "get_audit_entry"], tools.Select(t => t.Name));
+        Assert.Equal(AdminKitTools, tools.Select(t => t.Name).Order(StringComparer.Ordinal));
         Assert.Equal("AdminKit", client.ServerInfo!.Name);
         var endpoint = host.Probe.AuthenticatedEndpoint!;
         Assert.Equal("AdminKit.Mcp", endpoint.Metadata.GetMetadata<McpEndpointMarker>()!.Scheme);

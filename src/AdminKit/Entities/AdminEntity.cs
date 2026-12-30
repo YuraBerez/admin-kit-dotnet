@@ -111,6 +111,9 @@ internal abstract class AdminEntity
     /// <summary>The keys that <c>e.Sensitive(...)</c> marked.</summary>
     public IReadOnlySet<string> SensitiveKeys { get; private protected set; } = new HashSet<string>();
 
+    /// <summary>The title expression (<c>TEntity -&gt; TValue</c>), or null without a title.</summary>
+    public System.Linq.Expressions.LambdaExpression? TitleGetter { get; private protected set; }
+
     /// <summary>The keys that the title reads, or empty without a title.</summary>
     public IReadOnlySet<string> TitleReads { get; private protected set; } = new HashSet<string>();
 
@@ -142,6 +145,13 @@ internal abstract class AdminEntity
     /// entity (<see cref="CheckModel"/> reports these errors).
     /// </summary>
     public abstract IReadOnlyList<Type>? ConcurrencyTokenTypes(IServiceProvider services);
+
+    /// <summary>
+    /// The CLR properties that the EF model of the context maps (the properties, navigations and complex properties of
+    /// every entity type, owned types too), compared by their metadata token. Null when the context cannot be created.
+    /// No database query.
+    /// </summary>
+    public abstract IReadOnlySet<System.Reflection.MemberInfo>? MappedProperties(IServiceProvider services);
 
     /// <summary>One page of rows. The query was checked by the service.</summary>
     public abstract Task<AdminEntityPage> QueryAsync(IServiceProvider services, AdminEntityQuery query, CancellationToken cancellationToken);

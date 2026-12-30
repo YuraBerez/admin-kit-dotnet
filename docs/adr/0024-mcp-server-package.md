@@ -818,6 +818,68 @@ The request pipeline (limits, row budget, call audit, result envelope) changes t
 - **Loss bound.** About one minute (at most one minute plus 5 s) while the database works; at most
   two minutes when the database also fails.
 
+## Amendment: entity read tools (2026-12-30)
+
+The entity read tools (`whoami`, `list_entities`, `describe_entity`, `search_rows`, `get_row`) change
+these points.
+
+- **`search_rows` rows have no `title`.** The list row of the core has no title, and the list query does
+  not read it. `get_row` has the title.
+- **Page paging for `search_rows`.** The argument is `page` and the result has `next_page` (null at the
+  end), not `next_cursor`. The `next_cursor` shape stays for the cursor lists.
+- **New error codes.** `entity_not_found` (not registered or excluded: the same code, message and audit
+  reason), `row_not_found`, `reveal_not_allowed`. `invalid_argument` has `error.argument`: the key
+  path of the tool definition or of a column of the entity (for example `filters.total.min`). It never has a value
+  and never echoes a client name: an unknown argument has no `argument`, and a filter key that is not a column, or a
+  filter of a bad shape, gives `filters`.
+- **Strict arguments.** The SDK does not check the input schema. Each tool has a fixed schema with
+  `"additionalProperties": false` (the tool list refuses a tool without it at start) and its own reader.
+  The order of the checks is: the shape, the entity, `entities.<key>.read`, then the checks that depend
+  on the entity, so an admin without read learns no column key.
+- **Reveal.** `get_row` with `reveal_sensitive` checks the opt-in, then `.update` on the database path
+  (a short unit of work), then the token re-check, then reads with the UI rule. The reveal entry, and
+  `revealed: true`, come only when an own sensitive value of the row is not masked; else the row goes
+  to the read aggregate.
+- **Crossing members (an extension of E9 for MCP).** At start, a walk of the getter of each column,
+  field, title, reference display and search, and child column finds the members that cross: a chain
+  into an excluded entity or into a sensitive member of a registered entity (the union over every
+  registration of the CLR type, its base and derived types too, in any context); host code (a method,
+  constructor, operator or conversion of a host type with a value that is not a number, text, Boolean,
+  enum, date or time, or GUID; a virtual member of a host object such as `ToString`; a host object given
+  to framework code such as `string.Concat` or `Contains`; an interpolation); a host property that EF
+  does not map and that is not an auto-property; a value whose static type can be or hold a host object (an
+  fixed allowlist on types: simple values, `byte[]`, arrays and the common collection, dictionary (simple key),
+  tuple and LINQ result generics over allowed types, and `StringBuilder` (a reference type on the list is sealed). A
+  container that is not sealed (`List<>`, `HashSet<>`, `Dictionary<,>`, `Tuple<…>`, the collection interfaces) passes
+  only from a mapped EF property on a chain from a parameter, a lambda parameter or a result of the fixed LINQ list, or a
+  `new` of the exact framework type, and never as the receiver of `ToString`, `Equals` or `GetHashCode`. On top, every
+  value that is not simple needs a trusted origin, transitively: the parameter, a mapped EF member or a framework
+  member of a trusted node, a framework culture, a `new` or a framework call over trusted values, a result of the fixed
+  LINQ list (with `Distinct`, `ToList`, `ToArray`) over a trusted source, or a lambda parameter of such a call; a captured
+  value that is not simple, a host member and a cast are not trusted; a
+  culture only as `CultureInfo.InvariantCulture`, `CurrentCulture`, `CurrentUICulture` or `GetCultureInfo("name")`; a JSON document or element
+  only as a mapped EF property; every other type crosses, so a host type, `Nullable<HostStruct>`, `Lazy<Host>`,
+  `object`, `ArrayList`, `WeakReference` and the JSON node types cannot carry a host object; a host-typed node is allowed only as the object of a member chain and as the source or lambda
+  parameter of a fixed list of LINQ methods); an expression node that is not on the allowlist
+  (`Invoke`, `Index`, `MemberInit`, `Block`, `Extension` and the others cross; `TypeAs` is the same as
+  `Convert`). A crossing member is always `***` (also on a reveal) and has no filter and no sort; a
+  crossing search column refuses `search`; a crossing title is null; a crossing reference display, or a
+  reference to an excluded entity, gives `text: null, hidden: true`. When the default sort column
+  crosses, a search without `sort_by` is in key order (the internal `AdminEntityQuery.KeyOrder`). The
+  rule is static: a chain into an entity that the admin cannot read, with no sensitive member on it,
+  shows as in the UI. Key names are compared, so the rule can mask more than needed, never less.
+- **Child tables.** `get_row` returns a child table only when its child type is registered, no
+  registration of the type is excluded, and the admin can read every registration. The columns that are
+  sensitive on a registration are `***`, also on a reveal. An owned child collection is usually not a
+  registered entity, so it is left out. Each table has at most 20 rows over MCP.
+- **Child rows count against the row budget.** `get_row` reserves `1 + 20 × tables` on the parent
+  entity and gets what is left when that is at least 1 (a partial fit). The parent row always comes
+  first; the child rows that do not fit are cut (`truncated`, `rows_omitted`, `reason: "row_budget"`).
+  The aggregate counts the child rows. An admin with `entities.<key>.export` on the parent (an MFA-grade
+  token in its window) has an unlimited lease, so the child rows are not charged either.
+- **Value caps.** List values (and child values) are cut at 200 characters, `get_row` text at 16,384;
+  JSON over 200 characters in a list is null. The key of a cut value is in `truncated`.
+
 ## Amendment: audit tools (2026-12-30)
 
 `search_audit` and `get_audit_entry` are `AuditRead` tools in `AdminKit.Mcp.Tools`. They call only

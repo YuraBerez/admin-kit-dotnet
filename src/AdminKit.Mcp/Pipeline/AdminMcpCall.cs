@@ -1,5 +1,7 @@
 using System.Security.Claims;
+using AdminKit.Entities;
 using AdminKit.Mcp.Tokens;
+using AdminKit.Security;
 
 namespace AdminKit.Mcp.Pipeline;
 
@@ -32,11 +34,54 @@ internal interface IAdminMcpCall
 
     /// <summary>The entity writes; only a <see cref="AdminMcpToolKind.Write"/> tool with a token that can write.</summary>
     AdminMcpWrites Writes { get; }
+
+    /// <summary>The admin of the token.</summary>
+    Guid AdminId { get; }
+
+    /// <summary>The display name of the admin of the token.</summary>
+    string AdminName { get; }
+
+    /// <summary>True when the token is read only.</summary>
+    bool ReadOnly { get; }
+
+    /// <summary>True when the principal is MFA-grade now (inside the MFA window of the token).</summary>
+    bool MfaGrade { get; }
+
+    /// <summary>
+    /// The token as the authenticator read it for this request (up to the age of the token cache, 10 s), or null when
+    /// another authenticator signed the request in.
+    /// </summary>
+    McpTokenSnapshot? Token { get; }
+
+    /// <summary>Adds the entity to the read aggregate with no row (a tool that reads no row of it, such as describe_entity).</summary>
+    void NoteEntity(AdminEntity entity);
 }
 
+/// <summary>The token of a call, for <c>whoami</c>. It never has the token text or its hash.</summary>
+internal sealed record McpTokenSnapshot(Guid Id, string Name, string Prefix, bool ReadOnly, DateTimeOffset ExpiresAt, DateTimeOffset? MfaUntil);
+
 /// <summary>The <see cref="IAdminMcpCall"/> of the request scope.</summary>
-internal sealed class AdminMcpCall(AdminMcpCallState state, AdminMcpRows rows, AdminMcpAuditReads auditLog, AdminMcpWrites writes) : IAdminMcpCall
+internal sealed class AdminMcpCall(AdminMcpCallState state, AdminMcpRows rows, AdminMcpAuditReads auditLog, AdminMcpWrites writes, McpTokenRequestState token) : IAdminMcpCall
 {
+    public Guid AdminId => state.Require().AdminId;
+
+    public string AdminName => state.Require().User.FindFirst(ClaimTypes.Name)?.Value ?? string.Empty;
+
+    public bool ReadOnly => state.Require().ReadOnly;
+
+    public bool MfaGrade => state.Require().User.HasClaim(c => c.Type == AdminClaims.Amr && c.Value == AdminClaims.Mfa);
+
+    public McpTokenSnapshot? Token =>
+        token.State is { } s && s.Id == state.Require().TokenId
+            ? new McpTokenSnapshot(s.Id, s.Name, s.Prefix, s.ReadOnly, s.ExpiresAt, s.MfaUntil)
+            : null;
+
+    public void NoteEntity(AdminEntity entity)
+    {
+        ArgumentNullException.ThrowIfNull(entity);
+        state.Require().Read(entity.Key, []);
+    }
+
     public Guid TokenId => state.Require().TokenId;
 
     public string Tool => state.Require().Tool;
@@ -57,7 +102,7 @@ internal sealed class AdminMcpCallState
 {
     private readonly Lock _lock = new();
     private readonly List<McpRowLease> _leases = [];
-    private readonly Dictionary<string, List<string>> _reads = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, (List<string> Ids, int Extra)> _reads = new(StringComparer.Ordinal);
     private readonly List<long> _entryIds = [];
     private readonly List<AdminAuditEntry> _reveals = [];
     private bool _started;
@@ -143,16 +188,19 @@ internal sealed class AdminMcpCallState
         }
     }
 
-    public void Read(string entity, IEnumerable<string> ids)
+    /// <summary>Adds rows to the aggregate of the entity: the row IDs and <paramref name="extraRows"/> rows with no ID (child rows).</summary>
+    public void Read(string entity, IEnumerable<string> ids, int extraRows = 0)
     {
+        ArgumentOutOfRangeException.ThrowIfNegative(extraRows);
         lock (_lock)
         {
-            if (!_reads.TryGetValue(entity, out var list))
+            if (!_reads.TryGetValue(entity, out var read))
             {
-                _reads[entity] = list = [];
+                read = ([], 0);
             }
 
-            list.AddRange(ids);
+            read.Ids.AddRange(ids);
+            _reads[entity] = (read.Ids, read.Extra + extraRows);
         }
     }
 
@@ -179,8 +227,17 @@ internal sealed class AdminMcpCallState
         {
             lock (_lock)
             {
-                return _reads.ToDictionary(p => p.Key, p => p.Value.ToList(), StringComparer.Ordinal);
+                return _reads.ToDictionary(p => p.Key, p => p.Value.Ids.ToList(), StringComparer.Ordinal);
             }
+        }
+    }
+
+    /// <summary>The rows with no ID (child rows) by entity key.</summary>
+    public int ExtraRows(string entity)
+    {
+        lock (_lock)
+        {
+            return _reads.TryGetValue(entity, out var read) ? read.Extra : 0;
         }
     }
 

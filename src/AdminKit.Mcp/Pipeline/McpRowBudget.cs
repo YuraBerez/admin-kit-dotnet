@@ -31,23 +31,33 @@ internal sealed class McpRowBudget(AdminMcpOptions options, TimeProvider time)
     /// token in its window) gets a lease with no limit.
     /// </summary>
     /// <exception cref="AdminMcpRefusal"><c>row_budget_exceeded</c> with <c>retry_at</c> and <c>rows_left</c>.</exception>
-    public async Task<McpRowLease> ReserveAsync(IAdminAuthorization authorization, Guid tokenId, AdminEntity entity, int maxRows, CancellationToken cancellationToken)
+    public Task<McpRowLease> ReserveAsync(IAdminAuthorization authorization, Guid tokenId, AdminEntity entity, int maxRows, CancellationToken cancellationToken) =>
+        ReserveAsync(authorization, tokenId, entity, maxRows, maxRows, cancellationToken);
+
+    /// <summary>
+    /// Reserves <c>min(maxRows, rows left)</c> when at least <paramref name="minRows"/> are left (a partial fit, for the
+    /// child rows of <c>get_row</c>); <see cref="McpRowLease.MaxRows"/> is the reserved count. An admin with the export
+    /// permission gets an unlimited lease of <paramref name="maxRows"/>.
+    /// </summary>
+    /// <exception cref="AdminMcpRefusal"><c>row_budget_exceeded</c> when fewer than <paramref name="minRows"/> are left.</exception>
+    public async Task<McpRowLease> ReserveAsync(IAdminAuthorization authorization, Guid tokenId, AdminEntity entity, int minRows, int maxRows, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(authorization);
         ArgumentNullException.ThrowIfNull(entity);
-        ArgumentOutOfRangeException.ThrowIfLessThan(maxRows, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(minRows, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxRows, minRows);
         if (await authorization.HasPermissionAsync(entity.Permission(AdminEntityVerbs.Export), cancellationToken).ConfigureAwait(false))
         {
             return new McpRowLease(this, null, maxRows);
         }
 
-        var reservation = _rows.TryReserve((tokenId, entity.Key), options.RowBudgetPerHour, maxRows, PendingDelay);
+        var reservation = _rows.TryReserve((tokenId, entity.Key), options.RowBudgetPerHour, minRows, maxRows, PendingDelay);
         if (!reservation.Ok)
         {
             throw AdminMcpRefusal.RowBudget(time.GetUtcNow() + reservation.RetryAfter, reservation.Left);
         }
 
-        return new McpRowLease(this, reservation.Entry, maxRows);
+        return new McpRowLease(this, reservation.Entry, reservation.Granted);
     }
 
     /// <summary>Removes the idle keys (the flusher tick).</summary>

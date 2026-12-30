@@ -265,6 +265,21 @@ internal sealed class AdminEntityMember
     }
 }
 
+/// <summary>Compares members by module and metadata token, so a property from a base type and from a derived type is the same.</summary>
+internal sealed class AdminMemberComparer : IEqualityComparer<MemberInfo>
+{
+    public static readonly AdminMemberComparer Instance = new();
+
+    public bool Equals(MemberInfo? x, MemberInfo? y) =>
+        ReferenceEquals(x, y) || (x is not null && y is not null && x.MetadataToken == y.MetadataToken && x.Module == y.Module);
+
+    public int GetHashCode(MemberInfo obj)
+    {
+        ArgumentNullException.ThrowIfNull(obj);
+        return HashCode.Combine(obj.MetadataToken, obj.Module);
+    }
+}
+
 /// <summary>Expression helpers of the entity registration and the query pipeline.</summary>
 internal static class AdminEntityExpressions
 {
