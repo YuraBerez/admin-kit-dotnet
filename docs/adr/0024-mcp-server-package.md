@@ -675,6 +675,9 @@ own endpoint instead:
   rest.
 - `audit.read`, `flags.manage` and `.export` work over MCP only in the MFA window of a token. After
   it, the admin issues a new token in an MFA session.
+- Issuing a token needs a fresh proof in the dialog (a current TOTP code with MFA enrolled, else the
+  password), with the sign-in lockout and the once-only TOTP step, and a read-write token needs an MFA
+  session. A stolen cookie session alone cannot make a token.
 - An entity needs an EF concurrency token to allow updates over MCP.
 - A host can run its own MCP server next to AdminKit only in stateless mode, and its
   `RunSessionHandler`, if it sets one, also runs for the admin endpoint.

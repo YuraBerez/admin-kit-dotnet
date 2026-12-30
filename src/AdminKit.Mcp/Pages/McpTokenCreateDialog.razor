@@ -17,7 +17,9 @@
 @inject IJSRuntime Js
 @* The dialog that creates a token and shows it once. The token text lives only in _token: it is cleared when the
    admin leaves the dialog and when the component is disposed, it is never logged, put in a toast, or returned in
-   the dialog result. Public only because Razor components are public; it is not a contract. *@
+   the dialog result. The proof (a TOTP code or the password) lives only in _proof: it is cleared after every submit
+   and on dispose, and it is never logged, put in a toast or returned. Public only because Razor components are
+   public; it is not a contract. *@
 <MudDialog Class="adminkit-mcp-create">
   <DialogContent>
     @if (_token is null)
@@ -30,6 +32,27 @@
         <AdminTextField @bind-Value="_name" Label="@L["McpName"]" HelperText="@L["McpNameHelp"]" MaxLength="@AdminMcpToken.NameMaxLength" Required="true" Immediate="true" data-mcp-field="name" />
         <AdminSelect T="int" Label="@L["McpLifetime"]" Value="_days" ValueChanged="OnLifetime" Options="_options" data-mcp-field="lifetime" />
         <MudCheckBox T="bool" @bind-Value="_readOnly" Label="@L["McpReadOnlyLabel"]" data-mcp-field="read-only" />
+        @* Not Required: the field is cleared after every submit, and the Required rule of the input would then show
+           its own text in place of the refusal. aria-required tells assistive technology; submit stays off without a proof. *@
+        @if (_proofKind == McpProofKind.Totp)
+        {
+          <AdminTextField @ref="_proofField" @bind-Value="_proof" Kind="AdminTextInputKind.OneTimeCode" Label="@L["McpProofCode"]" HelperText="@L["McpProofHelp"]"
+                          MaxLength="10" Immediate="true" Error="@(_proofError is not null)" ErrorText="@_proofError"
+                          data-mcp-field="proof" data-mcp-proof="totp" aria-required="true" />
+        }
+        else
+        {
+          <AdminTextField @ref="_proofField" @bind-Value="_proof" Kind="AdminTextInputKind.Password" Label="@L["McpProofPassword"]" HelperText="@L["McpProofHelp"]"
+                          Immediate="true" Error="@(_proofError is not null)" ErrorText="@_proofError"
+                          data-mcp-field="proof" data-mcp-proof="password" aria-required="true" autocomplete="current-password" />
+        }
+        @if (WriteNeedsStepUp)
+        {
+          <AdminAlert Tone="AdminAlertTone.Warning" data-mcp-write-needs-mfa="true">
+            @L["McpWriteNeedsMfa"]
+            <AdminButton Kind="AdminButtonKind.Secondary" Href="@StepUpHref" data-mcp-action="step-up-write">@L["McpStepUp"]</AdminButton>
+          </AdminAlert>
+        }
         @if (_mfaUntil is { } until)
         {
           <AdminAlert Tone="AdminAlertTone.Success" data-mcp-mfa="grade">@L["McpMfaUntil", Format.DateTime(until)]</AdminAlert>
@@ -56,7 +79,7 @@
     @if (_token is null)
     {
       <AdminButton Kind="AdminButtonKind.Quiet" OnClick="Cancel" data-mcp-action="cancel">@L["McpCancel"]</AdminButton>
-      <AdminButton Kind="AdminButtonKind.Primary" OnClick="CreateAsync" Disabled="@(_busy || string.IsNullOrWhiteSpace(_name))" data-mcp-action="submit">@L["McpCreateAction"]</AdminButton>
+      <AdminButton Kind="AdminButtonKind.Primary" OnClick="CreateAsync" Disabled="@(_busy || string.IsNullOrWhiteSpace(_name) || string.IsNullOrWhiteSpace(_proof) || WriteNeedsStepUp)" data-mcp-action="submit">@L["McpCreateAction"]</AdminButton>
     }
     else
     {
@@ -70,6 +93,10 @@
     private string? _token;
     private string? _name;
     private string? _error;
+    private string? _proof;
+    private string? _proofError;
+    private McpProofKind _proofKind = McpProofKind.Totp;
+    private AdminTextField? _proofField;
     private bool _readOnly = true;
     private bool _busy;
     private int _days;
@@ -81,12 +108,20 @@
 
     private string StepUpHref => "step-up?ReturnUrl=" + Uri.EscapeDataString(new Uri(Navigation.Uri).PathAndQuery);
 
-    /// <summary>Clears the token text when the dialog goes away, however it was closed.</summary>
-    public void Dispose() => _token = null;
+    // A read-write token needs an MFA session; the server checks it too (mfa_required).
+    private bool WriteNeedsStepUp => !_readOnly && _mfaUntil is null;
+
+    /// <summary>Clears the token text and the proof when the dialog goes away, however it was closed.</summary>
+    public void Dispose()
+    {
+        _token = null;
+        _proof = null;
+    }
 
     /// <inheritdoc />
-    protected override void OnInitialized()
+    protected override async Task OnInitializedAsync()
     {
+        _proofKind = await Tokens.ProofKindAsync(CancellationToken.None);
         var lifetimes = Tokens.Lifetimes;
         _options = [.. lifetimes.Select(l => new AdminSelectOption<int>((int)l, (int)l == 1 ? L["McpLifetimeDay"] : L["McpLifetimeDays", (int)l]))];
         // 7 days when allowed, else the longest allowed lifetime below it, else the shortest.
@@ -106,20 +141,45 @@
     private async Task CreateAsync()
     {
         _error = null;
+        _proofError = null;
         _busy = true;
+        var proof = _proof;
+        _proof = null;
+        var refused = false;
         try
         {
-            var issued = await Tokens.IssueAsync(new McpTokenRequest(_name ?? string.Empty, (McpTokenLifetime)_days, _readOnly), CancellationToken.None);
+            var issued = await Tokens.IssueAsync(new McpTokenRequest(_name ?? string.Empty, (McpTokenLifetime)_days, _readOnly), proof, CancellationToken.None);
             _token = issued.Token;
             Toast.Success(L["McpCreated"]);
         }
         catch (McpTokenException ex)
         {
-            _error = McpTokenMessages.For(L, ex.Code);
+            var message = McpTokenMessages.For(L, ex.Code);
+            if (ex.Code is McpTokenException.ProofRequired or McpTokenException.ProofFailed or McpTokenException.ProofReplay
+                or McpTokenException.ProofUnavailable or McpTokenException.LockedOut)
+            {
+                _proofError = message;
+            }
+
+            _error = message;
+            refused = true;
         }
         finally
         {
             _busy = false;
+        }
+
+        if (refused && _proofField is not null)
+        {
+            StateHasChanged();
+            try
+            {
+                await _proofField.FocusAsync();
+            }
+            catch (Exception ex) when (ex is JSException or InvalidOperationException or TaskCanceledException)
+            {
+                // The focus is a convenience; a closed circuit or a prerender has no focus to move.
+            }
         }
     }
 

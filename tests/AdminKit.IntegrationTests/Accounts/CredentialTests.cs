@@ -403,5 +403,98 @@ public sealed class CredentialTests(PostgresFixture postgres) : IClassFixture<Po
         Assert.Equal(1, await host.ScalarAsync<int>("SELECT access_failed_count FROM admin.admins"));
     }
 
+    [Fact]
+    public async Task A_password_re_check_by_ID_resets_the_counter_on_success_and_audits_auth_reauth()
+    {
+        using var host = await AccountsHost.CreateAsync(postgres);
+        var id = await host.CreateAdminAsync();
+        await host.Credentials.CheckPasswordAsync(Email, WrongPassword, default);
+
+        var results = new List<PasswordCheckResult>();
+        for (var i = 0; i < 6; i++)
+        {
+            results.Add(await host.Credentials.CheckPasswordAsync(id, AccountsHost.Password, AdminCredentialService.ReauthAction, default));
+        }
+
+        Assert.All(results, r => Assert.Equal(CredentialOutcome.Succeeded, r.Outcome));
+        Assert.Equal(0, await host.ScalarAsync<int>("SELECT access_failed_count FROM admin.admins"));
+        Assert.Equal(6L, await host.ScalarAsync<long>("SELECT count(*) FROM admin.audit_entries WHERE action = 'auth.reauth' AND outcome = 'succeeded'"));
+        Assert.Equal(0L, await host.ScalarAsync<long>("SELECT count(*) FROM admin.audit_entries WHERE action = 'auth.sign_in' AND outcome = 'succeeded'"));
+    }
+
+    [Fact]
+    public async Task A_password_re_check_by_ID_runs_the_hasher_once_for_every_outcome()
+    {
+        using var host = await AccountsHost.CreateAsync(postgres);
+        var id = await host.CreateAdminAsync();
+        var mfa = await host.CreateAdminAsync("mfa@example.com");
+        await host.EnableTotpAsync(mfa);
+        var inactive = await host.CreateAdminAsync("inactive@example.com");
+        await host.ScalarAsync<int>("WITH u AS (UPDATE admin.admins SET is_active = false WHERE email = 'inactive@example.com' RETURNING 1) SELECT count(*)::int FROM u");
+        var locked = await host.CreateAdminAsync("locked@example.com");
+        await host.ScalarAsync<int>("WITH u AS (UPDATE admin.admins SET lockout_end = now() + interval '1 day' WHERE email = 'locked@example.com' RETURNING 1) SELECT count(*)::int FROM u");
+
+        (Guid Id, string Password, CredentialOutcome Outcome, string Reason)[] cases =
+        [
+            (id, WrongPassword, CredentialOutcome.Failed, "password"),
+            (mfa, AccountsHost.Password, CredentialOutcome.Failed, "mfa_enabled"),
+            (inactive, AccountsHost.Password, CredentialOutcome.Inactive, "inactive"),
+            (locked, AccountsHost.Password, CredentialOutcome.LockedOut, "locked_out"),
+            (id, AccountsHost.Password, CredentialOutcome.Succeeded, "password"),
+        ];
+        foreach (var (admin, password, outcome, reason) in cases)
+        {
+            host.Hasher.Reset();
+
+            var result = await host.Credentials.CheckPasswordAsync(admin, password, AdminCredentialService.ReauthAction, default);
+
+            Assert.Equal(outcome, result.Outcome);
+            Assert.Equal(1, host.Hasher.AllVerifies);
+            var expected = outcome == CredentialOutcome.Succeeded ? "succeeded" : "failed";
+            Assert.True(
+                await host.ScalarAsync<long>($"SELECT count(*) FROM admin.audit_entries WHERE action = 'auth.reauth' AND outcome = '{expected}' AND reason = '{reason}' AND target_id = '{admin}'") >= 1,
+                $"no auth.reauth {expected} {reason} entry");
+        }
+
+        // The MFA admin's password is right, but it is no proof: the attempt still counts.
+        Assert.Equal(1, await host.ScalarAsync<int>($"SELECT access_failed_count FROM admin.admins WHERE id = '{mfa}'"));
+    }
+
+    [Fact]
+    public async Task Password_re_checks_by_ID_share_the_lockout_with_the_sign_in()
+    {
+        using var host = await AccountsHost.CreateAsync(postgres);
+        var id = await host.CreateAdminAsync();
+        for (var i = 0; i < 3; i++)
+        {
+            await host.Credentials.CheckPasswordAsync(Email, WrongPassword, default);
+        }
+
+        await host.Credentials.CheckPasswordAsync(id, WrongPassword, AdminCredentialService.ReauthAction, default);
+        await host.Credentials.CheckPasswordAsync(id, WrongPassword, AdminCredentialService.ReauthAction, default);
+
+        Assert.Equal(CredentialOutcome.LockedOut, (await host.Credentials.CheckPasswordAsync(id, AccountsHost.Password, AdminCredentialService.ReauthAction, default)).Outcome);
+        Assert.Equal(CredentialOutcome.LockedOut, (await host.Credentials.CheckPasswordAsync(Email, AccountsHost.Password, default)).Outcome);
+        host.Time.Advance(TimeSpan.FromMinutes(15));
+        Assert.Equal(CredentialOutcome.Succeeded, (await host.Credentials.CheckPasswordAsync(id, AccountsHost.Password, AdminCredentialService.ReauthAction, default)).Outcome);
+    }
+
+    [Fact]
+    public async Task A_password_re_check_by_ID_replaces_an_old_hash_and_throws_inside_a_unit()
+    {
+        using var host = await AccountsHost.CreateAsync(postgres);
+        var id = await host.CreateAdminAsync();
+        var oldHash = new PasswordHasher<object>().HashPassword(new object(), AccountsHost.Password);
+        await host.ScalarAsync<int>($"WITH u AS (UPDATE admin.admins SET password_hash = '{oldHash}' RETURNING 1) SELECT count(*)::int FROM u");
+        var unit = host.Host.Services.GetRequiredService<IAdminUnitOfWork>();
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => unit.ExecuteAsync(ct => host.Credentials.CheckPasswordAsync(id, AccountsHost.Password, AdminCredentialService.ReauthAction, ct)));
+        Assert.Equal(CredentialOutcome.Succeeded, (await host.Credentials.CheckPasswordAsync(id, AccountsHost.Password, AdminCredentialService.ReauthAction, default)).Outcome);
+
+        var newHash = await host.ScalarAsync<string>("SELECT password_hash FROM admin.admins");
+        Assert.NotEqual(oldHash, newHash);
+        Assert.Equal(PasswordVerificationResult.Success, new AdminPasswordHasher().Verify(newHash, AccountsHost.Password));
+    }
+
     private static Task<string> Stamp(AccountsHost host, Guid id) => host.ScalarAsync<string>($"SELECT security_stamp FROM admin.admins WHERE id = '{id}'");
 }

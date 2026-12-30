@@ -36,8 +36,16 @@ internal sealed class FakeTokenService : IMcpTokenService
     public DateTimeOffset? MfaUntilFor(McpTokenLifetime lifetime) =>
         Mfa ? Min(Now + SessionLimit, Now + TimeSpan.FromDays((int)lifetime)) : null;
 
-    public Task<McpTokenIssued> IssueAsync(McpTokenRequest request, CancellationToken cancellationToken)
+    public McpProofKind ProofKind { get; set; } = McpProofKind.Totp;
+
+    /// <summary>The proofs the UI sent, in order (the tests check them; the real service never keeps them).</summary>
+    public List<string?> Proofs { get; } = [];
+
+    public Task<McpProofKind> ProofKindAsync(CancellationToken cancellationToken) => Task.FromResult(ProofKind);
+
+    public Task<McpTokenIssued> IssueAsync(McpTokenRequest request, string? proof, CancellationToken cancellationToken)
     {
+        Proofs.Add(proof);
         if (FailWith is { } code)
         {
             throw new McpTokenException(code);

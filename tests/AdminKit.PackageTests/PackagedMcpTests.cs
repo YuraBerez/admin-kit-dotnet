@@ -67,13 +67,21 @@ public sealed class PackagedMcpTests(PackagedHost packages) : IClassFixture<Pack
         using var playwright = await Playwright.CreateAsync();
         await using var browser = await playwright.Chromium.LaunchAsync(new BrowserTypeLaunchOptions { Headless = true });
         var page = await browser.NewPageAsync();
-        await PackagedBrowser.SignInAsync(page, origin);
+        var (step, key) = await PackagedBrowser.SignInAsync(page, origin);
         await page.GotoAsync(origin + "/admin/profile/sessions");
         await page.Locator("[data-mcp-section=own] [data-mcp-action=create]").WaitForAsync(new LocatorWaitForOptions { Timeout = 30000 });
         await page.WaitForLoadStateAsync(LoadState.NetworkIdle);
         await page.ClickAsync("[data-mcp-action=create]");
         await page.Locator(".adminkit-mcp-create input[data-mcp-field=name]").FillAsync("End-to-end agent");
         await page.Locator(".adminkit-mcp-create [data-mcp-field=read-only] input[type=checkbox], .adminkit-mcp-create input[type=checkbox][data-mcp-field=read-only]").First.UncheckAsync();
+
+        // The dialog with its code field, from the packed package: styles load, no horizontal scroll at 360 and 1280 px.
+        var problems = await PackagedBrowser.StyleProblemsAsync(page, "token dialog");
+        Assert.True(problems.Count == 0, string.Join(Environment.NewLine, problems));
+        Assert.Equal("one-time-code", await page.Locator(".adminkit-mcp-create input[data-mcp-field=proof]").GetAttributeAsync("autocomplete"));
+
+        // The issue needs a fresh code: the sign-in used the current step, so wait for the next one.
+        await page.Locator(".adminkit-mcp-create input[data-mcp-field=proof]").FillAsync(await PackagedBrowser.NextCodeAsync(key, step));
         await page.ClickAsync("[data-mcp-action=submit]");
         var field = page.Locator(".adminkit-mcp-create [data-mcp-token] input, .adminkit-mcp-create input[data-mcp-token]").First;
         await field.WaitForAsync(new LocatorWaitForOptions { Timeout = 30000 });

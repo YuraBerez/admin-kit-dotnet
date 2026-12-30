@@ -13,7 +13,8 @@ namespace AdminKit.Database.Tests;
 /// <summary>
 /// The table <c>mcp_tokens</c> on one provider: every column, the unique hash and the cascade delete; and the
 /// token flow of AdminKit.Mcp (issue, the byte hash lookup, the conditional last-use write, revoke, cleanup, and
-/// the 10-token limit under parallel issues).
+/// the 10-token limit under parallel issues); and the proof of an issue on the provider (the TOTP time step that
+/// a conditional write accepts once, also for two parallel issues, and the lockout counter that the proof shares).
 /// </summary>
 public abstract class McpTokenSuite(IAdminDatabase database)
 {
@@ -187,6 +188,71 @@ public abstract class McpTokenSuite(IAdminDatabase database)
         Assert.Equal(10, await context.McpTokens.CountAsync(t => t.AdminId == admin));
     }
 
+    [Fact]
+    public async Task Two_parallel_issues_with_one_TOTP_code_give_one_token_and_one_proof_replay()
+    {
+        var time = new SuiteTime(Created);
+        using var host = await McpHostAsync(time);
+        var admin = await host.CreateAdminAsync();
+        var secret = await EnableTotpAsync(host, admin);
+        var code = AdminKit.Auth.AdminTotp.ComputeCode(secret, AdminKit.Auth.AdminTotp.GetTimeStep(Created)).ToString("D6", System.Globalization.CultureInfo.InvariantCulture);
+
+        using var start = new Barrier(2);
+        var results = await Task.WhenAll(Enumerable.Range(0, 2).Select(_ => Task.Run(async () =>
+        {
+            start.SignalAndWait();
+            try
+            {
+                await IssueAsync(host, admin, code);
+                return "ok";
+            }
+            catch (McpTokenException ex)
+            {
+                return ex.Code;
+            }
+        })));
+
+        Assert.Equal(["ok", McpTokenException.ProofReplay], results.Order(StringComparer.Ordinal));
+        await using var context = await host.ContextAsync();
+        Assert.Equal(1, await context.McpTokens.CountAsync(t => t.AdminId == admin));
+        Assert.Equal(AdminKit.Auth.AdminTotp.GetTimeStep(Created), (await AdminRowAsync(host, admin)).TotpLastTimeStep);
+    }
+
+    [Fact]
+    public async Task Wrong_proofs_lock_the_admin_out_with_the_sign_in_counter_and_a_correct_proof_resets_it()
+    {
+        var time = new SuiteTime(Created);
+        using var host = await McpHostAsync(time);
+        var admin = await host.CreateAdminAsync();
+
+        await IssueAsync(host, admin);
+        for (var i = 0; i < 4; i++)
+        {
+            var failed = await Assert.ThrowsAsync<McpTokenException>(() => IssueAsync(host, admin, "wrong horse battery staple " + i));
+            Assert.Equal(McpTokenException.ProofFailed, failed.Code);
+        }
+
+        Assert.Equal(4, (await AdminRowAsync(host, admin)).AccessFailedCount);
+        await IssueAsync(host, admin);
+        Assert.Equal(0, (await AdminRowAsync(host, admin)).AccessFailedCount);
+        for (var i = 0; i < 5; i++)
+        {
+            await Assert.ThrowsAsync<McpTokenException>(() => IssueAsync(host, admin, "wrong horse battery staple " + i));
+        }
+
+        var locked = await Assert.ThrowsAsync<McpTokenException>(() => IssueAsync(host, admin));
+        Assert.Equal(McpTokenException.LockedOut, locked.Code);
+    }
+
+    private static async Task<byte[]> EnableTotpAsync(DatabaseHost host, Guid admin)
+    {
+        var secret = RandomNumberGenerator.GetBytes(AdminKit.Auth.AdminTotp.SecretBytes);
+        var protectedSecret = host.Get<AdminKit.Auth.AdminTotpSecretProtector>().Protect(secret);
+        await host.InUnitAsync((c, ct) => c.Admins.Where(a => a.Id == admin)
+            .ExecuteUpdateAsync(s => s.SetProperty(a => a.TotpSecret, protectedSecret).SetProperty(a => a.MfaEnabled, true), ct));
+        return secret;
+    }
+
     private Task<DatabaseHost> McpHostAsync(SuiteTime time) =>
         DatabaseHost.CreateAsync(database, extend: (builder, kit) =>
         {
@@ -194,10 +260,10 @@ public abstract class McpTokenSuite(IAdminDatabase database)
             builder.Services.AddSingleton<TimeProvider>(time);
         });
 
-    private static async Task<McpTokenIssued> IssueAsync(DatabaseHost host, Guid admin)
+    private static async Task<McpTokenIssued> IssueAsync(DatabaseHost host, Guid admin, string proof = DatabaseHost.Password)
     {
         await using var scope = Scope(host, await CookieAsync(host, admin));
-        return await scope.ServiceProvider.GetRequiredService<IMcpTokenService>().IssueAsync(new McpTokenRequest("Agent", McpTokenLifetime.SevenDays), default);
+        return await scope.ServiceProvider.GetRequiredService<IMcpTokenService>().IssueAsync(new McpTokenRequest("Agent", McpTokenLifetime.SevenDays), proof, default);
     }
 
     private static async Task<AuthenticateResult> AuthAsync(DatabaseHost host, string token)

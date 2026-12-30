@@ -20,6 +20,7 @@ internal sealed class McpTokenService(
     AdminDbContextFactory contexts,
     IAdminAuditLog audit,
     McpTokenCache cache,
+    AdminCredentialService credentials,
     AdminMcpOptions mcpOptions,
     IOptions<AdminKitOptions> options,
     TimeProvider time) : IMcpTokenService
@@ -31,6 +32,18 @@ internal sealed class McpTokenService(
 
     public const string RevokeAction = "adminkit_mcp.token.revoke";
 
+    // The refusals of an issue that get a failed adminkit_mcp.token.create entry (its own unit, after the check).
+    private static readonly HashSet<string> AuditedFailures =
+    [
+        McpTokenException.ProofRequired,
+        McpTokenException.ProofFailed,
+        McpTokenException.ProofReplay,
+        McpTokenException.ProofUnavailable,
+        McpTokenException.LockedOut,
+        McpTokenException.MfaRequired,
+        McpTokenException.SessionEnded,
+    ];
+
     public IReadOnlyList<McpTokenLifetime> Lifetimes =>
         [.. Enum.GetValues<McpTokenLifetime>().Where(l => TimeSpan.FromDays((int)l) <= mcpOptions.MaxTokenLifetime).Order()];
 
@@ -40,7 +53,18 @@ internal sealed class McpTokenService(
         return MfaUntil(context.User, now, now + TimeSpan.FromDays((int)lifetime));
     }
 
-    public Task<McpTokenIssued> IssueAsync(McpTokenRequest request, CancellationToken cancellationToken)
+    public async Task<McpProofKind> ProofKindAsync(CancellationToken cancellationToken)
+    {
+        var caller = CookieCaller(McpPermissions.Use);
+        var db = await contexts.CreateAsync(cancellationToken).ConfigureAwait(false);
+        await using (db.ConfigureAwait(false))
+        {
+            var mfa = await db.Admins.AsNoTracking().Where(a => a.Id == caller).Select(a => a.MfaEnabled).SingleOrDefaultAsync(cancellationToken).ConfigureAwait(false);
+            return mfa ? McpProofKind.Totp : McpProofKind.Password;
+        }
+    }
+
+    public async Task<McpTokenIssued> IssueAsync(McpTokenRequest request, string? proof, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
         var caller = CookieCaller(McpPermissions.Use);
@@ -55,6 +79,90 @@ internal sealed class McpTokenService(
             throw new McpTokenException(McpTokenException.LifetimeNotAllowed);
         }
 
+        // The permission first: an admin without it never reaches the proof, so it counts no attempt.
+        await authorization.EnsurePermissionAsync(McpPermissions.Use, cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var proofKind = await ProveAsync(caller, request.ReadOnly, request.Lifetime, proof, cancellationToken).ConfigureAwait(false);
+            return await CreateAsync(caller, name, request, proofKind, cancellationToken).ConfigureAwait(false);
+        }
+        catch (McpTokenException ex) when (AuditedFailures.Contains(ex.Code))
+        {
+            await unitOfWork.ExecuteAsync(
+                async ct =>
+                {
+                    await audit.WriteAsync(
+                        new AdminAuditEntry(CreateAction, "admin", caller.ToString(), After: new { Name = name, Lifetime = (int)request.Lifetime, request.ReadOnly }, Reason: ex.Code)
+                        {
+                            Outcome = AdminAuditOutcome.Failed,
+                        },
+                        ct).ConfigureAwait(false);
+                    return true;
+                },
+                CancellationToken.None).ConfigureAwait(false);
+            throw;
+        }
+    }
+
+    // The fresh proof, outside any unit of work (the credential checks commit their own units). The checks that
+    // count no attempt run first: the read-write rule and the session state. Then the proof that the admin row asks
+    // for: a TOTP code with MFA enrolled (each time step once), else the password by ID. Returns "totp" or "pwd".
+    private async Task<string> ProveAsync(Guid caller, bool readOnly, McpTokenLifetime lifetime, string? proof, CancellationToken cancellationToken)
+    {
+        var now = time.GetUtcNow();
+        if (!readOnly && MfaUntil(context.User, now, now + TimeSpan.FromDays((int)lifetime)) is null)
+        {
+            throw new McpTokenException(McpTokenException.MfaRequired);
+        }
+
+        var sessionStamp = context.User.FindFirst(AdminClaims.Stamp)?.Value;
+        bool mfaEnabled;
+        var db = await contexts.CreateAsync(cancellationToken).ConfigureAwait(false);
+        await using (db.ConfigureAwait(false))
+        {
+            var row = await db.Admins.AsNoTracking().Where(a => a.Id == caller)
+                .Select(a => new { a.IsActive, a.SecurityStamp, a.MfaEnabled }).SingleOrDefaultAsync(cancellationToken).ConfigureAwait(false);
+
+            // A signed-out or revoked session (a copied cookie) gets no proof check, so it cannot lock the admin out.
+            if (row is null || !row.IsActive || !AdminSignInService.SameStamp(row.SecurityStamp, sessionStamp))
+            {
+                throw new McpTokenException(McpTokenException.SessionEnded);
+            }
+
+            mfaEnabled = row.MfaEnabled;
+        }
+
+        if (string.IsNullOrWhiteSpace(proof))
+        {
+            throw new McpTokenException(McpTokenException.ProofRequired);
+        }
+
+        if (mfaEnabled)
+        {
+            var result = await credentials.CheckTotpAsync(caller, proof, null, cancellationToken).ConfigureAwait(false);
+            return result.Outcome switch
+            {
+                CredentialOutcome.Succeeded => "totp",
+                CredentialOutcome.Replay => throw new McpTokenException(McpTokenException.ProofReplay),
+                CredentialOutcome.LockedOut => throw new McpTokenException(McpTokenException.LockedOut),
+                CredentialOutcome.Inactive => throw new McpTokenException(McpTokenException.SessionEnded),
+                CredentialOutcome.SecretUnreadable => throw new McpTokenException(McpTokenException.ProofUnavailable),
+                _ => throw new McpTokenException(McpTokenException.ProofFailed),
+            };
+        }
+
+        var password = await credentials.CheckPasswordAsync(caller, proof, AdminCredentialService.ReauthAction, cancellationToken).ConfigureAwait(false);
+        return password.Outcome switch
+        {
+            CredentialOutcome.Succeeded => "pwd",
+            CredentialOutcome.LockedOut => throw new McpTokenException(McpTokenException.LockedOut),
+            CredentialOutcome.Inactive => throw new McpTokenException(McpTokenException.SessionEnded),
+            _ => throw new McpTokenException(McpTokenException.ProofFailed),
+        };
+    }
+
+    private Task<McpTokenIssued> CreateAsync(Guid caller, string name, McpTokenRequest request, string proofKind, CancellationToken cancellationToken)
+    {
         var sessionStamp = context.User.FindFirst(AdminClaims.Stamp)?.Value;
         var user = context.User;
         return unitOfWork.ExecuteAsync(async ct =>
@@ -65,6 +173,7 @@ internal sealed class McpTokenService(
             {
                 // The row lock holds to the commit: a stale session cannot issue, and two parallel issues
                 // count one after the other (PostgreSQL FOR UPDATE, SQL Server UPDLOCK, SQLite BEGIN IMMEDIATE).
+                // A session that was revoked between the proof and this unit still ends here.
                 var row = (await db.Dialect.ForUpdate<AdminAccount>(db, (nameof(AdminAccount.Id), caller)).AsNoTracking().ToListAsync(ct).ConfigureAwait(false)).SingleOrDefault();
                 if (row is null || !row.IsActive || !AdminSignInService.SameStamp(row.SecurityStamp, sessionStamp))
                 {
@@ -103,7 +212,7 @@ internal sealed class McpTokenService(
                 });
                 await db.SaveChangesAsync(ct).ConfigureAwait(false);
                 await audit.WriteAsync(
-                    new AdminAuditEntry(CreateAction, "admin", caller.ToString(), After: new { Id = id, Name = name, Prefix = prefix, ExpiresAt = expiresAt, request.ReadOnly, MfaUntil = mfaUntil }),
+                    new AdminAuditEntry(CreateAction, "admin", caller.ToString(), After: new { Id = id, Name = name, Prefix = prefix, ExpiresAt = expiresAt, request.ReadOnly, MfaUntil = mfaUntil, Proof = proofKind }),
                     ct).ConfigureAwait(false);
                 return new McpTokenIssued(id, token, prefix, expiresAt, mfaUntil, request.ReadOnly);
             }

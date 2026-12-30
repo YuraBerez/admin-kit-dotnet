@@ -24,6 +24,8 @@ AdminKit 2.0.0 collects these breaks ([admin-kit-dotnet#165](https://github.com/
 - `AddAdminFiles` is removed. Migration: use `AddFiles` (same signature and behavior).
 ### Added
 
+- `AdminTextField`: new `AdminTextInputKind.OneTimeCode` (numeric keyboard, `autocomplete="one-time-code"`)
+  and `FocusAsync()`.
 - New package `AdminKit.Mcp` (skeleton, ADR-0024): `AddMcp(o => ...)` adds the module `adminkit_mcp`
   with the permissions `adminkit_mcp.use` and `adminkit_mcp.tokens.manage` (sensitive), both granted
   to no built-in role, and `MapAdminKit` maps the stateless Streamable HTTP endpoint
@@ -122,6 +124,14 @@ AdminKit 2.0.0 collects these breaks ([admin-kit-dotnet#165](https://github.com/
   a section slot on the sessions pages, a read of an entity row that masks every sensitive member,
   and the module ID `adminkit_mcp` for that package (inside the reserved prefix; the list of
   reserved IDs does not grow). No public API changes.
+
+### Security
+
+- Issuing an MCP token now needs a current TOTP code (or the password for an admin without MFA) in the
+  create dialog. Failures count toward the sign-in lockout, a TOTP code works once, and a read-write
+  token needs an MFA session. A stolen cookie session alone can no longer make a token. New refusal
+  codes: `proof_required`, `proof_failed`, `proof_replay`, `proof_unavailable`, `locked_out`,
+  `mfa_required`; a refused issue writes a failed `adminkit_mcp.token.create` audit entry.
 
 ### Changed
 

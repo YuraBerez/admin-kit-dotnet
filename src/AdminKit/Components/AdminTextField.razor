@@ -5,9 +5,9 @@
 @* A text input with one look: outlined and dense. MudBlazor is an internal detail; no parameter has a
    MudBlazor type (ADR-0002, ADR-0010, ADR-0015). Use it with @bind-Value inside an EditForm to show the
    validation message of the field. *@
-<MudTextField T="string" Value="@Value" ValueChanged="ValueChanged" For="ValueExpression" Label="@Label" HelperText="@HelperText"
+<MudTextField @ref="_field" T="string" Value="@Value" ValueChanged="ValueChanged" For="ValueExpression" Label="@Label" HelperText="@HelperText"
               Placeholder="@Placeholder" Error="@Error" ErrorText="@ErrorText" Immediate="@Immediate" DebounceInterval="@DebounceInterval"
-              MaxLength="@EffectiveMaxLength" Disabled="@Disabled" ReadOnly="@ReadOnly" Required="@Required" Lines="@Lines" Sizing="@(AutoGrow ? InputSizing.Auto : InputSizing.Fixed)" MaxLines="@MaxLines" InputType="@MudInputType"
+              MaxLength="@EffectiveMaxLength" Disabled="@Disabled" ReadOnly="@ReadOnly" Required="@Required" Lines="@Lines" Sizing="@(AutoGrow ? InputSizing.Auto : InputSizing.Fixed)" MaxLines="@MaxLines" InputType="@MudInputType" InputMode="@MudInputMode"
               Clearable="@Clearable" AutoFocus="@AutoFocus" Adornment="@AdornmentPlace" AdornmentIcon="@Icon" AdornmentText="@(string.IsNullOrEmpty(EndText) ? null : EndText)"
               Variant="Variant.Outlined" Margin="Margin.Dense" Class="@CssClass" @attributes="SafeAttributes" />
 
@@ -115,7 +115,29 @@
 
     private int EffectiveMaxLength => MaxLength > 0 ? MaxLength : DefaultMaxLength;
 
-    private IReadOnlyDictionary<string, object>? SafeAttributes => AdminAttributes.Safe(AdditionalAttributes);
+    private MudTextField<string>? _field;
+
+    /// <summary>Moves the focus to the input, for example back to a field after a refused submit.</summary>
+    /// <returns>A task that completes when the browser has moved the focus.</returns>
+    public ValueTask FocusAsync() => _field is null ? ValueTask.CompletedTask : _field.FocusAsync();
+
+    private IReadOnlyDictionary<string, object>? SafeAttributes
+    {
+        get
+        {
+            var safe = AdminAttributes.Safe(AdditionalAttributes);
+            if (Kind != AdminTextInputKind.OneTimeCode || (safe?.ContainsKey("autocomplete") ?? false))
+            {
+                return safe;
+            }
+
+            var attributes = safe is null ? new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase) : new Dictionary<string, object>(safe, StringComparer.OrdinalIgnoreCase);
+            attributes["autocomplete"] = "one-time-code";
+            return attributes;
+        }
+    }
+
+    private InputMode MudInputMode => Kind == AdminTextInputKind.OneTimeCode ? InputMode.numeric : InputMode.text;
 
     private string CssClass => string.IsNullOrWhiteSpace(Class) ? "adminkit-text-field" : "adminkit-text-field " + Class;
 

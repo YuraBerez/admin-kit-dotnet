@@ -176,6 +176,47 @@ public sealed class ThreatModelTests(DatabaseServers servers) : IClassFixture<Da
         AssertBearer401(response);
     }
 
+    // ---- Token issue: a stolen session -------------------------------------------------------------------------
+
+    [Fact]
+    public async Task A_copied_cookie_session_without_the_proof_or_with_a_wrong_proof_gets_no_token()
+    {
+        await using var host = await StartAsync();
+        var admin = await host.AdminAsync(McpPermissions.Use, OrdersRead);
+        await using var scope = host.Scope(await host.SessionAsync(admin));
+        var service = scope.ServiceProvider.GetRequiredService<IMcpTokenService>();
+
+        var none = await Assert.ThrowsAsync<McpTokenException>(() => service.IssueAsync(new McpTokenRequest("Stolen", McpTokenLifetime.OneDay), null, default));
+        var wrong = await Assert.ThrowsAsync<McpTokenException>(() => service.IssueAsync(new McpTokenRequest("Stolen", McpTokenLifetime.OneDay), "wrong horse battery staple 1", default));
+
+        Assert.Equal(McpTokenException.ProofRequired, none.Code);
+        Assert.Equal(McpTokenException.ProofFailed, wrong.Code);
+        Assert.Equal(0, await TokenCountAsync(host, admin));
+        Assert.Equal(1, (await host.RowAsync(admin)).AccessFailedCount);
+    }
+
+    [Fact]
+    public async Task A_copied_cookie_after_sign_out_everywhere_gets_session_ended_and_cannot_lock_the_admin_out()
+    {
+        await using var host = await StartAsync();
+        var admin = await host.AdminAsync(McpPermissions.Use, OrdersRead);
+        var stolen = await host.SessionAsync(admin);
+        await host.InUnitAsync((db, ct) => db.Admins.Where(a => a.Id == admin).ExecuteUpdateAsync(s => s.SetProperty(a => a.SecurityStamp, "after-sign-out-everywhere"), ct));
+        await using var scope = host.Scope(stolen);
+        var service = scope.ServiceProvider.GetRequiredService<IMcpTokenService>();
+
+        for (var i = 0; i < 8; i++)
+        {
+            var error = await Assert.ThrowsAsync<McpTokenException>(() => service.IssueAsync(new McpTokenRequest("Stolen", McpTokenLifetime.OneDay), "guess " + i, default));
+            Assert.Equal(McpTokenException.SessionEnded, error.Code);
+        }
+
+        var row = await host.RowAsync(admin);
+        Assert.Equal(0, row.AccessFailedCount);
+        Assert.Null(row.LockoutEnd);
+        Assert.Equal(0, await TokenCountAsync(host, admin));
+    }
+
     // ---- Revoke and stamp changes ------------------------------------------------------------------------------
 
     [Fact]
@@ -486,6 +527,9 @@ public sealed class ThreatModelTests(DatabaseServers servers) : IClassFixture<Da
     }
 
     // ---- Helpers ------------------------------------------------------------------------------------------------
+
+    private static Task<int> TokenCountAsync(KitHost host, Guid admin) =>
+        host.InUnitAsync((db, ct) => db.McpTokens.CountAsync(t => t.AdminId == admin, ct));
 
     private async Task<KitHost> StartAsync(ManualTime? time = null, int orders = 3, Action<AdminMcpOptions>? mcp = null, Action<IServiceCollection>? services = null, Action<WebApplication>? map = null)
     {

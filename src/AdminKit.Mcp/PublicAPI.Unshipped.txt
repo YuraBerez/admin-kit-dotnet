@@ -32,7 +32,7 @@ AdminKit.Mcp.Pages.McpTokenCreateDialog
 ~override AdminKit.Mcp.Pages.McpTokenCreateDialog.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
 AdminKit.Mcp.Pages.McpTokenCreateDialog.Dispose() -> void
 AdminKit.Mcp.Pages.McpTokenCreateDialog.McpTokenCreateDialog() -> void
-override AdminKit.Mcp.Pages.McpTokenCreateDialog.OnInitialized() -> void
+override AdminKit.Mcp.Pages.McpTokenCreateDialog.OnInitializedAsync() -> System.Threading.Tasks.Task!
 AdminKit.Mcp.Pages.McpTokensSection
 AdminKit.Mcp.Pages.McpTokensSection.AdminId.get -> System.Guid?
 AdminKit.Mcp.Pages.McpTokensSection.AdminId.set -> void
