@@ -6,6 +6,10 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Package validation now compares each package with 2.0.0 (before: 1.2.0). The `CompatibilitySuppressions.xml` files of the 2.0 breaks and the `AdminKitFirstRelease` flag of `AdminKit.Mcp` are removed ([ADR-0025](docs/adr/0025-2.0-release-scope.md)).
+
 ## [2.0.0] - 2026-12-30
 
 AdminKit 2.0 is a major release. It cleans up the public API with four breaking renames and removals

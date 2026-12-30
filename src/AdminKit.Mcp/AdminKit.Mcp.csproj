@@ -4,8 +4,6 @@
     <Description>MCP server for AdminKit: an AI agent (an MCP client) reads and changes admin data through the admin services, on its own endpoint inside the admin branch, with its own bearer scheme, opt-ins for each entity and isolation from a host MCP server.</Description>
     <PackageTags>$(PackageTags);mcp;ai-agent</PackageTags>
     <!-- ADR-0024: the package uses internal types of the core, so it needs the core of the same version. -->
-    <!-- First released in 2.0.0; it gets a validation baseline from the release after that one. -->
-    <AdminKitFirstRelease>true</AdminKitFirstRelease>
     <ExactProjectReferenceVersions>true</ExactProjectReferenceVersions>
     <!-- ADR-0010: the generated BuildRenderTree of a page is nullable-oblivious; the router needs public pages. -->
     <NoWarn>$(NoWarn);RS0041</NoWarn>
