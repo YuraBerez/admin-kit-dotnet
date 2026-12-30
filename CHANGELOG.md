@@ -149,6 +149,12 @@ AdminKit 2.0.0 collects these breaks ([admin-kit-dotnet#165](https://github.com/
   cleanup. 1.x stays at 1.2.1 and gets critical fixes only ([ADR-0025](docs/adr/0025-2.0-release-scope.md),
   [upgrade guide](docs/upgrade-2.0.md)).
 
+### Tests
+
+- New project `tests/AdminKit.Mcp.IntegrationTests`: the threat-model suite of ADR-0024 ("Verification"),
+  one test for each abuse case, over HTTP on Kestrel with real tokens and tools on PostgreSQL (the
+  `byte[]` row version of `update_row` on SQL Server). CI runs it on both MCP SDK legs (the lowest
+  and the newest 2.x), and `scripts/check.sh` runs it.
 ### Fixed
 
 - `AdminKit.Mcp` entity write tools ([#197](https://github.com/YuraBerez/admin-kit-dotnet/pull/197)): the start
