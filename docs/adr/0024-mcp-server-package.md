@@ -1055,8 +1055,9 @@ The owner confirmed D4 to D8 on 2026-12-29; the numbers below are the shipped va
   (the sign-in time `adminkit:auth_time` plus `Session.AbsoluteTimeout`), `created_at +
   Session.AbsoluteTimeout`, and `expires_at`. A cookie without a sign-in time, or a session that has
   already ended, gives null (fail closed). The issue dialog shows the same value. The core keeps the
-  sign-in time unchanged when a session steps up to MFA, so the window never outlives the session that
-  carried the MFA proof.
+  sign-in time unchanged when a session steps up to MFA, so the window never outlives the absolute end
+  of the session that carried the MFA proof. An earlier end of that session (sign-out, idle timeout,
+  revocation of that one session) does not shorten `mfa_until`; "sign out everywhere" ends the token.
 - **Write tools of a tool source are marked destructive.** The registration sets `Destructive = true`
   for every write tool (as the Tools section says), not only for the entity write tools; `create_row`
   keeps `false`. Before, the flag write tools had no `destructiveHint`.

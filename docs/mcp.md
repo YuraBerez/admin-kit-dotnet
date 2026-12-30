@@ -174,7 +174,8 @@ A token is MFA-grade only when the admin issued it in an MFA session. It stays M
 earliest of these times:
 
 - the end of the session that issued it: its sign-in time plus `Session.AbsoluteTimeout` (8 hours by
-  default). A token issued late in a session does not carry the MFA proof past the session;
+  default). A token issued late in a session does not carry the MFA proof past the absolute end of
+  the session. An earlier end of the session (sign-out, idle timeout) does not shorten this time;
 - `Session.AbsoluteTimeout` after the issue (the same limit for a session that has just started);
 - the expiry of the token.
 
