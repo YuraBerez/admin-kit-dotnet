@@ -63,8 +63,8 @@ tools reject unknown arguments (`invalid_argument` with no `argument` field).
   (soft-deleted rows; needs `access.deleted_rows`). Result: `items` (`id`, `values`, `masked`,
   `truncated`), `columns`, `page`, `next_page` (null at the end), `total_count` (null when the entity
   has `count: "none"`), `truncated`.
-- `get_row`: `entity`, `id` (1 to 200 characters), optional `reveal_sensitive`. Result: `values`,
-  `masked`, `truncated`, `revealed`, `children` (child tables, at most 20 rows each, each with
+- `get_row`: `entity`, `id` (1 to 200 characters), optional `reveal_sensitive`. Result: `id`, `title`,
+  `values`, `masked`, `truncated`, `revealed`, `children` (child tables, at most 20 rows each, each with
   `rows`, `truncated`, `rows_omitted`, `more`, `reason`), and `version` (a text such as `v1.AgEAAAA`,
   or null). Keep `version`: `update_row` needs it.
 - Filter values: text, a number of the exact column type (no fraction for an integer), `true` or
@@ -123,8 +123,15 @@ checks everything again.
 - `update_row`: `entity`, `id`, `changes` (1 to 50), `version` (from `get_row`), `reason`, `confirm`.
 - `run_row_action`: `entity`, `action` (an action `id` from `describe_entity`), `ids` (1 to 20, unique
   strings), `reason`, `confirm`. Result: `{ status, entity, action, runs, not_run }`; each run is
-  `{ id, status, code }`. The built-in `entities.<key>.delete` and `.restore` take exactly 1 ID, and
-  a delete cannot be undone.
+  `{ id, status, code }`. A run `status` is `succeeded` (the action ran for this ID), `failed` (the
+  action ran and did not finish; `code` is a fixed code such as `not_found`, `in_use`, `conflict`,
+  `duplicate`, `invalid`, `rejected` or `service_error`), `refused` (the runner refused the run before
+  it ran; `code` names the refusal), `denied` (the admin of the token may not run the action; `code` is
+  `missing_permission` or `mfa_required`), or `not_run` (a cancel stopped the batch before this ID ran;
+  the ID is also listed in `not_run`). The top-level `status` is `succeeded` when every ID succeeds;
+  when there is one ID and its run has one of the codes `not_found`, `in_use`, `conflict`, `duplicate`,
+  `invalid` or `rejected`, it is that code; otherwise it is `rejected`. The built-in
+  `entities.<key>.delete` and `.restore` take exactly 1 ID, and a delete cannot be undone.
 - `status` is one of `succeeded`, `preview`, `invalid`, `not_found`, `conflict`, `duplicate`,
   `in_use`, `rejected`. These are normal results (not `isError`), not exceptions.
 - `invalid` has `errors`: a field key mapped to `required`, `too_long`, `precision`, `range`,
