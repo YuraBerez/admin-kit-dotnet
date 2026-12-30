@@ -89,10 +89,10 @@ public sealed class SourceHostTests
         var unknown = await FlagHost.RawCallAsync(host, "probe_read", """{"n":1,"injected_name_abc":1}""");
 
         var wrongError = wrong.GetProperty("result").GetProperty("structuredContent").GetProperty("error");
-        Assert.Equal("n", wrongError.GetProperty("property").GetString());
+        Assert.Equal("n", wrongError.GetProperty("argument").GetString());
         Assert.DoesNotContain("secret-value-123", wrong.GetRawText(), StringComparison.Ordinal);
         var unknownError = unknown.GetProperty("result").GetProperty("structuredContent").GetProperty("error");
-        Assert.False(unknownError.TryGetProperty("property", out _));
+        Assert.False(unknownError.TryGetProperty("argument", out _));
         Assert.DoesNotContain("injected_name_abc", unknown.GetRawText(), StringComparison.Ordinal);
     }
 

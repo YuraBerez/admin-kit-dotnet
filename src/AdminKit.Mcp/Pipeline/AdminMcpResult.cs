@@ -49,9 +49,9 @@ internal static class AdminMcpResult
             ["code"] = refusal.Code,
             ["message"] = refusal.FixedMessage,
         };
-        if (refusal.Property is { } property)
+        if (refusal.Argument is { } argument)
         {
-            error["property"] = property;
+            error["argument"] = argument;
         }
 
         if (refusal.RetryAfterSeconds is { } seconds)
@@ -157,8 +157,8 @@ internal sealed partial class AdminMcpRefusal : Exception
 
     public int? RowsLeft { get; init; }
 
-    /// <summary>The name of the argument that is not valid (<c>invalid_argument</c>), a name of the tool definition; never a value.</summary>
-    public string? Property { get; init; }
+    /// <summary>The name (key) of the argument that is not valid (<c>invalid_argument</c>), a name of the tool definition; never a value.</summary>
+    public string? Argument { get; init; }
 
     /// <summary>The refusal of the write limit.</summary>
     public static AdminMcpRefusal RateLimited(TimeSpan retryAfter) =>

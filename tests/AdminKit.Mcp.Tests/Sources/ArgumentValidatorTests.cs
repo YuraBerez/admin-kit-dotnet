@@ -113,9 +113,9 @@ public sealed class ArgumentValidatorTests
         var wrong = Assert.Throws<AdminMcpRefusal>(() => Validate("""{"must":"secret-123"}"""));
         var unknown = Assert.Throws<AdminMcpRefusal>(() => Validate("""{"must":1,"secret_name":1}"""));
 
-        Assert.Equal("must", missing.Property);
-        Assert.Equal("must", wrong.Property);
-        Assert.Null(unknown.Property);
+        Assert.Equal("must", missing.Argument);
+        Assert.Equal("must", wrong.Argument);
+        Assert.Null(unknown.Argument);
         Assert.DoesNotContain("secret", wrong.FixedMessage + wrong.Message, StringComparison.Ordinal);
         Assert.DoesNotContain("secret", unknown.FixedMessage + unknown.Message, StringComparison.Ordinal);
     }

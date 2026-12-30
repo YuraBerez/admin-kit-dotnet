@@ -854,7 +854,7 @@ by `AdminKit.Mcp`. This amendment sets the contract that joins them.
   optional property is left out), a wrong JSON type, a number that is not an integer (`1.0`, `1e0`,
   `-0`), an integer out of its bounds, a string over its bounds (`key` and `reason` in UTF-16 code
   units, `value` in UTF-8 bytes), and a string with a lone surrogate. A failure is the tool error
-  `invalid_argument` with `property` (a name from the definition, never a value, and no property at all
+  `invalid_argument` with `argument` (a name from the definition, never a value, and no property at all
   for an unknown name). The handler does not run.
 - **`confirm` and the preview.** `confirm = false` runs `FlagsService` with `preview = true`: every
   step up to and including the checks and the rules, with the warnings accepted so the change shows,

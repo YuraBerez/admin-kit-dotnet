@@ -192,7 +192,7 @@ A list has `data = { "items", "next_cursor", "truncated" }`. Every tool descript
 injection notice.
 
 A refused or failed call is a tool error (`isError: true`) with
-`{ "error": { "code", "message", "property"?, "retry_after_seconds"?, "retry_at"?, "rows_left"? }, "notice" }`,
+`{ "error": { "code", "message", "argument"?, "retry_after_seconds"?, "retry_at"?, "rows_left"? }, "notice" }`,
 as structured content and as one text block. The message is a fixed text for each code; it never has
 an exception message or an argument value.
 
@@ -203,7 +203,7 @@ an exception message or an argument value.
 | `missing_permission`, `mfa_required` | the admin of the token may not do the call |
 | `rate_limited` | the write limit |
 | `row_budget_exceeded` | the row budget |
-| `invalid_argument` | an argument that is not valid: a value over a cap, a bad or expired cursor, an unknown entity key, or (source tools) an argument that breaks the input schema; the error can have `property`, the name of the argument |
+| `invalid_argument` | an argument that is not valid: a value over a cap, a bad or expired cursor, an unknown entity key, or (source tools) an argument that breaks the input schema; the error can have `argument`, the name of the argument |
 | `service_error` | any other error, and reads while the audit cannot be written (see below) |
 | `tool_unavailable` | a call of a tool that `tools/list` hides for the caller (the host allows no such write, or the admin has no permission for it) |
 

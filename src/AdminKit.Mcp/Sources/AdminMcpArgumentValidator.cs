@@ -41,7 +41,7 @@ internal static class AdminMcpArgumentValidator
         return values;
     }
 
-    private static AdminMcpRefusal Refuse(string? property) => new(AdminMcpErrorCodes.InvalidArgument) { Property = property };
+    private static AdminMcpRefusal Refuse(string? property) => new(AdminMcpErrorCodes.InvalidArgument) { Argument = property };
 
     private static object Check(AdminMcpToolParameter parameter, object? raw)
     {

@@ -40,7 +40,7 @@ AdminKit 2.0.0 collects these breaks ([admin-kit-dotnet#165](https://github.com/
   that writes nothing; the version rule with 0 for a key that has no override; results with codes only; the
   write tools need `FeatureFlags.AllowWrites`, `flags.manage` in the MFA window and the write limit. A package
   can offer tools through the new internal contract `IAdminMcpToolSource`, with no reference to the SDK
-  (`AdminKit.FeatureFlags` has none). New tool error property `property` on `invalid_argument`. Guide:
+  (`AdminKit.FeatureFlags` has none). New tool error property `argument` on `invalid_argument`. Guide:
   [docs/mcp.md](docs/mcp.md#feature-flag-tools).
 - `AdminKit.Mcp` request pipeline (ADR-0024, amendment "request pipeline"): per-token call limit
   (`429` with `Retry-After` and a JSON-RPC body before the handler) and write limit (tool error
