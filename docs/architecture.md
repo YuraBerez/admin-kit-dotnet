@@ -87,6 +87,10 @@ Database provider packages (ADR-0012), one for each host: `AdminKit.PostgreSql`
 has the internal dialect of its database and its own migrations, and references its EF Core
 provider and the core with an exact version. See [Database providers](#database-providers).
 
+`AdminKit.Mcp` (ADR-0024) is the MCP server for AI agents: an endpoint in the admin branch with its
+own bearer scheme, personal tokens, and tools that call the same admin services as the pages. Host
+guide: [mcp.md](mcp.md).
+
 All packages ship with the same version number. Later packages (A/B tests, see #15; admin SSO) use the same module API. `AdminKit.Files` (files module, #88) is the
 first package that does not touch the database; see [Files](#files-v05).
 
@@ -1766,6 +1770,7 @@ Blazor's own `frame-ancestors 'self'` policy of the interactive server endpoint 
 | T17 | Data Protection keys stored next to the data they protect | Opt-in only; the keys must be protected with a key outside the database; warning on start |
 | T18 | Write access to the feature flags table sets any configuration key (`ConnectionStrings`, `Logging`, auth settings) | The configuration source holds declared keys and dynamic keys under the prefix only. A dynamic row outside the prefix, or one that a configuration value shadows, is ignored. The reader filters by the same declarations |
 | T19 | The remote config endpoint leaks a value | Public keys only; authorization by default; no metadata; a secret-like key name stops the start (declared) or is refused (dynamic) |
+| T20 | An AI agent with an MCP token follows instructions in admin data (prompt injection), or a token leaks | Read-only tokens by default; writes only for the opt-ins of the host and the admin's permissions; `confirm` is not counted as an approval; sensitive values masked; MFA grade only inside the window of the issuing session; per-token call, write and row limits; idle and absolute expiry, revoke and the token stamp; every write, reveal and audit read audited with `via = mcp`. See [mcp.md](mcp.md#prompt-injection-posture) |
 
 ## Extension and versioning policy
 

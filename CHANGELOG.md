@@ -125,6 +125,18 @@ AdminKit 2.0.0 collects these breaks ([admin-kit-dotnet#165](https://github.com/
 
 ### Changed
 
+- `AdminKit.Mcp` final security review (ADR-0024, amendment "final security review and shipped numbers"):
+  a token is MFA-grade only until the end of the MFA session that issued it (its sign-in time plus
+  `Session.AbsoluteTimeout`), not for a full `Session.AbsoluteTimeout` after the issue; a cookie without a
+  sign-in time issues a token that is not MFA-grade. The flag write tools now have `destructiveHint: true`,
+  as the entity write tools. [docs/mcp.md](docs/mcp.md) is complete for 2.0.0: quick start, opt-ins
+  (`AllowCreate`, `AllowUpdate`, `AllowActions`, `RevealSensitive`, `TrustHandler`, `ExcludeEntity`,
+  `FeatureFlags.AllowWrites`), read-only tokens, the MFA window, client configuration with the skills,
+  the prompt-injection posture (`confirm` is not a human approval), known limits, and the corrected
+  top-level `status` of `run_row_action`. Links from the docs index, the architecture (threat T20),
+  the module guide and getting started. The demo host enables the server: the read tools for every
+  entity and `update_row` for "Products", whose version is now the PostgreSQL `xmin` column, so a stale
+  version is a conflict.
 - With such a branch endpoint (only then): a host without an authentication scheme of its own gets
   `DefaultChallengeScheme = AdminKit` and no default authenticate scheme, so the admin login stays
   its challenge and the admin cookie is never authenticated before the admin branch. The start

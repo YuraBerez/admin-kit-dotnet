@@ -51,7 +51,8 @@ internal interface IMcpTokenService
 
     /// <summary>
     /// Until when a token issued now with <paramref name="lifetime"/> is MFA-grade: null when the session of the
-    /// caller has no MFA step, else the shorter of the absolute session limit and the token lifetime.
+    /// caller has no MFA step (or no sign-in time), else the earliest of the end of that session (its sign-in time
+    /// plus the absolute session limit), the absolute session limit from now, and the expiry of the token.
     /// </summary>
     DateTimeOffset? MfaUntilFor(McpTokenLifetime lifetime);
 
