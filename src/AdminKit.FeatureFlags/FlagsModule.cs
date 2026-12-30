@@ -40,6 +40,9 @@ internal sealed class FlagsModule : IAdminModule
         builder.Services.TryAddScoped<FlagChecks>();
         builder.Services.TryAddScoped<FlagsService>();
         builder.Services.TryAddScoped<DynamicKeysService>();
+
+        // The tools for AdminKit.Mcp, as data (no reference to that package). A host with no AddMcp never reads them.
+        builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<AdminKit.ToolSources.IAdminMcpToolSource, Mcp.FlagsMcpToolSource>());
     }
 }
 

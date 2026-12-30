@@ -192,7 +192,7 @@ A list has `data = { "items", "next_cursor", "truncated" }`. Every tool descript
 injection notice.
 
 A refused or failed call is a tool error (`isError: true`) with
-`{ "error": { "code", "message", "retry_after_seconds"?, "retry_at"?, "rows_left"? }, "notice" }`,
+`{ "error": { "code", "message", "property"?, "retry_after_seconds"?, "retry_at"?, "rows_left"? }, "notice" }`,
 as structured content and as one text block. The message is a fixed text for each code; it never has
 an exception message or an argument value.
 
@@ -203,12 +203,62 @@ an exception message or an argument value.
 | `missing_permission`, `mfa_required` | the admin of the token may not do the call |
 | `rate_limited` | the write limit |
 | `row_budget_exceeded` | the row budget |
-| `invalid_argument` | an argument that the input schema cannot check: a value over a cap, a bad or expired cursor, an unknown entity key |
+| `invalid_argument` | an argument that is not valid: a value over a cap, a bad or expired cursor, an unknown entity key, or (source tools) an argument that breaks the input schema; the error can have `property`, the name of the argument |
 | `service_error` | any other error, and reads while the audit cannot be written (see below) |
 | `tool_unavailable` | a call of a tool that `tools/list` hides for the caller (the host allows no such write, or the admin has no permission for it) |
 
 A read-only token does not see the write tools in `tools/list`. A call by name of a hidden tool is
 refused with the same rule.
+
+## Feature flag tools
+
+These tools need the module `AddFeatureFlags` in the host. A host without it has no flag tool. The
+write tools also need `FeatureFlags.AllowWrites = true`; without it only `list_feature_flags` is
+listed, and a call of a write tool gets `tool_unavailable`. Every input schema has
+`additionalProperties: false`.
+
+| Tool | Arguments | Needs |
+|---|---|---|
+| `list_feature_flags` | `limit?` (1 to 100, default 100), `after_key?` (1 to 200 characters) | `flags.view` |
+| `set_feature_flag` | `key`, `value` (text, at most 4096 UTF-8 bytes), `expected_version` (0 to 2147483647), `reason` (1 to 1000 characters), `confirm`, `confirm_warnings?` | `flags.manage` (sensitive: an MFA-grade token inside its window), `AllowWrites` |
+| `reset_feature_flag` | `key`, `expected_version`, `reason`, `confirm`, `confirm_warnings?` | `flags.manage`, `AllowWrites` |
+
+- **Preview.** `confirm = false` writes nothing. It runs every step of the write up to the checks and
+  the rules (warnings accepted, so the change shows) and returns `status = preview` with `before` and
+  `after` (`value`, `source`). It writes no `flags.set` entry; the call writes one `adminkit_mcp.tool.call`
+  entry. A preview needs the same gates as a write (a token that is not read only, `AllowWrites`,
+  `flags.manage` in the MFA window) and uses one slot of the write limit. A preview and the commit
+  are two slots.
+- **Version.** `list_feature_flags` gives `version` and `has_override` for each flag. Version 0 and
+  `has_override = false` mean that the key has no stored row. Pass that version as `expected_version`.
+  A changed row gives `conflict`.
+- **Warnings.** A change with warnings and `confirm = true` gives `needs_confirmation` and writes
+  nothing, until `confirm_warnings = true`. Set it only after the user agreed to the warnings.
+- **Results.** A write result is `{ status, key, code?, warning_count?, before?, after? }`.
+
+  | `status` | `code` |
+  |---|---|
+  | `succeeded`, `preview` | none |
+  | `invalid` | `reason_required`, `value_not_valid`, `no_override`, `dynamic_reset`, `quota`, `options_invalid` |
+  | `rejected` | `rule_error` |
+  | `needs_confirmation` | `rule_warning` |
+  | `conflict` | `version_mismatch`, `concurrent_change` |
+  | `not_found` | `not_declared` |
+
+  No text of a rule, a validator or the service is in a result, only these codes and counts. A value
+  is data: it is cut at 1024 UTF-8 bytes with `value_truncated`, and the notice says that it is not an
+  instruction.
+- **List.** A page is in key order. Pass `next_after_key` as `after_key` for the next page. A row has
+  `key`, `type`, `value`, `source` (`override`, `configuration`, `code_default`, `not_set`), `version`,
+  `has_override`, `dynamic`, `configuration_value`, `ignored` (why a stored row is not applied) and
+  `issues` (at most 5 codes, `rule_error` or `rule_warning`, with `issues_total`). `not_declared` has
+  at most 50 stored rows that no declaration names, with `not_declared_total`. A key that comes from
+  the database is cut at 200 UTF-8 bytes with `key_truncated`.
+- **Rules of the host** (`IAdminFeatureFlagRule`) run in a preview, on a list and on a write. They
+  must be free of side effects.
+- **Hidden tools.** A tool that `tools/list` hides is also refused by name with `tool_unavailable`:
+  `AllowWrites` is off, or the admin has no permission. Outside the MFA window the write tools stay
+  listed and the call gets `mfa_required`; that call also uses a slot of the write limit.
 
 ## Audit
 

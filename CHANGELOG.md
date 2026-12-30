@@ -35,6 +35,13 @@ AdminKit 2.0.0 collects these breaks ([admin-kit-dotnet#165](https://github.com/
   process, which must be stateless. The server has no tools yet. Dependency:
   `ModelContextProtocol.AspNetCore` `[2.4.1, 3.0.0)` (ADR-0008 amendment). Guide:
   [docs/mcp.md](docs/mcp.md). The release now publishes 14 packages.
+- `AdminKit.Mcp` feature flag tools `list_feature_flags`, `set_feature_flag` and `reset_feature_flag` (ADR-0024,
+  amendment "tool sources and flag tools"): a page of the flags in key order; a preview with `confirm = false`
+  that writes nothing; the version rule with 0 for a key that has no override; results with codes only; the
+  write tools need `FeatureFlags.AllowWrites`, `flags.manage` in the MFA window and the write limit. A package
+  can offer tools through the new internal contract `IAdminMcpToolSource`, with no reference to the SDK
+  (`AdminKit.FeatureFlags` has none). New tool error property `property` on `invalid_argument`. Guide:
+  [docs/mcp.md](docs/mcp.md#feature-flag-tools).
 - `AdminKit.Mcp` request pipeline (ADR-0024, amendment "request pipeline"): per-token call limit
   (`429` with `Retry-After` and a JSON-RPC body before the handler) and write limit (tool error
   `rate_limited`), both sliding windows; a row budget for each token and entity over the rows that the
