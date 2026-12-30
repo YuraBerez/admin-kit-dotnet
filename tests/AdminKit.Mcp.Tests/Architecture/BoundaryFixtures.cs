@@ -326,9 +326,25 @@ internal static class AllowedRegistrationShape
     public static AdminMcpToolRegistration Create() => AdminMcpToolRegistration.Create(() => AdminMcpResult.Ok(1), "zz_ok", "A probe.", AdminMcpToolKind.Read);
 }
 
+/// <summary>Tool types that use the audit reader, the audit writer, the audit log service or the context directly.</summary>
+internal static class AuditReaderToolShape
+{
+    public static Task<AdminAuditPage> Run(IAdminAuditReader reader) => reader.ListAsync(new AdminAuditPageRequest(new AdminAuditFilter(), 5));
+}
+
+internal static class AuditWriterToolShape
+{
+    public static Task<long> Run(AdminAuditWriter writer, AdminActor actor, AdminAuditEntry entry) => writer.WriteAsync(actor, entry, null, "c", CancellationToken.None);
+}
+
 internal static class AuditLogWriteShape
 {
     public static Task Run(IAdminAuditLog log, AdminAuditEntry entry) => log.WriteAsync(entry);
+}
+
+internal static class FactoryToolShape
+{
+    public static Task<Data.AdminKitDbContext> Run(Data.AdminDbContextFactory factory) => factory.CreateAsync();
 }
 
 internal static class AuditLogAroundShape
