@@ -82,6 +82,10 @@ public static class AdminKitBuilderMcpExtensions
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IPostConfigureOptions<HttpServerTransportOptions>, AdminMcpTransportSetup>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<AdminKitOptions>, AdminMcpOptionsValidator>());
 
+        // The audit-log tools (ADR-0024, amendment "audit tools").
+        services.AddSingleton(AuditTools.Search());
+        services.AddSingleton(AuditTools.Get());
+
         // Tokens (ADR-0024, "Token and authentication").
         services.TryAddSingleton<McpTokenCache>();
         services.TryAddSingleton<McpAuthFailureLimiter>();

@@ -76,6 +76,10 @@ AdminKit 2.0.0 collects these breaks ([admin-kit-dotnet#165](https://github.com/
   entity's sensitive member, an excluded entity or host code are masked over MCP, and child rows count
   against the row budget. Internal: `AdminEntityQuery.KeyOrder` in the core. Guide:
   [docs/mcp.md](docs/mcp.md#tools).
+- `AdminKit.Mcp` audit-log tools (ADR-0024, amendment "audit tools"): `search_audit` (filters, a 7 day
+  default window and a 31 day cap, older-only paging with an opaque cursor, no `before`/`after`, no IP) and
+  `get_audit_entry` (stored `before` and `after` as JSON; top-level keys named like an IP address are left
+  out). Both need `audit.read` and a token inside its MFA window, and write one call entry with the entry IDs.
 - `AdminKit.Mcp` tokens (ADR-0024): an admin with `adminkit_mcp.use` issues a personal bearer token
   (`akmcp_` and 32 random bytes; only the SHA-256 hash and a 12-character prefix are stored; 1, 7 or 30
   days up to `MaxTokenLifetime`; read only by default; at most 10 usable tokens; MFA-grade until

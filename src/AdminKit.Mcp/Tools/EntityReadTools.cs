@@ -218,8 +218,14 @@ internal static class EntityReadTools
         var typed = new Dictionary<string, AdminEntityFilterValue>(StringComparer.Ordinal);
         foreach (var filter in filters)
         {
-            var path = "filters." + filter.Key;
-            if (entity.Column(filter.Key) is not { FilterKind: { } kind } column || column.Sensitive || view.CrossingKeys.Contains(column.Key))
+            // A key that is not a column is client text: it is not echoed. A column key is a name of the entity.
+            if (entity.Column(filter.Key) is not { } column)
+            {
+                throw McpArguments.Invalid("filters");
+            }
+
+            var path = "filters." + column.Key;
+            if (column.FilterKind is not { } kind || column.Sensitive || view.CrossingKeys.Contains(column.Key))
             {
                 throw McpArguments.Invalid(path);
             }
@@ -247,7 +253,7 @@ internal static class EntityReadTools
             }
         }
 
-        if (sortBy is not null && (entity.Column(sortBy) is not { Sortable: true } sorted || sorted.Sensitive || view.CrossingKeys.Contains(sortBy)))
+        if (sortBy is not null && (entity.Column(sortBy) is not { Sortable: true } sorted || sorted.Sensitive || view.CrossingKeys.Contains(sorted.Key)))
         {
             throw McpArguments.Invalid("sort_by");
         }

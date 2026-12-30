@@ -829,7 +829,9 @@ these points.
   end), not `next_cursor`. The `next_cursor` shape stays for the cursor lists.
 - **New error codes.** `entity_not_found` (not registered or excluded: the same code, message and audit
   reason), `row_not_found`, `reveal_not_allowed`. `invalid_argument` has `error.argument`: the key
-  path (for example `filters.total.min`), or null when the key is not a safe name. It never has a value.
+  path of the tool definition or of a column of the entity (for example `filters.total.min`). It never has a value
+  and never echoes a client name: an unknown argument has no `argument`, and a filter key that is not a column, or a
+  filter of a bad shape, gives `filters`.
 - **Strict arguments.** The SDK does not check the input schema. Each tool has a fixed schema with
   `"additionalProperties": false` (the tool list refuses a tool without it at start) and its own reader.
   The order of the checks is: the shape, the entity, `entities.<key>.read`, then the checks that depend
@@ -845,7 +847,11 @@ these points.
   constructor, operator or conversion of a host type with a value that is not a number, text, Boolean,
   enum, date or time, or GUID; a virtual member of a host object such as `ToString`; a host object given
   to framework code such as `string.Concat` or `Contains`; an interpolation); a host property that EF
-  does not map and that is not an auto-property; an expression node that is not on the allowlist
+  does not map and that is not an auto-property; a value whose static type can be or hold a host object (an
+  allowlist on types: a host type, a framework type that mentions one such as `Nullable<HostStruct>`,
+  `ValueTuple<Host, int>` or `Lazy<Host>`, `object` and the non-generic interfaces cross, except a conversion of a
+  simple value; a host-typed node is allowed only as the object of a member chain and as the source or lambda
+  parameter of a fixed list of LINQ methods); an expression node that is not on the allowlist
   (`Invoke`, `Index`, `MemberInit`, `Block`, `Extension` and the others cross; `TypeAs` is the same as
   `Convert`). A crossing member is always `***` (also on a reveal) and has no filter and no sort; a
   crossing search column refuses `search`; a crossing title is null; a crossing reference display, or a
@@ -864,6 +870,37 @@ these points.
   token in its window) has an unlimited lease, so the child rows are not charged either.
 - **Value caps.** List values (and child values) are cut at 200 characters, `get_row` text at 16,384;
   JSON over 200 characters in a list is null. The key of a cut value is in `truncated`.
+
+## Amendment: audit tools (2026-12-30)
+
+`search_audit` and `get_audit_entry` are `AuditRead` tools in `AdminKit.Mcp.Tools`. They call only
+`call.AuditLog`; the architecture test also forbids the audit reader, the audit writer, `IAdminAuditLog`
+and any `DbContext` or context factory in a tool type. Both are always listed; the reader checks
+`audit.read` and the MFA window at call time.
+
+- **Arguments.** `search_audit` takes `from`, `to`, `actor_kind`, `actor_id`, `module`, `action`,
+  `target_type`, `target_id`, `outcome`, `via`, `correlation_id`, `cursor` and `page_size` (1 to 50,
+  default 20). The `ip` filter is not exposed. A value that breaks a limit of the input schema is
+  `invalid_argument` with the key in the `argument` property of the error object (never the value). An unknown
+  argument name is `invalid_argument` with no `argument` (the name is not echoed). Both are audited as a failed
+  call with that code.
+- **Window.** No range gives the last 7 days; `to` alone gives 7 days before `to`; `from` alone is open
+  at the end and at most 31 days old; both ends give at most 31 days with `to` after `from`. A time needs
+  an offset. A refusal is `invalid_argument` (fixed text, no value).
+- **Cursor.** Older only. `a1.` and the base64url (no padding) of `<fromTicks>_<ticks>_<id>`, at most 96
+  characters, strict and canonical. The cursor carries the effective `from`, so one paging run has one
+  window. It is not signed. A tampered cursor can move only the position and, inside the window rules, the
+  `from`; it cannot widen the window past the 31 day cap, and the other filters are repeated by the agent.
+- **No IP.** No result has an IP address. In `before`, `after` and `changed_keys`, top-level keys whose
+  name has the word `ip` (split at non-alphanumeric characters and camelCase boundaries, compared without
+  case) are dropped, silently. A root that is not an object drops nothing. Nested keys and text values are
+  not scanned.
+- **Output.** `before` and `after` are the stored redacted JSON as JSON values. Text that is not JSON is
+  returned as a string, and the `_truncated` marker passes as stored. An unknown ID gives `data = null`.
+- **The cap is not a guarantee.** `get_audit_entry` has no window: the cap limits one search, not what an
+  agent reads by ID. The control is `audit.read` with the MFA window, the audit of each call and the call
+  limit.
+- **Call entry.** One `adminkit_mcp.tool.call` entry with `entry_ids`, no argument value, fail closed.
 
 ## Amendment: tool sources and flag tools (2026-12-30)
 

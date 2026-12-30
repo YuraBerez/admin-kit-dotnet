@@ -93,12 +93,12 @@ public sealed class ValueTests
     }
 
     [Theory]
-    [InlineData("""{"x":{"value":1,"value":2}}""", "filters.x.value")]
-    [InlineData("""{"x":{"value":[1]}}""", "filters.x.value")]
-    [InlineData("""{"x":{"min":true}}""", "filters.x.min")]
-    [InlineData("""{"x":{"other":1}}""", "filters.x")]
+    [InlineData("""{"x":{"value":1,"value":2}}""", "filters")]
+    [InlineData("""{"x":{"value":[1]}}""", "filters")]
+    [InlineData("""{"x":{"min":true}}""", "filters")]
+    [InlineData("""{"x":{"other":1}}""", "filters")]
     [InlineData("""{"X":{"value":1}}""", "filters")]
-    [InlineData("""{"x":1}""", "filters.x")]
+    [InlineData("""{"x":1}""", "filters")]
     public void The_filter_shape_is_strict(string filters, string argument)
     {
         Assert.Equal(argument, Assert.Throws<AdminMcpRefusal>(() => McpFilterArgument.Read(Json(filters))).Argument);

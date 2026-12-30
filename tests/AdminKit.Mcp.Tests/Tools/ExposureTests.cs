@@ -89,6 +89,14 @@ public sealed class ExposureTests
     {
         Func<Order, string> captured = o => o.Number;
         Func<string, string> simple = text => text;
+        var leaker = new HostCode.Leaker();
+        HostCode.Point? point = new HostCode.Point(1);
+        var tuple = (leaker, 1);
+        var pair = new KeyValuePair<HostCode.Leaker, int>(leaker, 1);
+        var lazy = new Lazy<HostCode.Leaker>(() => leaker);
+        var list = new System.Collections.ArrayList { leaker };
+        var table = new System.Collections.Hashtable { ["k"] = leaker };
+        var weak = new WeakReference(leaker);
         var data = new TheoryData<string, Expression<Func<Order, object?>>, bool>
         {
             { "own member", o => o.Number, false },
@@ -133,6 +141,45 @@ public sealed class ExposureTests
             { "a join of simple values", o => string.Join(",", o.Lines.Select(l => l.Sku)), false },
             { "a host object of an unregistered type as the value", o => new HostCode.Wrapper(o.Number), true },
             { "a boxed simple value", o => (object)o.Total, false },
+
+            // An unregistered host type (its ToString can read any data), so no sensitivity rule hides the gap.
+            { "unregistered: an interpolation with four holes", o => $"{o.Number}{o.Paid}{o.Total}{leaker}", true },
+            { "unregistered: string.Format with an object array", o => string.Format(null, "{0}{1}", new object[] { o.Number, leaker }), true },
+            { "unregistered: string.Join of an object array", o => string.Join(",", new object[] { leaker }), true },
+            { "unregistered: an object array", o => new object[] { leaker }.Length, true },
+            { "unregistered: a coalesce with no conversion", o => string.Concat(leaker ?? (object)"-", "x"), true },
+            { "unregistered: a conditional with a boxed host object", o => string.Concat(o.Paid ? (object)leaker : "-", "x"), true },
+            { "unregistered: ToString of a nullable host struct", o => point.ToString(), true },
+            { "unregistered: GetHashCode of a nullable host struct", o => point.GetHashCode(), true },
+            { "unregistered: ToString of a value tuple with a host type", o => tuple.ToString(), true },
+            { "unregistered: ToString of a key value pair with a host type", o => pair.ToString(), true },
+            { "unregistered: Equals of a lazy host object", o => lazy.Equals(o.Number), true },
+            { "unregistered: the value of a lazy host object", o => lazy.Value, true },
+            { "unregistered: a host object as the value", o => leaker, true },
+            { "unregistered: a host object to string.Concat", o => string.Concat(leaker, o.Number), true },
+            { "unregistered: a host member of a host object", o => leaker.Text, false },
+            { "unregistered: a serialized ArrayList with a host object", o => System.Text.Json.JsonSerializer.Serialize(list, (System.Text.Json.JsonSerializerOptions?)null), true },
+            { "unregistered: a serialized Hashtable with a host object", o => System.Text.Json.JsonSerializer.Serialize(table, (System.Text.Json.JsonSerializerOptions?)null), true },
+            { "unregistered: a Hashtable to string.Concat", o => string.Concat(table, o.Number), true },
+            { "unregistered: a WeakReference to string.Concat", o => string.Concat(weak, o.Number), true },
+            { "unregistered: the target of a WeakReference", o => weak.Target, true },
+            { "plain: a string builder", o => new System.Text.StringBuilder(o.Number).Append('-').ToString(), false },
+
+            // Plain getters: no host object reaches a value.
+            { "plain: coalesce of text", o => o.Note ?? "-", false },
+            { "plain: a null test of a navigation", o => o.Customer != null ? o.Customer.Name : "-", false },
+            { "plain: ToString of a number", o => o.Total.ToString(System.Globalization.CultureInfo.InvariantCulture), false },
+            { "plain: ToString of a date with a format", o => o.Day.ToString("yyyy", System.Globalization.CultureInfo.InvariantCulture), false },
+            { "plain: a count with a filter", o => o.Lines.Where(l => l.Quantity > 1).Count(), false },
+            { "plain: any", o => o.Lines.Any(), false },
+            { "plain: concat of text and an enum", o => string.Concat(o.Number, "-", o.Status.ToString()), false },
+            { "plain: a conditional of text", o => o.Total > 10 ? "big" : "small", false },
+            { "plain: a text length", o => o.Number.Length, false },
+            { "plain: an enum as a number", o => (int)o.Status, false },
+            { "plain: a sum with a selector", o => o.Lines.Sum(l => l.Quantity * 2), false },
+            { "plain: a max with a selector", o => o.Lines.Max(l => l.Sku), false },
+            { "plain: a nullable value", o => o.TagId ?? 0, false },
+            { "plain: a date part", o => o.PlacedAt.Year, false },
             { "a list contains of a host object", o => o.Lines.Contains(o.Lines[0]), true },
             { "an array of a host object", o => new object[] { o }.Length, true },
             { "a member init is not on the allowlist", o => new Order { Number = o.Number }.Number, true },
@@ -151,6 +198,45 @@ public sealed class ExposureTests
         Assert.True(World.Value.Exposure.Crosses(orders, (Expression<Func<Order, HostCode.Wrapper>>)(o => new HostCode.Wrapper(o.Number)), skipRoot: true, mapped));
         Assert.True(World.Value.Exposure.Crosses(orders, (Expression<Func<Order, List<OrderLine>>>)(o => o.Lines), skipRoot: true, mapped));
         Assert.False(World.Value.Exposure.Crosses(orders, (Expression<Func<Order, AdminLatLng>>)(o => new AdminLatLng(o.Total, o.Total)), skipRoot: true, mapped));
+    }
+
+    [Fact]
+    public void A_hand_built_conditional_or_array_of_object_with_a_host_object_crosses()
+    {
+        var o = Expression.Parameter(typeof(Order), "o");
+        var leaker = Expression.Constant(new HostCode.Leaker());
+        var number = Expression.Property(o, nameof(Order.Number));
+        var condition = Expression.Condition(Expression.Property(o, nameof(Order.Paid)), leaker, number, typeof(object));
+        var array = Expression.NewArrayInit(typeof(object), leaker);
+        var plain = Expression.Condition(Expression.Property(o, nameof(Order.Paid)), number, Expression.Constant("-"), typeof(object));
+
+        Assert.True(Crosses(Expression.Lambda<Func<Order, object?>>(condition, o)));
+        Assert.True(Crosses(Expression.Lambda<Func<Order, object?>>(array, o)));
+        Assert.False(Crosses(Expression.Lambda<Func<Order, object?>>(plain, o)));
+    }
+
+    [Fact]
+    public void The_type_allowlist_refuses_types_that_can_hold_a_host_object()
+    {
+        Assert.True(McpEntityExposure.TypeOk(typeof(string[])));
+        Assert.True(McpEntityExposure.TypeOk(typeof(IEnumerable<string>)));
+        Assert.True(McpEntityExposure.TypeOk(typeof(System.Text.StringBuilder)));
+        Assert.False(McpEntityExposure.TypeOk(typeof(object)));
+        Assert.False(McpEntityExposure.TypeOk(typeof(object[])));
+        Assert.False(McpEntityExposure.TypeOk(typeof(IFormattable)));
+        Assert.False(McpEntityExposure.TypeOk(typeof(System.Collections.IEnumerable)));
+        Assert.False(McpEntityExposure.TypeOk(typeof(HostCode.Point?)));
+        Assert.False(McpEntityExposure.TypeOk(typeof((HostCode.Leaker, int))));
+        Assert.False(McpEntityExposure.TypeOk(typeof(Lazy<HostCode.Leaker>)));
+        Assert.False(McpEntityExposure.TypeOk(typeof(Array)));
+        Assert.False(McpEntityExposure.TypeOk(typeof(Func<string>)));
+        Assert.True(McpEntityExposure.TypeOk(typeof(System.Globalization.CultureInfo)));
+        Assert.True(McpEntityExposure.TypeOk(typeof(List<string>)));
+        Assert.True(McpEntityExposure.TypeOk(typeof(System.Text.Json.JsonDocument)));
+        Assert.False(McpEntityExposure.TypeOk(typeof(System.Collections.ArrayList)));
+        Assert.False(McpEntityExposure.TypeOk(typeof(System.Collections.Hashtable)));
+        Assert.False(McpEntityExposure.TypeOk(typeof(WeakReference)));
+        Assert.False(McpEntityExposure.TypeOk(typeof(System.Runtime.CompilerServices.StrongBox<object>)));
     }
 
     [Fact]
@@ -259,6 +345,20 @@ public static class HostCode
     public static string Format(object value) => value.ToString() ?? string.Empty;
 
     public static string Shout(string text) => text + "!";
+
+    /// <summary>An unregistered host type whose ToString can read any data.</summary>
+    public sealed class Leaker
+    {
+        public string Text { get; set; } = "plain";
+
+        public override string ToString() => "leaked " + Text;
+    }
+
+    /// <summary>An unregistered host value type.</summary>
+    public readonly record struct Point(int X)
+    {
+        public override string ToString() => "leaked " + X;
+    }
 
     /// <summary>A host type with a constructor.</summary>
     public sealed class Wrapper

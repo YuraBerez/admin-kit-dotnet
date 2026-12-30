@@ -437,7 +437,8 @@ internal static class BoundaryScanner
     /// <summary>A type of the row data path: the entity service, the audit reader, a context, a query, a service provider.</summary>
     public static bool IsDataPath(Type type) =>
         IsEf(type) || typeof(IQueryable).IsAssignableFrom(type) || type == typeof(IServiceProvider)
-        || typeof(IAdminEntityService).IsAssignableFrom(type) || typeof(IAdminAuditReader).IsAssignableFrom(type);
+        || typeof(IAdminEntityService).IsAssignableFrom(type) || typeof(IAdminAuditReader).IsAssignableFrom(type)
+        || typeof(IAdminAuditLog).IsAssignableFrom(type) || typeof(AdminAuditWriter).IsAssignableFrom(type);
 
     /// <summary>A type of EF Core, or a <see cref="DbContext"/> (the AdminKit context too).</summary>
     public static bool IsEf(Type type) =>
