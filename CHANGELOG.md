@@ -6,6 +6,15 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-30
+
+AdminKit 2.0 is a major release. It cleans up the public API with four breaking renames and removals
+(each has a one-line migration, see the [upgrade guide](docs/upgrade-2.0.md)), and it adds the new
+package `AdminKit.Mcp`, which lets an AI agent read and change admin data through the admin services.
+The provider packages ship three additive migrations (`McpTokens`, `AuditVia`, `AdminTokenStamp`); apply
+them before the new version runs. The release publishes 14 packages. From 2.0.0 the compatibility policy
+of 1.x applies to 2.x ([ADR-0025](docs/adr/0025-2.0-release-scope.md)).
+
 ### Breaking
 
 AdminKit 2.0.0 collects these breaks ([admin-kit-dotnet#165](https://github.com/YuraBerez/admin-kit-dotnet/issues/165)).
@@ -1296,7 +1305,8 @@ for ASP.NET Core Identity. Getting started: [docs/getting-started.md](docs/getti
   navigations (GET or HEAD, `navigate`, `document`). So a same-site page on another origin, which
   gets the `SameSite=Strict` cookie, cannot use an admin session in the background.
 
-[Unreleased]: https://github.com/YuraBerez/admin-kit-dotnet/compare/v1.2.1...HEAD
+[Unreleased]: https://github.com/YuraBerez/admin-kit-dotnet/compare/v2.0.0...HEAD
+[2.0.0]: https://github.com/YuraBerez/admin-kit-dotnet/compare/v1.2.1...v2.0.0
 [1.2.1]: https://github.com/YuraBerez/admin-kit-dotnet/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/YuraBerez/admin-kit-dotnet/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/YuraBerez/admin-kit-dotnet/compare/v1.0.0...v1.1.0

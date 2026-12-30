@@ -3,9 +3,9 @@
 `AdminKit.Mcp` lets an AI agent (an MCP client) read and change admin data through the admin
 services. Decision: [ADR-0024](adr/0024-mcp-server-package.md).
 
-> **Status.** This version has the module, the options and their start checks, the endpoint with its
-> own bearer scheme, the isolation from a host MCP server, the personal tokens, the token UI, the
-> request pipeline, the audit-log tools and the entity read tools. The other tools come in later versions of 2.0.
+> **Status.** Released in 2.0.0. It has the module, the options and their start checks, the endpoint
+> with its own bearer scheme, the isolation from a host MCP server, the personal tokens, the token UI,
+> the request pipeline, and the audit-log, entity read, entity write and feature flag tools.
 
 ## Install
 

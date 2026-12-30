@@ -76,19 +76,6 @@ AdminKit.Quiz.QuizSubmitStatus.Accepted = 0 -> AdminKit.Quiz.QuizSubmitStatus
 AdminKit.Quiz.QuizSubmitStatus.Invalid = 3 -> AdminKit.Quiz.QuizSubmitStatus
 AdminKit.Quiz.QuizSubmitStatus.NotPublished = 1 -> AdminKit.Quiz.QuizSubmitStatus
 AdminKit.Quiz.QuizSubmitStatus.VersionMismatch = 2 -> AdminKit.Quiz.QuizSubmitStatus
-Microsoft.AspNetCore.Builder.QuizAnswersRequest
-Microsoft.AspNetCore.Builder.QuizAnswersRequest.<Clone>$() -> Microsoft.AspNetCore.Builder.QuizAnswersRequest!
-Microsoft.AspNetCore.Builder.QuizAnswersRequest.Answers.get -> System.Text.Json.JsonElement?
-Microsoft.AspNetCore.Builder.QuizAnswersRequest.Answers.init -> void
-Microsoft.AspNetCore.Builder.QuizAnswersRequest.ClientId.get -> System.Guid
-Microsoft.AspNetCore.Builder.QuizAnswersRequest.ClientId.init -> void
-Microsoft.AspNetCore.Builder.QuizAnswersRequest.Complete.get -> bool
-Microsoft.AspNetCore.Builder.QuizAnswersRequest.Complete.init -> void
-Microsoft.AspNetCore.Builder.QuizAnswersRequest.Deconstruct(out System.Guid ClientId, out int Version, out System.Text.Json.JsonElement? Answers, out bool Complete) -> void
-Microsoft.AspNetCore.Builder.QuizAnswersRequest.Equals(Microsoft.AspNetCore.Builder.QuizAnswersRequest? other) -> bool
-Microsoft.AspNetCore.Builder.QuizAnswersRequest.QuizAnswersRequest(System.Guid ClientId, int Version, System.Text.Json.JsonElement? Answers, bool Complete = true) -> void
-Microsoft.AspNetCore.Builder.QuizAnswersRequest.Version.get -> int
-Microsoft.AspNetCore.Builder.QuizAnswersRequest.Version.init -> void
 Microsoft.AspNetCore.Builder.QuizEndpointRouteBuilderExtensions
 ~override AdminKit.Quiz.Pages.QuizStepEditor.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
 override AdminKit.Quiz.Pages.QuizStepEditor.OnAfterRenderAsync(bool firstRender) -> System.Threading.Tasks.Task!
@@ -104,9 +91,6 @@ override AdminKit.Quiz.QuizPublishedDocument.ToString() -> string!
 override AdminKit.Quiz.QuizSubmitResult.Equals(object? obj) -> bool
 override AdminKit.Quiz.QuizSubmitResult.GetHashCode() -> int
 override AdminKit.Quiz.QuizSubmitResult.ToString() -> string!
-override Microsoft.AspNetCore.Builder.QuizAnswersRequest.Equals(object? obj) -> bool
-override Microsoft.AspNetCore.Builder.QuizAnswersRequest.GetHashCode() -> int
-override Microsoft.AspNetCore.Builder.QuizAnswersRequest.ToString() -> string!
 static AdminKit.AdminKitBuilderQuizExtensions.AddQuiz(this AdminKit.AdminKitBuilder! builder) -> AdminKit.AdminKitBuilder!
 static AdminKit.Quiz.QuizAnswer.operator !=(AdminKit.Quiz.QuizAnswer? left, AdminKit.Quiz.QuizAnswer? right) -> bool
 static AdminKit.Quiz.QuizAnswer.operator ==(AdminKit.Quiz.QuizAnswer? left, AdminKit.Quiz.QuizAnswer? right) -> bool
@@ -116,6 +100,22 @@ static AdminKit.Quiz.QuizPublishedDocument.operator !=(AdminKit.Quiz.QuizPublish
 static AdminKit.Quiz.QuizPublishedDocument.operator ==(AdminKit.Quiz.QuizPublishedDocument? left, AdminKit.Quiz.QuizPublishedDocument? right) -> bool
 static AdminKit.Quiz.QuizSubmitResult.operator !=(AdminKit.Quiz.QuizSubmitResult? left, AdminKit.Quiz.QuizSubmitResult? right) -> bool
 static AdminKit.Quiz.QuizSubmitResult.operator ==(AdminKit.Quiz.QuizSubmitResult? left, AdminKit.Quiz.QuizSubmitResult? right) -> bool
-static Microsoft.AspNetCore.Builder.QuizAnswersRequest.operator !=(Microsoft.AspNetCore.Builder.QuizAnswersRequest? left, Microsoft.AspNetCore.Builder.QuizAnswersRequest? right) -> bool
-static Microsoft.AspNetCore.Builder.QuizAnswersRequest.operator ==(Microsoft.AspNetCore.Builder.QuizAnswersRequest? left, Microsoft.AspNetCore.Builder.QuizAnswersRequest? right) -> bool
 static Microsoft.AspNetCore.Builder.QuizEndpointRouteBuilderExtensions.MapQuizEndpoints(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints, string! prefix = "/quiz") -> Microsoft.AspNetCore.Routing.RouteGroupBuilder!
+AdminKit.Quiz.QuizAnswersRequest
+AdminKit.Quiz.QuizAnswersRequest.<Clone>$() -> AdminKit.Quiz.QuizAnswersRequest!
+AdminKit.Quiz.QuizAnswersRequest.Answers.get -> System.Text.Json.JsonElement?
+AdminKit.Quiz.QuizAnswersRequest.Answers.init -> void
+AdminKit.Quiz.QuizAnswersRequest.ClientId.get -> System.Guid
+AdminKit.Quiz.QuizAnswersRequest.ClientId.init -> void
+AdminKit.Quiz.QuizAnswersRequest.Complete.get -> bool
+AdminKit.Quiz.QuizAnswersRequest.Complete.init -> void
+AdminKit.Quiz.QuizAnswersRequest.Deconstruct(out System.Guid ClientId, out int Version, out System.Text.Json.JsonElement? Answers, out bool Complete) -> void
+AdminKit.Quiz.QuizAnswersRequest.Equals(AdminKit.Quiz.QuizAnswersRequest? other) -> bool
+AdminKit.Quiz.QuizAnswersRequest.QuizAnswersRequest(System.Guid ClientId, int Version, System.Text.Json.JsonElement? Answers, bool Complete = true) -> void
+AdminKit.Quiz.QuizAnswersRequest.Version.get -> int
+AdminKit.Quiz.QuizAnswersRequest.Version.init -> void
+override AdminKit.Quiz.QuizAnswersRequest.Equals(object? obj) -> bool
+override AdminKit.Quiz.QuizAnswersRequest.GetHashCode() -> int
+override AdminKit.Quiz.QuizAnswersRequest.ToString() -> string!
+static AdminKit.Quiz.QuizAnswersRequest.operator !=(AdminKit.Quiz.QuizAnswersRequest? left, AdminKit.Quiz.QuizAnswersRequest? right) -> bool
+static AdminKit.Quiz.QuizAnswersRequest.operator ==(AdminKit.Quiz.QuizAnswersRequest? left, AdminKit.Quiz.QuizAnswersRequest? right) -> bool

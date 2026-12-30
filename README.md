@@ -40,7 +40,7 @@ PostgreSQL, SQL Server or SQLite database, behind its own authentication.
 | `AdminKit.FeatureFlags` | Feature flags and remote config: the host declares keys in code, admins change them on a page, every process applies the change with no restart. Typed values, dynamic keys, live options, a client endpoint. Guide: [docs/feature-flags.md](docs/feature-flags.md) |
 | `AdminKit.Quiz` | Quiz builder: ordered steps (info, single choice, multiple choice, slider), a draft and publish lifecycle with immutable snapshots, a delivery endpoint and anonymous answer sessions. Guide: [docs/quiz.md](docs/quiz.md) |
 | `AdminKit.Challenges` | Challenges builder: programs of days (lesson, micro action, cheer, optional art key) with texts per locale, a draft and publish lifecycle with immutable snapshots and a published read model for the host. Guide: [docs/challenges.md](docs/challenges.md) |
-| `AdminKit.Mcp` | MCP server: an AI agent reads and changes admin data through the admin services, on its own endpoint in the admin branch with its own bearer scheme and opt-ins for each entity (skeleton in 2.0 previews). Guide: [docs/mcp.md](docs/mcp.md) |
+| `AdminKit.Mcp` | MCP server: an AI agent reads and changes admin data through the admin services, on its own endpoint in the admin branch with its own bearer scheme and opt-ins for each entity (2.0). Guide: [docs/mcp.md](docs/mcp.md) |
 
 ## Agent skills
 
@@ -112,7 +112,7 @@ A library that was compiled against 0.4 and calls `UseNpgsql` must be compiled a
 
 ## Documentation
 
-Start with the [getting-started guide](docs/getting-started.md). Upgrade from 0.x: [upgrade guide](docs/upgrade-to-1.0.md). Upgrade from 1.x to 2.0 (in preparation): [upgrade guide](docs/upgrade-2.0.md). See a filled admin: [demo host](docs/demo.md). The dashboard and its widgets: [docs/dashboard.md](docs/dashboard.md). Shared UI for module pages (buttons, forms, data table): [docs/ui-kit.md](docs/ui-kit.md). What 1.x promises (API, schema, dependencies, deprecation, reserved IDs): [ADR-0020](docs/adr/0020-1x-compatibility-policy.md). All documents: [docs/](docs/README.md).
+Start with the [getting-started guide](docs/getting-started.md). Upgrade from 0.x: [upgrade guide](docs/upgrade-to-1.0.md). Upgrade from 1.x to 2.0: [upgrade guide](docs/upgrade-2.0.md). See a filled admin: [demo host](docs/demo.md). The dashboard and its widgets: [docs/dashboard.md](docs/dashboard.md). Shared UI for module pages (buttons, forms, data table): [docs/ui-kit.md](docs/ui-kit.md). What 1.x promises (API, schema, dependencies, deprecation, reserved IDs): [ADR-0020](docs/adr/0020-1x-compatibility-policy.md). All documents: [docs/](docs/README.md).
 
 ## Development
 
