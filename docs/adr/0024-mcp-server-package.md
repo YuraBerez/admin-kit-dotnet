@@ -421,7 +421,8 @@ Rules for all tools:
 - A write result is `succeeded`, `invalid` (errors by field key), `not_found`, `conflict`,
   `in_use`, `duplicate` or `rejected` (with the handler message key), as the UI shows them.
 - A denied call is a tool error with the reason (`missing_permission`, `mfa_required`,
-  `read_only_token`, `token_not_valid`, `rate_limited`, `row_budget_exceeded`); the denial is
+  `read_only_token`, `token_not_valid`, `rate_limited`, `row_budget_exceeded`,
+  `invalid_argument`, `tool_unavailable`); the denial is
   logged as in the UI. A service error gives `service_error` with a general text; the log has the
   details (an `McpException` carries only safe text).
 
@@ -780,19 +781,37 @@ The request pipeline (limits, row budget, call audit, result envelope) changes t
   one minute, 61 buckets of 1 minute for the hour of the row budget. `Retry-After` and `retry_at`
   come from the same rule: the time when the oldest buckets that free enough permits leave the ring.
 - **New error codes.** `token_not_valid` (the database re-check refused the token, or the principal
-  is not a token principal), `rate_limited` and `service_error`.
+  is not a token principal), `rate_limited`, `service_error`, and `invalid_argument` (a semantic
+  argument error that the input schema cannot express: a value over a cap, a bad or expired cursor,
+  an unknown entity key), and `tool_unavailable` (a call by name of a tool that `tools/list` hides
+  for the caller: the call filter applies the same list rule before the re-check and the tool). Each
+  code has a fixed message; no message has an argument value.
 - **Rows only through the pipeline helpers.** A tool reads rows only through `AdminMcpRows` and the
   audit log only through `AdminMcpAuditReads`. Each helper reserves rows for the entity, calls the
   entity service for the same entity, and settles at once with the returned row IDs. An
   architecture test reads the IL of the tool types and fails on another path to rows (an entity
   service read, a direct `AdminEntity` read, EF Core, the audit reader, reflection, `dynamic`,
-  `[UnsafeAccessor]`). A call through another assembly is left for the review.
+  `[UnsafeAccessor]`, member lookups, expression trees built from a name or compiled). The scan
+  covers the tool namespace, the outermost type of each registered tool with its nested and compiler
+  types, and everything that each tool method reaches in its assembly. A call through another
+  assembly is left for the review.
+- **Writes only through the pipeline helper.** A tool writes entity rows only through
+  `AdminMcpWrites`, which requires a `Write` tool and a token without `adminkit:ro` at run time, so a
+  write tool that is registered with another kind by mistake fails closed. The architecture test
+  also refuses a write in a tool that is not registered as `Write`.
+- **List rule at call time.** The call filter applies the list rule of the tool before the write
+  limit, the re-check and the tool: a call by name of a hidden tool gets `tool_unavailable` and a
+  failed `adminkit_mcp.tool.call` entry. The rule hides a tool only for a missing permission or a host
+  opt-in that is off; a permission that needs the MFA window keeps the tool listed, and the call gets
+  `mfa_required` from the permission check.
 - **Database re-check.** A write and a reveal read the token row first. A refusal of a found token
   also writes `adminkit_mcp.token.rejected` with the admin as the target.
 - **Aggregates.** `adminkit_mcp.tool.denied` (the call-limit and write-limit refusals of a token in
   a minute) and `adminkit_mcp.tool.read_lost` (a count of dropped aggregates). A failed flush is
   retried at every tick, each bucket in its own unit of work. A bucket that fails on 3 ticks in
-  which other buckets were written is dropped into `read_lost`. While a closed minute is not written
+  which the database took other audit writes (other aggregates, or the immediate entries of calls,
+  also the failed entry of a read that the gate refused) is dropped into `read_lost`, so the gate
+  opens again without a restart. While a closed minute is not written
   60 s after its end, `Read` calls get `service_error`.
 - **Loss bound.** About one minute (at most one minute plus 5 s) while the database works; at most
   two minutes when the database also fails.

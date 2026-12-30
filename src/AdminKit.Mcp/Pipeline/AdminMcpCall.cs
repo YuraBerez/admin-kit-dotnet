@@ -29,10 +29,13 @@ internal interface IAdminMcpCall
     AdminMcpRows Rows { get; }
 
     AdminMcpAuditReads AuditLog { get; }
+
+    /// <summary>The entity writes; only a <see cref="AdminMcpToolKind.Write"/> tool with a token that can write.</summary>
+    AdminMcpWrites Writes { get; }
 }
 
 /// <summary>The <see cref="IAdminMcpCall"/> of the request scope.</summary>
-internal sealed class AdminMcpCall(AdminMcpCallState state, AdminMcpRows rows, AdminMcpAuditReads auditLog) : IAdminMcpCall
+internal sealed class AdminMcpCall(AdminMcpCallState state, AdminMcpRows rows, AdminMcpAuditReads auditLog, AdminMcpWrites writes) : IAdminMcpCall
 {
     public Guid TokenId => state.Require().TokenId;
 
@@ -41,6 +44,8 @@ internal sealed class AdminMcpCall(AdminMcpCallState state, AdminMcpRows rows, A
     public AdminMcpRows Rows { get; } = rows;
 
     public AdminMcpAuditReads AuditLog { get; } = auditLog;
+
+    public AdminMcpWrites Writes { get; } = writes;
 }
 
 /// <summary>
@@ -103,6 +108,22 @@ internal sealed class AdminMcpCallState
         {
             return _started ? this : throw new InvalidOperationException("AdminKit MCP: no tool call is running in this scope.");
         }
+    }
+
+    /// <summary>
+    /// Requires a write: a <see cref="AdminMcpToolKind.Write"/> tool (so the filter ran the write limit, the
+    /// database re-check and the call entry) and a token without <c>adminkit:ro</c>. A write tool that is registered
+    /// with another kind by mistake fails here, closed.
+    /// </summary>
+    /// <exception cref="AdminMcpRefusal"><c>read_only_token</c>.</exception>
+    public void RequireWrite()
+    {
+        if (Require().ReadOnly)
+        {
+            throw new AdminMcpRefusal(AdminMcpErrorCodes.ReadOnlyToken);
+        }
+
+        RequireKind(AdminMcpToolKind.Write);
     }
 
     /// <summary>Requires the kind of the running call.</summary>

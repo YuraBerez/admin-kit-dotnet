@@ -69,7 +69,8 @@ internal sealed class AdminMcpRows(
         ArgumentNullException.ThrowIfNull(entity);
         state.RequireKind(AdminMcpToolKind.Read);
         await recheck.EnsureAsync(state, McpTokenUse.Reveal, cancellationToken).ConfigureAwait(false);
-        var record = await FindCoreAsync(entity, id, AdminSensitiveRead.AsUi, cancellationToken).ConfigureAwait(false);
+        // The revealed row is named by its own entry, not in the read aggregate.
+        var record = await FindCoreAsync(entity, id, AdminSensitiveRead.AsUi, cancellationToken, aggregate: false).ConfigureAwait(false);
         if (record is not null)
         {
             state.Reveal(new AdminAuditEntry(McpAuditActions.RowReveal, AdminEntityAudit.TargetType(entity), record.Id, After: new McpCallAfter(state.TokenId, state.Tool, entity.Key)));
@@ -78,7 +79,7 @@ internal sealed class AdminMcpRows(
         return record;
     }
 
-    private async Task<AdminEntityRecord?> FindCoreAsync(AdminEntity entity, string id, AdminSensitiveRead read, CancellationToken cancellationToken)
+    private async Task<AdminEntityRecord?> FindCoreAsync(AdminEntity entity, string id, AdminSensitiveRead read, CancellationToken cancellationToken, bool aggregate = true)
     {
         var lease = await ReserveAsync(entity, 1, cancellationToken).ConfigureAwait(false);
         AdminEntityRecord? record;
@@ -92,7 +93,7 @@ internal sealed class AdminMcpRows(
             throw;
         }
 
-        Settle(lease, entity, record is null ? [] : [record.Id]);
+        Settle(lease, entity, record is null ? [] : [record.Id], aggregate);
         return record;
     }
 
@@ -103,11 +104,50 @@ internal sealed class AdminMcpRows(
         return lease;
     }
 
-    private void Settle(McpRowLease lease, AdminEntity entity, List<string> ids)
+    private void Settle(McpRowLease lease, AdminEntity entity, List<string> ids, bool aggregate = true)
     {
         // Charged before the check: more IDs than reserved charge the reservation and throw (a service bug).
         lease.Settle(ids.Count);
-        state.Read(entity.Key, ids);
+        if (aggregate)
+        {
+            state.Read(entity.Key, ids);
+        }
+    }
+}
+
+/// <summary>
+/// The only path of a tool to the entity writes. Each method requires a <see cref="AdminMcpToolKind.Write"/> tool and a
+/// token that can write (<see cref="AdminMcpCallState.RequireWrite"/>), then calls <see cref="IAdminEntityService"/>,
+/// which checks the permissions and audits the write with <c>via = mcp</c>.
+/// </summary>
+internal sealed class AdminMcpWrites(AdminMcpCallState state, IAdminEntityService entities)
+{
+    /// <exception cref="AdminMcpRefusal"><c>read_only_token</c>.</exception>
+    public Task<AdminEntityWriteResult> CreateAsync(AdminEntity entity, IReadOnlyDictionary<string, object?> values, string? reason, CancellationToken cancellationToken)
+    {
+        state.RequireWrite();
+        return entities.CreateAsync(entity, values, reason, cancellationToken);
+    }
+
+    /// <exception cref="AdminMcpRefusal"><c>read_only_token</c>.</exception>
+    public Task<AdminEntityWriteResult> UpdateAsync(AdminEntity entity, string id, IReadOnlyDictionary<string, object?> changes, IReadOnlyList<object?>? version, string? reason, CancellationToken cancellationToken)
+    {
+        state.RequireWrite();
+        return entities.UpdateAsync(entity, id, changes, version, reason, cancellationToken);
+    }
+
+    /// <exception cref="AdminMcpRefusal"><c>read_only_token</c>.</exception>
+    public Task<AdminEntityWriteResult> DeleteAsync(AdminEntity entity, string id, string reason, CancellationToken cancellationToken)
+    {
+        state.RequireWrite();
+        return entities.DeleteAsync(entity, id, reason, cancellationToken);
+    }
+
+    /// <exception cref="AdminMcpRefusal"><c>read_only_token</c>.</exception>
+    public Task<AdminEntityWriteResult> RestoreAsync(AdminEntity entity, string id, string reason, CancellationToken cancellationToken)
+    {
+        state.RequireWrite();
+        return entities.RestoreAsync(entity, id, reason, cancellationToken);
     }
 }
 

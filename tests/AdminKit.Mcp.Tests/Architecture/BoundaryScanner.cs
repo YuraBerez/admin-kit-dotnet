@@ -22,14 +22,22 @@ internal sealed record BoundaryViolation(string Type, string Method, string Memb
 /// </summary>
 internal static class BoundaryScanner
 {
-    /// <summary>The methods of <see cref="IAdminEntityService"/> that a tool may call: the writes and the scope guard.</summary>
+    /// <summary>
+    /// The methods of <see cref="IAdminEntityService"/> that a tool may call: only the scope guard. The writes go
+    /// through <c>AdminMcpWrites</c>, which requires a write tool and a token that can write.
+    /// </summary>
     public static readonly IReadOnlySet<string> AllowedServiceMethods = new HashSet<string>(StringComparer.Ordinal)
+    {
+        nameof(IAdminEntityService.InScopeAsync),
+    };
+
+    /// <summary>The write methods of the entity service; a tool reaches them through <c>AdminMcpWrites</c>.</summary>
+    public static readonly IReadOnlySet<string> ServiceWriteMethods = new HashSet<string>(StringComparer.Ordinal)
     {
         nameof(IAdminEntityService.CreateAsync),
         nameof(IAdminEntityService.UpdateAsync),
         nameof(IAdminEntityService.DeleteAsync),
         nameof(IAdminEntityService.RestoreAsync),
-        nameof(IAdminEntityService.InScopeAsync),
     };
 
     /// <summary>The read methods of <see cref="AdminEntity"/> and <see cref="AdminEntityChildSet"/> that a tool may not call.</summary>
@@ -60,24 +68,71 @@ internal static class BoundaryScanner
     /// The violations of <paramref name="roots"/> and their nested types. A call into another method of
     /// <paramref name="follow"/> (an assembly) outside <paramref name="trusted"/> namespaces is scanned too.
     /// </summary>
-    public static IReadOnlyList<BoundaryViolation> Scan(IEnumerable<Type> roots, Assembly? follow = null, params string[] trusted)
+    public static IReadOnlyList<BoundaryViolation> Scan(IEnumerable<Type> roots, Assembly? follow = null, params string[] trusted) =>
+        ScanMethods(roots.Select(Outermost).SelectMany(WithNested).Distinct().SelectMany(MethodsOf), follow, trusted, extra: null);
+
+    /// <summary>
+    /// The violations of one registered tool: everything that its method reaches in its own assembly (outside
+    /// <paramref name="trusted"/>), the compiler types of its lambdas and state machines too. A tool that is not a
+    /// <c>Write</c> tool may not reach a write: <c>AdminMcpWrites</c> or a write of the entity service.
+    /// </summary>
+    public static IReadOnlyList<BoundaryViolation> ScanTool(MethodInfo method, AdminKit.Mcp.Pipeline.AdminMcpToolKind kind, params string[] trusted)
+    {
+        ArgumentNullException.ThrowIfNull(method);
+        Func<MemberInfo, string?>? extra = kind == AdminKit.Mcp.Pipeline.AdminMcpToolKind.Write ? null : WriteOfAReadTool;
+        return ScanMethods([method], method.Module.Assembly, trusted, extra);
+    }
+
+    /// <summary>The outermost declaring type: a lambda of a tool is in a nested compiler type of it.</summary>
+    public static Type Outermost(Type type)
+    {
+        ArgumentNullException.ThrowIfNull(type);
+        while (type.DeclaringType is { } outer)
+        {
+            type = outer;
+        }
+
+        return type;
+    }
+
+    private static string? WriteOfAReadTool(MemberInfo member) => member switch
+    {
+        MethodBase m when m.DeclaringType == typeof(AdminKit.Mcp.Pipeline.AdminMcpWrites) => $"AdminMcpWrites.{m.Name} (a write in a tool that is not a Write tool)",
+        MethodBase m when m.DeclaringType is { } t && typeof(IAdminEntityService).IsAssignableFrom(t) && ServiceWriteMethods.Contains(m.Name) => $"{t.Name}.{m.Name} (a write in a tool that is not a Write tool)",
+        _ => null,
+    };
+
+    private static IEnumerable<MethodBase> MethodsOf(Type type) => type.GetMethods(All).Cast<MethodBase>().Concat(type.GetConstructors(All));
+
+    private static List<BoundaryViolation> ScanMethods(IEnumerable<MethodBase> start, Assembly? follow, string[] trusted, Func<MemberInfo, string?>? extra)
     {
         var violations = new List<BoundaryViolation>();
         var seen = new HashSet<MethodBase>();
         var queue = new Queue<MethodBase>();
-        foreach (var type in roots.SelectMany(WithNested).Distinct())
+        void Add(MethodBase method)
         {
-            foreach (var method in type.GetMethods(All).Cast<MethodBase>().Concat(type.GetConstructors(All)))
+            if (seen.Add(method))
             {
-                if (seen.Add(method))
-                {
-                    queue.Enqueue(method);
-                }
+                queue.Enqueue(method);
             }
+        }
+
+        foreach (var method in start)
+        {
+            Add(method);
         }
 
         while (queue.TryDequeue(out var method))
         {
+            // The body of an async method or an iterator is in its state machine type.
+            if (method.GetCustomAttribute<StateMachineAttribute>() is { StateMachineType: { } machine })
+            {
+                foreach (var body in WithNested(machine).SelectMany(MethodsOf))
+                {
+                    Add(body);
+                }
+            }
+
             var owner = method.DeclaringType!;
             if (method.GetCustomAttributes(typeof(UnsafeAccessorAttribute), inherit: false).Length > 0)
             {
@@ -91,14 +146,15 @@ internal static class BoundaryScanner
                     violations.Add(new BoundaryViolation(Name(owner), method.Name, why));
                 }
 
+                if (extra?.Invoke(reference) is { } write)
+                {
+                    violations.Add(new BoundaryViolation(Name(owner), method.Name, write));
+                }
+
                 if (follow is not null && reference is MethodBase callee && callee.DeclaringType is { } t && t.Assembly == follow
                     && !trusted.Any(n => t.Namespace?.StartsWith(n, StringComparison.Ordinal) == true))
                 {
-                    var definition = callee is MethodInfo { IsGenericMethod: true } g ? g.GetGenericMethodDefinition() : callee;
-                    if (seen.Add(definition))
-                    {
-                        queue.Enqueue(definition);
-                    }
+                    Add(callee is MethodInfo { IsGenericMethod: true } g ? g.GetGenericMethodDefinition() : callee);
                 }
             }
         }
@@ -152,10 +208,22 @@ internal static class BoundaryScanner
                         return name + " (reflection)";
                     }
 
+                    if (IsExpressionCompile(type, method))
+                    {
+                        return name + " (expression built from a name or a member, or compiled)";
+                    }
+
                     if (IsDynamic(type))
                     {
                         return name + " (dynamic)";
                     }
+                }
+
+                // A member lookup (GetMethod, GetRuntimeMethod, GetMember, GetProperty, ...): any method that hands out a
+                // member other than a Type, also as an array.
+                if (method is MethodInfo lookup && IsMemberLookup(lookup.ReturnType))
+                {
+                    return name + " (reflection: a member lookup)";
                 }
 
                 if (Mentions(method.DeclaringType, IsEf)
@@ -223,8 +291,27 @@ internal static class BoundaryScanner
         || type.Namespace?.StartsWith("Microsoft.EntityFrameworkCore", StringComparison.Ordinal) == true
         || type == typeof(Data.AdminDbContextFactory);
 
+    private static bool IsMemberLookup(Type type)
+    {
+        var element = type.IsArray ? type.GetElementType()! : type;
+        if (element.IsGenericType && element.GetGenericArguments() is [var item])
+        {
+            element = item;
+        }
+
+        return typeof(MemberInfo).IsAssignableFrom(element) && !typeof(Type).IsAssignableFrom(element);
+    }
+
+    // Expression trees: Compile, and every factory that takes a member name, a member or a method.
+    private static bool IsExpressionCompile(Type type, MethodBase method) =>
+        typeof(System.Linq.Expressions.Expression).IsAssignableFrom(type)
+        && (method.Name is "Compile" or "CompileToMethod"
+            || method.GetParameters().Any(p => p.ParameterType == typeof(string) || typeof(MemberInfo).IsAssignableFrom(p.ParameterType) && p.ParameterType != typeof(Type)));
+
     private static bool IsReflection(Type type, string name) =>
         (typeof(MethodBase).IsAssignableFrom(type) && name == nameof(MethodBase.Invoke))
+        || (typeof(PropertyInfo).IsAssignableFrom(type) && name is nameof(PropertyInfo.GetValue) or nameof(PropertyInfo.SetValue))
+        || (typeof(FieldInfo).IsAssignableFrom(type) && name is nameof(FieldInfo.GetValue) or nameof(FieldInfo.SetValue))
         || (typeof(Type).IsAssignableFrom(type) && name is nameof(Type.GetMethod) or nameof(Type.GetMethods) or nameof(Type.InvokeMember))
         || (typeof(Delegate).IsAssignableFrom(type) && name is nameof(Delegate.CreateDelegate) or nameof(Delegate.DynamicInvoke))
         || (typeof(MethodInfo).IsAssignableFrom(type) && name == nameof(MethodInfo.CreateDelegate));

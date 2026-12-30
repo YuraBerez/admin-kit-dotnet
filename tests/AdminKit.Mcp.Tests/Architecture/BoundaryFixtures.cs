@@ -1,8 +1,12 @@
 using System.Linq.Expressions;
+using System.Reflection;
 using System.Runtime.CompilerServices;
 using AdminKit.Audit;
 using AdminKit.Entities;
+using AdminKit.Mcp.Pipeline;
 using Microsoft.EntityFrameworkCore;
+using ModelContextProtocol.Protocol;
+using ModelContextProtocol.Server;
 
 namespace AdminKit.Mcp.Tests.Architecture.Fixtures;
 
@@ -119,12 +123,110 @@ internal static class FollowedShape
     }
 }
 
-/// <summary>What a tool may do: the writes and the scope guard of the service, the pipeline helpers.</summary>
+internal static class ExpressionByNameShape
+{
+    // Expression.Call by method name, then Compile: no reflection API in the IL.
+    public static Func<IAdminEntityService, Task<AdminEntityPage>> Run(AdminEntity entity)
+    {
+        var service = Expression.Parameter(typeof(IAdminEntityService));
+        var call = Expression.Call(service, "SearchAsync", null, Expression.Constant(entity), Expression.Constant(new AdminEntityQuery()), Expression.Constant(CancellationToken.None));
+        return Expression.Lambda<Func<IAdminEntityService, Task<AdminEntityPage>>>(call, service).Compile();
+    }
+}
+
+internal static class RuntimeMethodShape
+{
+    public static Delegate Run(AdminEntity entity)
+    {
+        var method = typeof(IAdminEntityService).GetRuntimeMethod("SearchAsync", [typeof(AdminEntity), typeof(AdminEntityQuery), typeof(CancellationToken)])!;
+        var service = Expression.Parameter(typeof(IAdminEntityService));
+        var call = Expression.Call(service, method, Expression.Constant(entity), Expression.Constant(new AdminEntityQuery()), Expression.Constant(CancellationToken.None));
+        return Expression.Lambda(call, service).Compile();
+    }
+}
+
+internal static class GetMemberShape
+{
+    public static MethodInfo Run() => (MethodInfo)typeof(IAdminEntityService).GetMember("SearchAsync")[0];
+}
+
+internal static class PropertyValueShape
+{
+    public static object? Run(AdminEntityWriteResult result) => typeof(AdminEntityWriteResult).GetProperty("AuditAfter")!.GetValue(result);
+}
+
+/// <summary>A tool made from a lambda: its method is in the nested compiler type <c>+&lt;&gt;c</c>.</summary>
+internal static class LambdaToolShape
+{
+    public static AdminMcpToolRegistration Create() => AdminMcpToolRegistration.Create(
+        async (RequestContext<CallToolRequestParams> r, CancellationToken ct) =>
+        {
+            var services = r.Services!;
+            var entity = services.GetRequiredService<AdminEntityCatalog>().Find("products")!;
+            var page = await services.GetRequiredService<IAdminEntityService>().SearchAsync(entity, new AdminEntityQuery(), ct).ConfigureAwait(false);
+            return AdminMcpResult.Ok(page.Rows.Count);
+        },
+        "zz_lambda",
+        "A probe.",
+        AdminMcpToolKind.Read);
+}
+
+/// <summary>A write registered as a read tool by mistake, through the pipeline write helper and through the service.</summary>
+internal static class MisregisteredWriteShape
+{
+    public static AdminMcpToolRegistration ThroughHelper() => AdminMcpToolRegistration.Create(
+        async (RequestContext<CallToolRequestParams> r, CancellationToken ct) =>
+        {
+            var services = r.Services!;
+            var entity = services.GetRequiredService<AdminEntityCatalog>().Find("products")!;
+            var result = await services.GetRequiredService<IAdminMcpCall>().Writes
+                .UpdateAsync(entity, "1", new Dictionary<string, object?> { ["name"] = "x" }, null, null, ct).ConfigureAwait(false);
+            return AdminMcpResult.Ok(result.Succeeded);
+        },
+        "zz_write_as_read",
+        "A probe.",
+        AdminMcpToolKind.Read);
+
+    public static AdminMcpToolRegistration ThroughService() => AdminMcpToolRegistration.Create(
+        (RequestContext<CallToolRequestParams> r, CancellationToken ct) => RunAsync(r.Services!, ct),
+        "zz_service_write_as_read",
+        "A probe.",
+        AdminMcpToolKind.Read);
+
+    public static AdminMcpToolRegistration AsWrite() => AdminMcpToolRegistration.Create(
+        async (RequestContext<CallToolRequestParams> r, CancellationToken ct) =>
+        {
+            var services = r.Services!;
+            var entity = services.GetRequiredService<AdminEntityCatalog>().Find("products")!;
+            var result = await services.GetRequiredService<IAdminMcpCall>().Writes
+                .CreateAsync(entity, new Dictionary<string, object?> { ["name"] = "x" }, null, ct).ConfigureAwait(false);
+            return AdminMcpResult.Ok(result.Succeeded);
+        },
+        "zz_write",
+        "A probe.",
+        AdminMcpToolKind.Write,
+        (_, _) => ValueTask.FromResult(true));
+
+    // Reached from the lambda: the scan follows the call.
+    private static async Task<AdminMcpResult<bool>> RunAsync(IServiceProvider services, CancellationToken ct)
+    {
+        var entity = services.GetRequiredService<AdminEntityCatalog>().Find("products")!;
+        var result = await services.GetRequiredService<IAdminEntityService>().DeleteAsync(entity, "1", "probe", ct).ConfigureAwait(false);
+        return AdminMcpResult.Ok(result.Succeeded);
+    }
+}
+
+internal static class DirectServiceWriteShape
+{
+    public static Task<AdminEntityWriteResult> Run(IAdminEntityService service, AdminEntity entity) => service.UpdateAsync(entity, "1", new Dictionary<string, object?>(), null, null);
+}
+
+/// <summary>What a tool may do: the pipeline helpers and the scope guard of the service.</summary>
 internal static class AllowedShape
 {
-    public static async Task<bool> RunAsync(IAdminEntityService service, AdminEntity entity, AdminKit.Mcp.Pipeline.IAdminMcpCall call)
+    public static async Task<bool> RunAsync(IAdminEntityService service, AdminEntity entity, IAdminMcpCall call)
     {
-        var created = await service.CreateAsync(entity, new Dictionary<string, object?>(), null).ConfigureAwait(false);
+        var created = await call.Writes.CreateAsync(entity, new Dictionary<string, object?>(), null, CancellationToken.None).ConfigureAwait(false);
         var page = await call.Rows.SearchAsync(entity, new AdminEntityQuery { PageSize = 5 }, CancellationToken.None).ConfigureAwait(false);
         return created.Succeeded && page.Rows.Count > 0 && await service.InScopeAsync(entity, "1").ConfigureAwait(false) && entity.Permission("read").Length > 0;
     }

@@ -24,8 +24,8 @@ internal static class TestTools
     {
         var options = new AdminMcpOptions();
         var time = TimeProvider.System;
-        var filter = new AdminMcpCallFilter(tools, new McpCallLimits(options, time), new McpAuditBuffer(time), time, NullLogger<AdminMcpCallFilter>.Instance);
-        return new AdminMcpSessionIsolation(tools, filter, new AdminMcpListToolsFilter(tools, options), logger);
+        var filter = new AdminMcpCallFilter(tools, new McpCallLimits(options, time), new McpAuditBuffer(time), new McpAuditHealth(), time, NullLogger<AdminMcpCallFilter>.Instance);
+        return new AdminMcpSessionIsolation(tools, filter, new AdminMcpListToolsFilter(tools), logger);
     }
 
     /// <summary>The tools of the pipeline host tests.</summary>
@@ -68,14 +68,61 @@ internal static class TestTools
             async (RequestContext<CallToolRequestParams> r, string name, CancellationToken ct) =>
             {
                 Interlocked.Increment(ref probe.Writes);
-                var services = r.Services!;
-                var result = await services.GetRequiredService<IAdminEntityService>().CreateAsync(Products(r), new Dictionary<string, object?> { ["name"] = name }, "by agent", ct);
+                var result = await Call(r).Writes.CreateAsync(Products(r), new Dictionary<string, object?> { ["name"] = name }, "by agent", ct);
                 return AdminMcpResult.Ok(result.Id);
             },
             "t_write",
             "Creates a product.",
             AdminMcpToolKind.Write,
             (_, _) => ValueTask.FromResult(true)));
+        services.AddSingleton(AdminMcpToolRegistration.Create(
+            async (RequestContext<CallToolRequestParams> r, CancellationToken ct) =>
+            {
+                Interlocked.Increment(ref probe.Writes);
+                var result = await Call(r).Writes.CreateAsync(Products(r), new Dictionary<string, object?> { ["name"] = "flag" }, null, ct);
+                return AdminMcpResult.Ok(result.Id);
+            },
+            "t_flag_write",
+            "A create that the host allows only with AllowCreate() on products.",
+            AdminMcpToolKind.Write,
+            (c, _) => ValueTask.FromResult(c.Options.Entities.TryGetValue("products", out var e) && e.CanCreate)));
+        services.AddSingleton(AdminMcpToolRegistration.Create(
+            async (RequestContext<CallToolRequestParams> r, CancellationToken ct) =>
+            {
+                Interlocked.Increment(ref probe.Writes);
+                var result = await Call(r).Writes.CreateAsync(Products(r), new Dictionary<string, object?> { ["name"] = "wrong kind" }, null, ct);
+                return AdminMcpResult.Ok(result.Id);
+            },
+            "t_write_as_read",
+            "A write that is registered as a read by mistake.",
+            AdminMcpToolKind.Read));
+        services.AddSingleton(AdminMcpToolRegistration.Create(
+            async (RequestContext<CallToolRequestParams> r, CancellationToken ct) =>
+            {
+                await r.Services!.GetRequiredService<IAdminAuthorization>().EnsurePermissionAsync("adminkit_mcp.tokens.manage", ct);
+                return AdminMcpResult.Ok("exported");
+            },
+            "t_export",
+            "Needs a sensitive permission.",
+            AdminMcpToolKind.Read,
+            (c, ct) => c.MayUseAsync("adminkit_mcp.tokens.manage", ct)));
+        services.AddSingleton(AdminMcpToolRegistration.Create(
+            () => AdminMcpResult.Ok("never"),
+            "t_no_permission",
+            "Needs a permission that no admin has.",
+            AdminMcpToolKind.Read,
+            (c, ct) => c.MayUseAsync("entities.missing.read", ct)));
+        services.AddSingleton(AdminMcpToolRegistration.Create(
+            async (RequestContext<CallToolRequestParams> r, CancellationToken ct) =>
+            {
+                var call = Call(r);
+                var revealed = await call.Rows.RevealAsync(Products(r), "1", ct);
+                var page = await call.Rows.SearchAsync(Products(r), new AdminEntityQuery { PageSize = 5 }, ct);
+                return AdminMcpResult.Ok(page.Rows.Count + (revealed is null ? 0 : 1));
+            },
+            "t_reveal_and_search",
+            "Reveals a row and searches.",
+            AdminMcpToolKind.Read));
         services.AddSingleton(AdminMcpToolRegistration.Create(
             () => AdminMcpResult.Ok("hidden"),
             "t_write_hidden",
@@ -133,13 +180,17 @@ internal static class TestTools
         request.Services!.GetRequiredService<AdminEntityCatalog>().Find("products")!;
 
     /// <summary>A pipeline host on <paramref name="time"/> with the shop entities, <paramref name="rows"/> products and the test tools.</summary>
-    public static async Task<McpHost> StartAsync(ManualTime time, PipelineProbe probe, int rows = 30, Action<AdminMcpOptions>? mcp = null, Action<IServiceCollection>? services = null)
+    public static async Task<McpHost> StartAsync(ManualTime time, PipelineProbe probe, int rows = 30, Action<AdminMcpOptions>? mcp = null, Action<IServiceCollection>? services = null, bool productWrites = true)
     {
         var host = await McpHost.StartAsync(
             admin: k => k.AddShop(),
             mcp: m =>
             {
-                m.Entity("products", e => e.AllowCreate().AllowUpdate().RevealSensitive());
+                if (productWrites)
+                {
+                    m.Entity("products", e => e.AllowCreate().AllowUpdate().RevealSensitive());
+                }
+
                 mcp?.Invoke(m);
             },
             services: s =>

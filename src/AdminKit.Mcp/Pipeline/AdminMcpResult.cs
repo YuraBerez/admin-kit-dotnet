@@ -86,6 +86,12 @@ internal static class AdminMcpErrorCodes
     public const string RowBudgetExceeded = "row_budget_exceeded";
     public const string ServiceError = "service_error";
 
+    /// <summary>A semantic argument error that the input schema cannot express (a value over a cap, a bad or expired cursor, an unknown entity key).</summary>
+    public const string InvalidArgument = "invalid_argument";
+
+    /// <summary>A tool that <c>tools/list</c> hides for the caller (the host allows no such write, or the admin has no permission for it).</summary>
+    public const string ToolUnavailable = "tool_unavailable";
+
     /// <summary>The fixed text of a known code, or null.</summary>
     public static string? MessageOf(string code) => code switch
     {
@@ -96,6 +102,8 @@ internal static class AdminMcpErrorCodes
         RateLimited => "Too many calls. Try again after retry_after_seconds.",
         RowBudgetExceeded => "The row budget of the token for this entity is used. Try again at retry_at, or ask for at most rows_left rows.",
         ServiceError => "The call failed. Try again later.",
+        InvalidArgument => "An argument of the call is not valid. Check the tool description and the input schema.",
+        ToolUnavailable => "This tool is not available for this token.",
         _ => null,
     };
 }

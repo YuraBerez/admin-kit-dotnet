@@ -21,6 +21,7 @@ internal sealed partial class AdminMcpCallFilter(
     AdminMcpTools tools,
     McpCallLimits limits,
     McpAuditBuffer buffer,
+    McpAuditHealth health,
     TimeProvider time,
     ILogger<AdminMcpCallFilter> logger)
 {
@@ -59,7 +60,16 @@ internal sealed partial class AdminMcpCallFilter(
                 {
                     throw new AdminMcpRefusal(AdminMcpErrorCodes.ReadOnlyToken);
                 }
+            }
 
+            // The rule of tools/list also at call time: a client can call a hidden tool by its name.
+            if (!await ListedAsync(registration, ListContext(services, state.User), cancellationToken).ConfigureAwait(false))
+            {
+                throw new AdminMcpRefusal(AdminMcpErrorCodes.ToolUnavailable);
+            }
+
+            if (registration.Kind == AdminMcpToolKind.Write)
+            {
                 if (!limits.TryWrite(state.TokenId, out var wait))
                 {
                     var context = services.GetRequiredService<IAdminContext>();
@@ -128,6 +138,16 @@ internal sealed partial class AdminMcpCallFilter(
         return await AuditSuccessAsync(services, state, registration, result!, cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>The list rule of the tool for the caller: a write tool with no rule is never listed (fail closed).</summary>
+    internal static async ValueTask<bool> ListedAsync(AdminMcpToolRegistration registration, AdminMcpListContext context, CancellationToken cancellationToken) =>
+        registration.IsListed is { } rule
+            ? await rule(context, cancellationToken).ConfigureAwait(false)
+            : registration.Kind != AdminMcpToolKind.Write;
+
+    /// <summary>The list context of the request scope.</summary>
+    private static AdminMcpListContext ListContext(IServiceProvider services, ClaimsPrincipal user) =>
+        new(services.GetRequiredService<AdminMcpOptions>(), services.GetRequiredService<AdminAuthorization>(), user);
+
     private static void Start(AdminMcpCallState state, ClaimsPrincipal? user, string tool, AdminMcpToolKind kind)
     {
         if (AdminSessionClaims.AdminIdentity(user) is not { } identity
@@ -159,14 +179,15 @@ internal sealed partial class AdminMcpCallFilter(
                     ? result
                     : FailClosed(tool);
             default:
-                if (reveals.Count > 0)
+                if (reveals.Count > 0 && !await TryWriteAsync(services, reveals, cancellationToken).ConfigureAwait(false))
                 {
-                    return await TryWriteAsync(services, reveals, cancellationToken).ConfigureAwait(false) ? result : FailClosed(tool);
+                    return FailClosed(tool);
                 }
 
+                // The other rows of the call go to the aggregate also when it revealed a row (the revealed row has its own entry).
                 var context = services.GetRequiredService<IAdminContext>();
                 var reads = state.Reads;
-                if (reads.Count == 0)
+                if (reads.Count == 0 && reveals.Count == 0)
                 {
                     buffer.AddRead(state.TokenId, context.Actor, context.RemoteIp, context.CorrelationId, tool, null, []);
                 }
@@ -218,6 +239,7 @@ internal sealed partial class AdminMcpCallFilter(
                     return true;
                 },
                 cancellationToken).ConfigureAwait(false);
+            health.Succeeded();
             return true;
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
@@ -249,17 +271,35 @@ internal sealed partial class AdminMcpCallFilter(
     private static partial void LogReadGate(ILogger logger, string tool);
 }
 
-/// <summary>What a tool's <see cref="AdminMcpToolRegistration.IsListed"/> gets.</summary>
-/// <param name="Options">The MCP options (the opt-ins).</param>
-/// <param name="Authorization">The authorization of the token principal.</param>
-/// <param name="User">The token principal.</param>
-internal sealed record AdminMcpListContext(AdminMcpOptions Options, IAdminAuthorization Authorization, ClaimsPrincipal User);
+/// <summary>
+/// What a tool's <see cref="AdminMcpToolRegistration.IsListed"/> gets: the opt-ins of the host, the token principal
+/// and <see cref="MayUseAsync"/>. The rule is the same for <c>tools/list</c> and for a call by name.
+/// </summary>
+internal sealed class AdminMcpListContext(AdminMcpOptions options, AdminAuthorization authorization, ClaimsPrincipal user)
+{
+    /// <summary>The MCP options (the opt-ins).</summary>
+    public AdminMcpOptions Options { get; } = options;
+
+    /// <summary>The token principal.</summary>
+    public ClaimsPrincipal User { get; } = user;
+
+    /// <summary>
+    /// True when the admin has <paramref name="permission"/>, also when only the MFA window is missing: the tool
+    /// then shows, and the call reaches the permission check, which answers <c>mfa_required</c>. Only a missing
+    /// permission hides the tool.
+    /// </summary>
+    public async ValueTask<bool> MayUseAsync(string permission, CancellationToken cancellationToken)
+    {
+        var reason = await authorization.CheckAsync(permission, cancellationToken).ConfigureAwait(false);
+        return reason is null or AdminForbiddenReason.MfaRequired;
+    }
+}
 
 /// <summary>
 /// The list-tools filter: removes every write tool for a read-only token, a write tool with no
 /// <see cref="AdminMcpToolRegistration.IsListed"/>, and a tool whose rule returns false.
 /// </summary>
-internal sealed class AdminMcpListToolsFilter(AdminMcpTools tools, AdminMcpOptions options)
+internal sealed class AdminMcpListToolsFilter(AdminMcpTools tools)
 {
     public McpRequestHandler<ListToolsRequestParams, ListToolsResult> Filter(McpRequestHandler<ListToolsRequestParams, ListToolsResult> next) =>
         async (request, cancellationToken) =>
@@ -268,7 +308,7 @@ internal sealed class AdminMcpListToolsFilter(AdminMcpTools tools, AdminMcpOptio
             var user = request.User ?? new ClaimsPrincipal();
             var readOnly = user.HasClaim(c => c.Type == AdminMcpClaims.ReadOnly);
             var services = request.Services ?? throw new InvalidOperationException("AdminKit MCP: the request has no services.");
-            var context = new AdminMcpListContext(options, services.GetRequiredService<IAdminAuthorization>(), user);
+            var context = new AdminMcpListContext(services.GetRequiredService<AdminMcpOptions>(), services.GetRequiredService<AdminAuthorization>(), user);
             var kept = new List<Tool>(result.Tools.Count);
             foreach (var tool in result.Tools)
             {
@@ -277,13 +317,8 @@ internal sealed class AdminMcpListToolsFilter(AdminMcpTools tools, AdminMcpOptio
                     continue;
                 }
 
-                var write = registration.Kind == AdminMcpToolKind.Write;
-                if (write && (readOnly || registration.IsListed is null))
-                {
-                    continue;
-                }
-
-                if (registration.IsListed is { } rule && !await rule(context, cancellationToken).ConfigureAwait(false))
+                if ((registration.Kind == AdminMcpToolKind.Write && readOnly)
+                    || !await AdminMcpCallFilter.ListedAsync(registration, context, cancellationToken).ConfigureAwait(false))
                 {
                     continue;
                 }

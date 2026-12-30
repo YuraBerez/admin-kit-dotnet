@@ -51,10 +51,12 @@ public static class AdminKitBuilderMcpExtensions
         services.TryAddSingleton<McpCallLimits>();
         services.TryAddSingleton<McpRowBudget>();
         services.TryAddSingleton<McpAuditBuffer>();
+        services.TryAddSingleton<McpAuditHealth>();
         services.TryAddScoped<AdminMcpCallState>();
         services.TryAddScoped<AdminMcpTokenRecheck>();
         services.TryAddScoped<AdminMcpRows>();
         services.TryAddScoped<AdminMcpAuditReads>();
+        services.TryAddScoped<AdminMcpWrites>();
         services.TryAddScoped<IAdminMcpCall, AdminMcpCall>();
         services.TryAddSingleton<IMcpAuditSink, McpAuditSink>();
         services.AddSingleton<McpAuditFlusher>();

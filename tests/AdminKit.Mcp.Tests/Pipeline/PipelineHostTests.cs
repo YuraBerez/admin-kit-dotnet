@@ -354,6 +354,149 @@ public sealed class PipelineHostTests
         Assert.Equal(StatusCodes.Status403Forbidden, context.Response.StatusCode);
     }
 
+    [Fact]
+    public async Task A_hidden_tool_called_by_name_is_refused_before_the_re_check_and_the_tool()
+    {
+        var probe = new PipelineProbe();
+        await using var host = await TestTools.StartAsync(new ManualTime(Start), probe, rows: 0, services: s => s.AddScoped<IMcpTokenCheck, RevokedCheck>(), productWrites: false);
+        await using var client = await host.McpClientAsync(McpHost.Endpoint);
+        await using var readOnly = await host.McpClientAsync(McpHost.Endpoint, McpHost.ReadOnlyToken);
+
+        var listed = (await client.ListToolsAsync()).Select(t => t.Name).ToList();
+        var (_, flags) = await TestTools.CallAsync(client, "t_flag_write");
+        var (_, hidden) = await TestTools.CallAsync(client, "t_write_hidden");
+        var (_, unlisted) = await TestTools.CallAsync(client, "t_unlisted");
+        var (_, ro) = await TestTools.CallAsync(readOnly, "t_flag_write");
+
+        Assert.DoesNotContain("t_flag_write", listed);
+        Assert.Equal(AdminMcpErrorCodes.ToolUnavailable, TestTools.Code(flags));
+        Assert.Equal(AdminMcpErrorCodes.ToolUnavailable, TestTools.Code(hidden));
+        Assert.Equal(AdminMcpErrorCodes.ToolUnavailable, TestTools.Code(unlisted));
+        Assert.Equal(AdminMcpErrorCodes.ReadOnlyToken, TestTools.Code(ro));
+        Assert.Equal(0, probe.Writes);
+
+        // Refused before the database re-check: the revoked check would write token.rejected.
+        Assert.Empty(await TestTools.AuditAsync(host, McpRejectedAudit.Action));
+    }
+
+    [Fact]
+    public async Task The_list_rule_shows_a_tool_when_only_the_MFA_window_is_missing_and_hides_it_without_the_permission()
+    {
+        await using var host = await TestTools.StartAsync(new ManualTime(Start), new PipelineProbe(), rows: 0);
+        await using var noMfa = await host.McpClientAsync(McpHost.Endpoint);
+        await using var mfa = await host.McpClientAsync(McpHost.Endpoint, McpHost.MfaToken);
+
+        var listed = (await noMfa.ListToolsAsync()).Select(t => t.Name).ToList();
+        var (_, export) = await TestTools.CallAsync(noMfa, "t_export");
+        var (ok, okJson) = await TestTools.CallAsync(mfa, "t_export");
+        var (_, missing) = await TestTools.CallAsync(noMfa, "t_no_permission");
+
+        Assert.Contains("t_export", listed);
+        Assert.DoesNotContain("t_no_permission", listed);
+        Assert.Equal(AdminMcpErrorCodes.MfaRequired, TestTools.Code(export));
+        Assert.False(ok.IsError ?? false, okJson.GetRawText());
+        Assert.Equal(AdminMcpErrorCodes.ToolUnavailable, TestTools.Code(missing));
+        var refused = Assert.Single(await TestTools.AuditAsync(host, McpAuditActions.ToolCall), e => e.TargetId == "t_no_permission");
+        Assert.Equal("failed", refused.Outcome.ToString());
+        Assert.Equal(AdminMcpErrorCodes.ToolUnavailable, refused.Reason);
+    }
+
+    [Fact]
+    public async Task A_host_that_allows_the_write_lists_and_runs_the_tool()
+    {
+        var probe = new PipelineProbe();
+        await using var host = await TestTools.StartAsync(new ManualTime(Start), probe, rows: 0, services: s => s.AddScoped<IMcpTokenCheck, PassingCheck>());
+        await using var client = await host.McpClientAsync(McpHost.Endpoint);
+
+        var listed = (await client.ListToolsAsync()).Select(t => t.Name).ToList();
+        var (result, json) = await TestTools.CallAsync(client, "t_flag_write");
+
+        Assert.Contains("t_flag_write", listed);
+        Assert.False(result.IsError ?? false, json.GetRawText());
+        Assert.Equal(1, probe.Writes);
+    }
+
+    [Fact]
+    public async Task A_write_in_a_tool_registered_as_a_read_fails_closed_at_run_time()
+    {
+        var probe = new PipelineProbe();
+        await using var host = await TestTools.StartAsync(new ManualTime(Start), probe, rows: 0, services: s => s.AddScoped<IMcpTokenCheck, PassingCheck>());
+        await using var client = await host.McpClientAsync(McpHost.Endpoint);
+        await using var readOnly = await host.McpClientAsync(McpHost.Endpoint, McpHost.ReadOnlyToken);
+
+        var (_, full) = await TestTools.CallAsync(client, "t_write_as_read");
+        var (_, ro) = await TestTools.CallAsync(readOnly, "t_write_as_read");
+
+        Assert.Equal(AdminMcpErrorCodes.ServiceError, TestTools.Code(full));
+        Assert.Equal(AdminMcpErrorCodes.ReadOnlyToken, TestTools.Code(ro));
+        Assert.Empty(await TestTools.AuditAsync(host, "entities.products.create"));
+    }
+
+    [Fact]
+    public async Task The_rows_of_a_call_that_also_reveals_go_to_the_aggregate_without_the_revealed_row()
+    {
+        var time = new ManualTime(Start);
+        await using var host = await TestTools.StartAsync(time, new PipelineProbe(), rows: 3, services: s => s.AddScoped<IMcpTokenCheck, PassingCheck>());
+        await using var client = await host.McpClientAsync(McpHost.Endpoint);
+
+        var (result, json) = await TestTools.CallAsync(client, "t_reveal_and_search");
+        time.Advance(TimeSpan.FromMinutes(1));
+        await Flusher(host).FlushAsync(all: false, CancellationToken.None);
+
+        Assert.False(result.IsError ?? false, json.GetRawText());
+        Assert.Single(await TestTools.AuditAsync(host, McpAuditActions.RowReveal));
+        var read = Assert.Single(await TestTools.AuditAsync(host, McpAuditActions.ToolRead));
+        using var after = JsonDocument.Parse(read.After!);
+        Assert.Equal(3, after.RootElement.GetProperty("rows").GetInt32());
+        Assert.Equal(["1", "2", "3"], after.RootElement.GetProperty("row_ids").EnumerateArray().Select(e => e.GetString()));
+        Assert.Equal(1, after.RootElement.GetProperty("calls").GetInt32());
+    }
+
+    [Fact]
+    public async Task A_poison_bucket_is_dropped_through_the_read_gate_and_reads_open_again_without_a_restart()
+    {
+        var time = new ManualTime(Start);
+        var poison = new PoisonSink();
+        await using var host = await TestTools.StartAsync(time, new PipelineProbe(), rows: 0, services: s =>
+        {
+            s.AddSingleton(poison);
+            s.AddSingleton<IMcpAuditSink>(sp => new PoisonSinkAdapter(ActivatorUtilities.CreateInstance<McpAuditSink>(sp), sp.GetRequiredService<PoisonSink>()));
+        });
+        await using var client = await host.McpClientAsync(McpHost.Endpoint);
+        poison.Token = host.Probe.TokenId;
+
+        // The only read bucket fails for good (as a value that the database refuses).
+        await TestTools.CallAsync(client, "t_read");
+        time.Advance(TimeSpan.FromMinutes(1));
+        await Flusher(host).FlushAsync(all: false, CancellationToken.None);
+        time.Advance(TimeSpan.FromSeconds(61));
+
+        var refused = 0;
+        for (var tick = 0; tick < McpAuditFlusher.PoisonTicks + 1; tick++)
+        {
+            // While the gate is on, the agent's read is refused; its own failed entry shows that the database works.
+            var (gated, gatedJson) = await TestTools.CallAsync(client, "t_read");
+            if (TestTools.Code(gatedJson) == AdminMcpErrorCodes.ServiceError)
+            {
+                refused++;
+            }
+
+            await Flusher(host).FlushAsync(all: false, CancellationToken.None);
+            time.Advance(TimeSpan.FromSeconds(5));
+            GC.KeepAlive(gated);
+        }
+
+        poison.Token = null;
+        var (open, openJson) = await TestTools.CallAsync(client, "t_read");
+
+        Assert.InRange(refused, 1, McpAuditFlusher.PoisonTicks);
+        Assert.False(open.IsError ?? false, openJson.GetRawText());
+        var lost = Assert.Single(await TestTools.AuditAsync(host, McpAuditActions.ReadLost));
+        using var after = JsonDocument.Parse(lost.After!);
+        Assert.Equal(1, after.RootElement.GetProperty("buckets").GetInt32());
+        Assert.False(host.Services.GetRequiredService<McpAuditBuffer>().Overdue);
+    }
+
     private static McpAuditFlusher Flusher(McpHost host) => host.Services.GetRequiredService<McpAuditFlusher>();
 
     private static async Task<T> WaitForAsync<T>(Func<Task<T?>> read)
@@ -397,6 +540,19 @@ public sealed class PipelineHostTests
     {
         public Task<McpTokenRefusal?> CheckAsync(System.Security.Claims.ClaimsPrincipal user, McpTokenUse use, CancellationToken cancellationToken) =>
             Task.FromResult<McpTokenRefusal?>(McpTokenRefusal.Revoked);
+    }
+
+    private sealed class PoisonSink
+    {
+        public Guid? Token { get; set; }
+    }
+
+    private sealed class PoisonSinkAdapter(IMcpAuditSink inner, PoisonSink poison) : IMcpAuditSink
+    {
+        public Task WriteAsync(AdminActor actor, AdminAuditEntry entry, IPAddress? ip, string correlationId, CancellationToken cancellationToken) =>
+            entry.After is McpReadAfter read && read.Tid == poison.Token
+                ? throw new TimeoutException("The database refuses this value.")
+                : inner.WriteAsync(actor, entry, ip, correlationId, cancellationToken);
     }
 
     private sealed class DownSink : IMcpAuditSink

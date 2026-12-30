@@ -24,15 +24,41 @@ public sealed class PipelineBoundaryTests
     [Fact]
     public void No_tool_type_of_the_package_reads_rows_or_the_audit_log_outside_the_pipeline_helpers()
     {
+        var registrations = RegisteredTools();
         var tools = Package.GetTypes().Where(t => t.Namespace?.StartsWith(ToolsNamespace, StringComparison.Ordinal) == true)
-            .Concat(RegisteredToolTypes())
-            .Where(t => !t.IsNested)
-            .Distinct()
+            .Concat(registrations.Select(r => r.Method?.DeclaringType).OfType<Type>())
             .ToList();
 
-        var violations = BoundaryScanner.Scan(tools, Package, PipelineNamespace, TokensNamespace);
+        // Each type with its outermost type and every nested and compiler type; then each tool with the rules of its kind.
+        var violations = BoundaryScanner.Scan(tools, Package, PipelineNamespace, TokensNamespace)
+            .Concat(registrations.SelectMany(r => BoundaryScanner.ScanTool(r.Method!, r.Kind, PipelineNamespace, TokensNamespace)))
+            .ToList();
 
         Assert.True(violations.Count == 0, string.Join(Environment.NewLine, violations));
+        Assert.All(registrations, r => Assert.NotNull(r.Method));
+    }
+
+    [Fact]
+    public void A_tool_made_from_a_lambda_is_scanned_through_its_compiler_type()
+    {
+        var registration = LambdaToolShape.Create();
+
+        Assert.True(registration.Method!.DeclaringType!.IsNested);
+        Assert.Contains(BoundaryScanner.Scan([registration.Method.DeclaringType]), v => v.Member.StartsWith("IAdminEntityService.SearchAsync", StringComparison.Ordinal));
+        Assert.Contains(BoundaryScanner.ScanTool(registration.Method, registration.Kind), v => v.Member.StartsWith("IAdminEntityService.SearchAsync", StringComparison.Ordinal));
+        Assert.Equal(typeof(LambdaToolShape), BoundaryScanner.Outermost(registration.Method.DeclaringType));
+    }
+
+    [Fact]
+    public void A_write_in_a_tool_that_is_not_registered_as_a_write_fails_the_scan()
+    {
+        var helper = MisregisteredWriteShape.ThroughHelper();
+        var service = MisregisteredWriteShape.ThroughService();
+        var write = MisregisteredWriteShape.AsWrite();
+
+        Assert.Contains(BoundaryScanner.ScanTool(helper.Method!, helper.Kind), v => v.Member.StartsWith("AdminMcpWrites.UpdateAsync", StringComparison.Ordinal));
+        Assert.Contains(BoundaryScanner.ScanTool(service.Method!, service.Kind), v => v.Member.Contains("DeleteAsync (a write in a tool that is not a Write tool)", StringComparison.Ordinal));
+        Assert.Empty(BoundaryScanner.ScanTool(write.Method!, write.Kind));
     }
 
     [Theory]
@@ -53,6 +79,15 @@ public sealed class PipelineBoundaryTests
     [InlineData(typeof(DirectWriteShape), "CreateAsync (a direct entity read)")]
     [InlineData(typeof(ConcreteServiceShape), "AdminEntityService.FindAsync")]
     [InlineData(typeof(FollowedShape), "IAdminEntityService.SearchAsync")]
+    [InlineData(typeof(ExpressionByNameShape), "Expression.Call")]
+    [InlineData(typeof(ExpressionByNameShape), "Compile")]
+    [InlineData(typeof(RuntimeMethodShape), "GetRuntimeMethod")]
+    [InlineData(typeof(RuntimeMethodShape), "Compile")]
+    [InlineData(typeof(GetMemberShape), "GetMember")]
+    [InlineData(typeof(PropertyValueShape), "GetProperty")]
+    [InlineData(typeof(PropertyValueShape), "GetValue")]
+    [InlineData(typeof(DirectServiceWriteShape), "IAdminEntityService.UpdateAsync")]
+    [InlineData(typeof(LambdaToolShape), "IAdminEntityService.SearchAsync")]
     public void The_scanner_finds_each_IL_shape(Type fixture, string expected)
     {
         var violations = BoundaryScanner.Scan([fixture], typeof(PipelineBoundaryTests).Assembly);
@@ -61,7 +96,7 @@ public sealed class PipelineBoundaryTests
     }
 
     [Fact]
-    public void The_scanner_allows_the_writes_the_scope_guard_and_the_helpers()
+    public void The_scanner_allows_the_scope_guard_and_the_helpers()
     {
         Assert.Empty(BoundaryScanner.Scan([typeof(AllowedShape)]));
     }
@@ -85,7 +120,7 @@ public sealed class PipelineBoundaryTests
         string[] reads = ["SearchAsync", "FindAsync", "PrepareExportAsync", "ExportAsync", "SearchReferenceAsync"];
         var names = typeof(IAdminEntityService).GetMethods().Select(m => m.Name).Distinct().Order(StringComparer.Ordinal);
 
-        Assert.Equal(reads.Concat(BoundaryScanner.AllowedServiceMethods).Order(StringComparer.Ordinal), names);
+        Assert.Equal(reads.Concat(BoundaryScanner.AllowedServiceMethods).Concat(BoundaryScanner.ServiceWriteMethods).Order(StringComparer.Ordinal), names);
         Assert.NotNull(BoundaryScanner.Denied(typeof(IAdminEntityService).GetMethod("PrepareExportAsync")!));
     }
 
@@ -127,8 +162,8 @@ public sealed class PipelineBoundaryTests
         Assert.True(BoundaryScanner.IsEf(typeof(DbSet<Product>)));
     }
 
-    /// <summary>The declaring types of the tools that <c>AddMcp</c> registers.</summary>
-    private static IEnumerable<Type> RegisteredToolTypes()
+    /// <summary>The tools that <c>AddMcp</c> registers.</summary>
+    private static List<AdminMcpToolRegistration> RegisteredTools()
     {
         var services = new ServiceCollection();
         services.AddLogging();
@@ -139,6 +174,6 @@ public sealed class PipelineBoundaryTests
             o.AllowUnpersistedDataProtectionKeys = true;
         }).AddMcp();
         using var provider = services.BuildServiceProvider();
-        return [.. provider.GetServices<AdminMcpToolRegistration>().Select(r => r.DeclaringType).OfType<Type>()];
+        return [.. provider.GetServices<AdminMcpToolRegistration>()];
     }
 }

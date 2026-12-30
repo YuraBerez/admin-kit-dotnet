@@ -124,7 +124,7 @@ public sealed class FlushTests
         var options = new AdminMcpOptions();
         var limits = new McpCallLimits(options, time);
         var budget = new McpRowBudget(options, time);
-        var flusher = new McpAuditFlusher(new McpAuditBuffer(time), limits, budget, new FakeSink(), time, NullLogger<McpAuditFlusher>.Instance);
+        var flusher = new McpAuditFlusher(new McpAuditBuffer(time), limits, budget, new FakeSink(), new McpAuditHealth(), time, NullLogger<McpAuditFlusher>.Instance);
         Assert.True(limits.TryCall(Guid.NewGuid(), out _));
         (await budget.ReserveAsync(Grants.None, Guid.NewGuid(), await Entities.ProductsAsync(), 5, CancellationToken.None)).Settle(5);
 
@@ -141,7 +141,7 @@ public sealed class FlushTests
         var options = new AdminMcpOptions();
         var buffer = new McpAuditBuffer(time);
         var sink = new FakeSink();
-        var flusher = new McpAuditFlusher(buffer, new McpCallLimits(options, time), new McpRowBudget(options, time), sink, time, NullLogger<McpAuditFlusher>.Instance);
+        var flusher = new McpAuditFlusher(buffer, new McpCallLimits(options, time), new McpRowBudget(options, time), sink, new McpAuditHealth(), time, NullLogger<McpAuditFlusher>.Instance);
         return (flusher, buffer, sink, time);
     }
 

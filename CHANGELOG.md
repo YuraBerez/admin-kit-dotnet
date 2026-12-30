@@ -41,7 +41,8 @@ AdminKit 2.0.0 collects these breaks ([admin-kit-dotnet#165](https://github.com/
   read tools return (`row_budget_exceeded` with `retry_at` and `rows_left`; none with
   `entities.<key>.export` in an MFA window); the result envelope `{ data, notice }` and tool errors
   with fixed texts (`missing_permission`, `mfa_required`, `read_only_token`, `token_not_valid`,
-  `rate_limited`, `row_budget_exceeded`, `service_error`); write tools hidden from a read-only token;
+  `rate_limited`, `row_budget_exceeded`, `service_error`, `invalid_argument`, `tool_unavailable`); write tools hidden from a read-only token
+  and by the list rule of each tool, at list time and at call time;
   a database re-check of the token before a write or a reveal; audit entries at once for writes,
   reveals, audit-log reads and refused calls, and per-minute aggregates for other reads
   (`adminkit_mcp.tool.read`) and limit refusals (`adminkit_mcp.tool.denied`), written about 5 seconds

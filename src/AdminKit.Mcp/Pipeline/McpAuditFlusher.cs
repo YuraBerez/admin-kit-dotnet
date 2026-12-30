@@ -7,6 +7,19 @@ using Microsoft.Extensions.Logging;
 
 namespace AdminKit.Mcp.Pipeline;
 
+/// <summary>
+/// The count of successful audit writes of the pipeline (the immediate entries and the aggregates). The flusher
+/// compares it between ticks: when the database took other writes, a bucket that still fails is a poison bucket.
+/// </summary>
+internal sealed class McpAuditHealth
+{
+    private long _successes;
+
+    public long Successes => Interlocked.Read(ref _successes);
+
+    public void Succeeded() => Interlocked.Increment(ref _successes);
+}
+
 /// <summary>Writes one aggregated entry in its own unit of work with <c>via = mcp</c>.</summary>
 internal interface IMcpAuditSink
 {
@@ -24,8 +37,10 @@ internal sealed class McpAuditSink(AdminUnitOfWork unitOfWork, AdminAuditWriter 
 /// Writes the aggregated entries of <see cref="McpAuditBuffer"/> every 5 seconds, and every bucket (the current
 /// minute too) when the host stops. Each bucket is written in its own unit of work. A database error keeps the
 /// bucket for the next tick, with no limit on the tries, except a bucket that fails on
-/// <see cref="PoisonTicks"/> ticks in which other buckets were written: it is dropped into the lost count. A
-/// non-database error (a bug) drops only that bucket. A dropped bucket gives one
+/// <see cref="PoisonTicks"/> ticks in which the database took other audit writes: it is dropped into the lost count. A
+/// non-database error (a bug) drops only that bucket. The poison count is for each bucket, not for each tick
+/// with other buckets: while the read gate is on, a refused read still writes its own entry, so the count goes
+/// on and the gate opens without a restart once the bucket is dropped. A dropped bucket gives one
 /// <c>adminkit_mcp.tool.read_lost</c> entry with the counts at the next tick that can write it.
 /// </summary>
 internal sealed partial class McpAuditFlusher(
@@ -33,18 +48,20 @@ internal sealed partial class McpAuditFlusher(
     McpCallLimits limits,
     McpRowBudget budget,
     IMcpAuditSink sink,
+    McpAuditHealth health,
     TimeProvider time,
     ILogger<McpAuditFlusher> logger) : BackgroundService
 {
     /// <summary>The tick interval.</summary>
     public static readonly TimeSpan Interval = TimeSpan.FromSeconds(5);
 
-    /// <summary>The ticks with other buckets written after which a failing bucket is dropped.</summary>
+    /// <summary>The ticks in which the database took other audit writes after which a failing bucket is dropped.</summary>
     public const int PoisonTicks = 3;
 
     private static readonly AdminActor System = AdminActor.System("mcp");
 
     private readonly SemaphoreSlim _gate = new(1, 1);
+    private long _successesAtLastTick;
 
     public override async Task StopAsync(CancellationToken cancellationToken)
     {
@@ -83,6 +100,7 @@ internal sealed partial class McpAuditFlusher(
         {
             // A bucket minute is closed when the minute ended: minute + 1 min <= now.
             var before = all ? DateTimeOffset.MaxValue : time.GetUtcNow() - TimeSpan.FromMinutes(1) + TimeSpan.FromTicks(1);
+            var since = _successesAtLastTick;
             var written = 0;
             var failed = new List<McpAuditBucket>();
             foreach (var bucket in buffer.TakeClosed(before))
@@ -91,6 +109,7 @@ internal sealed partial class McpAuditFlusher(
                 {
                     await WriteAsync(bucket.Actor, bucket.Entry(), bucket, cancellationToken).ConfigureAwait(false);
                     buffer.Written(bucket);
+                    health.Succeeded();
                     written++;
                 }
                 catch (Exception ex) when (IsDatabase(ex))
@@ -105,7 +124,11 @@ internal sealed partial class McpAuditFlusher(
                 }
             }
 
-            if (written > 0)
+            // The database took another write since the last tick (an aggregate, or an immediate entry of a call,
+            // also of a read that the gate refused): each failed bucket counts one poison tick.
+            var databaseWorks = written > 0 || health.Successes > since;
+            _successesAtLastTick = health.Successes;
+            if (databaseWorks)
             {
                 foreach (var bucket in failed)
                 {
@@ -169,6 +192,7 @@ internal sealed partial class McpAuditFlusher(
         {
             await WriteAsync(System, entry, null, cancellationToken).ConfigureAwait(false);
             buffer.LostReported(calls, buckets);
+            health.Succeeded();
         }
         catch (Exception ex) when (IsDatabase(ex))
         {
@@ -185,7 +209,7 @@ internal sealed partial class McpAuditFlusher(
     [LoggerMessage(EventId = 2512, Level = LogLevel.Error, Message = "AdminKit dropped the MCP audit aggregate {Action} of {Minute} with {Calls} calls after an error that is not a database error.")]
     private static partial void LogDropped(ILogger logger, string action, DateTimeOffset minute, int calls, Exception exception);
 
-    [LoggerMessage(EventId = 2513, Level = LogLevel.Error, Message = "AdminKit dropped the MCP audit aggregate {Action} of {Minute} with {Calls} calls: it failed on {Ticks} ticks in which other entries were written.")]
+    [LoggerMessage(EventId = 2513, Level = LogLevel.Error, Message = "AdminKit dropped the MCP audit aggregate {Action} of {Minute} with {Calls} calls: it failed on {Ticks} ticks in which the database took other audit entries.")]
     private static partial void LogPoisoned(ILogger logger, string action, DateTimeOffset minute, int calls, int ticks);
 
     [LoggerMessage(EventId = 2514, Level = LogLevel.Error, Message = "The MCP audit flush tick failed.")]

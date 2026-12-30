@@ -182,9 +182,12 @@ an exception message or an argument value.
 | `missing_permission`, `mfa_required` | the admin of the token may not do the call |
 | `rate_limited` | the write limit |
 | `row_budget_exceeded` | the row budget |
+| `invalid_argument` | an argument that the input schema cannot check: a value over a cap, a bad or expired cursor, an unknown entity key |
 | `service_error` | any other error, and reads while the audit cannot be written (see below) |
+| `tool_unavailable` | a call of a tool that `tools/list` hides for the caller (the host allows no such write, or the admin has no permission for it) |
 
-A read-only token does not see the write tools in `tools/list`.
+A read-only token does not see the write tools in `tools/list`. A call by name of a hidden tool is
+refused with the same rule.
 
 ## Audit
 
@@ -205,8 +208,8 @@ A read-only token does not see the write tools in `tools/list`.
 - The aggregates are written about 5 seconds after the end of each minute and when the host stops.
   A failed write is tried again every 5 seconds; it is not dropped. While a closed minute is not
   written 60 seconds after its end, read calls get `service_error`, so no new reads collect while
-  the database is down. An aggregate that fails 3 times while others are written (for example a
-  value that the database refuses) is dropped, and `adminkit_mcp.tool.read_lost` records the count.
+  the database is down. An aggregate that fails on 3 ticks while the database takes other audit entries
+  (for example a value that the database refuses) is dropped, and `adminkit_mcp.tool.read_lost` records the count.
 - **Loss bound.** A crash of the process loses the aggregates that are not written: about one minute
   (at most one minute plus 5 seconds) while the database works, and at most two minutes when the
   database also fails.
