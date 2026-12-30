@@ -45,6 +45,8 @@ public sealed class PostgresChallengeTests(PostgresDatabase database) : Challeng
 public sealed class PostgresDashboardLayoutTests(PostgresDatabase database) : DashboardLayoutSuite(database), IClassFixture<PostgresDatabase>;
 public sealed class PostgresEntityConcurrencyTests(PostgresDatabase database) : EntityConcurrencySuite(database), IClassFixture<PostgresDatabase>;
 
+public sealed class PostgresEntityDeleteTests(PostgresDatabase database) : EntityDeleteSuite(database), IClassFixture<PostgresDatabase>;
+
 public sealed class PostgresSessionTests(PostgresDatabase database) : SessionSuite(database), IClassFixture<PostgresDatabase>;
 
 public sealed class PostgresMcpTokenTests(PostgresDatabase database) : McpTokenSuite(database), IClassFixture<PostgresDatabase>;
