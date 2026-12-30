@@ -224,6 +224,76 @@ public sealed class WriteExposureTests
     }
 
     [Fact]
+    public void TrustHandler_keeps_a_member_that_a_delegate_in_the_filter_reads_refused()
+    {
+        Func<string?, bool> host = note => note != "x";
+        void Host(AdminKitBuilder k) => k.AddEntity<WriteDb, Handled>("handled_invoke", e =>
+        {
+            e.DisplayName = "Handled invoke";
+            e.Operations = AdminEntityOperations.Read | AdminEntityOperations.Update;
+            e.Column(h => h.Name);
+            e.Field(h => h.Name);
+            e.Field(h => h.Note);
+            e.UseHandler<HandledHandler>();
+            e.Query(q => q.Where(h => host(h.Note)));
+        });
+
+        var writes = Writes("handled_invoke", Host, mcp: m => m.Entity("handled_invoke", e => e.AllowUpdate().TrustHandler()));
+        var errors = Validate(m => m.Entity("handled_invoke", e => e.AllowUpdate().TrustHandler()), Host);
+
+        Assert.DoesNotContain("note", writes.OnUpdate);
+        Assert.Contains("name", writes.OnUpdate);
+        Assert.DoesNotContain(errors, e => e.Contains("handled_invoke", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void TrustHandler_does_not_waive_a_delegate_that_gets_the_whole_row()
+    {
+        Func<Handled, bool> host = h => h.Id > 0;
+        void Host(AdminKitBuilder k) => k.AddEntity<WriteDb, Handled>("handled_whole", e =>
+        {
+            e.DisplayName = "Handled whole";
+            e.Operations = AdminEntityOperations.Read | AdminEntityOperations.Update;
+            e.Column(h => h.Name);
+            e.Field(h => h.Name);
+            e.Field(h => h.Note);
+            e.UseHandler<HandledHandler>();
+            e.Query(q => q.Where(h => host(h)));
+        });
+
+        var writes = Writes("handled_whole", Host, mcp: m => m.Entity("handled_whole", e => e.AllowUpdate().TrustHandler()));
+        var errors = Validate(m => m.Entity("handled_whole", e => e.AllowUpdate().TrustHandler()), Host);
+
+        Assert.Empty(writes.OnUpdate);
+        Assert.Contains(errors, e => e.StartsWith("AddMcp: Entity(\"handled_whole\"): a query filter or the base scope (Query) of the entity gives the whole row", StringComparison.Ordinal)
+            && e.Contains("TrustHandler() does not waive this", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void The_read_collector_reads_the_members_of_the_row_in_a_delegate_call()
+    {
+        Func<int?, bool> check = tenant => tenant == 1;
+        Func<int, bool> number = n => n > 0;
+        Func<Item, bool> whole = i => i.Id > 0;
+        var navigations = new Dictionary<string, IReadOnlyList<string>> { ["Owner"] = ["OwnerId"] };
+        Expression<Func<Item, bool>> tenant = i => check(i.TenantId);
+        Expression<Func<Item, bool>> invoke = i => check.Invoke(i.Owner!.TenantId) && number(EF.Property<int>(i, "Version"));
+        Expression<Func<Item, bool>> row = i => whole(i);
+
+        var tenantReads = McpFilterReads.Collect(typeof(Item), [tenant], navigations);
+        var invokeReads = McpFilterReads.Collect(typeof(Item), [invoke], navigations);
+        var rowReads = McpFilterReads.Collect(typeof(Item), [row], navigations);
+
+        Assert.True(tenantReads.Unreadable);
+        Assert.False(tenantReads.WholeRow);
+        Assert.Equal(["TenantId"], tenantReads.Names);
+        Assert.False(invokeReads.WholeRow);
+        Assert.Equal(["Owner", "OwnerId", "Version"], invokeReads.Names.Order(StringComparer.Ordinal));
+        Assert.True(rowReads.Unreadable);
+        Assert.True(rowReads.WholeRow);
+    }
+
+    [Fact]
     public void The_read_collector_reads_members_navigations_and_EF_Property_and_treats_other_subtrees_as_values()
     {
         var holder = new StrongBox(1);

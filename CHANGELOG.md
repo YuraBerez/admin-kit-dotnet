@@ -147,6 +147,9 @@ AdminKit 2.0.0 collects these breaks ([admin-kit-dotnet#165](https://github.com/
   dependent without a cascade now gives `in_use`, not a service error (the UI too). `TrustHandler()` now waives
   the fallback for a filter that MCP cannot read: before, every field stayed refused. The members that the
   filter reads in a part that MCP can read stay refused.
+- `AdminKit.Mcp` entity write tools: with `TrustHandler()`, a member of the row that a filter or the base scope
+  gives to a delegate (`h => check(h.TenantId)`) stays refused; before, MCP could write it. A filter that gives
+  the whole row to a delegate (`h => check(h)`) refuses every field, and the start check says why.
 
 ## [1.2.1] - 2026-12-29
 

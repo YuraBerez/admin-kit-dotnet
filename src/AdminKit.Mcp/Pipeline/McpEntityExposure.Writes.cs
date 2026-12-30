@@ -53,7 +53,10 @@ internal sealed class McpWriteView(
 /// does not touch the row is a value (a captured value, a member of the context, the query root). A navigation is a
 /// read of its foreign key. A node that touches the row and that the collector does not know (an invoke, a delegate, a
 /// method or a constructor of host code, a block) makes the result unreadable: every field counts as read, unless the
-/// entity trusts its handler (then only the names that the collector read count).
+/// entity trusts its handler (then only the names that the collector read count). The collector still walks a subtree
+/// that it cannot read (an invoke, a delegate call, a block) conservatively: every member chain on the row in it is a
+/// read. When such a subtree uses the row itself as a value (<c>h =&gt; check(h)</c>), no field can be proven unread, and
+/// every field counts as read even when the entity trusts its handler (<see cref="WholeRow"/>).
 /// </summary>
 internal sealed class McpFilterReads
 {
@@ -74,6 +77,12 @@ internal sealed class McpFilterReads
 
     /// <summary>True when an expression has a node that the collector cannot read.</summary>
     public bool Unreadable { get; private set; }
+
+    /// <summary>
+    /// True when a subtree that the collector cannot read (an invoke, a delegate call, a block) uses the row itself as a
+    /// value: no field can be proven unread, and <c>TrustHandler()</c> does not waive it.
+    /// </summary>
+    public bool WholeRow { get; private set; }
 
     /// <summary>Collects the reads of <paramref name="expressions"/> (filters and a scope query expression).</summary>
     public static McpFilterReads Collect(Type entity, IEnumerable<Expression?> expressions, IReadOnlyDictionary<string, IReadOnlyList<string>> navigations)
@@ -99,7 +108,7 @@ internal sealed class McpFilterReads
     /// members that were read stay read.
     /// </summary>
     public bool Reads(AdminEntityMember field, bool trusted = false) =>
-        (Unreadable && !trusted) || field.Path is not { Count: > 0 } path || Names.Contains(path[0].Name);
+        (Unreadable && !trusted) || WholeRow || field.Path is not { Count: > 0 } path || Names.Contains(path[0].Name);
 
     private bool IsRow(ParameterExpression parameter) =>
         parameter.Type != typeof(object) && (parameter.Type.IsAssignableFrom(_entity) || _entity.IsAssignableFrom(parameter.Type));
@@ -197,8 +206,9 @@ internal sealed class McpFilterReads
 
                 break;
             default:
-                // An invoke, a block, an index, an extension that touches the row, any other node: fail closed.
-                Unreadable = true;
+                // An invoke, a block, an index, an extension that touches the row, any other node: fail closed, but
+                // still collect the members of the row in it, which TrustHandler() does not waive.
+                Opaque(node);
                 break;
         }
     }
@@ -209,6 +219,22 @@ internal sealed class McpFilterReads
         {
             Unreadable = true;
         }
+    }
+
+    private void Root(string name)
+    {
+        Names.Add(name);
+        if (_navigations.TryGetValue(name, out var keys))
+        {
+            Names.UnionWith(keys);
+        }
+    }
+
+    /// <summary>A subtree that the collector cannot read: unreadable, and every member of the row in it is a read.</summary>
+    private void Opaque(Expression node)
+    {
+        Unreadable = true;
+        new OpaqueReads(this).Visit(node);
     }
 
     private void Member(MemberExpression node)
@@ -223,13 +249,7 @@ internal sealed class McpFilterReads
 
         if (Strip(current) is ParameterExpression parameter && IsRow(parameter))
         {
-            var first = chain[0].Name;
-            Names.Add(first);
-            if (_navigations.TryGetValue(first, out var keys))
-            {
-                Names.UnionWith(keys);
-            }
-
+            Root(chain[0].Name);
             return;
         }
 
@@ -243,18 +263,13 @@ internal sealed class McpFilterReads
             && Strip(call.Arguments[0]) is ParameterExpression parameter && IsRow(parameter)
             && call.Arguments[1] is ConstantExpression { Value: string name })
         {
-            Names.Add(name);
-            if (_navigations.TryGetValue(name, out var keys))
-            {
-                Names.UnionWith(keys);
-            }
-
+            Root(name);
             return;
         }
 
         if (method.DeclaringType is { } owner && typeof(Delegate).IsAssignableFrom(owner))
         {
-            Unreadable = true;
+            Opaque(call);
             return;
         }
 
@@ -263,6 +278,82 @@ internal sealed class McpFilterReads
         foreach (var argument in call.Arguments)
         {
             Visit(argument);
+        }
+    }
+
+    /// <summary>
+    /// The conservative walk of a subtree that the collector cannot read: a member chain on the row is a read of its root
+    /// member (a navigation also reads its foreign key), <c>EF.Property</c> with a constant name is a read of that name,
+    /// and any other use of the row (the row as a value, a walk that fails) sets <see cref="WholeRow"/>.
+    /// </summary>
+    private sealed class OpaqueReads(McpFilterReads owner) : ExpressionVisitor
+    {
+        protected override Expression VisitMember(MemberExpression node)
+        {
+            Expression? current = node;
+            MemberInfo first = node.Member;
+            while (Strip(current) is MemberExpression member)
+            {
+                first = member.Member;
+                current = member.Expression;
+            }
+
+            if (Strip(current) is ParameterExpression parameter && owner.IsRow(parameter))
+            {
+                owner.Root(first.Name);
+                return node;
+            }
+
+            return base.VisitMember(node);
+        }
+
+        protected override Expression VisitMethodCall(MethodCallExpression node)
+        {
+            if (node.Method.DeclaringType == typeof(Microsoft.EntityFrameworkCore.EF) && node.Method.Name == nameof(Microsoft.EntityFrameworkCore.EF.Property)
+                && Strip(node.Arguments[0]) is ParameterExpression parameter && owner.IsRow(parameter)
+                && node.Arguments[1] is ConstantExpression { Value: string name })
+            {
+                owner.Root(name);
+                return node;
+            }
+
+            return base.VisitMethodCall(node);
+        }
+
+        protected override Expression VisitParameter(ParameterExpression node)
+        {
+            owner.WholeRow |= owner.IsRow(node);
+            return node;
+        }
+
+        // The declaration of a parameter or a variable is not a use of the row: visit only the bodies.
+        protected override Expression VisitLambda<T>(Expression<T> node)
+        {
+            Visit(node.Body);
+            return node;
+        }
+
+        protected override Expression VisitBlock(BlockExpression node)
+        {
+            foreach (var expression in node.Expressions)
+            {
+                Visit(expression);
+            }
+
+            return node;
+        }
+
+        protected override Expression VisitExtension(Expression node)
+        {
+            try
+            {
+                return base.VisitExtension(node);
+            }
+            catch (ArgumentException)
+            {
+                owner.WholeRow = true;
+                return node;
+            }
         }
     }
 
@@ -347,7 +438,7 @@ internal sealed partial class McpEntityExposure
 
         if (opts is not null)
         {
-            StartChecks(entity, opts, where, model, titleCrosses, unreadable, why);
+            StartChecks(entity, opts, where, model, titleCrosses, unreadable, reads.WholeRow, why);
         }
 
         return new McpWriteView(onCreate, onUpdate, references, model.TokenTypes, model.Navigations, trusts);
@@ -413,7 +504,7 @@ internal sealed partial class McpEntityExposure
     private static bool SamePath(AdminEntityMember a, AdminEntityMember b) =>
         a.Path is { } x && b.Path is { } y && x.Count == y.Count && x.Zip(y).All(p => AdminMemberComparer.Instance.Equals(p.First, p.Second));
 
-    private void StartChecks(AdminEntity entity, AdminMcpEntityOptions opts, string where, AdminEntityWriteModel model, bool titleCrosses, bool unreadable, Dictionary<string, string> why)
+    private void StartChecks(AdminEntity entity, AdminMcpEntityOptions opts, string where, AdminEntityWriteModel model, bool titleCrosses, bool unreadable, bool wholeRow, Dictionary<string, string> why)
     {
         var deleteId = entity.Permission(AdminEntityVerbs.Delete);
         var restoreId = entity.Permission(AdminEntityVerbs.Restore);
@@ -432,6 +523,11 @@ internal sealed partial class McpEntityExposure
         if ((opts.CanCreate || opts.CanUpdate) && unreadable && !opts.TrustsHandler)
         {
             _startErrors.Add($"{where}: a query filter or the base scope (Query) of the entity has an expression that MCP cannot read, so it cannot know which fields keep a row in its scope. Write the filter with members of the entity and values only, or remove AllowCreate() and AllowUpdate().");
+        }
+
+        if ((opts.CanCreate || opts.CanUpdate) && wholeRow && opts.TrustsHandler)
+        {
+            _startErrors.Add($"{where}: a query filter or the base scope (Query) of the entity gives the whole row to a delegate or an expression that MCP cannot walk, so no field can be proven unread and MCP refuses every field. TrustHandler() does not waive this. Give the delegate the members that it needs (h => check(h.TenantId)), or remove AllowCreate() and AllowUpdate().");
         }
 
         if (opts.CanCreate && entity.Has(AdminEntityOperations.Create))
