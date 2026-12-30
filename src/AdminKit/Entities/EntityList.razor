@@ -69,6 +69,12 @@
             <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" T="string" Value="@Draft(column.Key + MaxSuffix)" ValueChanged="@(v => UrlFilterChangedAsync(column, column.Key + MaxSuffix, v))" DebounceInterval="500" Clearable="true" Label="@L["EntitiesTo", FilterLabel(column)]" Placeholder="@Hint(column)" Error="@Invalid(column, Draft(column.Key + MaxSuffix))" ErrorText="@L["EntitiesInvalid"]" Class="adminkit-entity-filter" data-filter="@(column.Key + MaxSuffix)" />
           </MudItem>
         }
+        else if (SelectFilter(column))
+        {
+          <MudItem xs="12" sm="6" md="2">
+            <AdminSelect T="string" Value="@(FilterRaw(column) ?? string.Empty)" ValueChanged="@(v => SelectFilterChangedAsync(column, v))" Options="@FilterOptions(column)" Label="@Label(column)" Class="adminkit-entity-filter" data-filter="@column.Key" />
+          </MudItem>
+        }
         else if (column.Kind is AdminEntityKind.Choice or AdminEntityKind.Boolean)
         {
           <MudItem xs="12" sm="6" md="2">
@@ -169,6 +175,10 @@
                   else if (cell.Reference is { } reference)
                   {
                     @AdminEntityReferenceCell.Render(cell.Column, reference, cell.Text)
+                  }
+                  else if (cell.Tone is { } tone)
+                  {
+                    <span class="adminkit-entity-chip"><AdminStatusChip Text="@cell.Text" Tone="@tone" /></span>
                   }
                   else
                   {
@@ -275,8 +285,47 @@
     private string HeaderTitle(AdminEntityMember column) =>
         AdminEntityValues.ZoneName(column, Zone.Zone) is { } zone ? L["EntityFieldZone", Label(column), zone].Value : Label(column);
 
-    private IEnumerable<(AdminEntityMember Column, string Text, bool First, AdminEntityDisplay? Reference, string? Zone)> Cells(AdminEntityRow row) =>
-        _entity!.Columns.Select((c, i) => (c, Values.Format(_entity, c, row.Values[i], list: true, Zone.Zone), i == 0, row.Values[i] as AdminEntityDisplay, AdminEntityValues.ZoneOffsetText(c, Zone.Zone, row.Values[i])));
+    private IEnumerable<(AdminEntityMember Column, string Text, bool First, AdminEntityDisplay? Reference, string? Zone, AdminStatusTone? Tone)> Cells(AdminEntityRow row) =>
+        _entity!.Columns.Select((c, i) => (c, Values.Format(_entity, c, row.Values[i], list: true, Zone.Zone, _choices.GetValueOrDefault(c.Key)), i == 0, row.Values[i] as AdminEntityDisplay,
+            AdminEntityValues.ZoneOffsetText(c, Zone.Zone, row.Values[i]), AdminEntityValues.ChipTone(c, row.Values[i])));
+
+    // The options of each select column, by column key. A column whose options did not load shows its raw values and
+    // the filter of its kind (a text box, or the enum or Boolean select).
+    private Dictionary<string, IReadOnlyList<AdminEntityChoice>> _choices = new(StringComparer.Ordinal);
+
+    /// <summary>True when the filter of the column is a select of its options or chips: the loaded options of a select column, or a chip map.</summary>
+    private bool SelectFilter(AdminEntityMember column) =>
+        column.Select is not null ? _choices.ContainsKey(column.Key) : column.Chips is { Map.Count: > 0 };
+
+    /// <summary>
+    /// The options of the select filter (<see cref="SelectFilter"/>), as filter text: "any", then the options of the
+    /// select field with the key of the column. A chip column of an enum or a Boolean offers every value (with its chip
+    /// label where it is mapped); a chip column of another kind offers its mapped values.
+    /// </summary>
+    private List<AdminSelectOption<string>> FilterOptions(AdminEntityMember column)
+    {
+        var options = new List<AdminSelectOption<string>> { new(string.Empty, L["EntitiesAny"]) };
+        if (column.Select is not null)
+        {
+            options.AddRange(_choices.GetValueOrDefault(column.Key, []).Select(c => new AdminSelectOption<string>(AdminEntityValues.ToText(column, c.Value), Values.Label(_entity!, c.Label))));
+            return options;
+        }
+
+        IEnumerable<object> values = column.Kind switch
+        {
+            AdminEntityKind.Boolean => [true, false],
+            AdminEntityKind.Choice => Enum.GetValues(column.Underlying).Cast<object>(),
+            _ => column.Chips!.Map.Select(c => c.Value).OfType<object>(),
+        };
+        options.AddRange(values.Select(v => new AdminSelectOption<string>(AdminEntityValues.ToText(column, v), Values.Format(_entity!, column, v, list: true))));
+        return options;
+    }
+
+    // A select filter keeps its value where the column kind keeps it: the query string, or the component state for text and IDs.
+    private string? FilterRaw(AdminEntityMember column) => InUrl(column) ? _view.Raw(column.Key) : _textFilters.GetValueOrDefault(column.Key);
+
+    private Task SelectFilterChangedAsync(AdminEntityMember column, string? value) =>
+        InUrl(column) ? UrlFilterChangedAsync(column, column.Key, value) : TextFilterChangedAsync(column.Key, value);
 
     /// <summary>The entity key from the route.</summary>
     [Parameter]
@@ -324,6 +373,14 @@
             _canRow = entity is not null && await CanRunAsync(entity, AdminActionScope.Row, deleted: false);
             _canRowDeleted = _canShowDeleted && await CanRunAsync(entity!, AdminActionScope.Row, deleted: true);
             _links = entity is null ? [] : await AdminEntityRowLinks.VisibleAsync(entity, Access);
+            try
+            {
+                _choices = entity is null ? new(StringComparer.Ordinal) : await AdminEntitySelect.LoadAllAsync(Rows, entity, entity.Columns);
+            }
+            catch (AdminEntityException)
+            {
+                _choices = new(StringComparer.Ordinal);
+            }
         }
 
         if (_entity is null)

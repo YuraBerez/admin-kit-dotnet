@@ -132,6 +132,80 @@ e.Field(p => p.CategoryId).NoReference();               // keep the plain key
   show a sensitive value as `display`. When the target is a registered entity, a `display` or a
   `search` that reads one of its sensitive members stops the start.
 
+### Select fields
+
+A select field has a fixed set of values. The form shows a select (`AdminSelect`), not a text box.
+
+```csharp
+e.Field(p => p.Icon)
+    .Option("star", "IconStar")                 // a value and a strings key or text
+    .Option("heart", "IconHeart")
+    .NoneOption("IconNone");                    // the label of "none" for a field that can be empty
+
+e.Field(p => p.CategoryCode).Options(async (services, cancellationToken) =>
+{
+    var db = services.GetRequiredService<CatalogDbContext>();
+    return await db.Categories.OrderBy(c => c.Name)
+        .Select(c => new AdminEntityOption<string?>(c.Code, c.Name))
+        .ToListAsync(cancellationToken);
+});
+```
+
+- `.Option(value, label)` adds one option. Call it once for each option, in the order to show.
+  `.Options(source)` gets the options from your code: AdminKit calls it in a new service scope,
+  with the entity timeout, each time a page, a write check or MCP needs the options. Keep it fast.
+  The source can give at most 1,000 options; AdminKit leaves out a null value and a repeated value.
+  Use `Option` or `Options`, not both.
+- A label is a strings key or text, the same as the other labels of the registration.
+- **A source is your code, and AdminKit does not check permissions on what it reads.** Its labels
+  show to every admin who can read this entity (the form, the list, the detail page, the filter)
+  and to MCP `describe_entity`. This is not like `.Reference<TTarget>`, which hides a target that
+  the admin may not read. A source that reads another table shows its rows to an admin without the
+  permission of that table. So give only labels that this audience may see, or check the
+  permission in the source (`IAdminAuthorization` and the `IAdminContext` of the admin are in its
+  scope). For a link to a row that follows the permission of its entity, use `.Reference`.
+- A field that can be empty (a nullable member without `.Required()`) has a "none" option. It
+  sets null. Its default label is "—"; `.NoneOption(label)` changes it.
+- **The server checks the value.** Each value that is not null must be one of the options, on
+  every write channel (the form and MCP `create_row` and `update_row`). A value that is not an
+  option gives `Invalid` with the message "Choose one of the options." and the code
+  `not_an_option`. The check runs after the permission check, because a source is your code.
+- An option source that fails or times out stops the form with the load error. The list and the
+  detail page then show the stored values.
+- A stored value that is no longer an option shows as it is, so the edit form keeps it. The edit
+  form sends only changed fields.
+- The list, the detail page, and a column with the same key show the option label. The CSV
+  export and the MCP read tools have the stored value.
+- A column with the same key as a select field has a select filter (exact) with the options.
+- For text, numbers, enums and IDs. Not with `.Reference`, `.Multiline()` or a JSON value (start
+  check). An enum field with options allows only those values, so you can offer part of an enum.
+
+### Status chips
+
+A status-chip column shows a value as an `AdminStatusChip`: an icon, a tone and a label.
+
+```csharp
+e.Column(p => p.Status).Filter()
+    .Chip(CampaignStatus.Running, AdminStatusTone.Success, "Running")
+    .Chip(CampaignStatus.Paused, AdminStatusTone.Warning)              // the usual text: the enum name
+    .Chip(CampaignStatus.Ended, AdminStatusTone.Error, "Ended")
+    .ChipDefault(AdminStatusTone.Neutral);                             // the other values
+e.Column(p => p.IsEnded).Chip(true, AdminStatusTone.Error, "Ended").Chip(false, AdminStatusTone.Success, "Live");
+```
+
+- `.Chip(value, tone, label)` maps one value. The tones are the four tones of `AdminStatusTone`
+  (`Neutral`, `Success`, `Warning`, `Error`). The label is a strings key or text; without it the
+  chip shows the usual text of the value (the enum name, the option label of a select field).
+  Map each value once.
+- A value without a `Chip` call shows a chip with the tone of `.ChipDefault(tone)` (default
+  `Neutral`) and its usual text. An empty value shows "—" without a chip, unless you map `null`.
+- The list and the detail page show the chip. A field with the same key as the column shows the
+  chip on the detail page. The CSV export has the label as plain text (with the CSV injection
+  rule of text). MCP `search_rows` and `get_row` return the stored value.
+- A filter of a chip column is a select of the mapped values, unless a select field with the same
+  key gives the options. A chip column cannot have a `Contains` or a `Range` filter, and a JSON or
+  a pair value cannot have chips (start check).
+
 A `DateTime` filter value is UTC. For a `timestamp without time zone` column, AdminKit sends it
 without a kind. A date without a time is the start of the day; as the upper limit of a range, it
 is the end of the day.

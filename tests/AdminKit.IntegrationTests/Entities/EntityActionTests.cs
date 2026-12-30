@@ -163,7 +163,7 @@ public sealed class EntityActionTests(PostgresFixture postgres) : IClassFixture<
         var bytes = await response.Content.ReadAsByteArrayAsync();
         Assert.Equal([0xEF, 0xBB, 0xBF], bytes[..3]);
         var csv = Encoding.UTF8.GetString(bytes[3..]);
-        Assert.Equal("Name,Status,Price,City,Updated at\r\nDesk lamp,Active,25.50,Berlin,2026-12-01T09:00:00Z\r\n", csv);
+        Assert.Equal("Name,Status,Price,City,Updated at\r\nDesk lamp,On sale,25.50,Berlin,2026-12-01T09:00:00Z\r\n", csv);
         Assert.DoesNotContain("supplier-secret", csv, StringComparison.Ordinal);
         Assert.Equal("entities.product.export|entities.product|-|-|succeeded|-", await Sql.ScalarAsync(db, Pairs));
         Assert.Equal(

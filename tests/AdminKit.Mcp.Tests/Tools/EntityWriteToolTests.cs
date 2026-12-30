@@ -662,6 +662,69 @@ public sealed class EntityWriteToolTests
     }
 
     [Fact]
+    public async Task Describe_shows_the_allowed_values_of_a_select_field_and_get_row_returns_the_raw_value()
+    {
+        await using var host = await StartAsync();
+        await using var client = await host.McpClientAsync(McpHost.Endpoint);
+
+        var fields = (await DataAsync(client, "describe_entity", new() { ["entity"] = "items" })).GetProperty("fields").EnumerateArray()
+            .ToDictionary(f => f.GetProperty("key").GetString()!, f => f);
+        var row = await DataAsync(client, "get_row", new() { ["entity"] = "items", ["id"] = "1" });
+
+        Assert.Equal(["L-1", "L-2"], fields["sku"].GetProperty("choices").EnumerateArray().Select(c => c.GetString()));
+        Assert.Equal([("L-1", "Lamp SKU"), ("L-2", "Second SKU")], fields["sku"].GetProperty("options").EnumerateArray().Select(o => (o.GetProperty("value").GetString(), o.GetProperty("label").GetString())));
+        Assert.Equal(["Plain"], fields["kind"].GetProperty("choices").EnumerateArray().Select(c => c.GetString()));
+        Assert.Equal(JsonValueKind.Null, fields["name"].GetProperty("options").ValueKind);
+        Assert.Equal("L-1", row.GetProperty("values").GetProperty("sku").GetString());
+        Assert.Equal("Plain", row.GetProperty("values").GetProperty("kind").GetString());
+    }
+
+    [Fact]
+    public async Task Describe_runs_a_shared_option_source_once_and_a_failing_source_leaves_only_its_member_without_options()
+    {
+        await using var host = await StartAsync();
+        await using var client = await host.McpClientAsync(McpHost.Endpoint);
+        var source = host.Services.GetRequiredService<SkuSource>();
+
+        var describe = await DataAsync(client, "describe_entity", new() { ["entity"] = "items" });
+        var once = source.Calls;
+        source.Fail = true;
+        var failed = await DataAsync(client, "describe_entity", new() { ["entity"] = "items" });
+
+        // The column and the field "sku" share one select: one call for each describe_entity.
+        Assert.Equal(1, once);
+        Assert.Equal(2, source.Calls);
+        var column = describe.GetProperty("columns").EnumerateArray().Single(c => c.GetProperty("key").GetString() == "sku");
+        Assert.Equal(["L-1", "L-2"], column.GetProperty("choices").EnumerateArray().Select(c => c.GetString()));
+        var fields = failed.GetProperty("fields").EnumerateArray().ToDictionary(f => f.GetProperty("key").GetString()!, f => f);
+        Assert.Equal((JsonValueKind.Null, JsonValueKind.Null), (fields["sku"].GetProperty("choices").ValueKind, fields["sku"].GetProperty("options").ValueKind));
+        Assert.Equal(["Plain"], fields["kind"].GetProperty("choices").EnumerateArray().Select(c => c.GetString()));
+        Assert.Equal(JsonValueKind.Null, failed.GetProperty("columns").EnumerateArray().Single(c => c.GetProperty("key").GetString() == "sku").GetProperty("choices").ValueKind);
+    }
+
+    [Fact]
+    public async Task A_value_that_is_not_an_option_is_invalid_in_the_preview_and_the_commit_and_null_is_the_none_option()
+    {
+        await using var host = await StartAsync();
+        await using var client = await host.McpClientAsync(McpHost.Endpoint);
+        var version = await VersionAsync(client, "items", "1");
+        var saves = Saves(host);
+        var bad = new Dictionary<string, object?> { ["sku"] = "L-9", ["kind"] = "Fragile" };
+
+        var preview = await DataAsync(client, EntityWriteTools.UpdateName, Update("items", "1", bad, version, confirm: false));
+        var commit = await DataAsync(client, EntityWriteTools.UpdateName, Update("items", "1", bad, version));
+        Assert.Equal(saves, Saves(host));
+        var good = await DataAsync(client, EntityWriteTools.UpdateName, Update("items", "1", new() { ["sku"] = "L-2" }, version));
+        var none = await DataAsync(client, EntityWriteTools.UpdateName, Update("items", "1", new() { ["sku"] = null }, await VersionAsync(client, "items", "1")));
+
+        Assert.Equal(("invalid", "not_an_option", "not_an_option"), (commit.GetProperty("status").GetString(), commit.GetProperty("errors").GetProperty("sku").GetString(), commit.GetProperty("errors").GetProperty("kind").GetString()));
+        Assert.Equal(commit.GetProperty("errors").GetRawText(), preview.GetProperty("errors").GetRawText());
+        Assert.Equal(("succeeded", "succeeded"), (good.GetProperty("status").GetString(), none.GetProperty("status").GetString()));
+        var item = (await RowAsync<Item>(host, 1))!;
+        Assert.Equal((null, ItemKind.Plain), (item.Sku, item.Kind));
+    }
+
+    [Fact]
     public async Task The_descriptions_say_that_confirm_is_no_approval_and_that_a_create_is_not_repeated_after_service_error()
     {
         await using var host = await StartAsync();

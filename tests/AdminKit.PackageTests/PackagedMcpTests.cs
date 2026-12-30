@@ -68,6 +68,7 @@ public sealed class PackagedMcpTests(PackagedHost packages) : IClassFixture<Pack
         await using var browser = await playwright.Chromium.LaunchAsync(new BrowserTypeLaunchOptions { Headless = true });
         var page = await browser.NewPageAsync();
         var (step, key) = await PackagedBrowser.SignInAsync(page, origin);
+        await CheckSelectAndChipAsync(page, origin);
         await page.GotoAsync(origin + "/admin/profile/sessions");
         await page.Locator("[data-mcp-section=own] [data-mcp-action=create]").WaitForAsync(new LocatorWaitForOptions { Timeout = 30000 });
         await page.WaitForLoadStateAsync(LoadState.NetworkIdle);
@@ -90,6 +91,52 @@ public sealed class PackagedMcpTests(PackagedHost packages) : IClassFixture<Pack
         return token;
     }
 
+    // The status-chip column on the list and the detail page, and the select field on the edit form, from the packed package.
+    private static async Task CheckSelectAndChipAsync(IPage page, string origin)
+    {
+        var problems = new List<string>();
+        foreach (var (path, ready, script) in new[]
+        {
+            ("/admin/entities/orders", ".adminkit-entity-chip .mud-chip", ChipProblems),
+            ("/admin/entities/orders/details?id=2", ".adminkit-entity-chip .mud-chip", ChipProblems),
+            ("/admin/entities/orders/edit?id=1", ".adminkit-entity-select", SelectProblems),
+        })
+        {
+            await page.GotoAsync(origin + path);
+            await page.Locator(ready).First.WaitForAsync(new LocatorWaitForOptions { Timeout = 30000 });
+            problems.AddRange(await PackagedBrowser.StyleProblemsAsync(page, path, script));
+        }
+
+        Assert.True(problems.Count == 0, string.Join(Environment.NewLine, problems));
+    }
+
+    private const string ChipProblems = """
+        () => {
+          const problems = [];
+          const chips = [...document.querySelectorAll('.adminkit-entity-chip .mud-chip')];
+          if (chips.length === 0) problems.push('no status chip');
+          for (const chip of chips) {
+            const c = getComputedStyle(chip).backgroundColor;
+            if (c === 'transparent' || /rgba\(.*,\s*0\)$/.test(c)) problems.push('chip "' + chip.textContent.trim() + '": no background');
+          }
+          if (!chips.some(c => c.textContent.includes('Paid') || c.textContent.includes('Open'))) problems.push('no chip label');
+          return problems;
+        }
+        """;
+
+    private const string SelectProblems = """
+        () => {
+          const problems = [];
+          const border = document.querySelector('.adminkit-entity-select .mud-input-outlined-border');
+          if (!border) return ['no select'];
+          const s = getComputedStyle(border);
+          if (parseFloat(s.borderTopWidth) < 1 || s.borderTopStyle === 'none') problems.push('the select has no border');
+          const select = document.querySelector('.adminkit-entity-select');
+          if (!select.textContent.includes('Open') && ![...select.querySelectorAll('input')].some(i => i.value.includes('Open'))) problems.push('the select does not show the option label');
+          return problems;
+        }
+        """;
+
     private static async Task UseClientAsync(string origin, string token)
     {
         // No cookie: the handler keeps none, and the only credential is the bearer token.
@@ -109,6 +156,7 @@ public sealed class PackagedMcpTests(PackagedHost packages) : IClassFixture<Pack
 
         var row = await DataAsync(client, "get_row", new() { ["entity"] = "orders", ["id"] = "1" });
         Assert.Equal("***", row.GetProperty("values").GetProperty("secret").GetString());
+        Assert.Equal("open", row.GetProperty("values").GetProperty("status").GetString());
         Assert.DoesNotContain("secret-one", row.GetRawText(), StringComparison.Ordinal);
         var version = row.GetProperty("version").GetString()!;
 

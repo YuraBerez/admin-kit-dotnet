@@ -353,6 +353,11 @@ internal sealed partial class AdminEntityCatalog
                 errors.Add($"{entity.Name}: the field '{field.Key}' has Multiline(), which is for text fields only (its kind is {field.Kind}).");
             }
 
+            if (field.Select is { } select)
+            {
+                CheckSelect(entity, field, select, errors);
+            }
+
             if (field.RuleMin is not null && field.Kind is not (AdminEntityKind.Number or AdminEntityKind.DateTime or AdminEntityKind.Date or AdminEntityKind.Time))
             {
                 errors.Add($"{entity.Name}: the field '{field.Key}' has Range(), which is for numbers, dates and times only (its kind is {field.Kind}).");
@@ -376,6 +381,40 @@ internal sealed partial class AdminEntityCatalog
             {
                 errors.Add($"{entity.Name}: the column '{column.Key}' has Sort(), which is not for the kind {column.Kind}.");
             }
+
+            if (column.Chips is not null && column.Kind is AdminEntityKind.Json or AdminEntityKind.LatLng)
+            {
+                errors.Add($"{entity.Name}: the column '{column.Key}' has Chip(), which is not for the kind {column.Kind}.");
+            }
+
+            if (column.HasChoices && column.FilterKind is AdminFilterKind.Contains or AdminFilterKind.Range)
+            {
+                errors.Add($"{entity.Name}: the column '{column.Key}' has options or chips and the filter {column.FilterKind}. Use Filter() or Filter(AdminFilterKind.Exact): the filter is a select.");
+            }
+        }
+    }
+
+    /// <summary>A select field: a kind with a fixed set of values, options or a source, and no other editor.</summary>
+    private static void CheckSelect(AdminEntity entity, AdminEntityMember field, AdminEntitySelect select, List<string> errors)
+    {
+        if (field.Kind is not (AdminEntityKind.Text or AdminEntityKind.Number or AdminEntityKind.Choice or AdminEntityKind.Id))
+        {
+            errors.Add($"{entity.Name}: the field '{field.Key}' has Option() or Options(), which are for text, numbers, enums and IDs only (its kind is {field.Kind}).");
+        }
+
+        if (select.Source is null && select.Static.Count == 0)
+        {
+            errors.Add($"{entity.Name}: the field '{field.Key}' has NoneOption() but no Option() or Options().");
+        }
+
+        if (field.Reference is not null || field.Multiline)
+        {
+            errors.Add($"{entity.Name}: the field '{field.Key}' has Option() or Options() and also Reference() or Multiline(). Use one editor.");
+        }
+
+        foreach (var choice in select.Static.Where(c => c.Value.GetType() != field.Underlying))
+        {
+            errors.Add($"{entity.Name}: the field '{field.Key}' has an option of the type {choice.Value.GetType().Name}, not {field.Underlying.Name}.");
         }
     }
 

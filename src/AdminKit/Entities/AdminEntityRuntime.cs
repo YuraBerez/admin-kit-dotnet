@@ -79,6 +79,17 @@ internal sealed partial class AdminEntity<TContext, TEntity> : AdminEntity
             column.Reference = Field(column.Key)?.Reference;
         }
 
+        // A column shows the option labels of the select field with its key, and a field shows the chips of the column with its key.
+        foreach (var column in Columns.Where(c => c.Select is null))
+        {
+            column.Select = Field(column.Key)?.Select;
+        }
+
+        foreach (var field in Fields.Where(f => f.Chips is null))
+        {
+            field.Chips = Column(field.Key)?.Chips;
+        }
+
         TitleReads = _title is null ? new HashSet<string>() : AdminEntityExpressions.ReadKeys(_title);
         TitleGetter = _title;
     }
@@ -220,11 +231,11 @@ internal sealed partial class AdminEntity<TContext, TEntity> : AdminEntity
     /// key, a shadow foreign key (no property, so no field), a property of an owned type, a target that
     /// is not registered or has no title, a self-reference is fine (the display never follows a
     /// reference, so there is no recursion and a cycle between two entities is fine too). A column
-    /// with the key of the field shares its reference.
+    /// with the key of the field shares its reference. A select field (<c>.Option</c>, <c>.Options</c>) is skipped.
     /// </summary>
     private void Discover(IEntityType entityType, IReadOnlyList<AdminEntity> registered)
     {
-        foreach (var field in Fields.Where(f => f.Reference is null && !f.NoReference))
+        foreach (var field in Fields.Where(f => f.Reference is null && !f.NoReference && f.Select is null))
         {
             if (field.Path is not [PropertyInfo property] || entityType.FindProperty(property.Name) is not { } efProperty)
             {

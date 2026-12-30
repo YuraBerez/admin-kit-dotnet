@@ -94,6 +94,19 @@ internal sealed class AdminMcpRows(
     }
 
     /// <summary>
+    /// The options of a select member for <c>describe_entity</c>: the allowed values, through the service (the read
+    /// permission, a source in its own scope with the entity timeout). It reads no row and reserves nothing.
+    /// </summary>
+    /// <exception cref="AdminEntityException">The source failed or did not answer in time.</exception>
+    public Task<IReadOnlyList<AdminEntityChoice>> ChoicesAsync(AdminEntity entity, AdminEntityMember member, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(entity);
+        ArgumentNullException.ThrowIfNull(member);
+        state.RequireKind(AdminMcpToolKind.Read);
+        return entities.ChoicesAsync(entity, member, cancellationToken);
+    }
+
+    /// <summary>
     /// One row with the sensitive values of the UI rule (<see cref="AdminSensitiveRead.AsUi"/>), after the database
     /// re-check of the token; reserves the row and its child rows. When an own sensitive value of the row is not masked
     /// (<see cref="McpEntityRecord.Revealed"/>), it adds the <c>adminkit_mcp.row.reveal</c> entry, which the filter

@@ -464,12 +464,14 @@ internal static class WriteWorld
             e.Permission(AdminEntityOperations.Create, AdminBuiltInRoles.Admin, sensitive: true);
             e.Title(i => i.Name);
             e.Column(i => i.Name);
+            e.Column(i => i.Sku);
             e.Field(i => i.Name).MaxLength(40).Required();
-            e.Field(i => i.Sku);
+            // A select with an async source (with a none option) and a select that allows only part of an enum.
+            e.Field(i => i.Sku).Options(SkuOptionsAsync).NoneOption("No SKU");
             e.Field(i => i.Count).Range(0, 100);
             e.Field(i => i.Code).Pattern("^[A-Z]{3}$", RuleMarker);
             e.Field(i => i.Price);
-            e.Field(i => i.Kind);
+            e.Field(i => i.Kind).Option(ItemKind.Plain, "Plain item");
             e.Field(i => i.At);
             e.Field(i => i.Secret).Sensitive();
             e.Field(i => i.TenantId);
@@ -635,6 +637,27 @@ internal static class WriteWorld
         m.Entity("scoped", e => e.AllowUpdate());
     }
 
+    /// <summary>The calls of the SKU option source, and a switch that makes it fail.</summary>
+    public sealed class SkuSource
+    {
+        private int _calls;
+
+        public int Calls => Volatile.Read(ref _calls);
+
+        public bool Fail { get; set; }
+
+        public void Called() => Interlocked.Increment(ref _calls);
+    }
+
+    /// <summary>The options of the SKU field: an async source that reads a service of its scope and no database.</summary>
+    public static async Task<IEnumerable<AdminEntityOption<string?>>> SkuOptionsAsync(IServiceProvider services, CancellationToken cancellationToken)
+    {
+        await Task.Yield();
+        var source = services.GetRequiredService<SkuSource>();
+        source.Called();
+        return source.Fail ? throw new InvalidOperationException("the SKU list is down") : [new("L-1", "Lamp SKU"), new("L-2", "Second SKU")];
+    }
+
     /// <summary>Starts the host and adds the rows.</summary>
     public static async Task<McpHost> StartAsync(Action<AdminMcpOptions>? mcp = null, Action<IServiceCollection>? services = null, Action<AdminKitBuilder>? admin = null)
     {
@@ -657,6 +680,7 @@ internal static class WriteWorld
                 s.AddScoped<Tokens.IMcpTokenCheck, PassingCheck>();
                 s.AddSingleton(counter);
                 s.AddSingleton<HandlerCalls>();
+                s.AddSingleton<SkuSource>();
                 s.AddDbContext<WriteDb>(o => o.UseSqlite(connection).AddInterceptors(counter));
                 services?.Invoke(s);
             });

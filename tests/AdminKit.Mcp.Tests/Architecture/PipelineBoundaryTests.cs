@@ -174,7 +174,7 @@ public sealed class PipelineBoundaryTests
     public void The_entity_service_has_no_method_beyond_the_known_reads_and_the_allow_list()
     {
         // A new read method fails closed in the scan (it is not in the allow-list); this test names it for the review.
-        string[] reads = ["SearchAsync", "FindAsync", "PrepareExportAsync", "ExportAsync", "SearchReferenceAsync"];
+        string[] reads = ["SearchAsync", "FindAsync", "PrepareExportAsync", "ExportAsync", "SearchReferenceAsync", "ChoicesAsync"];
         var names = typeof(IAdminEntityService).GetMethods().Select(m => m.Name).Distinct().Order(StringComparer.Ordinal);
 
         Assert.Equal(reads.Concat(BoundaryScanner.AllowedServiceMethods).Concat(BoundaryScanner.ServiceWriteMethods).Order(StringComparer.Ordinal), names);

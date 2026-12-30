@@ -94,6 +94,9 @@ internal static class AdminEntityErrorCodes
     public const string Pattern = "pattern";
     public const string NotValid = "not_valid";
 
+    /// <summary>A value of a select field that is not one of its options.</summary>
+    public const string NotAnOption = "not_an_option";
+
     /// <summary>A row rule (<c>e.Validate</c>, <see cref="System.ComponentModel.DataAnnotations.IValidatableObject"/>) or a handler error.</summary>
     public const string Rule = "rule";
 

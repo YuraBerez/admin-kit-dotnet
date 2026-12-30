@@ -97,7 +97,16 @@ internal sealed class AdminEntityMember
     public AdminFilterKind? Filter { get; set; }
 
     /// <summary>The filter kind in use: <see cref="AdminFilterKind.Default"/> resolved for the kind.</summary>
-    public AdminFilterKind? FilterKind => Filter is { } filter ? filter == AdminFilterKind.Default ? DefaultFilter(Kind) : filter : null;
+    public AdminFilterKind? FilterKind => Filter is { } filter ? filter == AdminFilterKind.Default ? (HasChoices ? AdminFilterKind.Exact : DefaultFilter(Kind)) : filter : null;
+
+    /// <summary>The options of a select field (<c>.Option</c>, <c>.Options</c>), or null. A column shares the options of the field with its key.</summary>
+    public AdminEntitySelect? Select { get; set; }
+
+    /// <summary>The status chips of a column (<c>.Chip</c>, <c>.ChipDefault</c>), or null. A field shares the chips of the column with its key.</summary>
+    public AdminEntityChips? Chips { get; set; }
+
+    /// <summary>True when the value is one of a fixed set: the filter is a select and its default kind is exact.</summary>
+    public bool HasChoices => Select is not null || Chips is { Map.Count: > 0 };
 
     public bool ForceJson { get; set; }
 

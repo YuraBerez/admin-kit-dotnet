@@ -34,8 +34,11 @@ internal sealed class AdminEntityValues(AdminModuleStrings text, IStringLocalize
         return text.Text(label, entity.Strings);
     }
 
-    /// <summary>The value as text; <paramref name="list"/> gives the short form of the list.</summary>
-    public string Format(AdminEntity entity, AdminEntityMember member, object? value, bool list, TimeZoneInfo? zone = null)
+    /// <summary>
+    /// The value as text; <paramref name="list"/> gives the short form of the list. A mapped chip shows its label, and a
+    /// select shows the label of the option (<paramref name="choices"/>: the loaded options; the static options without it).
+    /// </summary>
+    public string Format(AdminEntity entity, AdminEntityMember member, object? value, bool list, TimeZoneInfo? zone = null, IReadOnlyList<AdminEntityChoice>? choices = null)
     {
         ArgumentNullException.ThrowIfNull(member);
         if (ReferenceEquals(value, Masked))
@@ -43,9 +46,19 @@ internal sealed class AdminEntityValues(AdminModuleStrings text, IStringLocalize
             return MaskedText;
         }
 
+        if (member.Chips?.Find(value) is { Label: { } chipLabel })
+        {
+            return Label(entity, chipLabel);
+        }
+
         if (value is null)
         {
             return Empty;
+        }
+
+        if (AdminEntitySelect.Find(choices ?? member.Select?.Known, value) is { } choice)
+        {
+            return Label(entity, choice.Label);
         }
 
         if (value is AdminEntityDisplay reference)
@@ -85,6 +98,21 @@ internal sealed class AdminEntityValues(AdminModuleStrings text, IStringLocalize
             default:
                 return Invariant(value) ?? Empty;
         }
+    }
+
+    /// <summary>
+    /// The tone of the status chip of a value, or null when the member shows no chip: no chip map, a masked value, or
+    /// an empty value that is not mapped.
+    /// </summary>
+    public static AdminKit.Components.AdminStatusTone? ChipTone(AdminEntityMember member, object? value)
+    {
+        ArgumentNullException.ThrowIfNull(member);
+        if (member.Chips is not { } chips || ReferenceEquals(value, Masked))
+        {
+            return null;
+        }
+
+        return chips.Find(value) is { } chip ? chip.Tone : value is null ? null : chips.DefaultTone;
     }
 
     /// <summary>The zone to show a date and time in, or null when the member shows UTC (no zone, the zone is UTC, or a local timestamp column).</summary>
