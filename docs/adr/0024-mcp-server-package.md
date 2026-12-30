@@ -1025,7 +1025,7 @@ owner delegated the decisions; where security is involved, the safest option is 
 - **`TrustHandler()`.** New public member of `AdminMcpEntityOptions` (2.0, ADR-0025). A write opt-in
   on an entity with a handler fails at start without it. It waives only the cascade check and the
   fallback for a filter that the collector cannot read; the other field rules still apply. The collector
-  walks a part that it cannot read (an invoke, a delegate call, a block) conservatively: a member of
+  walks a part that it cannot read (an invoke, a delegate call, a host method, a block) conservatively: a member of
   the row in it stays refused, and the whole row given to it refuses every field (not waived).
 - **Titles.** The delete and the restore opt-ins fail at start when the title crosses: both audit
   entries store the title.

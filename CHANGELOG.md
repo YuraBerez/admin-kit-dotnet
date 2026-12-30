@@ -148,8 +148,10 @@ AdminKit 2.0.0 collects these breaks ([admin-kit-dotnet#165](https://github.com/
   the fallback for a filter that MCP cannot read: before, every field stayed refused. The members that the
   filter reads in a part that MCP can read stay refused.
 - `AdminKit.Mcp` entity write tools: with `TrustHandler()`, a member of the row that a filter or the base scope
-  gives to a delegate (`h => check(h.TenantId)`) stays refused; before, MCP could write it. A filter that gives
-  the whole row to a delegate (`h => check(h)`) refuses every field, and the start check says why.
+  gives to a delegate or a host method (`h => Check(h.TenantId)`) stays refused; before, MCP could write it. A
+  filter that gives the whole row to host code or a delegate (`h => Check(h)`) now refuses every field also with
+  `TrustHandler()` (before, the trust waived it), and the start check says why. Give the host code the members
+  that it needs.
 
 ## [1.2.1] - 2026-12-29
 

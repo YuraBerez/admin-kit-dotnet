@@ -55,7 +55,8 @@ internal sealed class McpWriteView(
 /// method or a constructor of host code, a block) makes the result unreadable: every field counts as read, unless the
 /// entity trusts its handler (then only the names that the collector read count). The collector still walks a subtree
 /// that it cannot read (an invoke, a delegate call, a block) conservatively: every member chain on the row in it is a
-/// read. When such a subtree uses the row itself as a value (<c>h =&gt; check(h)</c>), no field can be proven unread, and
+/// read. When such a subtree (host code included) uses the row itself as a value (<c>h =&gt; check(h)</c>,
+/// <c>h =&gt; Rules.Allowed(h)</c>), no field can be proven unread, and
 /// every field counts as read even when the entity trusts its handler (<see cref="WholeRow"/>).
 /// </summary>
 internal sealed class McpFilterReads
@@ -79,7 +80,7 @@ internal sealed class McpFilterReads
     public bool Unreadable { get; private set; }
 
     /// <summary>
-    /// True when a subtree that the collector cannot read (an invoke, a delegate call, a block) uses the row itself as a
+    /// True when a subtree that the collector cannot read (an invoke, a delegate call, host code, a block) uses the row itself as a
     /// value: no field can be proven unread, and <c>TrustHandler()</c> does not waive it.
     /// </summary>
     public bool WholeRow { get; private set; }
@@ -172,12 +173,16 @@ internal sealed class McpFilterReads
             case LambdaExpression lambda:
                 Visit(lambda.Body);
                 break;
+            case UnaryExpression unary when Host(unary.Method):
+                Opaque(unary);
+                break;
             case UnaryExpression unary:
-                Host(unary.Method);
                 Visit(unary.Operand);
                 break;
+            case BinaryExpression binary when Host(binary.Method):
+                Opaque(binary);
+                break;
             case BinaryExpression binary:
-                Host(binary.Method);
                 Visit(binary.Left);
                 Visit(binary.Right);
                 Visit(binary.Conversion);
@@ -190,8 +195,10 @@ internal sealed class McpFilterReads
             case TypeBinaryExpression test:
                 Visit(test.Expression);
                 break;
+            case NewExpression create when Host(create.Constructor):
+                Opaque(create);
+                break;
             case NewExpression create:
-                Host(create.Constructor);
                 foreach (var argument in create.Arguments)
                 {
                     Visit(argument);
@@ -213,13 +220,8 @@ internal sealed class McpFilterReads
         }
     }
 
-    private void Host(MethodBase? method)
-    {
-        if (method is not null && !Trusted(method.DeclaringType))
-        {
-            Unreadable = true;
-        }
-    }
+    /// <summary>True when <paramref name="method"/> is host code (not the framework or EF Core): its node is opaque.</summary>
+    private static bool Host(MethodBase? method) => method is not null && !Trusted(method.DeclaringType);
 
     private void Root(string name)
     {
@@ -267,13 +269,14 @@ internal sealed class McpFilterReads
             return;
         }
 
-        if (method.DeclaringType is { } owner && typeof(Delegate).IsAssignableFrom(owner))
+        // A delegate call or a method of host code: the collector cannot see what it reads. A member of the row given to
+        // it is a read; the whole row given to it (or a method of the row) leaves no field that can be proven unread.
+        if ((method.DeclaringType is { } owner && typeof(Delegate).IsAssignableFrom(owner)) || Host(method))
         {
             Opaque(call);
             return;
         }
 
-        Host(method);
         Visit(call.Object);
         foreach (var argument in call.Arguments)
         {
@@ -527,7 +530,7 @@ internal sealed partial class McpEntityExposure
 
         if ((opts.CanCreate || opts.CanUpdate) && wholeRow && opts.TrustsHandler)
         {
-            _startErrors.Add($"{where}: a query filter or the base scope (Query) of the entity gives the whole row to a delegate or an expression that MCP cannot walk, so no field can be proven unread and MCP refuses every field. TrustHandler() does not waive this. Give the delegate the members that it needs (h => check(h.TenantId)), or remove AllowCreate() and AllowUpdate().");
+            _startErrors.Add($"{where}: a query filter or the base scope (Query) of the entity gives the whole row to host code, a delegate or an expression that MCP cannot walk, so no field can be proven unread and MCP refuses every field. TrustHandler() does not waive this. Give the host code the members that it needs (h => Check(h.TenantId)), or remove AllowCreate() and AllowUpdate().");
         }
 
         if (opts.CanCreate && entity.Has(AdminEntityOperations.Create))

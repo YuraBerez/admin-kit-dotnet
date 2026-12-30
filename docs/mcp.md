@@ -517,8 +517,9 @@ The start fails with a message that names the entity and the field or action:
   unless the host also calls `TrustHandler()`. The handler is host code that MCP cannot check.
   `TrustHandler()` waives only the cascade check and the fallback for a filter that the check cannot
   read: a member that the filter reads stays refused, also inside a part that the check cannot read
-  (a delegate call such as `h => check(h.TenantId)`), and the other fields are writable by the other
-  rules. A filter that gives the whole row to a delegate (`h => check(h)`) is a start error with
+  (a delegate or a host method such as `h => Check(h.TenantId)`), and the other fields are writable by
+  the other rules. A filter that gives the whole row to host code or a delegate (`h => Check(h)`) is a
+  start error with
   `AllowCreate()` or `AllowUpdate()` even with `TrustHandler()`: no field can be proven unread, so MCP
   refuses every field. The field rules 1 to 4 and 6, and the foreign key and scope
   checks, still apply.
