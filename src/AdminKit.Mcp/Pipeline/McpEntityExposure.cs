@@ -219,11 +219,11 @@ internal sealed class McpEntityExposure
         return keys;
     }
 
-    /// <summary>A value with no members that run host code: a number, text, a Boolean, an enum, a date or time, a GUID.</summary>
+    /// <summary>A value with no members that run host code: a number, text, a Boolean, an enum, a date or time, a GUID, a point of AdminKit.</summary>
     internal static bool IsSimple(Type type)
     {
         var t = Nullable.GetUnderlyingType(type) ?? type;
-        return t.IsPrimitive || t.IsEnum || t == typeof(string) || t == typeof(decimal) || t == typeof(DateTime) || t == typeof(DateTimeOffset)
+        return t.IsPrimitive || t.IsEnum || t == typeof(string) || t == typeof(AdminLatLng) || t == typeof(decimal) || t == typeof(DateTime) || t == typeof(DateTimeOffset)
             || t == typeof(DateOnly) || t == typeof(TimeOnly) || t == typeof(TimeSpan) || t == typeof(Guid);
     }
 
@@ -296,6 +296,12 @@ internal sealed class McpEntityExposure
 
         public bool Crosses(LambdaExpression getter)
         {
+            // A host object as the value: the output would call its ToString.
+            if (MentionsHost(getter.ReturnType) || MentionsHost(getter.Body.Type))
+            {
+                return true;
+            }
+
             Visit(getter.Body, value: true);
             return _crosses;
         }
@@ -329,6 +335,7 @@ internal sealed class McpEntityExposure
                     Call(call);
                     break;
                 case UnaryExpression unary:
+                    Boxing(unary);
                     HostMethod(unary.Method, [unary.Operand]);
                     Visit(unary.Operand, value: true);
                     break;
@@ -398,10 +405,12 @@ internal sealed class McpEntityExposure
             Expression? current = node;
             while (Strip(current) is MemberExpression member)
             {
+                CheckBoxing(current);
                 chain.Insert(0, member.Member);
                 current = member.Expression;
             }
 
+            CheckBoxing(current);
             var start = Strip(current);
             foreach (var property in chain.OfType<PropertyInfo>())
             {
@@ -490,6 +499,15 @@ internal sealed class McpEntityExposure
         private void Call(MethodCallExpression call)
         {
             var method = call.Method;
+
+            // A delegate runs host code (Func<,>.Invoke is a framework method, its body is not).
+            if (method.DeclaringType is { } owner && typeof(Delegate).IsAssignableFrom(owner))
+            {
+                Cross();
+                return;
+            }
+
+            CheckBoxing(call.Object);
             var framework = method.DeclaringType is { } d && IsFramework(d);
             var linq = framework && method.DeclaringType == typeof(Enumerable) && SafeLinq.Contains(method.Name);
             if (!framework)
@@ -509,7 +527,7 @@ internal sealed class McpEntityExposure
                 {
                     Linq(call);
                 }
-                else if (call.Arguments.Any(a => IsHost(Strip(a)!.Type)) || (method.IsGenericMethod && method.GetGenericArguments().Any(MentionsHost)))
+                else if (call.Arguments.Any(a => MentionsHost(Strip(a)!.Type)) || (method.IsGenericMethod && method.GetGenericArguments().Any(MentionsHost)))
                 {
                     // A host object given to framework code (string.Concat, string.Format, Contains): it can call its members.
                     Cross();
@@ -546,6 +564,26 @@ internal sealed class McpEntityExposure
             }
         }
 
+        // A conversion of a host object to a type that is not a host type (object, an interface of the framework): framework
+        // code can then call its ToString or Equals (string.Concat, string.Format with an array, a conditional, ??).
+        private void Boxing(UnaryExpression unary)
+        {
+            if (unary is { NodeType: ExpressionType.Convert or ExpressionType.ConvertChecked or ExpressionType.TypeAs }
+                && MentionsHost(unary.Operand.Type) && !MentionsHost(unary.Type))
+            {
+                Cross();
+            }
+        }
+
+        private void CheckBoxing(Expression? node)
+        {
+            while (node is UnaryExpression { NodeType: ExpressionType.Convert or ExpressionType.ConvertChecked or ExpressionType.TypeAs, Method: null } unary)
+            {
+                Boxing(unary);
+                node = unary.Operand;
+            }
+        }
+
         // A method, operator or conversion of a host type crosses when its object or an argument is not a simple value.
         private void HostMethod(MethodInfo? method, IReadOnlyList<Expression> values)
         {
@@ -565,7 +603,7 @@ internal sealed class McpEntityExposure
                     return;
                 }
 
-                if (IsFramework(declaring) && create.Arguments.Any(a => IsHost(Strip(a)!.Type)))
+                if (IsFramework(declaring) && create.Arguments.Any(a => MentionsHost(Strip(a)!.Type)))
                 {
                     Cross();
                     return;

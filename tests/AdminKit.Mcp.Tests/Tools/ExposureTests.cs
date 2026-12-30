@@ -88,6 +88,7 @@ public sealed class ExposureTests
     public static TheoryData<string, Expression<Func<Order, object?>>, bool> Getters()
     {
         Func<Order, string> captured = o => o.Number;
+        Func<string, string> simple = text => text;
         var data = new TheoryData<string, Expression<Func<Order, object?>>, bool>
         {
             { "own member", o => o.Number, false },
@@ -119,6 +120,19 @@ public sealed class ExposureTests
             { "a conditional of plain values", o => o.Paid ? o.Number : "-", false },
             { "a conditional with a sensitive member", o => o.Paid ? o.Customer!.CardNumber : "-", true },
             { "an invoke of a captured delegate", o => captured(o), true },
+            { "an explicit Invoke of a captured delegate", o => captured.Invoke(o), true },
+            { "an explicit Invoke of a captured delegate with a simple value", o => simple.Invoke(o.Number), true },
+            { "an interpolation with four holes and a host object (string.Format with an array)", o => $"{o.Number}{o.Paid}{o.Total}{o.Customer}", true },
+            { "an interpolation with four simple holes", o => $"{o.Number}{o.Paid}{o.Total}{o.Code}", false },
+            { "a boxed host object in a coalesce", o => (object?)o.Customer ?? "", true },
+            { "a boxed host object in a conditional into string.Concat", o => string.Concat(o.Paid ? (object)o.Customer! : "-", "x"), true },
+            { "a boxed host object of an unregistered type into string.Concat", o => string.Concat(o.Paid ? (object)new HostCode.Wrapper(o.Number) : "-", "x"), true },
+            { "a join of boxed host objects", o => string.Join(",", o.Lines.Select(l => (object)l)), true },
+            { "a join of host objects through Cast", o => string.Join(",", o.Lines.Cast<object>()), true },
+            { "a join of host objects", o => string.Join(",", o.Lines), true },
+            { "a join of simple values", o => string.Join(",", o.Lines.Select(l => l.Sku)), false },
+            { "a host object of an unregistered type as the value", o => new HostCode.Wrapper(o.Number), true },
+            { "a boxed simple value", o => (object)o.Total, false },
             { "a list contains of a host object", o => o.Lines.Contains(o.Lines[0]), true },
             { "an array of a host object", o => new object[] { o }.Length, true },
             { "a member init is not on the allowlist", o => new Order { Number = o.Number }.Number, true },
@@ -126,6 +140,17 @@ public sealed class ExposureTests
             { "a list indexer then a sensitive member", o => o.Lines[0].CostPrice, true },
         };
         return data;
+    }
+
+    [Fact]
+    public void A_getter_whose_result_is_a_host_object_crosses()
+    {
+        var orders = Entity("orders");
+        var mapped = orders.MappedProperties(World.Value.Provider);
+
+        Assert.True(World.Value.Exposure.Crosses(orders, (Expression<Func<Order, HostCode.Wrapper>>)(o => new HostCode.Wrapper(o.Number)), skipRoot: true, mapped));
+        Assert.True(World.Value.Exposure.Crosses(orders, (Expression<Func<Order, List<OrderLine>>>)(o => o.Lines), skipRoot: true, mapped));
+        Assert.False(World.Value.Exposure.Crosses(orders, (Expression<Func<Order, AdminLatLng>>)(o => new AdminLatLng(o.Total, o.Total)), skipRoot: true, mapped));
     }
 
     [Fact]
