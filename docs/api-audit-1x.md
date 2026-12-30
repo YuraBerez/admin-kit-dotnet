@@ -1,5 +1,8 @@
 # Public API audit of 1.x
 
+> Note: this audit is historical. AdminKit 2.0 renames `UseNpgsql` to `UsePostgreSql` (no alias), as the
+> [upgrade guide](upgrade-2.0.md) says; the rows below that keep `UseNpgsql` describe 1.x.
+
 This audit lists the public API of AdminKit 1.x: the shipped members (the `PublicAPI.Shipped.txt`
 files of every package) and the unshipped members (the `PublicAPI.Unshipped.txt` files, such as
 `AddFiles` and `UseAdminKitSqliteDateTimes`). It gives each part one disposition. It follows

@@ -37,7 +37,7 @@ AdminKit 2.0.0 collects these breaks ([admin-kit-dotnet#165](https://github.com/
 
 - `AdminTextField`: new `AdminTextInputKind.OneTimeCode` (numeric keyboard, `autocomplete="one-time-code"`)
   and `FocusAsync()`.
-- New package `AdminKit.Mcp` (skeleton, ADR-0024): `AddMcp(o => ...)` adds the module `adminkit_mcp`
+- New package `AdminKit.Mcp` (ADR-0024): `AddMcp(o => ...)` adds the module `adminkit_mcp`
   with the permissions `adminkit_mcp.use` and `adminkit_mcp.tokens.manage` (sensitive), both granted
   to no built-in role, and `MapAdminKit` maps the stateless Streamable HTTP endpoint
   `{prefix}/adminkit_mcp` (`POST` only) in the admin branch with its own bearer scheme `AdminKit.Mcp`.
@@ -45,9 +45,9 @@ AdminKit 2.0.0 collects these breaks ([admin-kit-dotnet#165](https://github.com/
   .AllowActions(ids).RevealSensitive())`, `ExcludeEntity`), `FeatureFlags.AllowWrites`,
   `MaxTokenLifetime`, `TokenIdleTimeout`, `RowBudgetPerHour` and `RateLimits`; the start fails for an
   opt-in that the entity does not support. The endpoint is isolated from a host MCP server in the same
-  process, which must be stateless. The server has no tools yet. Dependency:
+  process, which must be stateless. Dependency:
   `ModelContextProtocol.AspNetCore` `[2.4.1, 3.0.0)` (ADR-0008 amendment). Guide:
-  [docs/mcp.md](docs/mcp.md). The release now publishes 14 packages.
+  [docs/mcp.md](docs/mcp.md).
 - Agent Skills for `AdminKit.Mcp` in `skills/`: `adminkit-mcp` (for agents that use the server) and
   `adminkit-mcp-host` (for developers who wire it into a host). Linked from the README and
   [docs/mcp.md](docs/mcp.md#agent-skills).
@@ -166,9 +166,6 @@ AdminKit 2.0.0 collects these breaks ([admin-kit-dotnet#165](https://github.com/
   `wwwroot/adminkit_mcp/`). A host `IClaimsTransformation` that returns a new principal is refused
   on the endpoint (`401`, fail closed); the admin pages do not change. A default policy scheme that
   forwards to `AdminKit` is not detected; do not use one.
-- Documentation: the next release is 2.0.0. It contains the `AdminKit.Mcp` package and the breaking API
-  cleanup. 1.x stays at 1.2.1 and gets critical fixes only ([ADR-0025](docs/adr/0025-2.0-release-scope.md),
-  [upgrade guide](docs/upgrade-2.0.md)).
 
 ### Tests
 
