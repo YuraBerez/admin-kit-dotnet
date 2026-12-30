@@ -49,6 +49,11 @@ internal static class AdminMcpResult
             ["code"] = refusal.Code,
             ["message"] = refusal.FixedMessage,
         };
+        if (refusal.Argument is { } argument)
+        {
+            error["argument"] = argument;
+        }
+
         if (refusal.RetryAfterSeconds is { } seconds)
         {
             error["retry_after_seconds"] = seconds;
@@ -151,6 +156,9 @@ internal sealed partial class AdminMcpRefusal : Exception
     public DateTimeOffset? RetryAt { get; init; }
 
     public int? RowsLeft { get; init; }
+
+    /// <summary>The name (key) of the argument that is not valid (<c>invalid_argument</c>), a name of the tool definition; never a value.</summary>
+    public string? Argument { get; init; }
 
     /// <summary>The refusal of the write limit.</summary>
     public static AdminMcpRefusal RateLimited(TimeSpan retryAfter) =>
