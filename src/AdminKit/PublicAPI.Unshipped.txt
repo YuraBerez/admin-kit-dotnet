@@ -1,10 +1,1 @@
 #nullable enable
-AdminKit.AdminEntityColumn<TEntity, TValue>.Chip(TValue value, AdminKit.Components.AdminStatusTone tone, string? label = null) -> AdminKit.AdminEntityColumn<TEntity!, TValue>!
-AdminKit.AdminEntityColumn<TEntity, TValue>.ChipDefault(AdminKit.Components.AdminStatusTone tone) -> AdminKit.AdminEntityColumn<TEntity!, TValue>!
-AdminKit.AdminEntityField<TEntity, TValue>.NoneOption(string! label) -> AdminKit.AdminEntityField<TEntity!, TValue>!
-AdminKit.AdminEntityField<TEntity, TValue>.Option(TValue value, string! label) -> AdminKit.AdminEntityField<TEntity!, TValue>!
-AdminKit.AdminEntityField<TEntity, TValue>.Options(System.Func<System.IServiceProvider!, System.Threading.CancellationToken, System.Threading.Tasks.Task<System.Collections.Generic.IEnumerable<AdminKit.AdminEntityOption<TValue>!>!>!>! source) -> AdminKit.AdminEntityField<TEntity!, TValue>!
-AdminKit.AdminEntityOption<TValue>
-AdminKit.AdminEntityOption<TValue>.AdminEntityOption(TValue value, string! label) -> void
-AdminKit.AdminEntityOption<TValue>.Label.get -> string!
-AdminKit.AdminEntityOption<TValue>.Value.get -> TValue
