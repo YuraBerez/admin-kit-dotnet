@@ -383,6 +383,30 @@ public sealed class TokenSectionTests : TokenUiContext
     }
 
     [Fact]
+    public void Until_the_proof_kind_loads_the_dialog_shows_a_loading_state_and_no_field_then_the_right_field()
+    {
+        Setup(McpPermissions.Use);
+        Tokens.ProofKindGate = new TaskCompletionSource<McpProofKind>();
+        var section = Render<McpTokensSection>();
+        section.WaitForElement("[data-mcp-action=create]").Click();
+
+        var loading = Dialogs.WaitForElement("[data-mcp-dialog=loading]");
+
+        Assert.NotNull(loading.QuerySelector("[aria-busy=true]"));
+        Assert.Empty(Dialogs.FindAll("[data-mcp-dialog=form]"));
+        Assert.Empty(Dialogs.FindAll("input[data-mcp-field=proof]"));
+        Assert.Empty(Dialogs.FindAll("[data-mcp-field=lifetime]"));
+        Assert.True(Dialogs.Find("[data-mcp-action=submit]").HasAttribute("disabled"));
+
+        Dialogs.InvokeAsync(() => Tokens.ProofKindGate.SetResult(McpProofKind.Password));
+
+        var field = Dialogs.WaitForElement("input[data-mcp-field=proof]");
+        Assert.Equal("password", field.GetAttribute("type"));
+        Assert.Empty(Dialogs.FindAll("[data-mcp-dialog=loading]"));
+        Assert.Equal("7 days", Dialogs.Find("[data-mcp-field=lifetime]").TextContent.Trim());
+    }
+
+    [Fact]
     public void A_read_write_token_in_a_session_without_MFA_shows_the_step_up_warning_and_keeps_create_off()
     {
         Setup(McpPermissions.Use);

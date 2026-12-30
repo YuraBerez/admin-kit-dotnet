@@ -236,6 +236,39 @@ public sealed class TokenProofTests
     }
 
     [Fact]
+    public async Task A_full_token_list_gets_too_many_tokens_before_the_proof_so_the_code_and_the_attempt_stay()
+    {
+        var (host, time, admin, secret) = await MfaAdminAsync();
+        await using var __ = host;
+        var issued = new List<McpTokenIssued>();
+        for (var i = 0; i < McpTokenService.MaxActiveTokens; i++)
+        {
+            issued.Add(await TokenWorld.IssueAsync(host.Services, admin, name: $"Agent {i}", proof: TokenWorld.Code(host.Services, secret)));
+            time.Advance(AdminTotp.Period);
+        }
+
+        await TokenWorld.InUnitAsync(host.Services, (db, ct) => db.Admins.Where(a => a.Id == admin).ExecuteUpdateAsync(s => s.SetProperty(a => a.AccessFailedCount, 2), ct));
+        var lastStep = (await TokenWorld.RowAsync(host.Services, admin)).TotpLastTimeStep;
+        var code = TokenWorld.Code(host.Services, secret);
+
+        var full = await Assert.ThrowsAsync<McpTokenException>(() => TokenWorld.IssueAsync(host.Services, admin, proof: code));
+
+        Assert.Equal(McpTokenException.TooManyTokens, full.Code);
+        var row = await TokenWorld.RowAsync(host.Services, admin);
+        Assert.Equal(2, row.AccessFailedCount);
+        Assert.Equal(lastStep, row.TotpLastTimeStep);
+
+        // The admin revokes one token and retries with the same code: it was not spent, so no proof_replay.
+        await using (var scope = TokenWorld.Scope(host.Services, await TokenWorld.CookieAsync(host.Services, admin)))
+        {
+            await scope.ServiceProvider.GetRequiredService<IMcpTokenService>().RevokeAsync(issued[0].Id, default);
+        }
+
+        await TokenWorld.IssueAsync(host.Services, admin, proof: code);
+        Assert.Equal(0, (await TokenWorld.RowAsync(host.Services, admin)).AccessFailedCount);
+    }
+
+    [Fact]
     public async Task A_read_write_token_from_a_session_without_MFA_gets_mfa_required_before_the_proof()
     {
         var time = new ManualTime(TokenWorld.Start);

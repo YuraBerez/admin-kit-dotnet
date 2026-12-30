@@ -22,7 +22,15 @@
    public; it is not a contract. *@
 <MudDialog Class="adminkit-mcp-create">
   <DialogContent>
-    @if (_token is null)
+    @if (_token is null && _proofKind is null)
+    {
+      @* The proof kind and the lifetimes load first: a field of the wrong kind never shows, so a password is
+         never typed into a plain text field. *@
+      <div data-mcp-dialog="loading">
+        <AdminStateView State="AdminViewState.Loading" />
+      </div>
+    }
+    else if (_token is null)
     {
       <div class="adminkit-stack" data-mcp-dialog="form">
         @if (_error is not null)
@@ -79,7 +87,7 @@
     @if (_token is null)
     {
       <AdminButton Kind="AdminButtonKind.Quiet" OnClick="Cancel" data-mcp-action="cancel">@L["McpCancel"]</AdminButton>
-      <AdminButton Kind="AdminButtonKind.Primary" OnClick="CreateAsync" Disabled="@(_busy || string.IsNullOrWhiteSpace(_name) || string.IsNullOrWhiteSpace(_proof) || WriteNeedsStepUp)" data-mcp-action="submit">@L["McpCreateAction"]</AdminButton>
+      <AdminButton Kind="AdminButtonKind.Primary" OnClick="CreateAsync" Disabled="@(_busy || _proofKind is null || string.IsNullOrWhiteSpace(_name) || string.IsNullOrWhiteSpace(_proof) || WriteNeedsStepUp)" data-mcp-action="submit">@L["McpCreateAction"]</AdminButton>
     }
     else
     {
@@ -95,7 +103,7 @@
     private string? _error;
     private string? _proof;
     private string? _proofError;
-    private McpProofKind _proofKind = McpProofKind.Totp;
+    private McpProofKind? _proofKind;
     private AdminTextField? _proofField;
     private bool _readOnly = true;
     private bool _busy;
@@ -121,13 +129,16 @@
     /// <inheritdoc />
     protected override async Task OnInitializedAsync()
     {
-        _proofKind = await Tokens.ProofKindAsync(CancellationToken.None);
+        var proofKind = await Tokens.ProofKindAsync(CancellationToken.None);
         var lifetimes = Tokens.Lifetimes;
         _options = [.. lifetimes.Select(l => new AdminSelectOption<int>((int)l, (int)l == 1 ? L["McpLifetimeDay"] : L["McpLifetimeDays", (int)l]))];
         // 7 days when allowed, else the longest allowed lifetime below it, else the shortest.
         var list = lifetimes.Select(l => (int)l).ToList();
         _days = list.Contains(7) ? 7 : list.Where(d => d < 7).DefaultIfEmpty(list.Count > 0 ? list[0] : 1).Max();
         _mfaUntil = MfaUntil();
+
+        // Last: the form renders once the proof kind is set, and then the lifetimes are ready too.
+        _proofKind = proofKind;
     }
 
     private DateTimeOffset? MfaUntil() => Tokens.MfaUntilFor((McpTokenLifetime)_days);

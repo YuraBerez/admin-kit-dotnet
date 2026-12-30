@@ -105,7 +105,7 @@ internal sealed class McpTokenService(
     }
 
     // The fresh proof, outside any unit of work (the credential checks commit their own units). The checks that
-    // count no attempt run first: the read-write rule and the session state. Then the proof that the admin row asks
+    // count no attempt run first: the read-write rule, the session state and the token limit. Then the proof that the admin row asks
     // for: a TOTP code with MFA enrolled (each time step once), else the password by ID. Returns "totp" or "pwd".
     private async Task<string> ProveAsync(Guid caller, bool readOnly, McpTokenLifetime lifetime, string? proof, CancellationToken cancellationToken)
     {
@@ -121,12 +121,19 @@ internal sealed class McpTokenService(
         await using (db.ConfigureAwait(false))
         {
             var row = await db.Admins.AsNoTracking().Where(a => a.Id == caller)
-                .Select(a => new { a.IsActive, a.SecurityStamp, a.MfaEnabled }).SingleOrDefaultAsync(cancellationToken).ConfigureAwait(false);
+                .Select(a => new { a.IsActive, a.SecurityStamp, a.MfaEnabled, a.TokenStamp }).SingleOrDefaultAsync(cancellationToken).ConfigureAwait(false);
 
             // A signed-out or revoked session (a copied cookie) gets no proof check, so it cannot lock the admin out.
             if (row is null || !row.IsActive || !AdminSignInService.SameStamp(row.SecurityStamp, sessionStamp))
             {
                 throw new McpTokenException(McpTokenException.SessionEnded);
+            }
+
+            // The token limit before the proof too, so a full list spends no attempt and no TOTP step. The count
+            // under the row lock stays: it decides for two parallel issues.
+            if (row.TokenStamp is { } tokenStamp && await CountUsableAsync(db, caller, tokenStamp, now, cancellationToken).ConfigureAwait(false) >= MaxActiveTokens)
+            {
+                throw new McpTokenException(McpTokenException.TooManyTokens);
             }
 
             mfaEnabled = row.MfaEnabled;
