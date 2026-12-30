@@ -38,7 +38,7 @@ internal static class AdminMcpResult
 
     /// <summary>
     /// The tool error of a refusal: <c>IsError = true</c>, the structured content
-    /// <c>{ "error": { "code", "message", "retry_after_seconds"?, "retry_at"?, "rows_left"? }, "notice" }</c>
+    /// <c>{ "error": { "code", "message", "argument"?, "retry_after_seconds"?, "retry_at"?, "rows_left"? }, "notice" }</c>
     /// and one text block with the same JSON. The message is the fixed text of the code.
     /// </summary>
     public static CallToolResult Error(AdminMcpRefusal refusal)
@@ -49,6 +49,11 @@ internal static class AdminMcpResult
             ["code"] = refusal.Code,
             ["message"] = refusal.FixedMessage,
         };
+        if (refusal.Argument is { } argument)
+        {
+            error["argument"] = argument;
+        }
+
         if (refusal.RetryAfterSeconds is { } seconds)
         {
             error["retry_after_seconds"] = seconds;
@@ -145,6 +150,9 @@ internal sealed partial class AdminMcpRefusal : Exception
 
     /// <summary>The text of the tool error.</summary>
     public string FixedMessage { get; }
+
+    /// <summary>The key of the argument that is not valid (<c>invalid_argument</c>); never its value.</summary>
+    public string? Argument { get; init; }
 
     public int? RetryAfterSeconds { get; init; }
 

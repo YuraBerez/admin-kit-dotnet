@@ -3,6 +3,7 @@ using AdminKit.Mcp;
 using AdminKit.Mcp.Pages;
 using AdminKit.Mcp.Pipeline;
 using AdminKit.Mcp.Tokens;
+using AdminKit.Mcp.Tools;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -66,6 +67,10 @@ public static class AdminKitBuilderMcpExtensions
         services.TryAddSingleton<AdminMcpSessionIsolation>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IPostConfigureOptions<HttpServerTransportOptions>, AdminMcpTransportSetup>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<AdminKitOptions>, AdminMcpOptionsValidator>());
+
+        // The audit-log tools (ADR-0024, amendment "audit tools").
+        services.AddSingleton(AuditTools.Search());
+        services.AddSingleton(AuditTools.Get());
 
         // Tokens (ADR-0024, "Token and authentication").
         services.TryAddSingleton<McpTokenCache>();
