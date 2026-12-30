@@ -9,11 +9,12 @@ internal static class McpSlidingCounter
     public static int Seconds(TimeSpan wait) => Math.Max(1, (int)Math.Ceiling(wait.TotalSeconds));
 }
 
-/// <summary>The result of <see cref="McpSlidingCounter{TKey}.TryReserve"/>.</summary>
+/// <summary>The result of <c>McpSlidingCounter&lt;TKey&gt;.TryReserve</c>.</summary>
 /// <param name="Entry">The entry that holds the reservation (settle on it), or null when refused.</param>
 /// <param name="Left">The permits that are left now (refused only): <c>max(0, limit - used)</c>.</param>
 /// <param name="RetryAfter">The time until the reservation can pass (refused only).</param>
-internal readonly record struct McpReservation(McpCounterEntry? Entry, int Left, TimeSpan RetryAfter)
+/// <param name="Granted">The reserved permits (passed only).</param>
+internal readonly record struct McpReservation(McpCounterEntry? Entry, int Left, TimeSpan RetryAfter, int Granted = 0)
 {
     public bool Ok => Entry is not null;
 }
@@ -162,8 +163,18 @@ internal sealed class McpSlidingCounter<TKey>
     /// Reserves <paramref name="n"/> permits as pending (the buckets and the pending count must leave room). When
     /// the buckets alone leave room and only the pending count blocks, the wait is <paramref name="pendingDelay"/>.
     /// </summary>
-    public McpReservation TryReserve(TKey key, int limit, int n, TimeSpan pendingDelay)
+    public McpReservation TryReserve(TKey key, int limit, int n, TimeSpan pendingDelay) => TryReserve(key, limit, n, n, pendingDelay);
+
+    /// <summary>
+    /// Reserves <c>min(max, limit - used)</c> permits as pending when at least <paramref name="min"/> are left (the
+    /// reservation of a partial fit). A refusal is the one of <paramref name="min"/> permits. <see cref="McpReservation.Granted"/>
+    /// is the reserved count.
+    /// </summary>
+    public McpReservation TryReserve(TKey key, int limit, int min, int max, TimeSpan pendingDelay)
     {
+        ArgumentOutOfRangeException.ThrowIfLessThan(min, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(max, min);
+        var n = min;
         while (true)
         {
             var entry = _entries.GetOrAdd(key, _ => new McpCounterEntry(_size));
@@ -180,8 +191,9 @@ internal sealed class McpSlidingCounter<TKey>
                 var used = buckets + entry.Pending;
                 if (used + n <= limit)
                 {
-                    entry.Pending += n;
-                    return new McpReservation(entry, 0, TimeSpan.Zero);
+                    var granted = Math.Min(max, limit - used);
+                    entry.Pending += granted;
+                    return new McpReservation(entry, 0, TimeSpan.Zero, granted);
                 }
 
                 var left = Math.Max(0, limit - used);

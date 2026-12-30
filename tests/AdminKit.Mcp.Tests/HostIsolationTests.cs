@@ -48,7 +48,7 @@ public sealed class HostIsolationTests
         var prompts = await NamesOrEmptyAsync(async () => (await client.ListPromptsAsync()).Select(p => p.Name));
         var resources = await NamesOrEmptyAsync(async () => (await client.ListResourcesAsync()).Select(r => r.Name));
 
-        Assert.Equal(["adminkit_probe"], tools.Select(t => t.Name));
+        Assert.Equal(["whoami", "list_entities", "describe_entity", "search_rows", "get_row", "adminkit_probe"], tools.Select(t => t.Name));
         Assert.False(result.IsError ?? false);
         Assert.Contains("Unknown tool", refused.Message, StringComparison.Ordinal);
         Assert.Empty(prompts);

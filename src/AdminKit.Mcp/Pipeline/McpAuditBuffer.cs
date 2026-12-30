@@ -84,10 +84,10 @@ internal sealed class McpAuditBucket(McpBucketKey key, AdminActor actor, IPAddre
 
     public IReadOnlyList<string> Ids => _ids;
 
-    public void AddRead(IReadOnlyCollection<string> rowIds)
+    public void AddRead(IReadOnlyCollection<string> rowIds, int extraRows = 0)
     {
         Calls++;
-        Rows += rowIds.Count;
+        Rows += rowIds.Count + extraRows;
         foreach (var id in rowIds)
         {
             var cut = McpAuditBuffer.Cut(id);
@@ -197,9 +197,9 @@ internal sealed class McpAuditBuffer(TimeProvider time)
         }
     }
 
-    /// <summary>Adds a <c>Read</c> call with the row IDs that the service returned.</summary>
-    public void AddRead(Guid tokenId, AdminActor actor, IPAddress? ip, string correlationId, string tool, string? entity, IReadOnlyCollection<string> rowIds) =>
-        Add(new McpBucketKey(Minute(), tokenId, McpAuditActions.ToolRead, tool, entity), actor, ip, correlationId, b => b.AddRead(rowIds));
+    /// <summary>Adds a <c>Read</c> call with the row IDs that the service returned, and <paramref name="extraRows"/> rows with no ID (child rows), which count in <c>rows</c> only.</summary>
+    public void AddRead(Guid tokenId, AdminActor actor, IPAddress? ip, string correlationId, string tool, string? entity, IReadOnlyCollection<string> rowIds, int extraRows = 0) =>
+        Add(new McpBucketKey(Minute(), tokenId, McpAuditActions.ToolRead, tool, entity), actor, ip, correlationId, b => b.AddRead(rowIds, extraRows));
 
     /// <summary>Adds a refusal of the call limit (<paramref name="http429"/>) or of the write limit.</summary>
     public void AddDenied(Guid tokenId, AdminActor actor, IPAddress? ip, string correlationId, bool http429) =>

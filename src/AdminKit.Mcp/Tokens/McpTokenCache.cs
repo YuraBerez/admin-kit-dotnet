@@ -20,7 +20,14 @@ internal sealed record McpTokenState(
     DateTimeOffset? LastUsedAt,
     DateTimeOffset? RevokedAt,
     string? AdminTokenStamp,
-    bool AdminActive);
+    bool AdminActive,
+    string Name = "");
+
+/// <summary>The token state of the request that the authenticator signed in (scoped), for <c>whoami</c>.</summary>
+internal sealed class McpTokenRequestState
+{
+    public McpTokenState? State { get; set; }
+}
 
 /// <summary>
 /// The state of known tokens for <see cref="Lifetime"/>, as <c>AdminSessionCache</c> does for sessions:

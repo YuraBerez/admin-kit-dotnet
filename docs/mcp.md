@@ -4,8 +4,8 @@
 services. Decision: [ADR-0024](adr/0024-mcp-server-package.md).
 
 > **Status.** This version has the module, the options and their start checks, the endpoint with its
-> own bearer scheme, the isolation from a host MCP server, the personal tokens and the token UI. The
-> server has no tools yet. The request pipeline and the tools come in later versions of 2.0.
+> own bearer scheme, the isolation from a host MCP server, the personal tokens and the token UI, the
+> request pipeline and the entity read tools. The other tools come in later versions of 2.0.
 
 ## Install
 
@@ -176,7 +176,7 @@ All limits are in process, for each instance of the host: N instances allow N ti
 - **Writes.** Each token has `RateLimits.WriteCallsPerMinute` write calls in any 60 seconds. The
   next one gets the tool error `rate_limited` with `retry_after_seconds`.
 - **Rows.** Each token has `RowBudgetPerHour` rows for each entity in any hour: the rows that the
-  read tools return. A call that asks for more rows than are left gets `row_budget_exceeded` with
+  read tools return, child rows of `get_row` too. A call that asks for more rows than are left gets `row_budget_exceeded` with
   `retry_at` (UTC) and `rows_left`; ask again with at most `rows_left` rows, or at `retry_at`. An
   admin with `entities.<key>.export` (sensitive: a token in its MFA window) has no budget for that
   entity.
@@ -192,7 +192,7 @@ A list has `data = { "items", "next_cursor", "truncated" }`. Every tool descript
 injection notice.
 
 A refused or failed call is a tool error (`isError: true`) with
-`{ "error": { "code", "message", "retry_after_seconds"?, "retry_at"?, "rows_left"? }, "notice" }`,
+`{ "error": { "code", "message", "retry_after_seconds"?, "retry_at"?, "rows_left"?, "argument"? }, "notice" }`,
 as structured content and as one text block. The message is a fixed text for each code; it never has
 an exception message or an argument value.
 
@@ -203,12 +203,96 @@ an exception message or an argument value.
 | `missing_permission`, `mfa_required` | the admin of the token may not do the call |
 | `rate_limited` | the write limit |
 | `row_budget_exceeded` | the row budget |
-| `invalid_argument` | an argument that the input schema cannot check: a value over a cap, a bad or expired cursor, an unknown entity key |
+| `invalid_argument` | an unknown key, a wrong type, a value out of bounds, or an argument that the input schema cannot check (a column without that filter or sort, a value that does not convert); `error.argument` is the key path (for example `filters.total.min`) or null, never the value |
+| `entity_not_found` | the entity is not registered or is excluded (the same answer for both) |
+| `row_not_found` | `get_row`: no row with the id in the base scope |
+| `reveal_not_allowed` | `get_row` with `reveal_sensitive` on an entity without `RevealSensitive()` |
 | `service_error` | any other error, and reads while the audit cannot be written (see below) |
 | `tool_unavailable` | a call of a tool that `tools/list` hides for the caller (the host allows no such write, or the admin has no permission for it) |
 
 A read-only token does not see the write tools in `tools/list`. A call by name of a hidden tool is
 refused with the same rule.
+
+## Tools
+
+The entity read tools are always listed. They read rows only through the pipeline, so the limits, the
+row budget and the audit apply. Each tool has a fixed input schema with `"additionalProperties": false`
+and reads its arguments with a strict reader. For `describe_entity`, `search_rows` and `get_row` the
+order of the checks is: the shape of the arguments, the entity, `entities.<key>.read`, then the checks
+that depend on the entity. An excluded entity and an unknown key give the same `entity_not_found`.
+
+| Tool | Arguments | Result `data` |
+|---|---|---|
+| `whoami` | none | `admin { id, name }`, `token { id, name, prefix, read_only, expires_at, mfa_grade, mfa_until }`, `limits { calls_per_minute, write_calls_per_minute, row_budget_per_hour }`, `entities` (the items of `list_entities`) |
+| `list_entities` | none | `items`: `{ key, display_name, access }` for each entity that the admin can read and that is not excluded |
+| `describe_entity` | `entity` | `key`, `display_name`, `access`, `count` (`exact` or `none`), `search`, `columns`, `fields`, `children`, `actions` |
+| `search_rows` | `entity`, `search?` (1 to 200), `filters?` (at most 20: `{ "<column>": { "value": v } }` or `{ "min"?: v, "max"?: v }`), `sort_by?`, `sort_descending?`, `page?` (0 to 100,000), `page_size?` (1 to 50, default 20), `deleted?` | `items` (`{ id, values, masked, truncated }`), `columns`, `page`, `next_page` (null at the end), `total_count` (null with `count: none`), `truncated` |
+| `get_row` | `entity`, `id` (1 to 200), `reveal_sensitive?` | `id`, `title`, `values`, `masked`, `truncated`, `revealed`, `children` (`{ key, rows, truncated, rows_omitted, more, reason }`), `version` (`v1.` text or null) |
+
+`access` has the flags "this token can do it now": `create`, `update` (the opt-in, the operation, the
+permission, and a token that is not read only), `actions` (the opt-in action IDs whose permission the
+admin has; empty for a read-only token), `reveal`, `deleted_rows` (restore and `.delete`) and
+`unlimited_rows` (`.export`, only inside the MFA window). `whoami` reads the token as the
+authenticator saw it, which can be up to 10 seconds old (the token cache).
+
+`describe_entity` columns have `key`, `label`, `kind` (`text`, `number`, `boolean`, `choice`,
+`datetime`, `date`, `time`, `id`, `json`, `latlng`), `sortable`, `default_sort`, `filter` (`exact`,
+`contains`, `range` or null), `sensitive`, `revealable`, `choices` and `reference { entity }`. Fields
+have `writable_on_create` and `writable_on_update`, and the rules `required`, `max_length`, `min` and
+`max` when one is true. `reference.entity` is the key of the target only when the admin can read it
+over MCP.
+
+### Values
+
+- Filter values: text (trimmed, 1 to 200 characters), a JSON number of the exact column type (a
+  fraction for an integer is refused), `true` or `false`, an enum name (exact case), a GUID in the
+  form `D`, `yyyy-MM-dd`, `HH:mm` or `HH:mm:ss`, and ISO 8601 with `Z` or an offset for a date and
+  time (a text without an offset is refused). A date only is a range bound of a date and time column:
+  `min` is the start of the UTC day and `max` its end.
+- Output values: null, `"***"` for a masked value (its key is in `masked`), text, numbers, Booleans,
+  enum names (an undefined value is its number), ISO 8601 UTC with `Z`, `yyyy-MM-dd`, `HH:mm:ss`, GUIDs,
+  raw JSON, `{ lat, lng }`, and a reference `{ key, text, hidden }`.
+- Caps: list values and child values are cut at 200 characters, `get_row` text at 16,384; JSON over
+  200 characters in a list is null. The key of a cut value is in `truncated`.
+
+### Masking and reveal
+
+- A sensitive member is always `***`, also for an admin who can edit the row in the UI.
+- A member that crosses into another entity is also always `***`, also on a reveal: a chain to an
+  excluded entity or to a sensitive member of any registration of the CLR type, host code in the getter
+  (a host method, constructor or operator with an object value, `ToString`, an interpolation, a host
+  object given to framework code), a host property that EF does not map and that is not an
+  auto-property, or an expression node that the check does not know. Such a member has no filter and
+  no sort; a crossing search column refuses `search`; a crossing title is null; a crossing default sort
+  gives key order. A reference whose display reads such a value, or whose target is excluded, has
+  `text: null, hidden: true`.
+- `get_row` with `reveal_sensitive: true` needs `RevealSensitive()` on the entity, a token that is not
+  read only and `.update` (checked on the database path). It shows the own sensitive values, writes one
+  `adminkit_mcp.row.reveal` entry and sets `revealed: true` only when a value is shown.
+
+### Child tables
+
+`get_row` returns a child table only when its child type is a registered entity, no registration of
+that type is excluded, and the admin can read every registration. An owned child collection is
+usually not a registered entity, so it is left out. A column that is sensitive on a registration of the
+child type is `***`, also on a reveal. Each table has at most 20 rows.
+
+The row and its child rows count against the row budget of the parent entity. `get_row` reserves
+`1 + 20 × tables`; with less left it takes what is left, returns the row, and cuts the child rows in
+table order. Example: budget 50, 25 rows left, 3 tables of 30 rows: the row, 20 rows of the first table
+(`reason: "table_limit"`, `rows_omitted: 10`), 4 of the second (`reason: "row_budget"`) and none of the
+third (`reason: "row_budget"`, `rows_omitted: 30`). `more: true` means the collection has more than the
+200 rows that the core loads, so `rows_omitted` is a lower bound. An admin with `entities.<key>.export`
+on the parent entity (a token in its MFA window) has no budget there, so its child rows are not
+charged either.
+
+### Audit of the read tools
+
+The read tools are in the aggregate `adminkit_mcp.tool.read` for each token, tool and entity: the row
+IDs of `search_rows` and `get_row`, and the child rows in `rows` only (they have no ID).
+`describe_entity` adds the entity with no row. A refused call is one failed `adminkit_mcp.tool.call`
+entry with the code as the reason (also `entity_not_found` and `row_not_found`). No entry has a search
+text or a filter value.
 
 ## Audit
 

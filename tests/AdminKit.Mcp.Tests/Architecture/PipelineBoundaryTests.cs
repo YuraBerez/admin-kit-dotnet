@@ -93,11 +93,26 @@ public sealed class PipelineBoundaryTests
     [InlineData(typeof(StaticDelegateShape), "IAdminAuditReader.GetAsync")]
     [InlineData(typeof(ActivatorShape), "Activator.CreateInstance")]
     [InlineData(typeof(ActivatorShape), "IAdminEntityService.SearchAsync")]
+    [InlineData(typeof(ConcurrencyTokenShape), "ConcurrencyTokenTypes (a direct entity read)")]
+    [InlineData(typeof(MappedPropertiesShape), "MappedProperties (a direct entity read)")]
+    [InlineData(typeof(ExpressionWalkShape), "get_Member (reflection: a member lookup)")]
     public void The_scanner_finds_each_IL_shape(Type fixture, string expected)
     {
         var violations = BoundaryScanner.Scan([fixture], typeof(PipelineBoundaryTests).Assembly);
 
         Assert.Contains(violations, v => v.Member.Contains(expected, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void The_scan_covers_the_entity_read_tools_and_their_helper_types()
+    {
+        var registrations = RegisteredTools();
+        var tools = Package.GetTypes().Where(t => t.Namespace == ToolsNamespace).Select(t => t.Name).ToList();
+
+        Assert.Contains(typeof(AdminKit.Mcp.Tools.EntityReadTools), registrations.Select(r => BoundaryScanner.Outermost(r.Method!.DeclaringType!)));
+        Assert.Contains(nameof(AdminKit.Mcp.Tools.EntityAccess), tools);
+        Assert.Contains(nameof(AdminKit.Mcp.Tools.McpValues), tools);
+        Assert.Equal(PipelineNamespace, typeof(McpEntityExposure).Namespace);
     }
 
     [Fact]

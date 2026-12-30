@@ -100,7 +100,7 @@ public sealed class EndpointTests
         await using var client = await host.McpClientAsync(McpHost.Endpoint);
         var tools = await client.ListToolsAsync();
 
-        Assert.Empty(tools);
+        Assert.Equal(["whoami", "list_entities", "describe_entity", "search_rows", "get_row"], tools.Select(t => t.Name));
         Assert.Equal("AdminKit", client.ServerInfo!.Name);
         var endpoint = host.Probe.AuthenticatedEndpoint!;
         Assert.Equal("AdminKit.Mcp", endpoint.Metadata.GetMetadata<McpEndpointMarker>()!.Scheme);

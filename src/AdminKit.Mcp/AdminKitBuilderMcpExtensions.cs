@@ -3,6 +3,7 @@ using AdminKit.Mcp;
 using AdminKit.Mcp.Pages;
 using AdminKit.Mcp.Pipeline;
 using AdminKit.Mcp.Tokens;
+using AdminKit.Mcp.Tools;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -60,6 +61,15 @@ public static class AdminKitBuilderMcpExtensions
         services.TryAddScoped<AdminMcpAuditReads>();
         services.TryAddScoped<AdminMcpWrites>();
         services.TryAddScoped<IAdminMcpCall, AdminMcpCall>();
+        services.TryAddSingleton<McpEntityExposure>();
+
+        // The entity read tools (ADR-0024, amendment "entity read tools").
+        services.TryAddScoped<EntityAccess>();
+        services.AddSingleton(EntityReadTools.Whoami());
+        services.AddSingleton(EntityReadTools.ListEntities());
+        services.AddSingleton(EntityReadTools.DescribeEntity());
+        services.AddSingleton(EntityReadTools.SearchRows());
+        services.AddSingleton(EntityReadTools.GetRow());
         services.TryAddSingleton<IMcpAuditSink, McpAuditSink>();
         services.AddSingleton<McpAuditFlusher>();
         services.AddHostedService(sp => sp.GetRequiredService<McpAuditFlusher>());
@@ -74,6 +84,7 @@ public static class AdminKitBuilderMcpExtensions
         services.TryAddScoped<IAdminMcpTokenAuthenticator, McpTokenAuthenticator>();
         services.TryAddScoped<IMcpTokenService, McpTokenService>();
         services.TryAddScoped<IMcpTokenCheck, McpTokenCheck>();
+        services.TryAddScoped<McpTokenRequestState>();
         services.AddSingleton<McpTokenCleanupService>();
 
         // The token UI: a section of /profile/sessions and /admins/{id}/sessions (the sessions section seam of the core).

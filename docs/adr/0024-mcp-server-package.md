@@ -815,3 +815,50 @@ The request pipeline (limits, row budget, call audit, result envelope) changes t
   60 s after its end, `Read` calls get `service_error`.
 - **Loss bound.** About one minute (at most one minute plus 5 s) while the database works; at most
   two minutes when the database also fails.
+
+## Amendment: entity read tools (2026-12-30)
+
+The entity read tools (`whoami`, `list_entities`, `describe_entity`, `search_rows`, `get_row`) change
+these points.
+
+- **`search_rows` rows have no `title`.** The list row of the core has no title, and the list query does
+  not read it. `get_row` has the title.
+- **Page paging for `search_rows`.** The argument is `page` and the result has `next_page` (null at the
+  end), not `next_cursor`. The `next_cursor` shape stays for the cursor lists.
+- **New error codes.** `entity_not_found` (not registered or excluded: the same code, message and audit
+  reason), `row_not_found`, `reveal_not_allowed`. `invalid_argument` has `error.argument`: the key
+  path (for example `filters.total.min`), or null when the key is not a safe name. It never has a value.
+- **Strict arguments.** The SDK does not check the input schema. Each tool has a fixed schema with
+  `"additionalProperties": false` (the tool list refuses a tool without it at start) and its own reader.
+  The order of the checks is: the shape, the entity, `entities.<key>.read`, then the checks that depend
+  on the entity, so an admin without read learns no column key.
+- **Reveal.** `get_row` with `reveal_sensitive` checks the opt-in, then `.update` on the database path
+  (a short unit of work), then the token re-check, then reads with the UI rule. The reveal entry, and
+  `revealed: true`, come only when an own sensitive value of the row is not masked; else the row goes
+  to the read aggregate.
+- **Crossing members (an extension of E9 for MCP).** At start, a walk of the getter of each column,
+  field, title, reference display and search, and child column finds the members that cross: a chain
+  into an excluded entity or into a sensitive member of a registered entity (the union over every
+  registration of the CLR type, its base and derived types too, in any context); host code (a method,
+  constructor, operator or conversion of a host type with a value that is not a number, text, Boolean,
+  enum, date or time, or GUID; a virtual member of a host object such as `ToString`; a host object given
+  to framework code such as `string.Concat` or `Contains`; an interpolation); a host property that EF
+  does not map and that is not an auto-property; an expression node that is not on the allowlist
+  (`Invoke`, `Index`, `MemberInit`, `Block`, `Extension` and the others cross; `TypeAs` is the same as
+  `Convert`). A crossing member is always `***` (also on a reveal) and has no filter and no sort; a
+  crossing search column refuses `search`; a crossing title is null; a crossing reference display, or a
+  reference to an excluded entity, gives `text: null, hidden: true`. When the default sort column
+  crosses, a search without `sort_by` is in key order (the internal `AdminEntityQuery.KeyOrder`). The
+  rule is static: a chain into an entity that the admin cannot read, with no sensitive member on it,
+  shows as in the UI. Key names are compared, so the rule can mask more than needed, never less.
+- **Child tables.** `get_row` returns a child table only when its child type is registered, no
+  registration of the type is excluded, and the admin can read every registration. The columns that are
+  sensitive on a registration are `***`, also on a reveal. An owned child collection is usually not a
+  registered entity, so it is left out. Each table has at most 20 rows over MCP.
+- **Child rows count against the row budget.** `get_row` reserves `1 + 20 × tables` on the parent
+  entity and gets what is left when that is at least 1 (a partial fit). The parent row always comes
+  first; the child rows that do not fit are cut (`truncated`, `rows_omitted`, `reason: "row_budget"`).
+  The aggregate counts the child rows. An admin with `entities.<key>.export` on the parent (an MFA-grade
+  token in its window) has an unlimited lease, so the child rows are not charged either.
+- **Value caps.** List values (and child values) are cut at 200 characters, `get_row` text at 16,384;
+  JSON over 200 characters in a list is null. The key of a cut value is in `truncated`.

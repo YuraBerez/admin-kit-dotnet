@@ -48,6 +48,15 @@ AdminKit 2.0.0 collects these breaks ([admin-kit-dotnet#165](https://github.com/
   (`adminkit_mcp.tool.read`) and limit refusals (`adminkit_mcp.tool.denied`), written about 5 seconds
   after each minute and on host stop. Tools read rows only through the pipeline helpers; an
   architecture test checks the IL of the tool types. Guide: [docs/mcp.md](docs/mcp.md).
+- `AdminKit.Mcp` entity read tools (ADR-0024, amendment "entity read tools"): `whoami`, `list_entities`,
+  `describe_entity`, `search_rows` (page of at most 50 rows, filters, sort, search, deleted rows) and
+  `get_row` (detail values, title, child tables of at most 20 rows, the `v1.` version text, and the
+  opt-in reveal of sensitive values). Each tool has a fixed input schema and a strict argument reader
+  (`invalid_argument` with `error.argument`, the key path). New error codes `entity_not_found` (also
+  for an excluded entity), `row_not_found` and `reveal_not_allowed`. Members that read another
+  entity's sensitive member, an excluded entity or host code are masked over MCP, and child rows count
+  against the row budget. Internal: `AdminEntityQuery.KeyOrder` in the core. Guide:
+  [docs/mcp.md](docs/mcp.md#tools).
 - `AdminKit.Mcp` tokens (ADR-0024): an admin with `adminkit_mcp.use` issues a personal bearer token
   (`akmcp_` and 32 random bytes; only the SHA-256 hash and a 12-character prefix are stored; 1, 7 or 30
   days up to `MaxTokenLifetime`; read only by default; at most 10 usable tokens; MFA-grade until

@@ -205,6 +205,7 @@ internal sealed partial class AdminEntityService(
             PageIndex = query.PageIndex,
             PageSize = query.PageSize,
             Deleted = query.Deleted,
+            KeyOrder = query.KeyOrder,
             HiddenReferences = await HiddenAsync(entity.Columns, cancellationToken).ConfigureAwait(false),
         };
         return await CallAsync(entity, "search", (services, ct) => entity.QueryAsync(services, scoped, ct), cancellationToken).ConfigureAwait(false);
@@ -552,6 +553,11 @@ internal sealed partial class AdminEntityService(
         if (query.Search is { } search && (string.IsNullOrWhiteSpace(search) || search.Length > AdminEntityQuery.MaxSearchLength))
         {
             throw new ArgumentException($"Search must have 1 to {AdminEntityQuery.MaxSearchLength} characters.", nameof(query));
+        }
+
+        if (query.KeyOrder && query.SortBy is not null)
+        {
+            throw new ArgumentException("KeyOrder and SortBy cannot be used together.", nameof(query));
         }
 
         if (query.SortBy is { } sort && entity.Column(sort) is not { Sortable: true })

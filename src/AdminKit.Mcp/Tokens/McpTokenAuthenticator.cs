@@ -90,7 +90,8 @@ internal sealed partial class McpTokenAuthenticator(
     AdminDbContextFactory contexts,
     AdminMcpOptions options,
     TimeProvider time,
-    ILogger<McpTokenAuthenticator> logger) : IAdminMcpTokenAuthenticator
+    ILogger<McpTokenAuthenticator> logger,
+    McpTokenRequestState request) : IAdminMcpTokenAuthenticator
 {
     /// <summary>The <see cref="HttpContext.Items"/> key of the wait when the limiter refused; the challenge answers <c>429</c>.</summary>
     public static readonly object RateLimitedKey = new();
@@ -142,6 +143,7 @@ internal sealed partial class McpTokenAuthenticator(
         }
 
         await TouchAsync(context, state, now, cancellationToken).ConfigureAwait(false);
+        request.State = state;
         return AuthenticateResult.Success(new AuthenticationTicket(Principal(state, now), AdminMcpAuthentication.Scheme));
     }
 
@@ -190,7 +192,7 @@ internal sealed partial class McpTokenAuthenticator(
                           where t.TokenHash == hash
                           select new McpTokenState(
                               t.Id, t.AdminId, a.DisplayName, t.Prefix, t.TokenHash, t.TokenStamp, t.ReadOnly, t.MfaUntil, t.CreatedAt,
-                              t.ExpiresAt, t.LastUsedAt, t.RevokedAt, a.TokenStamp, a.IsActive))
+                              t.ExpiresAt, t.LastUsedAt, t.RevokedAt, a.TokenStamp, a.IsActive, t.Name))
                 .SingleOrDefaultAsync(cancellationToken).ConfigureAwait(false);
         }
     }

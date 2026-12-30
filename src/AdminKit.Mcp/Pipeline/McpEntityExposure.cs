@@ -1,0 +1,588 @@
+using System.Collections.Frozen;
+using System.Linq.Expressions;
+using System.Reflection;
+using System.Runtime.CompilerServices;
+using AdminKit.Entities;
+
+namespace AdminKit.Mcp.Pipeline;
+
+/// <summary>
+/// What the MCP read tools may show of one entity (ADR-0024, amendment "entity read tools"): the column and field
+/// keys whose getter crosses into another entity or into host code, the title, the search, the default sort, the
+/// references whose display text is hidden, and the child tables. Only strings, flags and entities, so the tool code
+/// can use it.
+/// </summary>
+internal sealed class McpEntityView(
+    AdminEntity entity,
+    IReadOnlySet<string> crossingKeys,
+    bool titleCrosses,
+    IReadOnlySet<AdminEntityReference> hiddenReferences,
+    IReadOnlyList<McpChildView> children)
+{
+    public AdminEntity Entity { get; } = entity;
+
+    /// <summary>The column and field keys whose values are always <c>***</c> over MCP (also on a reveal).</summary>
+    public IReadOnlySet<string> CrossingKeys { get; } = crossingKeys;
+
+    /// <summary>True when the title is null over MCP.</summary>
+    public bool TitleCrosses { get; } = titleCrosses;
+
+    /// <summary>True when a searchable column crosses: a search is refused.</summary>
+    public bool SearchRefused { get; } = entity.Columns.Any(c => c.Searchable && crossingKeys.Contains(c.Key));
+
+    /// <summary>True when the default sort column crosses: a search without <c>sort_by</c> is in key order.</summary>
+    public bool DefaultSortCrosses { get; } = entity.Columns.FirstOrDefault(c => c.DefaultSort) is { } sort && crossingKeys.Contains(sort.Key);
+
+    /// <summary>The member keys whose reference shows no display text over MCP (<c>hidden: true</c>).</summary>
+    public IReadOnlySet<string> HiddenReferenceKeys { get; } = entity.Columns.Concat(entity.Fields)
+        .Where(m => m.Reference is { } r && hiddenReferences.Contains(r)).Select(m => m.Key).ToHashSet(StringComparer.Ordinal);
+
+    /// <summary>The references whose display text is hidden over MCP.</summary>
+    public IReadOnlySet<AdminEntityReference> HiddenReferences { get; } = hiddenReferences;
+
+    /// <summary>The child tables, in the order of the entity.</summary>
+    public IReadOnlyList<McpChildView> Children { get; } = children;
+
+    /// <summary>True when the key is sensitive on the entity and does not cross: a reveal can show it.</summary>
+    public bool Revealable(AdminEntityMember member) => member.Sensitive && !CrossingKeys.Contains(member.Key);
+
+    /// <summary>The child table with the key, or null.</summary>
+    public McpChildView? Child(string key) => Children.FirstOrDefault(c => string.Equals(c.Key, key, StringComparison.Ordinal));
+}
+
+/// <summary>One child table over MCP.</summary>
+/// <param name="Key">The key of the child table.</param>
+/// <param name="StaticallyOmitted">True when the child type has no registration, or one of its registrations is excluded.</param>
+/// <param name="Registrations">The registered entities of the child type (its base and derived types too); the admin needs the read permission of each.</param>
+/// <param name="MaskedColumns">The child column keys that are always <c>***</c>.</param>
+internal sealed record McpChildView(string Key, bool StaticallyOmitted, IReadOnlyList<AdminEntity> Registrations, IReadOnlySet<string> MaskedColumns);
+
+/// <summary>
+/// Finds, once at start, the members whose values the MCP read tools must not show (ADR-0024, amendment "entity read
+/// tools", an extension of E9 for MCP). It walks the getter of every column, field, title, reference display and search,
+/// and child column. A member crosses when its getter reaches an excluded entity, a sensitive member of a registered
+/// entity (the union over every registration of a CLR type, its base and derived types too), host code (a method,
+/// constructor, operator or conversion of a host type with a value that is not a simple value, a virtual member of a
+/// host object such as <c>ToString</c>, a host object given to framework code), a host property that EF does not map
+/// and that is not an auto-property, or an expression node that is not on the allowlist. It needs no database.
+/// </summary>
+internal sealed class McpEntityExposure
+{
+    /// <summary>The expression nodes that the walk knows. Any other node crosses (fail closed).</summary>
+    internal static readonly FrozenSet<ExpressionType> KnownNodes = new[]
+    {
+        ExpressionType.Add, ExpressionType.AddChecked, ExpressionType.And, ExpressionType.AndAlso, ExpressionType.ArrayLength,
+        ExpressionType.ArrayIndex, ExpressionType.Call, ExpressionType.Coalesce, ExpressionType.Conditional, ExpressionType.Constant,
+        ExpressionType.Convert, ExpressionType.ConvertChecked, ExpressionType.Divide, ExpressionType.Equal, ExpressionType.ExclusiveOr,
+        ExpressionType.GreaterThan, ExpressionType.GreaterThanOrEqual, ExpressionType.Lambda, ExpressionType.LeftShift,
+        ExpressionType.LessThan, ExpressionType.LessThanOrEqual, ExpressionType.MemberAccess, ExpressionType.Modulo,
+        ExpressionType.Multiply, ExpressionType.MultiplyChecked, ExpressionType.Negate, ExpressionType.NegateChecked,
+        ExpressionType.UnaryPlus, ExpressionType.New, ExpressionType.NewArrayInit, ExpressionType.Not, ExpressionType.NotEqual,
+        ExpressionType.Or, ExpressionType.OrElse, ExpressionType.Parameter, ExpressionType.Quote, ExpressionType.RightShift,
+        ExpressionType.Subtract, ExpressionType.SubtractChecked, ExpressionType.TypeAs, ExpressionType.TypeIs, ExpressionType.TypeEqual,
+        ExpressionType.Default, ExpressionType.Power, ExpressionType.OnesComplement,
+    }.ToFrozenSet();
+
+    /// <summary>
+    /// The <see cref="Enumerable"/> methods that call no member of an element, so an element of a host type can pass
+    /// (its members are walked in the lambdas). The ordering and the min and max methods also need a key that is not a
+    /// host type.
+    /// </summary>
+    internal static readonly FrozenSet<string> SafeLinq = new[]
+    {
+        nameof(Enumerable.Where), nameof(Enumerable.Select), nameof(Enumerable.SelectMany), nameof(Enumerable.First),
+        nameof(Enumerable.FirstOrDefault), nameof(Enumerable.Last), nameof(Enumerable.LastOrDefault), nameof(Enumerable.Single),
+        nameof(Enumerable.SingleOrDefault), nameof(Enumerable.ElementAt), nameof(Enumerable.ElementAtOrDefault),
+        nameof(Enumerable.Count), nameof(Enumerable.LongCount), nameof(Enumerable.Any), nameof(Enumerable.All), nameof(Enumerable.Sum),
+        nameof(Enumerable.Average), nameof(Enumerable.Min), nameof(Enumerable.Max), nameof(Enumerable.Take), nameof(Enumerable.Skip),
+        nameof(Enumerable.OrderBy), nameof(Enumerable.OrderByDescending), nameof(Enumerable.ThenBy), nameof(Enumerable.ThenByDescending),
+    }.ToFrozenSet(StringComparer.Ordinal);
+
+    private static readonly FrozenSet<string> Keyed = new[]
+    {
+        nameof(Enumerable.Min), nameof(Enumerable.Max), nameof(Enumerable.OrderBy), nameof(Enumerable.OrderByDescending),
+        nameof(Enumerable.ThenBy), nameof(Enumerable.ThenByDescending),
+    }.ToFrozenSet(StringComparer.Ordinal);
+
+    // The public key tokens of the framework assemblies.
+    private static readonly FrozenSet<string> FrameworkTokens = new[]
+    {
+        "b03f5f7f11d50a3a", "7cec85d7bea7798e", "cc7b13ffcd2ddd51", "31bf3856ad364e35",
+    }.ToFrozenSet(StringComparer.Ordinal);
+
+    private readonly AdminEntityCatalog _catalog;
+    private readonly IReadOnlySet<string> _excluded;
+    private readonly FrozenDictionary<string, McpEntityView> _views;
+
+    /// <summary>The exposure of the host: the EF model of each context gives the mapped properties.</summary>
+    public McpEntityExposure(AdminEntityCatalog catalog, AdminMcpOptions options, IServiceProvider services)
+        : this(catalog, options, Mapped(catalog, services))
+    {
+    }
+
+    /// <summary>The exposure with the mapped properties of each entity (null: no EF model, only auto-properties are trusted).</summary>
+    internal McpEntityExposure(AdminEntityCatalog catalog, AdminMcpOptions options, Func<AdminEntity, IReadOnlySet<MemberInfo>?> mapped)
+    {
+        ArgumentNullException.ThrowIfNull(catalog);
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(mapped);
+        _catalog = catalog;
+        _excluded = options.Excluded;
+        _views = catalog.Entities.Where(e => !_excluded.Contains(e.Key)).ToFrozenDictionary(e => e.Key, e => Build(e, mapped(e)), StringComparer.Ordinal);
+    }
+
+    /// <summary>The view of a registered entity that is not excluded.</summary>
+    /// <exception cref="InvalidOperationException">The entity is excluded or not registered (a tool bug).</exception>
+    public McpEntityView View(AdminEntity entity)
+    {
+        ArgumentNullException.ThrowIfNull(entity);
+        return _views.TryGetValue(entity.Key, out var view) && ReferenceEquals(view.Entity, entity)
+            ? view
+            : throw new InvalidOperationException($"AdminKit MCP: the entity '{entity.Key}' is excluded or not registered.");
+    }
+
+    /// <summary>True when the getter of a member over <paramref name="owner"/> crosses (for the tests).</summary>
+    internal bool Crosses(AdminEntity owner, LambdaExpression getter, bool skipRoot, IReadOnlySet<MemberInfo>? mapped) =>
+        new Walk(this, mapped, skipRoot ? getter.Parameters[0] : null, owner).Crosses(getter);
+
+    private static Func<AdminEntity, IReadOnlySet<MemberInfo>?> Mapped(AdminEntityCatalog catalog, IServiceProvider services)
+    {
+        ArgumentNullException.ThrowIfNull(catalog);
+        ArgumentNullException.ThrowIfNull(services);
+
+        // The implicit references are found by the model check (cached, no database query).
+        _ = catalog.CheckModel(services);
+        var byContext = new Dictionary<Type, IReadOnlySet<MemberInfo>?>();
+        return entity =>
+        {
+            if (!byContext.TryGetValue(entity.ContextType, out var set))
+            {
+                byContext[entity.ContextType] = set = entity.MappedProperties(services);
+            }
+
+            return set;
+        };
+    }
+
+    private McpEntityView Build(AdminEntity entity, IReadOnlySet<MemberInfo>? mapped)
+    {
+        var crossing = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var member in entity.Columns.Concat(entity.Fields))
+        {
+            if (Crosses(entity, member.Getter, skipRoot: true, mapped))
+            {
+                crossing.Add(member.Key);
+            }
+        }
+
+        var title = entity.TitleGetter is { } t && Crosses(entity, t, skipRoot: true, mapped);
+        var hidden = new HashSet<AdminEntityReference>();
+        foreach (var reference in entity.Columns.Concat(entity.Fields).Select(m => m.Reference).OfType<AdminEntityReference>().Distinct())
+        {
+            if ((reference.Target is { } target && _excluded.Contains(target.Key))
+                || reference.Expressions.Any(e => Crosses(entity, e, skipRoot: false, mapped)))
+            {
+                hidden.Add(reference);
+            }
+        }
+
+        var children = new List<McpChildView>(entity.Children.Count);
+        foreach (var set in entity.Children)
+        {
+            var registrations = Registrations(set.ChildType);
+            var omitted = registrations.Count == 0 || registrations.Any(r => _excluded.Contains(r.Key));
+            var sensitive = Sensitive(registrations);
+            var masked = set.Columns.Where(c => sensitive.Contains(c.Key) || Crosses(entity, c.Getter, skipRoot: false, mapped))
+                .Select(c => c.Key).ToHashSet(StringComparer.Ordinal);
+            children.Add(new McpChildView(set.Key, omitted, registrations, masked));
+        }
+
+        return new McpEntityView(entity, crossing, title, hidden, children);
+    }
+
+    /// <summary>The registered entities whose CLR type is <paramref name="type"/>, a base type or a derived type, in any context.</summary>
+    internal List<AdminEntity> Registrations(Type type) =>
+        IsSimple(type) || type == typeof(object) || IsFramework(type)
+            ? []
+            : [.. _catalog.Entities.Where(e => e.EntityType.IsAssignableFrom(type) || type.IsAssignableFrom(e.EntityType))];
+
+    /// <summary>The union of the sensitive keys of the registrations.</summary>
+    internal static HashSet<string> Sensitive(IEnumerable<AdminEntity> registrations)
+    {
+        var keys = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var entity in registrations)
+        {
+            keys.UnionWith(entity.SensitiveKeys);
+            keys.UnionWith(entity.Columns.Concat(entity.Fields).Where(m => m.Sensitive || m.MarkedSensitive).Select(m => m.Key));
+        }
+
+        return keys;
+    }
+
+    /// <summary>A value with no members that run host code: a number, text, a Boolean, an enum, a date or time, a GUID.</summary>
+    internal static bool IsSimple(Type type)
+    {
+        var t = Nullable.GetUnderlyingType(type) ?? type;
+        return t.IsPrimitive || t.IsEnum || t == typeof(string) || t == typeof(decimal) || t == typeof(DateTime) || t == typeof(DateTimeOffset)
+            || t == typeof(DateOnly) || t == typeof(TimeOnly) || t == typeof(TimeSpan) || t == typeof(Guid);
+    }
+
+    /// <summary>True for a type of the .NET framework (a <c>System</c> assembly with a framework key).</summary>
+    internal static bool IsFramework(Type type) => IsFramework(type.Assembly);
+
+    internal static bool IsFramework(Assembly assembly)
+    {
+        if (assembly == typeof(object).Assembly)
+        {
+            return true;
+        }
+
+        var name = assembly.GetName();
+        var token = name.GetPublicKeyToken();
+        return name.Name is { } n && (n == "System" || n.StartsWith("System.", StringComparison.Ordinal) || n is "netstandard" or "mscorlib")
+            && token is { Length: 8 } && FrameworkTokens.Contains(Convert.ToHexStringLower(token));
+    }
+
+    /// <summary>A type of the host (not a simple value and not of the framework). An array of a host type is one too.</summary>
+    internal static bool IsHost(Type type) => !IsSimple(type) && !IsFramework(type.HasElementType ? type.GetElementType()! : type);
+
+    /// <summary>True when the type or a generic argument (or an element) is a host type.</summary>
+    internal static bool MentionsHost(Type type)
+    {
+        if (type.HasElementType)
+        {
+            return MentionsHost(type.GetElementType()!);
+        }
+
+        return IsHost(type) || (type.IsGenericType && type.GetGenericArguments().Any(MentionsHost));
+    }
+
+    /// <summary>The element type of a collection (not text), or null.</summary>
+    internal static Type? ElementOf(Type type)
+    {
+        if (type == typeof(string))
+        {
+            return null;
+        }
+
+        if (type.IsArray)
+        {
+            return type.GetElementType();
+        }
+
+        var enumerable = type.IsGenericType && type.GetGenericTypeDefinition() == typeof(IEnumerable<>)
+            ? type
+            : type.GetInterfaces().FirstOrDefault(i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IEnumerable<>));
+        return enumerable?.GetGenericArguments()[0];
+    }
+
+    /// <summary>True for an auto-property (the getter is compiler made).</summary>
+    internal static bool IsAutoProperty(PropertyInfo property) => property.GetMethod?.IsDefined(typeof(CompilerGeneratedAttribute), inherit: false) == true;
+
+    private static Expression? Strip(Expression? node)
+    {
+        while (node is UnaryExpression { NodeType: ExpressionType.Convert or ExpressionType.ConvertChecked or ExpressionType.TypeAs, Method: null } unary)
+        {
+            node = unary.Operand;
+        }
+
+        return node;
+    }
+
+    /// <summary>One walk of one getter.</summary>
+    private sealed class Walk(McpEntityExposure owner, IReadOnlySet<MemberInfo>? mapped, ParameterExpression? root, AdminEntity entity)
+    {
+        private bool _crosses;
+
+        public bool Crosses(LambdaExpression getter)
+        {
+            Visit(getter.Body, value: true);
+            return _crosses;
+        }
+
+        private void Cross() => _crosses = true;
+
+        private void Visit(Expression? node, bool value)
+        {
+            if (node is null || _crosses)
+            {
+                return;
+            }
+
+            if (!KnownNodes.Contains(node.NodeType))
+            {
+                Cross();
+                return;
+            }
+
+            if (value)
+            {
+                ValueUse(node);
+            }
+
+            switch (node)
+            {
+                case MemberExpression member:
+                    Chain(member);
+                    break;
+                case MethodCallExpression call:
+                    Call(call);
+                    break;
+                case UnaryExpression unary:
+                    HostMethod(unary.Method, [unary.Operand]);
+                    Visit(unary.Operand, value: true);
+                    break;
+                case BinaryExpression binary:
+                    HostMethod(binary.Method, [binary.Left, binary.Right]);
+                    Visit(binary.Left, value: true);
+                    Visit(binary.Right, value: true);
+                    Visit(binary.Conversion, value: false);
+                    break;
+                case ConditionalExpression conditional:
+                    Visit(conditional.Test, value: true);
+                    Visit(conditional.IfTrue, value: true);
+                    Visit(conditional.IfFalse, value: true);
+                    break;
+                case LambdaExpression lambda:
+                    Visit(lambda.Body, value: true);
+                    break;
+                case NewExpression create:
+                    New(create);
+                    break;
+                case NewArrayExpression array:
+                    foreach (var item in array.Expressions)
+                    {
+                        Visit(item, value: true);
+                    }
+
+                    break;
+                case TypeBinaryExpression test:
+                    Visit(test.Expression, value: true);
+                    break;
+                case ParameterExpression or ConstantExpression or DefaultExpression:
+                    break;
+                default:
+                    Cross();
+                    break;
+            }
+        }
+
+        // A node whose value is used (not the object of a property chain): an excluded type crosses; a type with
+        // sensitive members crosses (host code or a framework call can read any member of it).
+        private void ValueUse(Expression node)
+        {
+            var stripped = Strip(node)!;
+            if (stripped is LambdaExpression || stripped.NodeType == ExpressionType.Quote)
+            {
+                return;
+            }
+
+            var type = stripped.Type;
+            var registrations = owner.Registrations(type);
+            if (registrations.Count == 0)
+            {
+                return;
+            }
+
+            if (registrations.Any(r => owner._excluded.Contains(r.Key)) || Sensitive(registrations).Count > 0)
+            {
+                Cross();
+            }
+        }
+
+        // A chain of member accesses on a base node: every property must be trusted, and for each node on the chain whose
+        // type (or element type) is registered, the rest of the chain must not reach an excluded type or a sensitive key.
+        private void Chain(MemberExpression node)
+        {
+            var chain = new List<MemberInfo>();
+            Expression? current = node;
+            while (Strip(current) is MemberExpression member)
+            {
+                chain.Insert(0, member.Member);
+                current = member.Expression;
+            }
+
+            var start = Strip(current);
+            foreach (var property in chain.OfType<PropertyInfo>())
+            {
+                if (!Trusted(property))
+                {
+                    Cross();
+                    return;
+                }
+            }
+
+            for (var i = 0; i < chain.Count; i++)
+            {
+                var type = i == 0 ? start?.Type : TypeOf(chain[i - 1]);
+                if (type is null)
+                {
+                    continue;
+                }
+
+                var isRoot = i == 0 && start is not null && start == root;
+                Suffix(type, chain.Skip(i).ToList(), isRoot);
+                if (ElementOf(type) is { } element)
+                {
+                    Suffix(element, [], isRoot);
+                }
+
+                if (_crosses)
+                {
+                    return;
+                }
+            }
+
+            // The base of the chain: a parameter (no more to check), a constant, or an expression to walk.
+            if (start is not null and not ParameterExpression and not ConstantExpression)
+            {
+                Visit(start, value: false);
+            }
+        }
+
+        // The checks of one node of type `type` with the rest of the chain. For the root of an entity member only the other
+        // registrations of the type count (E9 already checks the sensitive keys of the entity itself).
+        private void Suffix(Type type, List<MemberInfo> rest, bool isRoot)
+        {
+            var registrations = owner.Registrations(type);
+            if (isRoot)
+            {
+                registrations.RemoveAll(r => ReferenceEquals(r, entity));
+            }
+
+            if (registrations.Count == 0)
+            {
+                return;
+            }
+
+            if (!isRoot && registrations.Any(r => owner._excluded.Contains(r.Key)))
+            {
+                Cross();
+                return;
+            }
+
+            if (rest.Count == 0)
+            {
+                return;
+            }
+
+            var sensitive = Sensitive(registrations);
+            for (var j = 1; j <= rest.Count; j++)
+            {
+                if (sensitive.Contains(AdminEntityExpressions.KeyOf(rest.Take(j))))
+                {
+                    Cross();
+                    return;
+                }
+            }
+
+            // The chain ends on an object that holds a sensitive member.
+            var full = AdminEntityExpressions.KeyOf(rest) + "_";
+            if (sensitive.Any(k => k.StartsWith(full, StringComparison.Ordinal)))
+            {
+                Cross();
+            }
+        }
+
+        private bool Trusted(PropertyInfo property) =>
+            property.DeclaringType is not { } declaring || IsFramework(declaring) || mapped?.Contains(property) == true || IsAutoProperty(property);
+
+        private void Call(MethodCallExpression call)
+        {
+            var method = call.Method;
+            var framework = method.DeclaringType is { } d && IsFramework(d);
+            var linq = framework && method.DeclaringType == typeof(Enumerable) && SafeLinq.Contains(method.Name);
+            if (!framework)
+            {
+                HostMethod(method, [.. call.Arguments, .. call.Object is null ? Array.Empty<Expression>() : [call.Object]]);
+            }
+            else
+            {
+                // A virtual member of a host object (ToString, Equals, GetHashCode, CompareTo) runs host code.
+                if (Strip(call.Object) is { } target && IsHost(target.Type))
+                {
+                    Cross();
+                    return;
+                }
+
+                if (linq)
+                {
+                    Linq(call);
+                }
+                else if (call.Arguments.Any(a => IsHost(Strip(a)!.Type)) || (method.IsGenericMethod && method.GetGenericArguments().Any(MentionsHost)))
+                {
+                    // A host object given to framework code (string.Concat, string.Format, Contains): it can call its members.
+                    Cross();
+                    return;
+                }
+            }
+
+            Visit(call.Object, value: !linq);
+            for (var i = 0; i < call.Arguments.Count; i++)
+            {
+                // The source of a LINQ method is walked in its lambdas, not as a value.
+                Visit(call.Arguments[i], value: !(linq && i == 0));
+            }
+        }
+
+        private void Linq(MethodCallExpression call)
+        {
+            var lambdas = call.Arguments.Select(a => a is UnaryExpression { NodeType: ExpressionType.Quote } q ? q.Operand : a).OfType<LambdaExpression>().ToList();
+
+            // No comparer or other object argument: only the source and the lambdas (and a count for Take, Skip, ElementAt).
+            if (call.Arguments.Skip(1).Any(a => a is not LambdaExpression && !IsSimple(a.Type)))
+            {
+                Cross();
+                return;
+            }
+
+            if (Keyed.Contains(call.Method.Name))
+            {
+                var key = lambdas.Count > 0 ? lambdas[^1].ReturnType : ElementOf(call.Arguments[0].Type);
+                if (key is null || MentionsHost(key))
+                {
+                    Cross();
+                }
+            }
+        }
+
+        // A method, operator or conversion of a host type crosses when its object or an argument is not a simple value.
+        private void HostMethod(MethodInfo? method, IReadOnlyList<Expression> values)
+        {
+            if (method is { DeclaringType: { } declaring } && !IsFramework(declaring) && values.Any(v => !IsSimple(v.Type)))
+            {
+                Cross();
+            }
+        }
+
+        private void New(NewExpression create)
+        {
+            if (create.Constructor is { DeclaringType: { } declaring })
+            {
+                if (!IsFramework(declaring) && create.Arguments.Any(a => !IsSimple(a.Type)))
+                {
+                    Cross();
+                    return;
+                }
+
+                if (IsFramework(declaring) && create.Arguments.Any(a => IsHost(Strip(a)!.Type)))
+                {
+                    Cross();
+                    return;
+                }
+            }
+
+            foreach (var argument in create.Arguments)
+            {
+                Visit(argument, value: true);
+            }
+        }
+
+        private static Type? TypeOf(MemberInfo member) => member switch
+        {
+            PropertyInfo p => p.PropertyType,
+            FieldInfo f => f.FieldType,
+            _ => null,
+        };
+    }
+}

@@ -1,4 +1,5 @@
 using AdminKit.Entities;
+using AdminKit.Mcp.Pipeline;
 using AdminKit.Modules;
 using Microsoft.Extensions.Options;
 
@@ -72,6 +73,19 @@ internal sealed class AdminMcpOptionsValidator(AdminMcpOptions mcp, AdminEntityC
             foreach (var id in opts.Actions.Where(id => !known.Contains(id)))
             {
                 errors.Add($"{where}: AllowActions names the action '{id}', which the entity does not have. The entity has: {(known.Count == 0 ? "no actions" : string.Join(", ", known.Order(StringComparer.Ordinal)))}.");
+            }
+        }
+
+        // The exposure of the read tools is built at start, so a fault in it fails the start, not a call.
+        if (errors.Count == 0)
+        {
+            try
+            {
+                _ = services.GetService(typeof(McpEntityExposure));
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or NotSupportedException)
+            {
+                errors.Add($"AddMcp: the MCP view of the entities cannot be built: {ex.Message}");
             }
         }
 

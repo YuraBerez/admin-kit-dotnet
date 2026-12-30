@@ -20,6 +20,18 @@ public sealed class ShopDb(DbContextOptions<ShopDb> options) : DbContext(options
 
     public DbSet<Archived> Archived => Set<Archived>();
 
+    public DbSet<Customer> Customers => Set<Customer>();
+
+    public DbSet<Order> Orders => Set<Order>();
+
+    public DbSet<OrderLine> OrderLines => Set<OrderLine>();
+
+    public DbSet<OrderNote> OrderNotes => Set<OrderNote>();
+
+    public DbSet<Tag> Tags => Set<Tag>();
+
+    public DbSet<Shipment> Shipments => Set<Shipment>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         ArgumentNullException.ThrowIfNull(modelBuilder);
@@ -27,6 +39,9 @@ public sealed class ShopDb(DbContextOptions<ShopDb> options) : DbContext(options
         modelBuilder.Entity<Tagged>().Property(t => t.Tag).IsConcurrencyToken();
         modelBuilder.Entity<Stamped>().Property(s => s.Stamp).IsConcurrencyToken();
         modelBuilder.Entity<Archived>().HasQueryFilter(NotDeleted, a => a.DeletedAt == null);
+        modelBuilder.Entity<Order>().Property(o => o.Version).IsConcurrencyToken();
+        modelBuilder.Entity<Order>().HasOne(o => o.Tag).WithMany().HasForeignKey(o => o.TagId);
+        modelBuilder.Entity<Order>().HasMany(o => o.Tags).WithOne().HasForeignKey("OwnerOrderId");
     }
 }
 

@@ -36,7 +36,8 @@ internal sealed record AdminMcpToolRegistration(
         string description,
         AdminMcpToolKind kind,
         Func<AdminMcpListContext, CancellationToken, ValueTask<bool>>? isListed = null,
-        Action<McpServerToolCreateOptions>? configure = null)
+        Action<McpServerToolCreateOptions>? configure = null,
+        string? inputSchema = null)
     {
         ArgumentNullException.ThrowIfNull(method);
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
@@ -49,8 +50,29 @@ internal sealed record AdminMcpToolRegistration(
             ReadOnly = kind != AdminMcpToolKind.Write,
         };
         configure?.Invoke(options);
-        return new AdminMcpToolRegistration(McpServerTool.Create(method, options), kind, isListed, method.Method);
+        var tool = McpServerTool.Create(method, options);
+
+        // The SDK does not check the arguments against the schema: a tool with a hand-written schema reads them with
+        // its own strict reader. Every schema refuses an unknown key.
+        tool.ProtocolTool.InputSchema = Closed(inputSchema ?? tool.ProtocolTool.InputSchema.GetRawText());
+        return new AdminMcpToolRegistration(tool, kind, isListed, method.Method);
     }
+
+    /// <summary>The schema with <c>"additionalProperties": false</c> at the top level.</summary>
+    private static JsonElement Closed(string schema)
+    {
+        var node = System.Text.Json.Nodes.JsonNode.Parse(schema) as System.Text.Json.Nodes.JsonObject
+            ?? throw new ArgumentException("An input schema is a JSON object.", nameof(schema));
+        node["additionalProperties"] = false;
+        using var document = JsonDocument.Parse(node.ToJsonString());
+        return document.RootElement.Clone();
+    }
+
+    /// <summary>True when the input schema is an object schema that refuses unknown keys.</summary>
+    internal static bool IsClosed(JsonElement schema) =>
+        schema.ValueKind == JsonValueKind.Object
+        && schema.TryGetProperty("type", out var type) && type.ValueKind == JsonValueKind.String && type.GetString() == "object"
+        && schema.TryGetProperty("additionalProperties", out var additional) && additional.ValueKind == JsonValueKind.False;
 }
 
 /// <summary>The tools of the AdminKit MCP endpoint: the only tools that its requests can list or call.</summary>
@@ -59,7 +81,7 @@ internal sealed class AdminMcpTools
     private readonly FrozenDictionary<string, AdminMcpToolRegistration> _byName;
 
     /// <exception cref="InvalidOperationException">
-    /// A name is registered twice, a description does not end with <see cref="AdminMcpToolRegistration.Notice"/>,
+    /// A name is registered twice, an input schema accepts unknown keys, a description does not end with <see cref="AdminMcpToolRegistration.Notice"/>,
     /// an output schema has no <c>data</c> and <c>notice</c>, or a kind is not defined.
     /// </exception>
     public AdminMcpTools(IEnumerable<AdminMcpToolRegistration> registrations)
@@ -83,6 +105,11 @@ internal sealed class AdminMcpTools
             if (tool.Description?.EndsWith(AdminMcpToolRegistration.Notice, StringComparison.Ordinal) != true)
             {
                 throw new InvalidOperationException($"AdminKit MCP: the description of the tool '{name}' does not end with the injection notice. Create it with AdminMcpToolRegistration.Create.");
+            }
+
+            if (!AdminMcpToolRegistration.IsClosed(tool.InputSchema))
+            {
+                throw new InvalidOperationException($"AdminKit MCP: the input schema of the tool '{name}' is not an object schema with \"additionalProperties\": false. Create it with AdminMcpToolRegistration.Create.");
             }
 
             if (!HasEnvelope(tool.OutputSchema))

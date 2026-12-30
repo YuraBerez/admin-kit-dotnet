@@ -80,6 +80,7 @@ internal sealed partial class AdminEntity<TContext, TEntity> : AdminEntity
         }
 
         TitleReads = _title is null ? new HashSet<string>() : AdminEntityExpressions.ReadKeys(_title);
+        TitleGetter = _title;
     }
 
     public override void CheckModel(IServiceProvider services, List<string> errors, IReadOnlyList<AdminEntity> registered)
@@ -146,6 +147,55 @@ internal sealed partial class AdminEntity<TContext, TEntity> : AdminEntity
             {
                 Translates(() => Base(context).ToQueryString(), $"{Name}: the Query scope does not translate to SQL", errors);
             }
+        }
+    }
+
+    public override IReadOnlySet<MemberInfo>? MappedProperties(IServiceProvider services)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        using var scope = services.CreateScope();
+        TContext? context;
+        DbContext? owned;
+        try
+        {
+            (context, owned) = Resolve(scope.ServiceProvider);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException)
+        {
+            return null;
+        }
+
+        using (owned)
+        {
+            if (context is null)
+            {
+                return null;
+            }
+
+            var mapped = new HashSet<MemberInfo>(AdminMemberComparer.Instance);
+            foreach (var type in context.Model.GetEntityTypes())
+            {
+                AddMapped(type, mapped);
+                mapped.UnionWith(type.GetDeclaredNavigations().Select(n => n.PropertyInfo).OfType<MemberInfo>());
+                mapped.UnionWith(type.GetDeclaredSkipNavigations().Select(n => n.PropertyInfo).OfType<MemberInfo>());
+            }
+
+            return mapped;
+        }
+    }
+
+    // The properties and the complex properties of a type, and those of its complex types.
+    private static void AddMapped(ITypeBase type, HashSet<MemberInfo> mapped)
+    {
+        mapped.UnionWith(type.GetDeclaredProperties().Select(p => p.PropertyInfo).OfType<MemberInfo>());
+        foreach (var complex in type.GetDeclaredComplexProperties())
+        {
+            if (complex.PropertyInfo is { } info)
+            {
+                mapped.Add(info);
+            }
+
+            AddMapped(complex.ComplexType, mapped);
         }
     }
 
@@ -574,7 +624,7 @@ internal sealed partial class AdminEntity<TContext, TEntity> : AdminEntity
 
     private IQueryable<TEntity> Sort(IQueryable<TEntity> rows, AdminEntityQuery query, IProperty key)
     {
-        var column = query.SortBy is not null ? Column(query.SortBy) : Columns.FirstOrDefault(c => c.DefaultSort);
+        var column = query.SortBy is not null ? Column(query.SortBy) : query.KeyOrder ? null : Columns.FirstOrDefault(c => c.DefaultSort);
         var descending = query.SortBy is not null ? query.SortDescending : column?.DefaultDescending ?? false;
         var parameter = Expression.Parameter(typeof(TEntity), "e");
         var expression = rows.Expression;

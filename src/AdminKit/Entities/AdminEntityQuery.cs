@@ -29,6 +29,13 @@ internal sealed class AdminEntityQuery
     /// <summary>True for the deleted rows only (an entity with <see cref="AdminEntity.CanRestore"/>); false for the rows that are not deleted.</summary>
     public bool Deleted { get; init; }
 
+    /// <summary>
+    /// True: without <see cref="SortBy"/>, the rows are in key order and the default sort column is not used (the MCP
+    /// read tools set it when the default sort column is masked, so the order does not show the hidden values). The
+    /// service refuses it together with <see cref="SortBy"/>.
+    /// </summary>
+    public bool KeyOrder { get; init; }
+
     /// <summary>Set by the service: the references whose target entity the admin may not read (the list shows the key without the display text).</summary>
     public IReadOnlySet<AdminEntityReference> HiddenReferences { get; init; } = new HashSet<AdminEntityReference>();
 }

@@ -194,7 +194,7 @@ internal sealed partial class AdminMcpCallFilter(
 
                 foreach (var (entity, ids) in reads)
                 {
-                    buffer.AddRead(state.TokenId, context.Actor, context.RemoteIp, context.CorrelationId, tool, entity, ids);
+                    buffer.AddRead(state.TokenId, context.Actor, context.RemoteIp, context.CorrelationId, tool, entity, ids, state.ExtraRows(entity));
                 }
 
                 return result;

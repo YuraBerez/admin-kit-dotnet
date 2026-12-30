@@ -57,6 +57,9 @@ internal abstract class AdminEntityReference
     /// <summary>The member keys of the target that the display and the search expressions read (for the E9 check).</summary>
     public abstract IReadOnlySet<string> Reads { get; }
 
+    /// <summary>The display and the search expressions (<c>TTarget -&gt; string</c>).</summary>
+    public abstract IReadOnlyList<LambdaExpression> Expressions { get; }
+
     /// <summary>E5: the member is a foreign key to the target in the model of the context, and the expressions translate to SQL.</summary>
     public abstract void Check(DbContext context, IEntityType owner, AdminEntityMember member, string name, List<string> errors);
 
@@ -82,6 +85,8 @@ internal sealed class AdminEntityReference<TTarget, TKey>(Expression<Func<TTarge
     public override Type TargetType => typeof(TTarget);
 
     public override IReadOnlySet<string> Reads { get; } = new HashSet<string>(AdminEntityExpressions.ReadKeys(display).Concat(AdminEntityExpressions.ReadKeys(search)), StringComparer.Ordinal);
+
+    public override IReadOnlyList<LambdaExpression> Expressions { get; } = [display, search];
 
     public override void Check(DbContext context, IEntityType owner, AdminEntityMember member, string name, List<string> errors)
     {

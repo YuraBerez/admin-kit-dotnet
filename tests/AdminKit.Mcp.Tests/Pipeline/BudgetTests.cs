@@ -141,6 +141,39 @@ public sealed class BudgetTests
         var entity = await Entities.ProductsAsync();
         return (budget, time, entity);
     }
+
+    [Fact]
+    public async Task A_partial_fit_reserves_what_is_left_between_min_and_max()
+    {
+        var (budget, _, entity) = await Setup(rowsPerHour: 50);
+        var token = Guid.NewGuid();
+        (await budget.ReserveAsync(Grants.None, token, entity, 40, CancellationToken.None)).Settle(40);
+
+        var lease = await budget.ReserveAsync(Grants.None, token, entity, 1, 41, CancellationToken.None);
+
+        Assert.Equal(10, lease.MaxRows);
+        Assert.Equal(50, budget.Used(token, entity.Key));
+        lease.Settle(4);
+        Assert.Equal(44, budget.Used(token, entity.Key));
+        var full = await budget.ReserveAsync(Grants.None, Guid.NewGuid(), entity, 1, 41, CancellationToken.None);
+        Assert.Equal(41, full.MaxRows);
+    }
+
+    [Fact]
+    public async Task A_partial_fit_below_min_is_refused_with_rows_left_and_export_is_unlimited()
+    {
+        var (budget, _, entity) = await Setup(rowsPerHour: 50);
+        var token = Guid.NewGuid();
+        (await budget.ReserveAsync(Grants.None, token, entity, 50, CancellationToken.None)).Settle(48);
+
+        var refusal = await Assert.ThrowsAsync<AdminMcpRefusal>(() => budget.ReserveAsync(Grants.None, token, entity, 3, 41, CancellationToken.None));
+        var export = await budget.ReserveAsync(new Grants(entity.Permission("export")), token, entity, 1, 41, CancellationToken.None);
+
+        Assert.Equal(2, refusal.RowsLeft);
+        Assert.True(export.Unlimited);
+        Assert.Equal(41, export.MaxRows);
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => budget.ReserveAsync(Grants.None, token, entity, 5, 4, CancellationToken.None));
+    }
 }
 
 /// <summary>An authorization with a fixed set of permissions.</summary>

@@ -325,3 +325,22 @@ internal static class AllowedRegistrationShape
 {
     public static AdminMcpToolRegistration Create() => AdminMcpToolRegistration.Create(() => AdminMcpResult.Ok(1), "zz_ok", "A probe.", AdminMcpToolKind.Read);
 }
+
+/// <summary>A tool that reads the EF model through the entity: the service provider parameter is a data path.</summary>
+internal static class ConcurrencyTokenShape
+{
+    public static int Run(AdminEntity entity, IServiceProvider services) => entity.ConcurrencyTokenTypes(services)?.Count ?? 0;
+}
+
+/// <summary>The member walk of the exposure in a tool type: it reads members of an expression tree.</summary>
+internal static class ExpressionWalkShape
+{
+    public static string Run(AdminEntityMember member) =>
+        member.Getter.Body is MemberExpression access ? access.Member.Name : string.Empty;
+}
+
+/// <summary>A tool that reads the mapped properties of the EF model.</summary>
+internal static class MappedPropertiesShape
+{
+    public static int Run(AdminEntity entity, IServiceProvider services) => entity.MappedProperties(services)?.Count ?? 0;
+}
