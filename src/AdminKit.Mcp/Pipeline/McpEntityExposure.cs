@@ -96,6 +96,7 @@ internal sealed class McpEntityExposure
         nameof(Enumerable.Count), nameof(Enumerable.LongCount), nameof(Enumerable.Any), nameof(Enumerable.All), nameof(Enumerable.Sum),
         nameof(Enumerable.Average), nameof(Enumerable.Min), nameof(Enumerable.Max), nameof(Enumerable.Take), nameof(Enumerable.Skip),
         nameof(Enumerable.OrderBy), nameof(Enumerable.OrderByDescending), nameof(Enumerable.ThenBy), nameof(Enumerable.ThenByDescending),
+        nameof(Enumerable.ToList), nameof(Enumerable.ToArray),
     }.ToFrozenSet(StringComparer.Ordinal);
 
     private static readonly FrozenSet<string> Keyed = new[]
@@ -448,8 +449,9 @@ internal sealed class McpEntityExposure
         /// </summary>
         private bool Ok(Expression node) => IsSimple(node.Type) || IsFrameworkCulture(node) || node switch
         {
+            // A cast to a container that is not sealed is not an allowed origin of it.
             UnaryExpression { NodeType: ExpressionType.Convert or ExpressionType.ConvertChecked or ExpressionType.TypeAs, Method: null } unary =>
-                IsSimple(unary.Operand.Type) || TypeOk(unary.Type),
+                IsSimple(unary.Operand.Type) || (TypeOk(unary.Type) && !Open(unary.Type)),
             NewArrayExpression { NodeType: ExpressionType.NewArrayInit } => true,
             ConditionalExpression => true,
             BinaryExpression { NodeType: ExpressionType.Coalesce } => true,
@@ -457,8 +459,46 @@ internal sealed class McpEntityExposure
 
             // A JSON value only as a mapped EF property: it is read from the database, not built from an object.
             MemberExpression { Member: PropertyInfo property } when IsJson(node.Type) => mapped?.Contains(property) == true,
-            _ => TypeOk(node.Type),
+            _ => TypeOk(node.Type) && (!Open(node.Type) || Origin(node)),
         };
+
+        /// <summary>A framework container that is not sealed (a class or an interface): a host subclass or implementation can stand in it.</summary>
+        private static bool Open(Type type) => !type.IsValueType && !type.IsSealed && IsFramework(type);
+
+        /// <summary>
+        /// True when a value of a container that is not sealed comes from a known origin: a mapped EF property on a chain
+        /// that starts at a parameter, a lambda parameter of the fixed LINQ list, a result of the fixed LINQ list, or a
+        /// <c>new</c> of the exact framework type. A captured value, a host member, a cast and any other origin fail.
+        /// </summary>
+        private bool Origin(Expression node)
+        {
+            switch (node)
+            {
+                case MemberExpression { Member: PropertyInfo property } member:
+                    if (mapped?.Contains(property) != true)
+                    {
+                        return false;
+                    }
+
+                    var start = member.Expression;
+                    while (start is MemberExpression { Member: PropertyInfo inner } next && mapped.Contains(inner))
+                    {
+                        start = next.Expression;
+                    }
+
+                    return start is ParameterExpression;
+                case ParameterExpression parameter:
+                    return _linqParameters.Contains(parameter);
+                case MethodCallExpression call:
+                    return call.Method.DeclaringType == typeof(Enumerable) && SafeLinq.Contains(call.Method.Name);
+                case NewExpression create:
+                    return create.Constructor?.DeclaringType == create.Type && IsFramework(create.Type);
+                default:
+                    return false;
+            }
+        }
+
+        private readonly HashSet<ParameterExpression> _linqParameters = [];
 
         private static bool IsJson(Type type) =>
             (Nullable.GetUnderlyingType(type) ?? type) is var t && (t == typeof(System.Text.Json.JsonDocument) || t == typeof(System.Text.Json.JsonElement));
@@ -470,12 +510,24 @@ internal sealed class McpEntityExposure
         private void Chain(MemberExpression node)
         {
             var chain = new List<MemberInfo>();
+            var links = new List<Expression>();
             Expression? current = node;
             while (Strip(current) is MemberExpression member)
             {
                 CheckBoxing(current);
                 chain.Insert(0, member.Member);
                 current = member.Expression;
+                if (current is not null)
+                {
+                    links.Add(current);
+                }
+            }
+
+            // A member of a container that is not sealed runs its code: the container needs a known origin.
+            if (links.Any(l => Open(l.Type) && !Origin(l)))
+            {
+                Cross();
+                return;
             }
 
             CheckBoxing(current);
@@ -580,7 +632,17 @@ internal sealed class McpEntityExposure
 
             // The receiver of a framework indexer is not a value (the indexer calls no member of an element).
             var indexer = framework && method.Name == "get_Item" && call.Object is not null && call.Arguments.All(a => IsSimple(a.Type));
+
             var linq = framework && method.DeclaringType == typeof(Enumerable) && SafeLinq.Contains(method.Name);
+
+            // The override points of a container that is not sealed, and the receiver or the LINQ source of one with no known origin.
+            if ((call.Object is { } self && Open(self.Type) && (method.Name is nameof(ToString) or nameof(Equals) or nameof(GetHashCode) || !Origin(self)))
+                || (linq && call.Arguments.Count > 0 && Open(call.Arguments[0].Type) && !Origin(call.Arguments[0])))
+            {
+                Cross();
+                return;
+            }
+
             if (!framework)
             {
                 HostMethod(method, [.. call.Arguments, .. call.Object is null ? Array.Empty<Expression>() : [call.Object]]);
@@ -612,6 +674,11 @@ internal sealed class McpEntityExposure
                 // The source and the lambdas of a LINQ method are walked, not values: their results are values of the parent.
                 var argument = call.Arguments[i];
                 var lambda = argument is LambdaExpression || argument.NodeType == ExpressionType.Quote;
+                if (linq && argument is LambdaExpression parameters)
+                {
+                    _linqParameters.UnionWith(parameters.Parameters);
+                }
+
                 Visit(argument, value: !(linq && (i == 0 || lambda)));
             }
         }

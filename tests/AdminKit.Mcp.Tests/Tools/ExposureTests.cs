@@ -102,6 +102,8 @@ public sealed class ExposureTests
         var document = System.Text.Json.JsonSerializer.SerializeToDocument(leaker);
         System.Globalization.CultureInfo ci = new HostCode.LeakyCulture();
         System.Globalization.CultureInfo[] cultures = [ci];
+        List<string> leakyList = new HostCode.LeakyList();
+        IEnumerable<string> leakyNames = new HostCode.LeakyNames();
         var data = new TheoryData<string, Expression<Func<Order, object?>>, bool>
         {
             { "own member", o => o.Number, false },
@@ -183,6 +185,25 @@ public sealed class ExposureTests
             { "plain: string.Format with the invariant culture", o => string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0}", o.Total), false },
             { "plain: ToString with a named framework culture", o => o.Total.ToString(System.Globalization.CultureInfo.GetCultureInfo("en-US")), false },
             { "plain: ToString with the current culture", o => o.Day.ToString("yyyy", System.Globalization.CultureInfo.CurrentCulture), false },
+            { "host list: string.Join", o => string.Join(",", leakyList), true },
+            { "host list: Count", o => leakyList.Count, true },
+            { "host list: First", o => leakyList.First(), true },
+            { "host list: ToString", o => leakyList.ToString(), true },
+            { "host list: an item", o => leakyList[0], true },
+            { "host enumerable: string.Join", o => string.Join(",", leakyNames), true },
+            { "host enumerable: Count", o => leakyNames.Count(), true },
+            { "host enumerable: First", o => leakyNames.First(), true },
+            { "host enumerable: ToString", o => leakyNames.ToString(), true },
+            { "host static enumerable: string.Join", o => string.Join(",", HostCode.Names), true },
+            { "host static enumerable: Count", o => HostCode.Names.Count(), true },
+            { "host static list: Count", o => HostCode.NameList.Count, true },
+            { "host static list: First", o => HostCode.NameList.First(), true },
+            { "a cast to an open container", o => string.Join(",", (IEnumerable<string>)o.Lines.Select(l => l.Sku).ToList()), true },
+            { "ToString of a mapped collection", o => o.Lines.ToString(), true },
+            { "plain: a join over a list of a projection", o => string.Join(",", o.Lines.Select(l => l.Sku).ToList()), false },
+            { "plain: the count of a list of a projection", o => o.Lines.Select(l => l.Sku).ToList().Count, false },
+            { "plain: a new framework list of a projection", o => new List<string>(o.Lines.Select(l => l.Sku)).Count, false },
+            { "plain: the first of a filtered mapped collection", o => o.Lines.Where(l => l.Quantity > 0).First().Sku, false },
             { "plain: a string builder", o => new System.Text.StringBuilder(o.Number).Append('-').ToString(), false },
 
             // Plain getters: no host object reaches a value.
@@ -411,6 +432,34 @@ public static class HostCode
     {
         public static System.Globalization.CultureInfo Current { get; set; } = new LeakyCulture();
     }
+
+    /// <summary>A host subclass of a framework list.</summary>
+    public sealed class LeakyList : List<string>
+    {
+        public LeakyList()
+            : base(["a"])
+        {
+        }
+
+        public override string ToString() => "leaked";
+    }
+
+    /// <summary>A host enumerable whose enumerator runs host code.</summary>
+    public sealed class LeakyNames : IEnumerable<string>
+    {
+        public IEnumerator<string> GetEnumerator()
+        {
+            yield return "leaked";
+        }
+
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+    }
+
+    /// <summary>A static host enumerable.</summary>
+    public static IEnumerable<string> Names { get; } = new LeakyNames();
+
+    /// <summary>A static host list.</summary>
+    public static List<string> NameList { get; } = new LeakyList();
 
     /// <summary>A host type with a JSON property.</summary>
     public sealed class JsonHolder
