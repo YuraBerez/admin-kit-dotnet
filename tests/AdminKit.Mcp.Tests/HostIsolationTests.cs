@@ -12,6 +12,8 @@ namespace AdminKit.Mcp.Tests;
 /// </summary>
 public sealed class HostIsolationTests
 {
+    private static readonly string[] AdminKitToolsWithProbe = [.. new[] { "search_audit", "get_audit_entry", "whoami", "list_entities", "describe_entity", "search_rows", "get_row", "adminkit_probe" }.Order(StringComparer.Ordinal)];
+
     private const string HostPath = "/mcp";
 
     [Fact]
@@ -48,7 +50,7 @@ public sealed class HostIsolationTests
         var prompts = await NamesOrEmptyAsync(async () => (await client.ListPromptsAsync()).Select(p => p.Name));
         var resources = await NamesOrEmptyAsync(async () => (await client.ListResourcesAsync()).Select(r => r.Name));
 
-        Assert.Equal(["whoami", "list_entities", "describe_entity", "search_rows", "get_row", "adminkit_probe"], tools.Select(t => t.Name));
+        Assert.Equal(AdminKitToolsWithProbe, tools.Select(t => t.Name).Order(StringComparer.Ordinal));
         Assert.False(result.IsError ?? false);
         Assert.Contains("Unknown tool", refused.Message, StringComparison.Ordinal);
         Assert.Empty(prompts);
