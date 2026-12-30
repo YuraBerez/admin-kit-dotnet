@@ -88,11 +88,22 @@ public sealed class PipelineBoundaryTests
     [InlineData(typeof(PropertyValueShape), "GetValue")]
     [InlineData(typeof(DirectServiceWriteShape), "IAdminEntityService.UpdateAsync")]
     [InlineData(typeof(LambdaToolShape), "IAdminEntityService.SearchAsync")]
+    [InlineData(typeof(InterfaceDispatchShape), "IAdminEntityService.SearchAsync")]
+    [InlineData(typeof(VirtualDispatchShape), "IAdminEntityService.FindAsync")]
+    [InlineData(typeof(StaticDelegateShape), "IAdminAuditReader.GetAsync")]
+    [InlineData(typeof(ActivatorShape), "Activator.CreateInstance")]
+    [InlineData(typeof(ActivatorShape), "IAdminEntityService.SearchAsync")]
     public void The_scanner_finds_each_IL_shape(Type fixture, string expected)
     {
         var violations = BoundaryScanner.Scan([fixture], typeof(PipelineBoundaryTests).Assembly);
 
         Assert.Contains(violations, v => v.Member.Contains(expected, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void A_tool_type_that_registers_its_tool_is_not_refused_for_the_delegate_method_of_Create()
+    {
+        Assert.DoesNotContain(BoundaryScanner.Scan([typeof(AllowedRegistrationShape)], Package, PipelineNamespace, TokensNamespace), v => v.Member.Contains("get_Method", StringComparison.Ordinal));
     }
 
     [Fact]

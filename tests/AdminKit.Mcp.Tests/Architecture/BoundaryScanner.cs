@@ -59,7 +59,9 @@ internal static class BoundaryScanner
     private static readonly HashSet<short> Scanned =
     [
         OpCodes.Call.Value, OpCodes.Callvirt.Value, OpCodes.Newobj.Value, OpCodes.Ldftn.Value, OpCodes.Ldvirtftn.Value,
-        OpCodes.Ldtoken.Value, OpCodes.Jmp.Value,
+        OpCodes.Ldtoken.Value, OpCodes.Jmp.Value, OpCodes.Ldsfld.Value, OpCodes.Stsfld.Value, OpCodes.Ldsflda.Value,
+        OpCodes.Constrained.Value, OpCodes.Initobj.Value, OpCodes.Box.Value, OpCodes.Newarr.Value, OpCodes.Castclass.Value,
+        OpCodes.Isinst.Value,
     ];
 
     private const BindingFlags All = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
@@ -151,15 +153,139 @@ internal static class BoundaryScanner
                     violations.Add(new BoundaryViolation(Name(owner), method.Name, write));
                 }
 
-                if (follow is not null && reference is MethodBase callee && callee.DeclaringType is { } t && t.Assembly == follow
-                    && !trusted.Any(n => t.Namespace?.StartsWith(n, StringComparison.Ordinal) == true))
+                if (follow is not null)
                 {
-                    Add(callee is MethodInfo { IsGenericMethod: true } g ? g.GetGenericMethodDefinition() : callee);
+                    Follow(reference);
                 }
             }
         }
 
         return violations;
+
+        bool Followed(Type? type) =>
+            type is not null && type.Assembly == follow && !TrustedTypes.Contains(Outermost(type))
+            && !trusted.Any(n => type.Namespace?.StartsWith(n, StringComparison.Ordinal) == true);
+
+        // The constructors (and the static constructor) of a package type that the code names: in a field
+        // token, an ldtoken, a generic argument or a newobj.
+        void AddConstructors(Type? type)
+        {
+            if (type is null || type.IsGenericParameter)
+            {
+                return;
+            }
+
+            if (type.HasElementType)
+            {
+                AddConstructors(type.GetElementType());
+                return;
+            }
+
+            if (type.IsGenericType)
+            {
+                foreach (var argument in type.GetGenericArguments())
+                {
+                    AddConstructors(argument);
+                }
+
+                type = type.GetGenericTypeDefinition();
+            }
+
+            if (!Followed(type))
+            {
+                return;
+            }
+
+            if (type.TypeInitializer is { } initializer)
+            {
+                Add(initializer);
+            }
+
+            foreach (var constructor in type.GetConstructors(All))
+            {
+                Add(constructor);
+            }
+        }
+
+        void Follow(MemberInfo reference)
+        {
+            switch (reference)
+            {
+                case MethodBase callee:
+                    AddConstructors(callee.DeclaringType);
+                    if (callee is MethodInfo { IsGenericMethod: true } generic)
+                    {
+                        foreach (var argument in generic.GetGenericArguments())
+                        {
+                            AddConstructors(argument);
+                        }
+                    }
+
+                    if (Followed(callee.DeclaringType))
+                    {
+                        Add(callee is MethodInfo { IsGenericMethod: true } g ? g.GetGenericMethodDefinition() : callee);
+                    }
+
+                    // A virtual, abstract or interface method of the package: every override and implementation in it.
+                    if (callee is MethodInfo { IsVirtual: true } dispatched && dispatched.DeclaringType is { } declaring && declaring.Assembly == follow)
+                    {
+                        foreach (var implementation in Implementations(dispatched, follow!).Where(m => Followed(m.DeclaringType)))
+                        {
+                            Add(implementation);
+                        }
+                    }
+
+                    break;
+                case FieldInfo field:
+                    AddConstructors(field.DeclaringType);
+                    AddConstructors(field.FieldType);
+                    break;
+                case Type type:
+                    AddConstructors(type);
+                    break;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Types of the package whose own calls are reviewed: <c>AdminMcpToolRegistration.Create</c> reads
+    /// <c>Delegate.Method</c> to keep the tool method for this scan.
+    /// </summary>
+    private static readonly HashSet<Type> TrustedTypes = [typeof(AdminMcpToolRegistration)];
+
+    /// <summary>The overrides and implementations of <paramref name="method"/> in the types of <paramref name="assembly"/>.</summary>
+    private static IEnumerable<MethodInfo> Implementations(MethodInfo method, Assembly assembly)
+    {
+        var declaring = method.DeclaringType!;
+        var definition = declaring.IsGenericType ? declaring.GetGenericTypeDefinition() : declaring;
+        foreach (var type in assembly.GetTypes().Where(t => !t.IsInterface && !t.ContainsGenericParameters || t.IsGenericTypeDefinition && !t.IsInterface))
+        {
+            if (definition.IsInterface)
+            {
+                foreach (var face in type.GetInterfaces().Where(i => (i.IsGenericType ? i.GetGenericTypeDefinition() : i) == definition))
+                {
+                    var map = type.GetInterfaceMap(face);
+                    for (var i = 0; i < map.InterfaceMethods.Length; i++)
+                    {
+                        if (map.InterfaceMethods[i].MetadataToken == method.MetadataToken && map.TargetMethods[i].DeclaringType == type)
+                        {
+                            yield return map.TargetMethods[i];
+                        }
+                    }
+                }
+            }
+            else
+            {
+                var baseToken = method.GetBaseDefinition().MetadataToken;
+                foreach (var candidate in type.GetMethods(All).Where(m => m.IsVirtual && m.Name == method.Name))
+                {
+                    if (candidate.GetBaseDefinition().MetadataToken == baseToken && candidate.GetBaseDefinition().Module == method.Module)
+                    {
+                        yield return candidate;
+                    }
+                }
+            }
+        }
     }
 
     /// <summary>The reason a member is denied in a tool type, or null.</summary>
@@ -309,7 +435,9 @@ internal static class BoundaryScanner
             || method.GetParameters().Any(p => p.ParameterType == typeof(string) || typeof(MemberInfo).IsAssignableFrom(p.ParameterType) && p.ParameterType != typeof(Type)));
 
     private static bool IsReflection(Type type, string name) =>
-        (typeof(MethodBase).IsAssignableFrom(type) && name == nameof(MethodBase.Invoke))
+        type == typeof(Activator)
+        || (typeof(Type).IsAssignableFrom(type) && name is nameof(Type.GetConstructor) or nameof(Type.GetConstructors) or nameof(Type.TypeInitializer) or "get_TypeInitializer")
+        || (typeof(MethodBase).IsAssignableFrom(type) && name == nameof(MethodBase.Invoke))
         || (typeof(PropertyInfo).IsAssignableFrom(type) && name is nameof(PropertyInfo.GetValue) or nameof(PropertyInfo.SetValue))
         || (typeof(FieldInfo).IsAssignableFrom(type) && name is nameof(FieldInfo.GetValue) or nameof(FieldInfo.SetValue))
         || (typeof(Type).IsAssignableFrom(type) && name is nameof(Type.GetMethod) or nameof(Type.GetMethods) or nameof(Type.InvokeMember))

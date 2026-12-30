@@ -221,6 +221,94 @@ internal static class DirectServiceWriteShape
     public static Task<AdminEntityWriteResult> Run(IAdminEntityService service, AdminEntity entity) => service.UpdateAsync(entity, "1", new Dictionary<string, object?>(), null, null);
 }
 
+/// <summary>A row source behind an interface: the call in the IL names only the interface method.</summary>
+internal interface IZzRowSource
+{
+    Task<AdminEntityPage> ReadAsync(AdminEntity entity);
+}
+
+internal sealed class ZzRowSource(IAdminEntityService service) : IZzRowSource
+{
+    public Task<AdminEntityPage> ReadAsync(AdminEntity entity) => service.SearchAsync(entity, new AdminEntityQuery());
+}
+
+internal static class InterfaceDispatchShape
+{
+    public static Task<AdminEntityPage> Run(IServiceProvider services, AdminEntity entity) => services.GetRequiredService<IZzRowSource>().ReadAsync(entity);
+}
+
+/// <summary>The same through an abstract base and an override.</summary>
+internal abstract class ZzReaderBase
+{
+    public abstract Task<AdminEntityRecord?> ReadAsync(IAdminEntityService service, AdminEntity entity);
+}
+
+internal sealed class ZzReader : ZzReaderBase
+{
+    public override Task<AdminEntityRecord?> ReadAsync(IAdminEntityService service, AdminEntity entity) => service.FindAsync(entity, "1");
+}
+
+internal static class VirtualDispatchShape
+{
+    public static Task<AdminEntityRecord?> Run(ZzReaderBase reader, IAdminEntityService service, AdminEntity entity) => reader.ReadAsync(service, entity);
+}
+
+/// <summary>A static delegate field that the static constructor sets: the call in the IL is ldsfld and Invoke.</summary>
+internal static class ZzDelegates
+{
+    public static readonly Func<IServiceProvider, AdminEntity, Task<AdminEntityPage>> Fn =
+        (services, entity) => services.GetRequiredService<IAdminAuditReaderProbe>().ReadAsync(entity);
+}
+
+/// <summary>Reached only through <see cref="ZzDelegates"/>.</summary>
+internal interface IAdminAuditReaderProbe
+{
+    Task<AdminEntityPage> ReadAsync(AdminEntity entity);
+}
+
+internal sealed class ZzAuditProbe(IAdminAuditReader reader) : IAdminAuditReaderProbe
+{
+    public async Task<AdminEntityPage> ReadAsync(AdminEntity entity)
+    {
+        await reader.GetAsync(1).ConfigureAwait(false);
+        return new AdminEntityPage([], 0, false);
+    }
+}
+
+internal static class StaticDelegateShape
+{
+    public static Task<AdminEntityPage> Run(IServiceProvider services, AdminEntity entity) => ZzDelegates.Fn(services, entity);
+}
+
+/// <summary>Types that only Activator makes: the constructor reads.</summary>
+internal sealed class ZzActivated
+{
+    public ZzActivated(IAdminEntityService service, AdminEntity entity) => Pending = service.SearchAsync(entity, new AdminEntityQuery());
+
+    public Task<AdminEntityPage> Pending { get; }
+}
+
+internal sealed class ZzActivated2
+{
+    public ZzActivated2() => Pending = ZzActivatedRead.Run();
+
+    public Task<int> Pending { get; }
+}
+
+internal static class ZzActivatedRead
+{
+    public static Task<int> Run() => Task.FromResult(typeof(Data.AdminKitDbContext).Name.Length);
+
+    public static int Count(Data.AdminKitDbContext context) => context.AuditEntries.Count();
+}
+
+internal static class ActivatorShape
+{
+    public static object? Run(IAdminEntityService service, AdminEntity entity) => Activator.CreateInstance(typeof(ZzActivated), service, entity);
+
+    public static ZzActivated2 Generic() => Activator.CreateInstance<ZzActivated2>();
+}
+
 /// <summary>What a tool may do: the pipeline helpers and the scope guard of the service.</summary>
 internal static class AllowedShape
 {
@@ -230,4 +318,10 @@ internal static class AllowedShape
         var page = await call.Rows.SearchAsync(entity, new AdminEntityQuery { PageSize = 5 }, CancellationToken.None).ConfigureAwait(false);
         return created.Succeeded && page.Rows.Count > 0 && await service.InScopeAsync(entity, "1").ConfigureAwait(false) && entity.Permission("read").Length > 0;
     }
+}
+
+/// <summary>A tool type that registers its own tool (it calls AdminMcpToolRegistration.Create).</summary>
+internal static class AllowedRegistrationShape
+{
+    public static AdminMcpToolRegistration Create() => AdminMcpToolRegistration.Create(() => AdminMcpResult.Ok(1), "zz_ok", "A probe.", AdminMcpToolKind.Read);
 }
