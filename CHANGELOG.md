@@ -35,6 +35,19 @@ AdminKit 2.0.0 collects these breaks ([admin-kit-dotnet#165](https://github.com/
   process, which must be stateless. The server has no tools yet. Dependency:
   `ModelContextProtocol.AspNetCore` `[2.4.1, 3.0.0)` (ADR-0008 amendment). Guide:
   [docs/mcp.md](docs/mcp.md). The release now publishes 14 packages.
+- `AdminKit.Mcp` request pipeline (ADR-0024, amendment "request pipeline"): per-token call limit
+  (`429` with `Retry-After` and a JSON-RPC body before the handler) and write limit (tool error
+  `rate_limited`), both sliding windows; a row budget for each token and entity over the rows that the
+  read tools return (`row_budget_exceeded` with `retry_at` and `rows_left`; none with
+  `entities.<key>.export` in an MFA window); the result envelope `{ data, notice }` and tool errors
+  with fixed texts (`missing_permission`, `mfa_required`, `read_only_token`, `token_not_valid`,
+  `rate_limited`, `row_budget_exceeded`, `service_error`, `invalid_argument`, `tool_unavailable`); write tools hidden from a read-only token
+  and by the list rule of each tool, at list time and at call time;
+  a database re-check of the token before a write or a reveal; audit entries at once for writes,
+  reveals, audit-log reads and refused calls, and per-minute aggregates for other reads
+  (`adminkit_mcp.tool.read`) and limit refusals (`adminkit_mcp.tool.denied`), written about 5 seconds
+  after each minute and on host stop. Tools read rows only through the pipeline helpers; an
+  architecture test checks the IL of the tool types. Guide: [docs/mcp.md](docs/mcp.md).
 - `AdminKit.Mcp` tokens (ADR-0024): an admin with `adminkit_mcp.use` issues a personal bearer token
   (`akmcp_` and 32 random bytes; only the SHA-256 hash and a 12-character prefix are stored; 1, 7 or 30
   days up to `MaxTokenLifetime`; read only by default; at most 10 usable tokens; MFA-grade until

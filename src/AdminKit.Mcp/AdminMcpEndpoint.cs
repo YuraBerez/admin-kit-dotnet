@@ -1,4 +1,5 @@
 using AdminKit.Hosting;
+using AdminKit.Mcp.Pipeline;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -43,5 +44,8 @@ internal static class AdminMcpEndpoint
             .WithMetadata(AdminMcpEndpointMetadata.Instance)
             .ExcludeFromDescription();
         mcp.Add(endpoint => AdminMcpSessionIsolation.Guard(endpoint, transport, logger));
+
+        // After the guard, so it wraps it: the call limit runs before the SDK handler reads the body.
+        mcp.Add(McpCallLimits.Limit);
     }
 }

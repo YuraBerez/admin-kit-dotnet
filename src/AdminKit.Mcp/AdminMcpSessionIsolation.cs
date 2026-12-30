@@ -1,5 +1,6 @@
 using System.Reflection;
 using AdminKit.Hosting;
+using AdminKit.Mcp.Pipeline;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
@@ -18,7 +19,11 @@ namespace AdminKit.Mcp;
 /// <see cref="HttpServerTransportOptions.ConfigureSessionOptions"/>. AdminKit wraps that delegate: on its
 /// own endpoint it replaces every value that can run code or show a primitive, after all host code ran.
 /// </summary>
-internal sealed partial class AdminMcpSessionIsolation(AdminMcpTools tools, ILogger<AdminMcpSessionIsolation> logger)
+internal sealed partial class AdminMcpSessionIsolation(
+    AdminMcpTools tools,
+    AdminMcpCallFilter callFilter,
+    AdminMcpListToolsFilter listFilter,
+    ILogger<AdminMcpSessionIsolation> logger)
 {
     /// <summary>The name in <c>serverInfo</c>.</summary>
     public const string ServerName = "AdminKit";
@@ -177,6 +182,8 @@ internal sealed partial class AdminMcpSessionIsolation(AdminMcpTools tools, ILog
         options.Handlers = new McpServerHandlers();
         var filters = new McpServerFilters();
         filters.Request.CallToolFilters.Add(CallToolFilter);
+        filters.Request.CallToolFilters.Add(callFilter.Filter);
+        filters.Request.ListToolsFilters.Add(listFilter.Filter);
         options.Filters = filters;
         requestHandlers.SetValue(options, null);
         options.ServerInfo = new Implementation { Name = ServerName, Version = Version };

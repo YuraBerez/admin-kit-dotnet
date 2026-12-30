@@ -22,6 +22,12 @@ internal sealed class McpHost : IAsyncDisposable
     public const string Endpoint = "/admin/adminkit_mcp";
     public const string Token = "good";
 
+    /// <summary>The test token of a read-only principal (<c>adminkit:ro</c>).</summary>
+    public const string ReadOnlyToken = "good-ro";
+
+    /// <summary>The test token of a principal in its MFA window (<c>amr = mfa</c>).</summary>
+    public const string MfaToken = "good-mfa";
+
     private readonly string _folder;
 
     private McpHost(WebApplication app, string folder, ListLogger logs)
@@ -140,6 +146,9 @@ internal sealed class Probe
 
     /// <summary>The SuperAdmin that <see cref="TestAuthenticator"/> signs in.</summary>
     public Guid AdminId;
+
+    /// <summary>The token ID (<c>adminkit:tid</c>) of the principal of <see cref="TestAuthenticator"/>.</summary>
+    public Guid TokenId = Guid.NewGuid();
 }
 
 /// <summary>Accepts the bearer token <see cref="McpHost.Token"/> as an admin principal; records the endpoint.</summary>
@@ -154,12 +163,31 @@ internal sealed class TestAuthenticator(Probe probe) : IAdminMcpTokenAuthenticat
             return Task.FromResult(AuthenticateResult.NoResult());
         }
 
-        if (header != "Bearer " + McpHost.Token)
+        var readOnly = header == "Bearer " + McpHost.ReadOnlyToken;
+        var mfa = header == "Bearer " + McpHost.MfaToken;
+        if (header != "Bearer " + McpHost.Token && !readOnly && !mfa)
         {
             return Task.FromResult(AuthenticateResult.Fail("Unknown token."));
         }
 
-        var identity = new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, probe.AdminId.ToString()), new Claim(ClaimTypes.Name, "Token admin")], "AdminKit");
+        List<Claim> claims =
+        [
+            new(ClaimTypes.NameIdentifier, probe.AdminId.ToString()),
+            new(ClaimTypes.Name, "Token admin"),
+            new("adminkit:tid", probe.TokenId.ToString()),
+            new("adminkit:via", "mcp"),
+        ];
+        if (readOnly)
+        {
+            claims.Add(new Claim(Tokens.AdminMcpClaims.ReadOnly, "true"));
+        }
+
+        if (mfa)
+        {
+            claims.Add(new Claim("amr", "mfa"));
+        }
+
+        var identity = new ClaimsIdentity(claims, "AdminKit");
         return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(identity), AdminMcpAuthentication.Scheme)));
     }
 }

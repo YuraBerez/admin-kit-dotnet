@@ -252,10 +252,35 @@ internal sealed partial class McpRejectedAudit(
 
     private readonly ConcurrentDictionary<(Guid TokenId, string Reason), DateTimeOffset> _last = new();
 
-    public async Task WriteAsync(HttpContext context, McpTokenState state, string reason, CancellationToken cancellationToken)
+    public Task WriteAsync(HttpContext context, McpTokenState state, string reason, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(state);
+        var correlationId = Activity.Current is { } activity ? activity.TraceId.ToString() : context.TraceIdentifier;
+        return WriteAsync(context.Connection.RemoteIpAddress, correlationId, state.Id, state.AdminId, state.Prefix, reason, cancellationToken);
+    }
+
+    /// <summary>
+    /// The entry of a database re-check refusal (the request pipeline). The <c>after</c> shape is the same as
+    /// for the authenticator: <c>{ Id, Prefix, Reason }</c>; the re-check does not read the prefix, so it is null.
+    /// </summary>
+    public Task WriteAsync(System.Net.IPAddress? ip, string correlationId, Guid tokenId, Guid adminId, McpTokenRefusal refusal, CancellationToken cancellationToken) =>
+        WriteAsync(ip, correlationId, tokenId, adminId, prefix: null, ReasonOf(refusal), cancellationToken);
+
+    /// <summary>The reason code of a re-check refusal of a found token.</summary>
+    public static string ReasonOf(McpTokenRefusal refusal) => refusal switch
+    {
+        McpTokenRefusal.Revoked => McpTokenReasons.Revoked,
+        McpTokenRefusal.Expired => McpTokenReasons.Expired,
+        McpTokenRefusal.StampChanged => McpTokenReasons.Stamp,
+        McpTokenRefusal.AdminInactive => McpTokenReasons.Inactive,
+        _ => throw new ArgumentOutOfRangeException(nameof(refusal), refusal, "Only a refusal of a found token has an entry."),
+    };
+
+    private async Task WriteAsync(System.Net.IPAddress? ip, string correlationId, Guid tokenId, Guid adminId, string? prefix, string reason, CancellationToken cancellationToken)
     {
         var now = time.GetUtcNow();
-        var key = (state.Id, reason);
+        var key = (tokenId, reason);
         if (_last.TryGetValue(key, out var last) && now - last < Interval)
         {
             return;
@@ -270,20 +295,19 @@ internal sealed partial class McpRejectedAudit(
             }
         }
 
-        var correlationId = Activity.Current is { } activity ? activity.TraceId.ToString() : context.TraceIdentifier;
-        var entry = new AdminAuditEntry(Action, "admin", state.AdminId.ToString(), After: new { Id = state.Id, state.Prefix, Reason = reason })
+        var entry = new AdminAuditEntry(Action, "admin", adminId.ToString(), After: new { Id = tokenId, Prefix = prefix, Reason = reason })
         {
             Outcome = AdminAuditOutcome.Failed,
         };
         try
         {
             await unitOfWork.ExecuteAsync(
-                ct => writer.WriteAsync(Actor, entry, context.Connection.RemoteIpAddress, correlationId, attemptId: null, AdminAuditValues.ViaMcp, ct),
+                ct => writer.WriteAsync(Actor, entry, ip, correlationId, attemptId: null, AdminAuditValues.ViaMcp, ct),
                 cancellationToken).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is DbUpdateException or System.Data.Common.DbException or InvalidOperationException or TimeoutException)
         {
-            LogFailed(logger, state.Id, ex.GetType().Name);
+            LogFailed(logger, tokenId, ex.GetType().Name);
         }
     }
 

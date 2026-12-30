@@ -1,3 +1,4 @@
+using AdminKit.Mcp.Tests.Pipeline;
 using Microsoft.AspNetCore.Builder;
 using ModelContextProtocol;
 using ModelContextProtocol.Client;
@@ -80,13 +81,11 @@ public sealed class HostIsolationTests
         services: s =>
         {
             s.AddSingleton(probe);
-            s.AddSingleton(new AdminMcpToolRegistration(McpServerTool.Create(
-                () =>
-                {
-                    Interlocked.Increment(ref probe.AdminTool);
-                    return "admin";
-                },
-                new McpServerToolCreateOptions { Name = "adminkit_probe" })));
+            s.AddSingleton(TestTools.Probe(() =>
+            {
+                Interlocked.Increment(ref probe.AdminTool);
+                return "admin";
+            }));
 
             // The host server: a tool, a prompt, a resource, filters and a session delegate.
             s.AddSingleton(McpServerTool.Create(
