@@ -203,14 +203,28 @@ jobs:
         run: |
           dotnet restore tests/AdminKit.Mcp.IntegrationTests -p:McpSdkVersion="${{ matrix.version }}" -p:TreatWarningsAsErrors=true
           dotnet test tests/AdminKit.Mcp.IntegrationTests --no-restore -c Release -p:McpSdkVersion="${{ matrix.version }}" -p:TreatWarningsAsErrors=true
+      # End to end (ADR-0024, "Verification"): a host built from the packed packages runs on Kestrel, and the SDK
+      # client of this leg talks to it with a token from the token service. The host and the client use the leg's
+      # SDK version. It needs no Docker (SQLite) and runs only this test of the package tests.
+      - name: MCP end-to-end test (packed host)
+        run: |
+          dotnet restore tests/AdminKit.PackageTests -p:McpSdkVersion="${{ matrix.version }}" -p:TreatWarningsAsErrors=true
+          dotnet test tests/AdminKit.PackageTests --no-restore -c Release -p:McpSdkVersion="${{ matrix.version }}" -p:TreatWarningsAsErrors=true --filter "FullyQualifiedName~PackagedMcpTests"
       # The leg must test the version it names. A broken property would make the 2.* leg resolve to the
       # floor (requested 2.4.1 instead of 2.0.0) and still pass, so the job checks the restore record.
       - name: Assert the resolved MCP SDK version
         run: |
-          # Both MCP test projects of the leg.
-          for assets in tests/AdminKit.Mcp.Tests/obj/project.assets.json tests/AdminKit.Mcp.IntegrationTests/obj/project.assets.json; do
-            floor="2.4.1"
+          floor="2.4.1"
+          # The MCP test projects of the leg and the packed end-to-end test.
+          for assets in tests/AdminKit.Mcp.Tests/obj/project.assets.json tests/AdminKit.Mcp.IntegrationTests/obj/project.assets.json tests/AdminKit.PackageTests/obj/project.assets.json; do
+            # A transitive request (through the AdminKit.Mcp project) is in the targets; a direct
+            # package reference is only in the project section, as a range such as "[2.4.1, )".
             requested=$(jq -r '[.targets[][] | .dependencies["ModelContextProtocol.AspNetCore"]? // empty] | unique | join(",")' "$assets")
+            if [ -z "$requested" ]; then
+              requested=$(jq -r '[.project.frameworks[].dependencies["ModelContextProtocol.AspNetCore"].version? // empty | ltrimstr("[") | split(",")[0] | rtrimstr(" ")] | unique | join(",")' "$assets")
+              # A floating "2.*" is the same request that the targets record as "2.0.0".
+              [ "$requested" = "2.*" ] && requested="2.0.0"
+            fi
             resolved=$(jq -r '[.libraries | keys[] | select(startswith("ModelContextProtocol.AspNetCore/")) | split("/")[1]] | unique | join(",")' "$assets")
             echo "$assets: requested=$requested resolved=$resolved (leg: ${{ matrix.label }})"
             if [ "$requested" != "${{ matrix.requested }}" ]; then
