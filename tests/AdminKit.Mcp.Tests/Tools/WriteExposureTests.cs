@@ -68,7 +68,7 @@ public sealed class WriteExposureTests
 
     [Theory]
     [InlineData("cascaders", "CascadeChild (Cascade)")]
-    [InlineData("nullers", "NullChild (SetNull)")]
+    [InlineData("nullers", "NullChild (SetNull, optional)")]
     [InlineData("meshes", "(Cascade)")]
     public void A_delete_opt_in_fails_at_start_when_a_dependent_cascades_or_is_set_to_null(string key, string dependent)
     {
@@ -77,6 +77,26 @@ public sealed class WriteExposureTests
         var error = Assert.Single(errors);
         Assert.Contains($"AllowActions(\"entities.{key}.delete\") is not allowed", error, StringComparison.Ordinal);
         Assert.Contains(dependent, error, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("keepers", "Loose (ClientSetNull, optional)")]
+    [InlineData("holders", "Grip (ClientSetNull, optional)")]
+    [InlineData("pins", "Tack (Restrict, optional)")]
+    public void A_delete_opt_in_fails_at_start_when_EF_sets_a_tracked_optional_dependent_to_null(string key, string dependent)
+    {
+        var errors = Validate(m => m.Entity(key, e => e.AllowActions($"entities.{key}.delete")), AddDeleteBehaviors);
+
+        var error = Assert.Single(errors);
+        Assert.Contains($"AllowActions(\"entities.{key}.delete\") is not allowed", error, StringComparison.Ordinal);
+        Assert.Contains(dependent, error, StringComparison.Ordinal);
+        Assert.Contains("OnDelete(DeleteBehavior.ClientNoAction)", error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_delete_opt_in_passes_for_an_optional_ClientNoAction_and_a_required_Restrict_dependent_with_an_Include()
+    {
+        Assert.Empty(Validate(m => m.Entity("anchors", e => e.AllowActions("entities.anchors.delete")).Entity("parents_included", e => e.AllowActions("entities.parents_included.delete")), AddDeleteBehaviors));
     }
 
     [Fact]
@@ -172,6 +192,35 @@ public sealed class WriteExposureTests
         Assert.Contains(errors, e => e.StartsWith("AddMcp: Entity(\"hostscoped\"): a query filter or the base scope", StringComparison.Ordinal));
         Assert.Contains(errors, e => e.StartsWith("AddMcp: Entity(\"throwing\"): a query filter or the base scope", StringComparison.Ordinal));
         Assert.DoesNotContain(errors, e => e.Contains("handled_scoped", StringComparison.Ordinal));
+
+        // TrustHandler() waives the fallback, so the field is writable; without it the fallback refuses every field.
+        var trusted = Writes("handled_scoped", Host, mcp: m => m.Entity("handled_scoped", e => e.AllowUpdate().TrustHandler()));
+        var untrusted = Writes("hostscoped", Host, mcp: m => m.Entity("hostscoped", e => e.AllowUpdate()));
+        Assert.True(trusted.TrustsHandler);
+        Assert.Contains("name", trusted.OnUpdate);
+        Assert.Empty(untrusted.OnUpdate);
+    }
+
+    [Fact]
+    public void TrustHandler_waives_only_the_fallback_and_a_member_that_the_filter_reads_stays_refused()
+    {
+        static void Host(AdminKitBuilder k) => k.AddEntity<WriteDb, Handled>("handled_read", e =>
+        {
+            e.DisplayName = "Handled read";
+            e.Operations = AdminEntityOperations.Read | AdminEntityOperations.Update;
+            e.Column(h => h.Name);
+            e.Field(h => h.Name);
+            e.Field(h => h.Note);
+            e.UseHandler<HandledHandler>();
+
+            // The host code comes first: the collector still reads the name after it.
+            e.Query(q => q.Where(h => WriteRules.AllowedHandled(h) && h.Name != "x"));
+        });
+
+        var writes = Writes("handled_read", Host, mcp: m => m.Entity("handled_read", e => e.AllowUpdate().TrustHandler()));
+
+        Assert.DoesNotContain("name", writes.OnUpdate);
+        Assert.Contains("note", writes.OnUpdate);
     }
 
     [Fact]
