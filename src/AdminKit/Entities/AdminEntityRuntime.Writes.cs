@@ -194,6 +194,12 @@ internal sealed partial class AdminEntity<TContext, TEntity>
                     {
                         member.Write(row, DeletedValue(member, services.GetRequiredService<TimeProvider>()));
                     }
+                    else if (TracksRequiredDependent(context, row))
+                    {
+                        // EF throws on the remove of a row with a tracked required dependent (an Include in the base scope, an
+                        // AutoInclude navigation): the row is in use, as the database says when the dependent is not tracked.
+                        return AdminEntityWriteResult.InUse();
+                    }
                     else
                     {
                         context.Remove(row);
@@ -231,6 +237,34 @@ internal sealed partial class AdminEntity<TContext, TEntity>
                 r => AdminEntityAudit.Result(this, r),
                 cancellationToken).ConfigureAwait(false);
         }
+    }
+
+    /// <summary>
+    /// True when the context tracks a dependent of <paramref name="row"/> through a required foreign key without a cascade
+    /// (Restrict, NoAction, ClientSetNull, ClientNoAction): the remove of the row would sever it.
+    /// </summary>
+    private static bool TracksRequiredDependent(TContext context, TEntity row)
+    {
+        var principal = context.Entry(row);
+        foreach (var key in principal.Metadata.GetReferencingForeignKeys())
+        {
+            if (key.IsOwnership || !key.IsRequired || key.DeleteBehavior is DeleteBehavior.Cascade or DeleteBehavior.ClientCascade)
+            {
+                continue;
+            }
+
+            var values = key.PrincipalKey.Properties.Select(p => principal.Property(p.Name).CurrentValue).ToArray();
+            foreach (var entry in context.ChangeTracker.Entries())
+            {
+                if (entry.State != EntityState.Deleted && key.DeclaringEntityType.IsAssignableFrom(entry.Metadata)
+                    && key.Properties.Select(p => entry.Property(p.Name).CurrentValue).SequenceEqual(values))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     private static IAdminAuditLog Audit(IServiceProvider services) => services.GetRequiredService<IAdminAuditLog>();

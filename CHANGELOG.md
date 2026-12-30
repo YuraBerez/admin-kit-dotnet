@@ -35,6 +35,9 @@ AdminKit 2.0.0 collects these breaks ([admin-kit-dotnet#165](https://github.com/
   process, which must be stateless. The server has no tools yet. Dependency:
   `ModelContextProtocol.AspNetCore` `[2.4.1, 3.0.0)` (ADR-0008 amendment). Guide:
   [docs/mcp.md](docs/mcp.md). The release now publishes 14 packages.
+- Agent Skills for `AdminKit.Mcp` in `skills/`: `adminkit-mcp` (for agents that use the server) and
+  `adminkit-mcp-host` (for developers who wire it into a host). Linked from the README and
+  [docs/mcp.md](docs/mcp.md#agent-skills).
 - `AdminKit.Mcp` entity write tools `create_row`, `update_row` and `run_row_action` (ADR-0024, amendment
   "entity write tools"): writes only through the entity service of the form and the action runner;
   `confirm = false` is a preview that runs the checks and saves nothing (a handler is never called);
@@ -133,6 +136,17 @@ AdminKit 2.0.0 collects these breaks ([admin-kit-dotnet#165](https://github.com/
 - Documentation: the next release is 2.0.0. It contains the `AdminKit.Mcp` package and the breaking API
   cleanup. 1.x stays at 1.2.1 and gets critical fixes only ([ADR-0025](docs/adr/0025-2.0-release-scope.md),
   [upgrade guide](docs/upgrade-2.0.md)).
+
+### Fixed
+
+- `AdminKit.Mcp` entity write tools ([#197](https://github.com/YuraBerez/admin-kit-dotnet/pull/197)): the start
+  check of the delete opt-in also fails for an optional foreign key with `ClientSetNull` (the EF default),
+  `Restrict` or `NoAction`. EF sets the foreign key of a tracked dependent (an `Include` in the base scope, an
+  `AutoInclude()` navigation) to null on the delete. Set `OnDelete(DeleteBehavior.ClientNoAction)` on an
+  optional foreign key, or make it required, to get `in_use`. A hard delete of a row with a tracked required
+  dependent without a cascade now gives `in_use`, not a service error (the UI too). `TrustHandler()` now waives
+  the fallback for a filter that MCP cannot read: before, every field stayed refused. The members that the
+  filter reads in a part that MCP can read stay refused.
 
 ## [1.2.1] - 2026-12-29
 

@@ -156,6 +156,8 @@ public sealed class Handled
 
     public string Name { get; set; } = string.Empty;
 
+    public string? Note { get; set; }
+
     public long Version { get; set; }
 }
 
@@ -248,6 +250,78 @@ public sealed class Trash
     public Owner? Owner { get; set; }
 }
 
+/// <summary>Hard delete with an optional dependent without OnDelete (ClientSetNull, the EF default).</summary>
+public sealed class Keeper
+{
+    public int Id { get; set; }
+
+    public string Name { get; set; } = string.Empty;
+
+    public List<Loose> Kids { get; set; } = [];
+}
+
+/// <summary>An optional dependent of a keeper that no registration shows.</summary>
+public sealed class Loose
+{
+    public int Id { get; set; }
+
+    public int? KeeperId { get; set; }
+}
+
+/// <summary>Hard delete with an AutoInclude navigation to optional dependents (ClientSetNull).</summary>
+public sealed class Holder
+{
+    public int Id { get; set; }
+
+    public string Name { get; set; } = string.Empty;
+
+    public List<Grip> Grips { get; set; } = [];
+}
+
+/// <summary>An optional dependent of a holder.</summary>
+public sealed class Grip
+{
+    public int Id { get; set; }
+
+    public int? HolderId { get; set; }
+}
+
+/// <summary>Hard delete with an optional Restrict dependent: EF still sets a tracked dependent to null.</summary>
+public sealed class Pin
+{
+    public int Id { get; set; }
+
+    public string Name { get; set; } = string.Empty;
+
+    public List<Tack> Tacks { get; set; } = [];
+}
+
+/// <summary>An optional Restrict dependent of a pin.</summary>
+public sealed class Tack
+{
+    public int Id { get; set; }
+
+    public int? PinId { get; set; }
+}
+
+/// <summary>Hard delete with an optional ClientNoAction dependent: the delete of a used row is in use.</summary>
+public sealed class Anchor
+{
+    public int Id { get; set; }
+
+    public string Name { get; set; } = string.Empty;
+
+    public List<Chain> Chains { get; set; } = [];
+}
+
+/// <summary>An optional ClientNoAction dependent of an anchor.</summary>
+public sealed class Chain
+{
+    public int Id { get; set; }
+
+    public int? AnchorId { get; set; }
+}
+
 /// <summary>A second host context that maps the owners too.</summary>
 public sealed class FarDb(DbContextOptions<FarDb> options) : DbContext(options)
 {
@@ -313,6 +387,11 @@ public sealed class WriteDb(DbContextOptions<WriteDb> options) : DbContext(optio
         modelBuilder.Entity<Boxed>().OwnsOne(b => b.Address);
         modelBuilder.Entity<Trash>().HasQueryFilter(NotDeleted, t => t.DeletedAt == null);
         modelBuilder.Entity<Trash>().HasOne(t => t.Owner).WithMany().HasForeignKey(t => t.OwnerId).OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<Keeper>().HasMany(k => k.Kids).WithOne().HasForeignKey(l => l.KeeperId);
+        modelBuilder.Entity<Holder>().HasMany(h => h.Grips).WithOne().HasForeignKey(g => g.HolderId);
+        modelBuilder.Entity<Holder>().Navigation(h => h.Grips).AutoInclude();
+        modelBuilder.Entity<Pin>().HasMany(p => p.Tacks).WithOne().HasForeignKey(t => t.PinId).OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<Anchor>().HasMany(a => a.Chains).WithOne().HasForeignKey(c => c.AnchorId).OnDelete(DeleteBehavior.ClientNoAction);
     }
 }
 
@@ -501,6 +580,48 @@ internal static class WriteWorld
         return far ? kit.AddEntity<FarDb, Owner>("owners", Owners) : kit.AddEntity<WriteDb, Owner>("owners", Owners);
     }
 
+    /// <summary>
+    /// The hard-delete entities with optional dependents (and the parents with an Include): <c>keepers</c> (ClientSetNull,
+    /// Include in the base scope), <c>holders</c> (ClientSetNull, AutoInclude), <c>pins</c> (Restrict), <c>anchors</c>
+    /// (ClientNoAction, Include) and <c>parents_included</c> (a required Restrict dependent, Include).
+    /// </summary>
+    public static void AddDeleteBehaviors(AdminKitBuilder kit) => kit
+        .AddEntity<WriteDb, Keeper>("keepers", e =>
+        {
+            e.DisplayName = "Keepers";
+            e.Operations = AdminEntityOperations.Read | AdminEntityOperations.Delete;
+            e.Column(k => k.Name);
+            e.Query(q => q.Include(k => k.Kids));
+        })
+        .AddEntity<WriteDb, Holder>("holders", e =>
+        {
+            e.DisplayName = "Holders";
+            e.Operations = AdminEntityOperations.Read | AdminEntityOperations.Delete;
+            e.Column(h => h.Name);
+        })
+        .AddEntity<WriteDb, Pin>("pins", e =>
+        {
+            e.DisplayName = "Pins";
+            e.Operations = AdminEntityOperations.Read | AdminEntityOperations.Delete;
+            e.Column(p => p.Name);
+        })
+        .AddEntity<WriteDb, Anchor>("anchors", e =>
+        {
+            e.DisplayName = "Anchors";
+            e.Operations = AdminEntityOperations.Read | AdminEntityOperations.Delete;
+            e.Title(a => a.Name);
+            e.Column(a => a.Name);
+            e.Query(q => q.Include(a => a.Chains));
+        })
+        .AddEntity<WriteDb, Parent>("parents_included", e =>
+        {
+            e.DisplayName = "Parents included";
+            e.Operations = AdminEntityOperations.Read | AdminEntityOperations.Delete;
+            e.Title(p => p.Name);
+            e.Column(p => p.Name);
+            e.Query(q => q.Include(p => p.Children));
+        });
+
     /// <summary>The MCP options of the host tests.</summary>
     public static void Options(AdminMcpOptions m)
     {
@@ -515,12 +636,16 @@ internal static class WriteWorld
     }
 
     /// <summary>Starts the host and adds the rows.</summary>
-    public static async Task<McpHost> StartAsync(Action<AdminMcpOptions>? mcp = null, Action<IServiceCollection>? services = null)
+    public static async Task<McpHost> StartAsync(Action<AdminMcpOptions>? mcp = null, Action<IServiceCollection>? services = null, Action<AdminKitBuilder>? admin = null)
     {
         var connection = TokenWorld.NewConnection();
         var counter = new SaveCounter();
         var host = await McpHost.StartAsync(
-            admin: k => k.AddWriteWorld(),
+            admin: k =>
+            {
+                k.AddWriteWorld();
+                admin?.Invoke(k);
+            },
             mcp: m =>
             {
                 Options(m);
@@ -549,6 +674,7 @@ internal static class WriteWorld
         db.Bins.AddRange(new Bin { Id = 1, Name = "Kept" }, new Bin { Id = 2, Name = "Gone", DeletedAt = StoreHost.Start });
         db.Handled.Add(new Handled { Id = 1, Name = "h", Version = 3 });
         db.Scoped.Add(new Scoped { Id = 1, Name = "s", Version = 4 });
+        db.Set<Anchor>().Add(new Anchor { Id = 1, Name = "Anchor", Chains = [new Chain { Id = 1 }] });
         await db.SaveChangesAsync();
         return host;
     }
@@ -611,9 +737,16 @@ internal static class WriteWorld
     }
 
     /// <summary>The write view of an entity of a provider with the write world and more registrations (no start validation).</summary>
-    public static AdminKit.Mcp.Pipeline.McpWriteView Writes(string key, Action<AdminKitBuilder>? more = null, bool farOwners = false)
+    public static AdminKit.Mcp.Pipeline.McpWriteView Writes(string key, Action<AdminKitBuilder>? more = null, bool farOwners = false, Action<AdminMcpOptions>? mcp = null)
     {
-        using var provider = Provider(m => Options(m), more, farOwners);
+        using var provider = Provider(
+            m =>
+            {
+                Options(m);
+                mcp?.Invoke(m);
+            },
+            more,
+            farOwners);
         var entity = provider.GetRequiredService<AdminEntityCatalog>().Find(key)!;
         return provider.GetRequiredService<AdminKit.Mcp.Pipeline.McpEntityExposure>().View(entity).Writes;
     }
