@@ -51,6 +51,9 @@ internal sealed record AdminMcpToolRegistration(
             Description = description.TrimEnd() + " " + Notice,
             UseStructuredContent = true,
             ReadOnly = kind != AdminMcpToolKind.Write,
+
+            // A write tool says that it is destructive, so a client asks the person (ADR-0024); create_row sets false.
+            Destructive = kind == AdminMcpToolKind.Write ? true : null,
         };
         configure?.Invoke(options);
         var tool = McpServerTool.Create(method, options);
@@ -85,6 +88,9 @@ internal sealed record AdminMcpToolRegistration(
             Description = description.TrimEnd() + " " + Notice,
             UseStructuredContent = true,
             ReadOnly = kind != AdminMcpToolKind.Write,
+
+            // A write tool says that it is destructive, so a client asks the person (ADR-0024); create_row sets false.
+            Destructive = kind == AdminMcpToolKind.Write ? true : null,
         };
         configure?.Invoke(options);
         var tool = McpServerTool.Create(function, options);

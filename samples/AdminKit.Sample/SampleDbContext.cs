@@ -34,6 +34,10 @@ public sealed class SampleDbContext(DbContextOptions<SampleDbContext> options) :
             product.Property(p => p.Status).HasConversion<string>().HasMaxLength(20);
             product.Property(p => p.Attributes).HasColumnType("jsonb");
             product.HasMany(p => p.Variants).WithOne().HasForeignKey(v => v.ProductId);
+
+            // The concurrency token: the PostgreSQL system column xmin, which changes on every update of the
+            // row. A save with a stale value is a conflict, in the edit form and in update_row over MCP.
+            product.Property(p => p.Version).IsRowVersion();
         });
         modelBuilder.Entity<ProductVariant>().ToTable("product_variants");
     }
@@ -78,6 +82,9 @@ public sealed class Product
 
     /// <summary>The variants.</summary>
     public List<ProductVariant> Variants { get; set; } = [];
+
+    /// <summary>The row version (PostgreSQL <c>xmin</c>): every update changes it.</summary>
+    public uint Version { get; set; }
 }
 
 /// <summary>A variant of a product.</summary>

@@ -37,7 +37,7 @@ internal sealed class McpTokenService(
     public DateTimeOffset? MfaUntilFor(McpTokenLifetime lifetime)
     {
         var now = time.GetUtcNow();
-        return MfaUntil(AdminClaims.IsMfa(context.User), now, now + TimeSpan.FromDays((int)lifetime));
+        return MfaUntil(context.User, now, now + TimeSpan.FromDays((int)lifetime));
     }
 
     public Task<McpTokenIssued> IssueAsync(McpTokenRequest request, CancellationToken cancellationToken)
@@ -56,7 +56,7 @@ internal sealed class McpTokenService(
         }
 
         var sessionStamp = context.User.FindFirst(AdminClaims.Stamp)?.Value;
-        var mfa = AdminClaims.IsMfa(context.User);
+        var user = context.User;
         return unitOfWork.ExecuteAsync(async ct =>
         {
             await authorization.EnsurePermissionAsync(McpPermissions.Use, ct).ConfigureAwait(false);
@@ -86,7 +86,7 @@ internal sealed class McpTokenService(
 
                 var (token, hash, prefix) = McpTokenFormat.Create();
                 var expiresAt = now + TimeSpan.FromDays((int)request.Lifetime);
-                var mfaUntil = MfaUntil(mfa, now, expiresAt);
+                var mfaUntil = MfaUntil(user, now, expiresAt);
                 var id = Guid.CreateVersion7(now);
                 db.McpTokens.Add(new AdminMcpToken
                 {
@@ -200,8 +200,21 @@ internal sealed class McpTokenService(
     private bool Usable(AdminMcpToken token, DateTimeOffset now) =>
         token.RevokedAt is null && now < token.ExpiresAt && !McpTokenReasons.IsIdle(token.LastUsedAt, token.CreatedAt, now, mcpOptions.TokenIdleTimeout);
 
-    private DateTimeOffset? MfaUntil(bool mfa, DateTimeOffset now, DateTimeOffset expiresAt) =>
-        mfa ? Min(now + options.Value.Session.AbsoluteTimeout, expiresAt) : null;
+    // MFA-grade only from an MFA session, and never after the end of that session: the absolute limit counts
+    // from the sign-in time of the cookie (adminkit:auth_time), so a token issued late in a session does not
+    // carry the MFA proof past the session that made it. Not after the expiry either. No sign-in time, or a
+    // session that already ended: not MFA-grade (fail closed).
+    private DateTimeOffset? MfaUntil(System.Security.Claims.ClaimsPrincipal user, DateTimeOffset now, DateTimeOffset expiresAt)
+    {
+        if (!AdminClaims.IsMfa(user) || AdminClaims.GetAuthTime(user) is not { } signedIn)
+        {
+            return null;
+        }
+
+        var absolute = options.Value.Session.AbsoluteTimeout;
+        var until = Min(Min(signedIn + absolute, now + absolute), expiresAt);
+        return until > now ? until : null;
+    }
 
     private static DateTimeOffset Min(DateTimeOffset a, DateTimeOffset b) => a <= b ? a : b;
 }

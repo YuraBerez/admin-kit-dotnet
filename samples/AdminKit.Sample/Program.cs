@@ -113,6 +113,11 @@ builder.Services.AddAdminKit(o =>
     // Feature flags and remote config: the declared keys are in SampleFlags.cs; an admin with
     // flags.manage changes them on the page, and every process applies the change (docs/feature-flags.md).
     .AddFeatureFlags(builder.Configuration, f => SampleFlags.Declare(f))
+    // The MCP server for AI agents at /admin/adminkit_mcp (docs/mcp.md). Every entity is readable with the
+    // read tools; "product" also allows update_row (one opt-in write). The Version property (xmin) is the
+    // concurrency token, so an update with a stale version is a conflict. An admin with adminkit_mcp.use
+    // issues a token on /admin/profile/sessions; tokens are read only by default.
+    .AddMcp(mcp => mcp.Entity("product", e => e.AllowUpdate()))
     // The Files module with the local store: files go to a temp folder and are served at /uploads
     // (docs/files.md). A real host sets a CDN or storage URL and a durable store.
     .AddFiles(o => o.PublicBaseUrl = "http://localhost:5080/uploads")

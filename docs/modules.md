@@ -278,6 +278,13 @@ A host registers its own EF Core entities with `AddEntity<TContext, TEntity>(key
 the built-in module `entities`; a module can use them in its own pages with
 `[AdminPermission("entities.<key>.read")]`.
 
+## MCP tools
+
+A module cannot add tools to the MCP server of `AdminKit.Mcp` yet: the tool source contract is
+internal in 2.0. Entities, the audit log and feature flags have tools. Host entities that a host
+registers with `AddEntity` are readable over MCP by default; the host turns on writes for each
+entity with `AddMcp` and can exclude an entity. See [mcp.md](mcp.md#opt-ins).
+
 ## Trust model
 
 A module runs with full process trust. Its `Configure` can register any service, and its

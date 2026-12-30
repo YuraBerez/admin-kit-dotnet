@@ -40,7 +40,7 @@ PostgreSQL, SQL Server or SQLite database, behind its own authentication.
 | `AdminKit.FeatureFlags` | Feature flags and remote config: the host declares keys in code, admins change them on a page, every process applies the change with no restart. Typed values, dynamic keys, live options, a client endpoint. Guide: [docs/feature-flags.md](docs/feature-flags.md) |
 | `AdminKit.Quiz` | Quiz builder: ordered steps (info, single choice, multiple choice, slider), a draft and publish lifecycle with immutable snapshots, a delivery endpoint and anonymous answer sessions. Guide: [docs/quiz.md](docs/quiz.md) |
 | `AdminKit.Challenges` | Challenges builder: programs of days (lesson, micro action, cheer, optional art key) with texts per locale, a draft and publish lifecycle with immutable snapshots and a published read model for the host. Guide: [docs/challenges.md](docs/challenges.md) |
-| `AdminKit.Mcp` | MCP server: an AI agent reads and changes admin data through the admin services, on its own endpoint in the admin branch with its own bearer scheme and opt-ins for each entity (skeleton in 2.0 previews). Guide: [docs/mcp.md](docs/mcp.md) |
+| `AdminKit.Mcp` | MCP server: an AI agent reads and changes admin data through the admin services, on its own endpoint in the admin branch with its own bearer scheme and opt-ins for each entity; read-only tokens by default, read tools for every entity, write tools only for the opt-ins. Guide: [docs/mcp.md](docs/mcp.md) |
 
 ## Agent skills
 

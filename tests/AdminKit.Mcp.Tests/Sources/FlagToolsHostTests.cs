@@ -25,6 +25,21 @@ public sealed class FlagToolsHostTests
     }
 
     [Fact]
+    public async Task The_write_tools_are_marked_destructive_and_the_list_tool_read_only()
+    {
+        await using var host = await FlagHost.StartAsync();
+        await using var client = await host.McpClientAsync(McpHost.Endpoint);
+
+        var tools = (await client.ListToolsAsync()).ToDictionary(t => t.Name, t => t.ProtocolTool.Annotations);
+
+        Assert.True(tools["set_feature_flag"]?.DestructiveHint);
+        Assert.True(tools["reset_feature_flag"]?.DestructiveHint);
+        Assert.False(tools["set_feature_flag"]?.ReadOnlyHint);
+        Assert.True(tools["list_feature_flags"]?.ReadOnlyHint);
+        Assert.Null(tools["list_feature_flags"]?.DestructiveHint);
+    }
+
+    [Fact]
     public async Task Without_AllowWrites_only_the_list_tool_is_listed_and_a_write_call_is_tool_unavailable()
     {
         await using var host = await FlagHost.StartAsync(allowWrites: false);

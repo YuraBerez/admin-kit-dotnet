@@ -139,6 +139,49 @@ public sealed class TokenIssueTests
     }
 
     [Fact]
+    public async Task Mfa_until_is_never_after_the_end_of_the_MFA_session_that_issued_the_token()
+    {
+        var time = new ManualTime(TokenWorld.Start);
+        await using var host = await TokenWorld.StartAsync(time);
+        var admin = await TokenWorld.AdminAsync(host.Services, "ada@example.com", [McpPermissions.Use]);
+
+        // The session signed in 7 hours ago; its absolute limit (8 hours) ends in 1 hour.
+        var late = await TokenWorld.CookieAsync(host.Services, admin, signedInAt: TokenWorld.Start.AddHours(-7));
+        McpTokenIssued issued;
+        DateTimeOffset? shown;
+        await using (var scope = TokenWorld.Scope(host.Services, late))
+        {
+            var service = scope.ServiceProvider.GetRequiredService<IMcpTokenService>();
+            shown = service.MfaUntilFor(McpTokenLifetime.SevenDays);
+            issued = await service.IssueAsync(new McpTokenRequest("Agent", McpTokenLifetime.SevenDays), default);
+        }
+
+        Assert.Equal(TokenWorld.Start.AddHours(1), issued.MfaUntil);
+        Assert.Equal(issued.MfaUntil, shown);
+
+        time.Advance(TimeSpan.FromHours(1));
+        var result = await TokenWorld.AuthAsync(host, issued.Token);
+        Assert.True(result.Succeeded);
+        Assert.False(AdminClaims.IsMfa(result.Principal!));
+    }
+
+    [Fact]
+    public async Task A_cookie_without_a_sign_in_time_issues_a_token_that_is_not_MFA_grade()
+    {
+        var time = new ManualTime(TokenWorld.Start);
+        await using var host = await TokenWorld.StartAsync(time);
+        var admin = await TokenWorld.AdminAsync(host.Services, "ada@example.com", [McpPermissions.Use]);
+        var cookie = await TokenWorld.CookieAsync(host.Services, admin);
+        var identity = (System.Security.Claims.ClaimsIdentity)cookie.Identity!;
+        identity.RemoveClaim(identity.FindFirst(AdminClaims.AuthTime));
+
+        await using var scope = TokenWorld.Scope(host.Services, cookie);
+        var issued = await scope.ServiceProvider.GetRequiredService<IMcpTokenService>().IssueAsync(new McpTokenRequest("Agent", McpTokenLifetime.SevenDays), default);
+
+        Assert.Null(issued.MfaUntil);
+    }
+
+    [Fact]
     public async Task Mfa_until_is_never_after_the_expiry()
     {
         var time = new ManualTime(TokenWorld.Start);
