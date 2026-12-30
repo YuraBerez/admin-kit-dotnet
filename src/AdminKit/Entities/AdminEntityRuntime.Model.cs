@@ -14,7 +14,14 @@ namespace AdminKit.Entities;
 /// <param name="Scope">The expression of the base scope (<c>e.Query</c>) over the set of the context, or null without a base scope.</param>
 /// <param name="ScopeFailed">True when the base scope threw at start: its reads are not known.</param>
 /// <param name="Navigations">For each navigation of the entity (and its root type): the names of the properties of the entity that it reads (its foreign key, or the principal key of the entity).</param>
-/// <param name="DeleteDependents">The dependents that a hard delete changes or deletes (a foreign key with Cascade, ClientCascade or SetNull, owned types skipped), as text for a start message. Empty for a soft delete.</param>
+/// <param name="DeleteDependents">
+/// The dependents that a hard delete can change or delete, as text for a start message (owned types skipped). Empty for a
+/// soft delete. A foreign key counts when its delete behavior is Cascade, ClientCascade or SetNull, or when it is optional
+/// and its delete behavior is not ClientNoAction: for an optional foreign key, EF sets the foreign key of a tracked dependent
+/// to null on the delete with ClientSetNull (the default), Restrict and NoAction too (an Include in the base scope or an
+/// AutoInclude navigation tracks the dependents). Only a required foreign key without a cascade, or an optional one with
+/// ClientNoAction, leaves the dependents as they are: the database refuses the delete (in use).
+/// </param>
 /// <param name="TokenTypes">The CLR types of the concurrency tokens, in model order.</param>
 internal sealed record AdminEntityWriteModel(
     IReadOnlyDictionary<string, AdminEntityFieldModel> Fields,
@@ -172,12 +179,12 @@ internal sealed partial class AdminEntity<TContext, TEntity>
         {
             foreach (var key in type.GetReferencingForeignKeys())
             {
-                if (key.IsOwnership || key.DeleteBehavior is not (DeleteBehavior.Cascade or DeleteBehavior.ClientCascade or DeleteBehavior.SetNull))
+                if (key.IsOwnership || !ChangesDependents(key))
                 {
                     continue;
                 }
 
-                var text = $"{key.DeclaringEntityType.DisplayName()} ({key.DeleteBehavior})";
+                var text = $"{key.DeclaringEntityType.DisplayName()} ({key.DeleteBehavior}{(key.IsRequired ? string.Empty : ", optional")})";
                 if (!result.Contains(text, StringComparer.Ordinal))
                 {
                     result.Add(text);
@@ -187,4 +194,13 @@ internal sealed partial class AdminEntity<TContext, TEntity>
 
         return result;
     }
+
+    // EF on a delete of the principal with tracked dependents: an optional key nulls them with every behavior except
+    // ClientNoAction; a required key without a cascade makes the save fail. A behavior that is not known here counts.
+    private static bool ChangesDependents(IForeignKey key) => key.DeleteBehavior switch
+    {
+        DeleteBehavior.ClientNoAction => false,
+        DeleteBehavior.ClientSetNull or DeleteBehavior.Restrict or DeleteBehavior.NoAction => !key.IsRequired,
+        _ => true,
+    };
 }

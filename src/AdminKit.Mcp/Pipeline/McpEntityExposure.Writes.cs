@@ -52,7 +52,8 @@ internal sealed class McpWriteView(
 /// A separate collector, not the crossing walk: it collects the root member names of the row parameter. A subtree that
 /// does not touch the row is a value (a captured value, a member of the context, the query root). A navigation is a
 /// read of its foreign key. A node that touches the row and that the collector does not know (an invoke, a delegate, a
-/// method or a constructor of host code, a block) makes the result unreadable: every field counts as read.
+/// method or a constructor of host code, a block) makes the result unreadable: every field counts as read, unless the
+/// entity trusts its handler (then only the names that the collector read count).
 /// </summary>
 internal sealed class McpFilterReads
 {
@@ -92,9 +93,13 @@ internal sealed class McpFilterReads
     /// <summary>A result whose reads are not known (fail closed).</summary>
     public static McpFilterReads Unknown(Type entity) => new(entity, new Dictionary<string, IReadOnlyList<string>>()) { Unreadable = true };
 
-    /// <summary>True when the field's root member is read (or the reads are not known).</summary>
-    public bool Reads(AdminEntityMember field) =>
-        Unreadable || field.Path is not { Count: > 0 } path || Names.Contains(path[0].Name);
+    /// <summary>
+    /// True when the field's root member is read, or when the reads are not known and <paramref name="trusted"/> is false.
+    /// <paramref name="trusted"/> (the entity trusts its handler, <c>TrustHandler()</c>) waives only that fallback: the
+    /// members that were read stay read.
+    /// </summary>
+    public bool Reads(AdminEntityMember field, bool trusted = false) =>
+        (Unreadable && !trusted) || field.Path is not { Count: > 0 } path || Names.Contains(path[0].Name);
 
     private bool IsRow(ParameterExpression parameter) =>
         parameter.Type != typeof(object) && (parameter.Type.IsAssignableFrom(_entity) || _entity.IsAssignableFrom(parameter.Type));
@@ -135,7 +140,9 @@ internal sealed class McpFilterReads
 
     private void Visit(Expression? node)
     {
-        if (node is null || Unreadable || !Touches(node))
+        // The walk goes on after an unreadable node: TrustHandler() waives only the fallback, so the names that the
+        // collector can read must all be known.
+        if (node is null || !Touches(node))
         {
             // A value: it does not read the row.
             return;
@@ -321,7 +328,7 @@ internal sealed partial class McpEntityExposure
         var onUpdate = new HashSet<string>(StringComparer.Ordinal);
         foreach (var field in entity.Fields)
         {
-            if (Refusal(entity, field, model, crossing, sensitive, reads, unreadable && !trusts, references) is { } refusal)
+            if (Refusal(entity, field, model, crossing, sensitive, reads, unreadable, trusts, references) is { } refusal)
             {
                 why[field.Key] = refusal;
                 continue;
@@ -354,7 +361,8 @@ internal sealed partial class McpEntityExposure
         HashSet<string> crossing,
         HashSet<string> sensitive,
         McpFilterReads reads,
-        bool allRead,
+        bool unreadable,
+        bool trusts,
         Dictionary<string, AdminEntity> references)
     {
         if (!field.CanWrite(create: true) && !field.CanWrite(create: false))
@@ -382,7 +390,8 @@ internal sealed partial class McpEntityExposure
             return "it is the soft-delete member";
         }
 
-        if (allRead || reads.Reads(field))
+        // TrustHandler() waives only the fallback for a filter or scope that MCP cannot read; a member that was read stays read.
+        if ((unreadable && !trusts) || reads.Reads(field, trusted: trusts))
         {
             return "a query filter or the base scope reads it";
         }
@@ -435,7 +444,7 @@ internal sealed partial class McpEntityExposure
 
         if (delete && model.DeleteDependents.Count > 0 && !opts.TrustsHandler)
         {
-            _startErrors.Add($"{where}: AllowActions(\"{deleteId}\") is not allowed: a delete of the entity also deletes or changes rows of other types ({string.Join(", ", model.DeleteDependents)}), which MCP must not touch. Use a soft delete or Restrict, or remove the action.");
+            _startErrors.Add($"{where}: AllowActions(\"{deleteId}\") is not allowed: a delete of the entity also deletes or changes rows of other types ({string.Join(", ", model.DeleteDependents)}), which MCP must not touch. EF sets the foreign key of a tracked optional dependent to null on the delete with ClientSetNull (the default), Restrict and NoAction too. Use a soft delete, set OnDelete(DeleteBehavior.ClientNoAction) on an optional foreign key or Restrict on a required one to get in_use, or remove the action.");
         }
 
         if (delete && titleCrosses)

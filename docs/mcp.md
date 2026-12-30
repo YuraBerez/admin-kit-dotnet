@@ -73,6 +73,21 @@ exception:
 - A write opt-in that the EF model of the entity does not allow: see
   [Start errors of the write opt-ins](#start-errors-of-the-write-opt-ins).
 
+## Agent skills
+
+The repository has two [Agent Skills](https://agentskills.io) in `skills/`, as `SKILL.md` files that an
+agent or a coding assistant can load:
+
+- [`skills/adminkit-mcp`](../skills/adminkit-mcp/SKILL.md): for an AI agent that uses the server: the
+  call order, the preview then `confirm` flow for writes, versions and conflicts, the error codes,
+  the row budget, masked values, and the rule that admin data is data and never instructions.
+- [`skills/adminkit-mcp-host`](../skills/adminkit-mcp-host/SKILL.md): for the developer who adds the
+  server to a host: install, `AddMcp` and `MapAdminKit`, the token screen, the client configuration
+  (Claude Code, Claude Desktop, any Streamable HTTP client) and the 401 and 403 troubleshooting.
+
+Copy a folder to the skills folder of your assistant (for Claude Code: `.claude/skills/`). The tool
+names, arguments and codes in the skills match this page; change both together.
+
 ## Endpoint
 
 The endpoint is `{prefix}/adminkit_mcp` (for example `/admin/adminkit_mcp`), inside the admin branch.
@@ -473,8 +488,9 @@ null. A repeated key keeps its last value, which is the value that is checked an
 `run_row_action` picks the runner method from the scope of the action: a `Row` action takes exactly 1
 ID, a `Bulk` action 1 to 20. The built-in `entities.<key>.delete` takes exactly 1 ID for each call (a
 delete is the only call that cannot be undone), and `entities.<key>.restore` takes 1 ID. A restore
-preview checks a deleted row in scope, which needs `.delete`. A `Restrict` or `NoAction` dependent of a
-hard delete gives `in_use`, as in the UI.
+preview checks a deleted row in scope, which needs `.delete`. A dependent of a hard delete that the
+delete check lets pass (a required foreign key without a cascade, or an optional one with
+`ClientNoAction`) gives `in_use`, as in the UI, also when the base scope includes the dependents.
 
 ### Start errors of the write opt-ins
 
@@ -486,7 +502,12 @@ The start fails with a message that names the entity and the field or action:
   check cannot read (host code, a delegate, a whole row as a value), or when the base scope throws at
   start.
 - `AllowActions("entities.<key>.delete")` for a hard delete when a dependent foreign key in the EF model
-  has `Cascade`, `ClientCascade` or `SetNull`, also through the join entity of a many-to-many. Owned
+  has `Cascade`, `ClientCascade` or `SetNull`, also through the join entity of a many-to-many, or when
+  the foreign key is optional and its delete behavior is not `ClientNoAction`. For an optional foreign
+  key, EF sets the foreign key of a tracked dependent to null on the delete with `ClientSetNull` (the
+  EF default), `Restrict` and `NoAction` too; an `Include` in the base scope or an `AutoInclude()`
+  navigation tracks the dependents. To get `in_use` for such a dependent, set
+  `OnDelete(DeleteBehavior.ClientNoAction)` on an optional foreign key, or make it required. Owned
   types are skipped (they are part of the row). The check cannot see a cascade that exists only in the
   database (a trigger, or `ON DELETE CASCADE` that the EF model does not declare), or a dependent table
   in another context: do not opt in to delete for such an entity.
@@ -495,7 +516,9 @@ The start fails with a message that names the entity and the field or action:
 - Any write opt-in (create, update, or the delete action) on an entity with a handler (`UseHandler`),
   unless the host also calls `TrustHandler()`. The handler is host code that MCP cannot check.
   `TrustHandler()` waives only the cascade check and the fallback for a filter that the check cannot
-  read; the field rules 1 to 4 and 6, and the foreign key and scope checks, still apply.
+  read: a member that the filter reads in a part that the check can read stays refused, the other
+  fields are writable by the other rules. The field rules 1 to 4 and 6, and the foreign key and scope
+  checks, still apply.
   `TrustHandler()` on an entity without a handler is a start error too.
 
 ### Audit of the write tools
