@@ -203,7 +203,7 @@ an exception message or an argument value.
 | `missing_permission`, `mfa_required` | the admin of the token may not do the call |
 | `rate_limited` | the write limit |
 | `row_budget_exceeded` | the row budget |
-| `invalid_argument` | an argument that is not valid: an unknown key, a wrong type, a value out of bounds or over a cap, a bad or expired cursor, a column without that filter or sort, a value that does not convert, or (source tools) an argument that breaks the input schema. `error.argument` names the argument key (a path such as `filters.total.min` for the read tools), never the value; unknown names are not echoed |
+| `invalid_argument` | an argument that is not valid: an unknown key, a wrong type, a value out of bounds or over a cap, a bad or expired cursor, a column without that filter or sort, a value that does not convert, or (source tools) an argument that breaks the input schema. `error.argument` names the argument key (a path such as `filters.total.min` for the read tools, with a column key of the entity), never the value; unknown names are not echoed (an unknown argument has no `argument`; a filter key that is not a column, or a filter of a bad shape, gives `filters`) |
 | `entity_not_found` | the entity is not registered or is excluded (the same answer for both) |
 | `row_not_found` | `get_row`: no row with the id in the base scope |
 | `reveal_not_allowed` | `get_row` with `reveal_sensitive` on an entity without `RevealSensitive()` |

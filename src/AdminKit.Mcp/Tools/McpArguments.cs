@@ -156,10 +156,10 @@ internal sealed record McpFilterArgument(string Key, JsonElement? Value, JsonEle
                 throw McpArguments.Invalid("filters");
             }
 
-            var path = "filters." + property.Name;
+            // The key is client text until the tool finds the column, so the shape errors name only "filters".
             if (result.Count == MaxFilters || result.Any(f => f.Key == property.Name) || property.Value.ValueKind != JsonValueKind.Object)
             {
-                throw McpArguments.Invalid(result.Count == MaxFilters ? "filters" : path);
+                throw McpArguments.Invalid("filters");
             }
 
             JsonElement? value = null, min = null, max = null;
@@ -177,14 +177,14 @@ internal sealed record McpFilterArgument(string Key, JsonElement? Value, JsonEle
                         max = part.Value;
                         break;
                     default:
-                        throw McpArguments.Invalid(McpArguments.SafeKey(part.Name) is { } name && name is "value" or "min" or "max" ? $"{path}.{name}" : path);
+                        throw McpArguments.Invalid("filters");
                 }
             }
 
             if (value is null == (min is null && max is null))
             {
                 // Exactly one of "value" and a range.
-                throw McpArguments.Invalid(path);
+                throw McpArguments.Invalid("filters");
             }
 
             result.Add(new McpFilterArgument(property.Name, value, min, max));

@@ -829,7 +829,9 @@ these points.
   end), not `next_cursor`. The `next_cursor` shape stays for the cursor lists.
 - **New error codes.** `entity_not_found` (not registered or excluded: the same code, message and audit
   reason), `row_not_found`, `reveal_not_allowed`. `invalid_argument` has `error.argument`: the key
-  path (for example `filters.total.min`), or null when the key is not a safe name. It never has a value.
+  path of the tool definition or of a column of the entity (for example `filters.total.min`). It never has a value
+  and never echoes a client name: an unknown argument has no `argument`, and a filter key that is not a column, or a
+  filter of a bad shape, gives `filters`.
 - **Strict arguments.** The SDK does not check the input schema. Each tool has a fixed schema with
   `"additionalProperties": false` (the tool list refuses a tool without it at start) and its own reader.
   The order of the checks is: the shape, the entity, `entities.<key>.read`, then the checks that depend
@@ -845,7 +847,11 @@ these points.
   constructor, operator or conversion of a host type with a value that is not a number, text, Boolean,
   enum, date or time, or GUID; a virtual member of a host object such as `ToString`; a host object given
   to framework code such as `string.Concat` or `Contains`; an interpolation); a host property that EF
-  does not map and that is not an auto-property; an expression node that is not on the allowlist
+  does not map and that is not an auto-property; a value whose static type can be or hold a host object (an
+  allowlist on types: a host type, a framework type that mentions one such as `Nullable<HostStruct>`,
+  `ValueTuple<Host, int>` or `Lazy<Host>`, `object` and the non-generic interfaces cross, except a conversion of a
+  simple value; a host-typed node is allowed only as the object of a member chain and as the source or lambda
+  parameter of a fixed list of LINQ methods); an expression node that is not on the allowlist
   (`Invoke`, `Index`, `MemberInit`, `Block`, `Extension` and the others cross; `TypeAs` is the same as
   `Convert`). A crossing member is always `***` (also on a reveal) and has no filter and no sort; a
   crossing search column refuses `search`; a crossing title is null; a crossing reference display, or a

@@ -257,6 +257,37 @@ internal sealed class McpEntityExposure
         return IsHost(type) || (type.IsGenericType && type.GetGenericArguments().Any(MentionsHost));
     }
 
+    /// <summary>
+    /// True for a type whose value cannot be or hold a host object: a simple value, or a framework type that does not
+    /// mention a host type and is not <see cref="object"/>, a non-generic interface (IFormattable, IEnumerable), a base type
+    /// that holds any value (<see cref="ValueType"/>, <see cref="Enum"/>, <see cref="Array"/>) or a delegate.
+    /// </summary>
+    internal static bool TypeOk(Type type)
+    {
+        if (IsSimple(type))
+        {
+            return true;
+        }
+
+        if (MentionsHost(type) || type == typeof(object) || (type.IsInterface && !type.IsGenericType))
+        {
+            return false;
+        }
+
+        if (type.IsArray)
+        {
+            return TypeOk(type.GetElementType()!);
+        }
+
+        // The framework base types that hold any value.
+        if (type == typeof(ValueType) || type == typeof(Enum) || type == typeof(Array) || typeof(Delegate).IsAssignableFrom(type))
+        {
+            return false;
+        }
+
+        return !type.IsGenericType || type.GetGenericArguments().All(TypeOk);
+    }
+
     /// <summary>The element type of a collection (not text), or null.</summary>
     internal static Type? ElementOf(Type type)
     {
@@ -321,9 +352,12 @@ internal sealed class McpEntityExposure
                 return;
             }
 
-            if (value)
+            // A value (not the object of a member chain, not a LINQ source or lambda): only a type that cannot hide a
+            // host object passes (an allowlist on types).
+            if (value && !Ok(node))
             {
-                ValueUse(node);
+                Cross();
+                return;
             }
 
             switch (node)
@@ -341,8 +375,12 @@ internal sealed class McpEntityExposure
                     break;
                 case BinaryExpression binary:
                     HostMethod(binary.Method, [binary.Left, binary.Right]);
-                    Visit(binary.Left, value: true);
-                    Visit(binary.Right, value: true);
+
+                    // A reference compare with null runs no host code: the operand is not a value.
+                    var nullTest = binary is { NodeType: ExpressionType.Equal or ExpressionType.NotEqual, Method: null }
+                        && (IsNull(binary.Left) || IsNull(binary.Right));
+                    Visit(binary.Left, value: !nullTest);
+                    Visit(binary.Right, value: !nullTest);
                     Visit(binary.Conversion, value: false);
                     break;
                 case ConditionalExpression conditional:
@@ -374,28 +412,23 @@ internal sealed class McpEntityExposure
             }
         }
 
-        // A node whose value is used (not the object of a property chain): an excluded type crosses; a type with
-        // sensitive members crosses (host code or a framework call can read any member of it).
-        private void ValueUse(Expression node)
+        /// <summary>
+        /// True when the value of the node cannot be or hold a host object: a simple value; a conversion of a simple
+        /// value; an array, a conditional or a coalesce (each item, branch and operand is checked as a value on its own);
+        /// or a type that passes <see cref="TypeOk"/>.
+        /// </summary>
+        private static bool Ok(Expression node) => IsSimple(node.Type) || node switch
         {
-            var stripped = Strip(node)!;
-            if (stripped is LambdaExpression || stripped.NodeType == ExpressionType.Quote)
-            {
-                return;
-            }
+            UnaryExpression { NodeType: ExpressionType.Convert or ExpressionType.ConvertChecked or ExpressionType.TypeAs, Method: null } unary =>
+                IsSimple(unary.Operand.Type) || TypeOk(unary.Type),
+            NewArrayExpression { NodeType: ExpressionType.NewArrayInit } => true,
+            ConditionalExpression => true,
+            BinaryExpression { NodeType: ExpressionType.Coalesce } => true,
+            LambdaExpression => false,
+            _ => TypeOk(node.Type),
+        };
 
-            var type = stripped.Type;
-            var registrations = owner.Registrations(type);
-            if (registrations.Count == 0)
-            {
-                return;
-            }
-
-            if (registrations.Any(r => owner._excluded.Contains(r.Key)) || Sensitive(registrations).Count > 0)
-            {
-                Cross();
-            }
-        }
+        private static bool IsNull(Expression node) => Strip(node) is ConstantExpression { Value: null };
 
         // A chain of member accesses on a base node: every property must be trusted, and for each node on the chain whose
         // type (or element type) is registered, the rest of the chain must not reach an excluded type or a sensitive key.
@@ -509,6 +542,9 @@ internal sealed class McpEntityExposure
 
             CheckBoxing(call.Object);
             var framework = method.DeclaringType is { } d && IsFramework(d);
+
+            // The receiver of a framework indexer is not a value (the indexer calls no member of an element).
+            var indexer = framework && method.Name == "get_Item" && call.Object is not null && call.Arguments.All(a => IsSimple(a.Type));
             var linq = framework && method.DeclaringType == typeof(Enumerable) && SafeLinq.Contains(method.Name);
             if (!framework)
             {
@@ -517,7 +553,7 @@ internal sealed class McpEntityExposure
             else
             {
                 // A virtual member of a host object (ToString, Equals, GetHashCode, CompareTo) runs host code.
-                if (Strip(call.Object) is { } target && IsHost(target.Type))
+                if (!indexer && Strip(call.Object) is { } target && MentionsHost(target.Type))
                 {
                     Cross();
                     return;
@@ -535,11 +571,13 @@ internal sealed class McpEntityExposure
                 }
             }
 
-            Visit(call.Object, value: !linq);
+            Visit(call.Object, value: !linq && !indexer);
             for (var i = 0; i < call.Arguments.Count; i++)
             {
-                // The source of a LINQ method is walked in its lambdas, not as a value.
-                Visit(call.Arguments[i], value: !(linq && i == 0));
+                // The source and the lambdas of a LINQ method are walked, not values: their results are values of the parent.
+                var argument = call.Arguments[i];
+                var lambda = argument is LambdaExpression || argument.NodeType == ExpressionType.Quote;
+                Visit(argument, value: !(linq && (i == 0 || lambda)));
             }
         }
 
