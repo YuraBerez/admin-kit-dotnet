@@ -87,6 +87,7 @@ tests/AdminKit.FeatureFlags.Tests/ feature flags unit and component tests (the d
 tests/AdminKit.Quiz.Tests/       quiz unit tests (the database suite is in AdminKit.Database.Shared)
 tests/AdminKit.Challenges.Tests/ challenges unit and component tests (the database suite is in AdminKit.Database.Shared)
 tests/AdminKit.Mcp.Tests/        MCP unit tests and in-process hosts on SQLite files (no Docker; CI runs them on the lowest and the newest SDK 2.x)
+tests/AdminKit.Mcp.IntegrationTests/ the MCP threat-model suite (ADR-0024): Kestrel hosts, real tokens, PostgreSQL and SQL Server (Testcontainers; CI runs it on both SDK legs)
 samples/AdminKit.Sample/         minimal host; not packed
 docs/                            architecture, ADRs (docs/adr/)
 scripts/check.sh                 the full local gate
