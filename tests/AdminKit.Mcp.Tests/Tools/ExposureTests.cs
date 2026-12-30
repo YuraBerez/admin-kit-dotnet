@@ -94,6 +94,9 @@ public sealed class ExposureTests
         var tuple = (leaker, 1);
         var pair = new KeyValuePair<HostCode.Leaker, int>(leaker, 1);
         var lazy = new Lazy<HostCode.Leaker>(() => leaker);
+        var list = new System.Collections.ArrayList { leaker };
+        var table = new System.Collections.Hashtable { ["k"] = leaker };
+        var weak = new WeakReference(leaker);
         var data = new TheoryData<string, Expression<Func<Order, object?>>, bool>
         {
             { "own member", o => o.Number, false },
@@ -155,6 +158,12 @@ public sealed class ExposureTests
             { "unregistered: a host object as the value", o => leaker, true },
             { "unregistered: a host object to string.Concat", o => string.Concat(leaker, o.Number), true },
             { "unregistered: a host member of a host object", o => leaker.Text, false },
+            { "unregistered: a serialized ArrayList with a host object", o => System.Text.Json.JsonSerializer.Serialize(list, (System.Text.Json.JsonSerializerOptions?)null), true },
+            { "unregistered: a serialized Hashtable with a host object", o => System.Text.Json.JsonSerializer.Serialize(table, (System.Text.Json.JsonSerializerOptions?)null), true },
+            { "unregistered: a Hashtable to string.Concat", o => string.Concat(table, o.Number), true },
+            { "unregistered: a WeakReference to string.Concat", o => string.Concat(weak, o.Number), true },
+            { "unregistered: the target of a WeakReference", o => weak.Target, true },
+            { "plain: a string builder", o => new System.Text.StringBuilder(o.Number).Append('-').ToString(), false },
 
             // Plain getters: no host object reaches a value.
             { "plain: coalesce of text", o => o.Note ?? "-", false },
@@ -222,6 +231,12 @@ public sealed class ExposureTests
         Assert.False(McpEntityExposure.TypeOk(typeof(Array)));
         Assert.False(McpEntityExposure.TypeOk(typeof(Func<string>)));
         Assert.True(McpEntityExposure.TypeOk(typeof(System.Globalization.CultureInfo)));
+        Assert.True(McpEntityExposure.TypeOk(typeof(List<string>)));
+        Assert.True(McpEntityExposure.TypeOk(typeof(System.Text.Json.JsonDocument)));
+        Assert.False(McpEntityExposure.TypeOk(typeof(System.Collections.ArrayList)));
+        Assert.False(McpEntityExposure.TypeOk(typeof(System.Collections.Hashtable)));
+        Assert.False(McpEntityExposure.TypeOk(typeof(WeakReference)));
+        Assert.False(McpEntityExposure.TypeOk(typeof(System.Runtime.CompilerServices.StrongBox<object>)));
     }
 
     [Fact]

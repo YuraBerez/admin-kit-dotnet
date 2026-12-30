@@ -260,7 +260,8 @@ internal sealed class McpEntityExposure
     /// <summary>
     /// True for a type whose value cannot be or hold a host object: a simple value, or a framework type that does not
     /// mention a host type and is not <see cref="object"/>, a non-generic interface (IFormattable, IEnumerable), a base type
-    /// that holds any value (<see cref="ValueType"/>, <see cref="Enum"/>, <see cref="Array"/>) or a delegate.
+    /// that holds any value (<see cref="ValueType"/>, <see cref="Enum"/>, <see cref="Array"/>), a delegate, a non-generic
+    /// collection or a type with a public member that holds any value.
     /// </summary>
     internal static bool TypeOk(Type type)
     {
@@ -279,13 +280,37 @@ internal sealed class McpEntityExposure
             return TypeOk(type.GetElementType()!);
         }
 
-        // The framework base types that hold any value.
-        if (type == typeof(ValueType) || type == typeof(Enum) || type == typeof(Array) || typeof(Delegate).IsAssignableFrom(type))
+        if (Holder(type))
         {
             return false;
         }
 
-        return !type.IsGenericType || type.GetGenericArguments().All(TypeOk);
+        return (!type.IsGenericType || type.GetGenericArguments().All(TypeOk)) && Holds.GetOrAdd(type, MembersOk);
+    }
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<Type, bool> Holds = new();
+
+    // A type that can hold any value: object, a non-generic interface, a framework base type that holds any value, a delegate.
+    private static bool Holder(Type type) =>
+        type == typeof(object) || (type.IsInterface && !type.IsGenericType) || type == typeof(ValueType) || type == typeof(Enum)
+        || type == typeof(Array) || typeof(Delegate).IsAssignableFrom(type);
+
+    /// <summary>
+    /// True when a framework type cannot carry an object: not a non-generic collection (ArrayList, Hashtable: an
+    /// <see cref="System.Collections.IEnumerable"/> with no <see cref="IEnumerable{T}"/> of an allowed type), and no
+    /// public property or field of a type that holds any value or mentions a host type (WeakReference.Target).
+    /// </summary>
+    private static bool MembersOk(Type type)
+    {
+        if (typeof(System.Collections.IEnumerable).IsAssignableFrom(type)
+            && !(ElementOf(type) is { } element && TypeOk(element)))
+        {
+            return false;
+        }
+
+        const BindingFlags flags = BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static;
+        var types = type.GetProperties(flags).Select(p => p.PropertyType).Concat(type.GetFields(flags).Select(f => f.FieldType));
+        return !types.Any(t => Holder(t) || MentionsHost(t) || (t.IsArray && Holder(t.GetElementType()!)));
     }
 
     /// <summary>The element type of a collection (not text), or null.</summary>
