@@ -100,6 +100,7 @@ internal sealed partial class McpEntityExposure
         nameof(Enumerable.Count), nameof(Enumerable.LongCount), nameof(Enumerable.Any), nameof(Enumerable.All), nameof(Enumerable.Sum),
         nameof(Enumerable.Average), nameof(Enumerable.Min), nameof(Enumerable.Max), nameof(Enumerable.Take), nameof(Enumerable.Skip),
         nameof(Enumerable.OrderBy), nameof(Enumerable.OrderByDescending), nameof(Enumerable.ThenBy), nameof(Enumerable.ThenByDescending),
+        nameof(Enumerable.ToList), nameof(Enumerable.ToArray), nameof(Enumerable.Distinct),
     }.ToFrozenSet(StringComparer.Ordinal);
 
     private static readonly FrozenSet<string> Keyed = new[]
@@ -276,60 +277,64 @@ internal sealed partial class McpEntityExposure
         return IsHost(type) || (type.IsGenericType && type.GetGenericArguments().Any(MentionsHost));
     }
 
+    /// <summary>The generic framework types that pass when each type argument passes (a dictionary also needs a simple key).</summary>
+    private static readonly FrozenSet<Type> AllowedGenerics = new[]
+    {
+        typeof(IEnumerable<>), typeof(ICollection<>), typeof(IReadOnlyCollection<>), typeof(IList<>), typeof(IReadOnlyList<>),
+        typeof(List<>), typeof(HashSet<>), typeof(ISet<>), typeof(Dictionary<,>), typeof(IDictionary<,>), typeof(IReadOnlyDictionary<,>),
+        typeof(KeyValuePair<,>), typeof(IGrouping<,>), typeof(IOrderedEnumerable<>), typeof(Nullable<>),
+        typeof(Tuple<>), typeof(Tuple<,>), typeof(Tuple<,,>), typeof(Tuple<,,,>), typeof(Tuple<,,,,>), typeof(Tuple<,,,,,>), typeof(Tuple<,,,,,,>),
+        typeof(ValueTuple<>), typeof(ValueTuple<,>), typeof(ValueTuple<,,>), typeof(ValueTuple<,,,>), typeof(ValueTuple<,,,,>),
+        typeof(ValueTuple<,,,,,>), typeof(ValueTuple<,,,,,,>),
+    }.ToFrozenSet();
+
+    private static readonly FrozenSet<Type> Dictionaries = new[] { typeof(Dictionary<,>), typeof(IDictionary<,>), typeof(IReadOnlyDictionary<,>) }.ToFrozenSet();
+
     /// <summary>
-    /// True for a type whose value cannot be or hold a host object: a simple value, or a framework type that does not
-    /// mention a host type and is not <see cref="object"/>, a non-generic interface (IFormattable, IEnumerable), a base type
-    /// that holds any value (<see cref="ValueType"/>, <see cref="Enum"/>, <see cref="Array"/>), a delegate, a non-generic
-    /// collection or a type with a public member that holds any value.
+    /// The other framework types that pass: a text builder. Each one is sealed (a host subclass could run host code) and
+    /// keeps no object of the caller. A culture is not a type that passes: only the exact framework cultures do (see
+    /// <see cref="IsFrameworkCulture"/>).
+    /// </summary>
+    internal static readonly FrozenSet<Type> AllowedTypes = new[] { typeof(System.Text.StringBuilder) }.ToFrozenSet();
+
+    /// <summary>
+    /// True for <c>CultureInfo.InvariantCulture</c>, <c>CurrentCulture</c>, <c>CurrentUICulture</c> or
+    /// <c>CultureInfo.GetCultureInfo("name")</c> with a text constant: framework cultures, never a host subclass.
+    /// </summary>
+    internal static bool IsFrameworkCulture(Expression node) => Strip(node) switch
+    {
+        MemberExpression { Expression: null, Member: PropertyInfo { Name: nameof(System.Globalization.CultureInfo.InvariantCulture) or nameof(System.Globalization.CultureInfo.CurrentCulture) or nameof(System.Globalization.CultureInfo.CurrentUICulture) } property }
+            => property.DeclaringType == typeof(System.Globalization.CultureInfo),
+        MethodCallExpression { Object: null, Method: { Name: nameof(System.Globalization.CultureInfo.GetCultureInfo) } method, Arguments: [ConstantExpression { Value: string }] }
+            => method.DeclaringType == typeof(System.Globalization.CultureInfo),
+        _ => false,
+    };
+
+    /// <summary>
+    /// True for a type on the fixed allowlist of values that cannot be or hold a host object: a simple value, a byte
+    /// array, an array of an allowed type, one of <see cref="AllowedGenerics"/> over allowed types, or one of
+    /// <see cref="AllowedTypes"/>. Every other type fails, so private storage (a JSON node, a weak reference) cannot carry
+    /// an object. A JSON document or element passes only as a mapped EF property (the walk checks the node).
     /// </summary>
     internal static bool TypeOk(Type type)
     {
-        if (IsSimple(type))
+        if (IsSimple(type) || type == typeof(byte[]) || AllowedTypes.Contains(type))
         {
             return true;
         }
 
-        if (MentionsHost(type) || type == typeof(object) || (type.IsInterface && !type.IsGenericType))
-        {
-            return false;
-        }
-
         if (type.IsArray)
         {
-            return TypeOk(type.GetElementType()!);
+            return type.GetArrayRank() == 1 && TypeOk(type.GetElementType()!);
         }
 
-        if (Holder(type))
+        if (!type.IsGenericType || !AllowedGenerics.Contains(type.GetGenericTypeDefinition()))
         {
             return false;
         }
 
-        return (!type.IsGenericType || type.GetGenericArguments().All(TypeOk)) && Holds.GetOrAdd(type, MembersOk);
-    }
-
-    private static readonly System.Collections.Concurrent.ConcurrentDictionary<Type, bool> Holds = new();
-
-    // A type that can hold any value: object, a non-generic interface, a framework base type that holds any value, a delegate.
-    private static bool Holder(Type type) =>
-        type == typeof(object) || (type.IsInterface && !type.IsGenericType) || type == typeof(ValueType) || type == typeof(Enum)
-        || type == typeof(Array) || typeof(Delegate).IsAssignableFrom(type);
-
-    /// <summary>
-    /// True when a framework type cannot carry an object: not a non-generic collection (ArrayList, Hashtable: an
-    /// <see cref="System.Collections.IEnumerable"/> with no <see cref="IEnumerable{T}"/> of an allowed type), and no
-    /// public property or field of a type that holds any value or mentions a host type (WeakReference.Target).
-    /// </summary>
-    private static bool MembersOk(Type type)
-    {
-        if (typeof(System.Collections.IEnumerable).IsAssignableFrom(type)
-            && !(ElementOf(type) is { } element && TypeOk(element)))
-        {
-            return false;
-        }
-
-        const BindingFlags flags = BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static;
-        var types = type.GetProperties(flags).Select(p => p.PropertyType).Concat(type.GetFields(flags).Select(f => f.FieldType));
-        return !types.Any(t => Holder(t) || MentionsHost(t) || (t.IsArray && Holder(t.GetElementType()!)));
+        var arguments = type.GetGenericArguments();
+        return arguments.All(TypeOk) && (!Dictionaries.Contains(type.GetGenericTypeDefinition()) || IsSimple(arguments[0]));
     }
 
     /// <summary>The element type of a collection (not text), or null.</summary>
@@ -377,8 +382,147 @@ internal sealed partial class McpEntityExposure
                 return true;
             }
 
+            _parameter = getter.Parameters[0];
             Visit(getter.Body, value: true);
+            if (!_crosses)
+            {
+                Check(getter.Body, parent: null);
+            }
+
             return _crosses;
+        }
+
+        private ParameterExpression? _parameter;
+        private readonly Dictionary<Expression, bool> _trust = new(ReferenceEqualityComparer.Instance);
+        private readonly Dictionary<ParameterExpression, bool> _parameterTrust = [];
+
+        // The origin pass: every value that is not a simple value must have a trusted origin (transitive). A captured
+        // or constant value of a type that is not simple, a host member and a cast are not trusted.
+        private void Check(Expression? node, Expression? parent)
+        {
+            if (node is null || _crosses)
+            {
+                return;
+            }
+
+            // A LINQ call is always checked: it gives its lambda parameters their trust, and a simple result of an untrusted
+            // source was computed by unknown code.
+            var linq = node is MethodCallExpression { Method: var method } && method.DeclaringType == typeof(Enumerable) && SafeLinq.Contains(method.Name);
+            var exempt = (IsSimple(node.Type) && !linq)
+                || node is LambdaExpression
+                || node.NodeType == ExpressionType.Quote
+                || node is ConstantExpression { Value: null }
+                || (node is ConstantExpression && parent is MemberExpression);
+            if (!exempt && !Trusted(node))
+            {
+                Cross();
+                return;
+            }
+
+            foreach (var child in Children(node))
+            {
+                Check(child, node);
+            }
+        }
+
+        private static List<Expression?> Children(Expression node) => node switch
+        {
+            MemberExpression m => [m.Expression],
+            MethodCallExpression c => [c.Object, .. c.Arguments],
+            UnaryExpression u => [u.Operand],
+            BinaryExpression b => [b.Left, b.Right],
+            ConditionalExpression c => [c.Test, c.IfTrue, c.IfFalse],
+            LambdaExpression l => [l.Body],
+            NewExpression n => [.. n.Arguments],
+            NewArrayExpression a => [.. a.Expressions],
+            TypeBinaryExpression t => [t.Expression],
+            _ => [],
+        };
+
+        /// <summary>
+        /// True when the value has a trusted origin: the getter's parameter, a mapped EF member or a framework member of a
+        /// trusted node, a simple constant, a framework culture, a <c>new</c> or a framework call over trusted values, a
+        /// result of the fixed LINQ list over a trusted source and trusted arguments, or a lambda parameter of such a call.
+        /// </summary>
+        private bool Trusted(Expression node)
+        {
+            if (_trust.TryGetValue(node, out var known))
+            {
+                return known;
+            }
+
+            var result = TrustedCore(node);
+            _trust[node] = result;
+            return result;
+        }
+
+        private bool TrustedCore(Expression node)
+        {
+            // A LINQ call first: its lambda parameters get the trust of its source, also when the result is a simple value.
+            if (node is MethodCallExpression linqCall && linqCall.Method.DeclaringType == typeof(Enumerable) && SafeLinq.Contains(linqCall.Method.Name))
+            {
+                var source = linqCall.Arguments.Count > 0 && Trusted(linqCall.Arguments[0]);
+                foreach (var lambda in linqCall.Arguments.OfType<LambdaExpression>())
+                {
+                    foreach (var parameter in lambda.Parameters)
+                    {
+                        _parameterTrust[parameter] = source;
+                    }
+                }
+
+                return source && linqCall.Arguments.Skip(1).All(a => a is LambdaExpression l ? Trusted(l.Body) : Trusted(a));
+            }
+
+            if (IsSimple(node.Type) && node is not ParameterExpression)
+            {
+                return Children(node).All(c => c is null || c is LambdaExpression || (c is ConstantExpression && node is MemberExpression) || Trusted(c));
+            }
+
+            if (IsFrameworkCulture(node))
+            {
+                return true;
+            }
+
+            switch (node)
+            {
+                case ParameterExpression parameter:
+                    return parameter == _parameter || (_parameterTrust.TryGetValue(parameter, out var trusted) && trusted);
+                case ConstantExpression constant:
+                    return constant.Value is null;
+                case DefaultExpression:
+                    return true;
+                case MemberExpression { Expression: null }:
+                    return false;
+                case MemberExpression member:
+                    if (member.Expression is ConstantExpression || !Trusted(member.Expression!))
+                    {
+                        return false;
+                    }
+
+                    return member.Member is PropertyInfo property
+                        && (mapped?.Contains(property) == true || (property.DeclaringType is { } declaring && IsFramework(declaring)));
+                case UnaryExpression { NodeType: ExpressionType.Convert or ExpressionType.ConvertChecked or ExpressionType.TypeAs, Method: null } unary:
+                    // A boxing of a simple value, or a conversion of a host object to its own or a base host type (a chain link).
+                    return IsSimple(unary.Operand.Type)
+                        || (IsHost(unary.Type) && unary.Type.IsAssignableFrom(unary.Operand.Type) && Trusted(unary.Operand));
+                case MethodCallExpression call when call.Method.DeclaringType is { } delegateType && typeof(Delegate).IsAssignableFrom(delegateType):
+                    return false;
+                case MethodCallExpression call when call.Method.DeclaringType is { } frameworkType && IsFramework(frameworkType):
+                    return (call.Object is null || Trusted(call.Object)) && call.Arguments.All(Trusted);
+                case NewExpression create when create.Constructor?.DeclaringType is { } createdType:
+                    // A framework type over trusted values, or a host type from simple values only (like a host method).
+                    return create.Arguments.All(Trusted) && (IsFramework(createdType) || create.Arguments.All(a => IsSimple(a.Type)));
+                case NewArrayExpression array:
+                    return array.Expressions.All(Trusted);
+                case ConditionalExpression conditional:
+                    return Trusted(conditional.Test) && Trusted(conditional.IfTrue) && Trusted(conditional.IfFalse);
+                case BinaryExpression { NodeType: ExpressionType.Coalesce } coalesce:
+                    return Trusted(coalesce.Left) && Trusted(coalesce.Right);
+                case LambdaExpression lambda:
+                    return Trusted(lambda.Body);
+                default:
+                    return false;
+            }
         }
 
         private void Cross() => _crosses = true;
@@ -461,16 +605,61 @@ internal sealed partial class McpEntityExposure
         /// value; an array, a conditional or a coalesce (each item, branch and operand is checked as a value on its own);
         /// or a type that passes <see cref="TypeOk"/>.
         /// </summary>
-        private static bool Ok(Expression node) => IsSimple(node.Type) || node switch
+        private bool Ok(Expression node) => IsSimple(node.Type) || IsFrameworkCulture(node) || node switch
         {
+            // A cast to a container that is not sealed is not an allowed origin of it.
             UnaryExpression { NodeType: ExpressionType.Convert or ExpressionType.ConvertChecked or ExpressionType.TypeAs, Method: null } unary =>
-                IsSimple(unary.Operand.Type) || TypeOk(unary.Type),
+                IsSimple(unary.Operand.Type) || (TypeOk(unary.Type) && !Open(unary.Type)),
             NewArrayExpression { NodeType: ExpressionType.NewArrayInit } => true,
             ConditionalExpression => true,
             BinaryExpression { NodeType: ExpressionType.Coalesce } => true,
             LambdaExpression => false,
-            _ => TypeOk(node.Type),
+
+            // A JSON value only as a mapped EF property: it is read from the database, not built from an object.
+            MemberExpression { Member: PropertyInfo property } when IsJson(node.Type) => mapped?.Contains(property) == true,
+            _ => TypeOk(node.Type) && (!Open(node.Type) || Origin(node)),
         };
+
+        /// <summary>A framework container that is not sealed (a class or an interface): a host subclass or implementation can stand in it.</summary>
+        private static bool Open(Type type) => !type.IsValueType && !type.IsSealed && IsFramework(type);
+
+        /// <summary>
+        /// True when a value of a container that is not sealed comes from a known origin: a mapped EF property on a chain
+        /// that starts at a parameter, a lambda parameter of the fixed LINQ list, a result of the fixed LINQ list, or a
+        /// <c>new</c> of the exact framework type. A captured value, a host member, a cast and any other origin fail.
+        /// </summary>
+        private bool Origin(Expression node)
+        {
+            switch (node)
+            {
+                case MemberExpression { Member: PropertyInfo property } member:
+                    if (mapped?.Contains(property) != true)
+                    {
+                        return false;
+                    }
+
+                    var start = member.Expression;
+                    while (start is MemberExpression { Member: PropertyInfo inner } next && mapped.Contains(inner))
+                    {
+                        start = next.Expression;
+                    }
+
+                    return start is ParameterExpression;
+                case ParameterExpression parameter:
+                    return _linqParameters.Contains(parameter);
+                case MethodCallExpression call:
+                    return call.Method.DeclaringType == typeof(Enumerable) && SafeLinq.Contains(call.Method.Name);
+                case NewExpression create:
+                    return create.Constructor?.DeclaringType == create.Type && IsFramework(create.Type);
+                default:
+                    return false;
+            }
+        }
+
+        private readonly HashSet<ParameterExpression> _linqParameters = [];
+
+        private static bool IsJson(Type type) =>
+            (Nullable.GetUnderlyingType(type) ?? type) is var t && (t == typeof(System.Text.Json.JsonDocument) || t == typeof(System.Text.Json.JsonElement));
 
         private static bool IsNull(Expression node) => Strip(node) is ConstantExpression { Value: null };
 
@@ -479,12 +668,24 @@ internal sealed partial class McpEntityExposure
         private void Chain(MemberExpression node)
         {
             var chain = new List<MemberInfo>();
+            var links = new List<Expression>();
             Expression? current = node;
             while (Strip(current) is MemberExpression member)
             {
                 CheckBoxing(current);
                 chain.Insert(0, member.Member);
                 current = member.Expression;
+                if (current is not null)
+                {
+                    links.Add(current);
+                }
+            }
+
+            // A member of a container that is not sealed runs its code: the container needs a known origin.
+            if (links.Any(l => Open(l.Type) && !Origin(l)))
+            {
+                Cross();
+                return;
             }
 
             CheckBoxing(current);
@@ -589,7 +790,17 @@ internal sealed partial class McpEntityExposure
 
             // The receiver of a framework indexer is not a value (the indexer calls no member of an element).
             var indexer = framework && method.Name == "get_Item" && call.Object is not null && call.Arguments.All(a => IsSimple(a.Type));
+
             var linq = framework && method.DeclaringType == typeof(Enumerable) && SafeLinq.Contains(method.Name);
+
+            // The override points of a container that is not sealed, and the receiver or the LINQ source of one with no known origin.
+            if ((call.Object is { } self && Open(self.Type) && (method.Name is nameof(ToString) or nameof(Equals) or nameof(GetHashCode) || !Origin(self)))
+                || (linq && call.Arguments.Count > 0 && Open(call.Arguments[0].Type) && !Origin(call.Arguments[0])))
+            {
+                Cross();
+                return;
+            }
+
             if (!framework)
             {
                 HostMethod(method, [.. call.Arguments, .. call.Object is null ? Array.Empty<Expression>() : [call.Object]]);
@@ -621,6 +832,11 @@ internal sealed partial class McpEntityExposure
                 // The source and the lambdas of a LINQ method are walked, not values: their results are values of the parent.
                 var argument = call.Arguments[i];
                 var lambda = argument is LambdaExpression || argument.NodeType == ExpressionType.Quote;
+                if (linq && argument is LambdaExpression parameters)
+                {
+                    _linqParameters.UnionWith(parameters.Parameters);
+                }
+
                 Visit(argument, value: !(linq && (i == 0 || lambda)));
             }
         }

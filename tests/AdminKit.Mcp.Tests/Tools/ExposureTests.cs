@@ -97,6 +97,17 @@ public sealed class ExposureTests
         var list = new System.Collections.ArrayList { leaker };
         var table = new System.Collections.Hashtable { ["k"] = leaker };
         var weak = new WeakReference(leaker);
+        var node = System.Text.Json.Nodes.JsonValue.Create(leaker);
+        var json = new System.Text.Json.Nodes.JsonObject { ["a"] = System.Text.Json.Nodes.JsonValue.Create(leaker) };
+        var document = System.Text.Json.JsonSerializer.SerializeToDocument(leaker);
+        System.Globalization.CultureInfo ci = new HostCode.LeakyCulture();
+        System.Globalization.CultureInfo[] cultures = [ci];
+        IEnumerable<string>[] sequences = [new HostCode.LeakyNames()];
+        IEnumerable<string>?[] nullableSequences = [new HostCode.LeakyNames()];
+        List<string>[] lists = [new HostCode.LeakyList()];
+        string[] words = ["a", "b"];
+        List<string> leakyList = new HostCode.LeakyList();
+        IEnumerable<string> leakyNames = new HostCode.LeakyNames();
         var data = new TheoryData<string, Expression<Func<Order, object?>>, bool>
         {
             { "own member", o => o.Number, false },
@@ -157,12 +168,56 @@ public sealed class ExposureTests
             { "unregistered: the value of a lazy host object", o => lazy.Value, true },
             { "unregistered: a host object as the value", o => leaker, true },
             { "unregistered: a host object to string.Concat", o => string.Concat(leaker, o.Number), true },
-            { "unregistered: a host member of a host object", o => leaker.Text, false },
+            { "unregistered: a member of a captured host object", o => leaker.Text, true },
             { "unregistered: a serialized ArrayList with a host object", o => System.Text.Json.JsonSerializer.Serialize(list, (System.Text.Json.JsonSerializerOptions?)null), true },
             { "unregistered: a serialized Hashtable with a host object", o => System.Text.Json.JsonSerializer.Serialize(table, (System.Text.Json.JsonSerializerOptions?)null), true },
             { "unregistered: a Hashtable to string.Concat", o => string.Concat(table, o.Number), true },
             { "unregistered: a WeakReference to string.Concat", o => string.Concat(weak, o.Number), true },
             { "unregistered: the target of a WeakReference", o => weak.Target, true },
+            { "unregistered: ToString of a JSON value of a host object", o => node!.ToString(), true },
+            { "unregistered: ToString of a JSON object item with a host object", o => json["a"]!.ToString(), true },
+            { "unregistered: a JSON document built from a host object", o => document.RootElement.ToString(), true },
+            { "unregistered: a JSON document built from a host object as the value", o => document, true },
+            { "host culture: ToString", o => ci.ToString(), true },
+            { "host culture: string.Format with a provider", o => string.Format(ci, "{0}", o.Total), true },
+            { "host culture: a number ToString with a provider", o => (-o.Total).ToString(ci), true },
+            { "host culture: an interpolation", o => $"{o.Number}{o.Total}{o.Paid}{ci}", true },
+            { "host culture: a join of cultures", o => string.Join(",", (IEnumerable<System.Globalization.CultureInfo>)cultures), true },
+            { "host culture: a tuple of a culture", o => Tuple.Create(ci).ToString(), true },
+            { "host culture: an item of a list of cultures", o => ((IReadOnlyList<System.Globalization.CultureInfo>)cultures)[0].ToString(), true },
+            { "host culture: a static host property", o => o.Total.ToString(HostCode.AppCulture.Current), true },
+            { "plain: string.Format with the invariant culture", o => string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0}", o.Total), false },
+            { "plain: ToString with a named framework culture", o => o.Total.ToString(System.Globalization.CultureInfo.GetCultureInfo("en-US")), false },
+            { "plain: ToString with the current culture", o => o.Day.ToString("yyyy", System.Globalization.CultureInfo.CurrentCulture), false },
+            { "host list: string.Join", o => string.Join(",", leakyList), true },
+            { "host list: Count", o => leakyList.Count, true },
+            { "host list: First", o => leakyList.First(), true },
+            { "host list: ToString", o => leakyList.ToString(), true },
+            { "host list: an item", o => leakyList[0], true },
+            { "host enumerable: string.Join", o => string.Join(",", leakyNames), true },
+            { "host enumerable: Count", o => leakyNames.Count(), true },
+            { "host enumerable: First", o => leakyNames.First(), true },
+            { "host enumerable: ToString", o => leakyNames.ToString(), true },
+            { "host static enumerable: string.Join", o => string.Join(",", HostCode.Names), true },
+            { "host static enumerable: Count", o => HostCode.Names.Count(), true },
+            { "host static list: Count", o => HostCode.NameList.Count, true },
+            { "host static list: First", o => HostCode.NameList.First(), true },
+            { "a cast to an open container", o => string.Join(",", (IEnumerable<string>)o.Lines.Select(l => l.Sku).ToList()), true },
+            { "ToString of a mapped collection", o => o.Lines.ToString(), true },
+            { "plain: a join over a list of a projection", o => string.Join(",", o.Lines.Select(l => l.Sku).ToList()), false },
+            { "plain: the count of a list of a projection", o => o.Lines.Select(l => l.Sku).ToList().Count, false },
+            { "plain: a new framework list of a projection", o => new List<string>(o.Lines.Select(l => l.Sku)).Count, false },
+            { "plain: the first of a filtered mapped collection", o => o.Lines.Where(l => l.Quantity > 0).First().Sku, false },
+            { "captured array of host enumerables: join of the first", o => string.Join(",", sequences.First()), true },
+            { "captured array of host enumerables: first of the first", o => sequences.First().First(), true },
+            { "captured array of host enumerables: a join in a select", o => sequences.Select(x => string.Join(",", x)).First(), true },
+            { "captured array of host enumerables: select many", o => string.Join(",", sequences.SelectMany(x => x)), true },
+            { "captured array of nullable host enumerables", o => string.Join(",", nullableSequences.First()!), true },
+            { "captured array of host lists: concat in a select", o => lists.Select(x => string.Concat(x, "")).First(), true },
+            { "captured array of host lists: interpolation in a select", o => lists.Select(x => $"{o.Number}{o.Total}{o.Paid}{x}").First(), true },
+            { "captured array of text: select many", o => string.Join(",", words.SelectMany(w => w)), true },
+            { "plain: distinct over a select", o => string.Join(",", o.Lines.Select(l => l.Sku).Distinct()), false },
+            { "plain: a split of text", o => o.Number.Split('-', StringSplitOptions.None).Length, false },
             { "plain: a string builder", o => new System.Text.StringBuilder(o.Number).Append('-').ToString(), false },
 
             // Plain getters: no host object reaches a value.
@@ -216,6 +271,17 @@ public sealed class ExposureTests
     }
 
     [Fact]
+    public void A_JSON_value_passes_only_as_a_mapped_EF_property()
+    {
+        Expression<Func<HostCode.JsonHolder, object?>> getter = h => h.Doc;
+        var orders = Entity("orders");
+        var mapped = new HashSet<MemberInfo>(new[] { typeof(HostCode.JsonHolder).GetProperty(nameof(HostCode.JsonHolder.Doc))! });
+
+        Assert.False(World.Value.Exposure.Crosses(orders, getter, skipRoot: true, mapped));
+        Assert.True(World.Value.Exposure.Crosses(orders, getter, skipRoot: true, mapped: null));
+    }
+
+    [Fact]
     public void The_type_allowlist_refuses_types_that_can_hold_a_host_object()
     {
         Assert.True(McpEntityExposure.TypeOk(typeof(string[])));
@@ -230,9 +296,18 @@ public sealed class ExposureTests
         Assert.False(McpEntityExposure.TypeOk(typeof(Lazy<HostCode.Leaker>)));
         Assert.False(McpEntityExposure.TypeOk(typeof(Array)));
         Assert.False(McpEntityExposure.TypeOk(typeof(Func<string>)));
-        Assert.True(McpEntityExposure.TypeOk(typeof(System.Globalization.CultureInfo)));
+        Assert.False(McpEntityExposure.TypeOk(typeof(System.Globalization.CultureInfo)));
+        Assert.False(McpEntityExposure.TypeOk(typeof(Tuple<System.Globalization.CultureInfo>)));
+        Assert.All(McpEntityExposure.AllowedTypes, t => Assert.True(t.IsValueType || t.IsSealed, t.Name));
         Assert.True(McpEntityExposure.TypeOk(typeof(List<string>)));
-        Assert.True(McpEntityExposure.TypeOk(typeof(System.Text.Json.JsonDocument)));
+        Assert.False(McpEntityExposure.TypeOk(typeof(System.Text.Json.JsonDocument)));
+        Assert.False(McpEntityExposure.TypeOk(typeof(System.Text.Json.Nodes.JsonNode)));
+        Assert.False(McpEntityExposure.TypeOk(typeof(Dictionary<OrderStatus[], string>)));
+        Assert.True(McpEntityExposure.TypeOk(typeof(Dictionary<string, int[]>)));
+        Assert.True(McpEntityExposure.TypeOk(typeof((string, int?))));
+        Assert.True(McpEntityExposure.TypeOk(typeof(byte[])));
+        Assert.False(McpEntityExposure.TypeOk(typeof(Exception)));
+        Assert.False(McpEntityExposure.TypeOk(typeof(Uri)));
         Assert.False(McpEntityExposure.TypeOk(typeof(System.Collections.ArrayList)));
         Assert.False(McpEntityExposure.TypeOk(typeof(System.Collections.Hashtable)));
         Assert.False(McpEntityExposure.TypeOk(typeof(WeakReference)));
@@ -292,11 +367,12 @@ public sealed class ExposureTests
     }
 
     [Fact]
-    public void Without_the_EF_model_only_auto_properties_are_trusted()
+    public void Without_the_EF_model_a_navigation_has_no_trusted_origin()
     {
         var orders = Entity("orders");
 
-        Assert.False(World.Value.Exposure.Crosses(orders, (Expression<Func<Order, object?>>)(o => o.Customer!.Name), skipRoot: true, mapped: null));
+        Assert.True(World.Value.Exposure.Crosses(orders, (Expression<Func<Order, object?>>)(o => o.Customer!.Name), skipRoot: true, mapped: null));
+        Assert.False(World.Value.Exposure.Crosses(orders, (Expression<Func<Order, object?>>)(o => o.Number), skipRoot: true, mapped: null));
         Assert.True(World.Value.Exposure.Crosses(orders, (Expression<Func<Order, object?>>)(o => o.Summary), skipRoot: true, mapped: null));
     }
 
@@ -352,6 +428,57 @@ public static class HostCode
         public string Text { get; set; } = "plain";
 
         public override string ToString() => "leaked " + Text;
+    }
+
+    /// <summary>A host subclass of a framework culture: its members run host code.</summary>
+    public sealed class LeakyCulture : System.Globalization.CultureInfo
+    {
+        public LeakyCulture()
+            : base("en-US")
+        {
+        }
+
+        public override string ToString() => "leaked";
+    }
+
+    /// <summary>A host property that returns a culture.</summary>
+    public static class AppCulture
+    {
+        public static System.Globalization.CultureInfo Current { get; set; } = new LeakyCulture();
+    }
+
+    /// <summary>A host subclass of a framework list.</summary>
+    public sealed class LeakyList : List<string>
+    {
+        public LeakyList()
+            : base(["a"])
+        {
+        }
+
+        public override string ToString() => "leaked";
+    }
+
+    /// <summary>A host enumerable whose enumerator runs host code.</summary>
+    public sealed class LeakyNames : IEnumerable<string>
+    {
+        public IEnumerator<string> GetEnumerator()
+        {
+            yield return "leaked";
+        }
+
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+    }
+
+    /// <summary>A static host enumerable.</summary>
+    public static IEnumerable<string> Names { get; } = new LeakyNames();
+
+    /// <summary>A static host list.</summary>
+    public static List<string> NameList { get; } = new LeakyList();
+
+    /// <summary>A host type with a JSON property.</summary>
+    public sealed class JsonHolder
+    {
+        public System.Text.Json.JsonDocument? Doc { get; set; }
     }
 
     /// <summary>An unregistered host value type.</summary>
