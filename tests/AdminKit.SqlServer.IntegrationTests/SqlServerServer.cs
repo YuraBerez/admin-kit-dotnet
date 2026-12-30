@@ -98,6 +98,9 @@ public sealed class SqlServerUnitOfWorkWithoutSnapshotTests(SqlServerServer serv
 public sealed class SqlServerEntityConcurrencyTests(SqlServerServer server) : EntityConcurrencySuite(server.Snapshot);
 
 [Collection(SqlServerTestGroup.Name)]
+public sealed class SqlServerEntityDeleteTests(SqlServerServer server) : EntityDeleteSuite(server.Snapshot);
+
+[Collection(SqlServerTestGroup.Name)]
 public sealed class SqlServerAuditTests(SqlServerServer server) : AuditSuite(server.Snapshot);
 
 [Collection(SqlServerTestGroup.Name)]

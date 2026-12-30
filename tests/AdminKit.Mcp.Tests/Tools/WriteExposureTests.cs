@@ -11,6 +11,12 @@ internal static class WriteRules
     public static bool Allowed(Scoped row) => row.Id > 0;
 
     public static bool AllowedHandled(Handled row) => row.Id > 0;
+
+    public static bool AllowedId(int id) => id > 0;
+
+    public static bool AllowedNote(string? note) => note != "x";
+
+    public static bool AllowedTenant(int? tenant) => tenant == 1;
 }
 
 /// <summary>
@@ -184,7 +190,8 @@ public sealed class WriteExposureTests
                 e.Column(h => h.Name);
                 e.Field(h => h.Name);
                 e.UseHandler<HandledHandler>();
-                e.Query(q => q.Where(h => WriteRules.AllowedHandled(h)));
+                // Host code that gets a member, not the whole row: the collector cannot read the method, but it reads the member.
+                e.Query(q => q.Where(h => WriteRules.AllowedId(h.Id)));
             });
 
         var errors = Validate(m => m.Entity("hostscoped", e => e.AllowUpdate()).Entity("throwing", e => e.AllowUpdate()).Entity("handled_scoped", e => e.AllowUpdate().TrustHandler()), Host);
@@ -214,13 +221,132 @@ public sealed class WriteExposureTests
             e.UseHandler<HandledHandler>();
 
             // The host code comes first: the collector still reads the name after it.
-            e.Query(q => q.Where(h => WriteRules.AllowedHandled(h) && h.Name != "x"));
+            e.Query(q => q.Where(h => WriteRules.AllowedId(h.Id) && h.Name != "x"));
         });
 
         var writes = Writes("handled_read", Host, mcp: m => m.Entity("handled_read", e => e.AllowUpdate().TrustHandler()));
 
         Assert.DoesNotContain("name", writes.OnUpdate);
         Assert.Contains("note", writes.OnUpdate);
+    }
+
+    [Fact]
+    public void TrustHandler_keeps_a_member_that_a_delegate_in_the_filter_reads_refused()
+    {
+        Func<string?, bool> host = note => note != "x";
+        void Host(AdminKitBuilder k) => k.AddEntity<WriteDb, Handled>("handled_invoke", e =>
+        {
+            e.DisplayName = "Handled invoke";
+            e.Operations = AdminEntityOperations.Read | AdminEntityOperations.Update;
+            e.Column(h => h.Name);
+            e.Field(h => h.Name);
+            e.Field(h => h.Note);
+            e.UseHandler<HandledHandler>();
+            e.Query(q => q.Where(h => host(h.Note)));
+        });
+
+        var writes = Writes("handled_invoke", Host, mcp: m => m.Entity("handled_invoke", e => e.AllowUpdate().TrustHandler()));
+        var errors = Validate(m => m.Entity("handled_invoke", e => e.AllowUpdate().TrustHandler()), Host);
+
+        Assert.DoesNotContain("note", writes.OnUpdate);
+        Assert.Contains("name", writes.OnUpdate);
+        Assert.DoesNotContain(errors, e => e.Contains("handled_invoke", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void TrustHandler_does_not_waive_a_delegate_that_gets_the_whole_row()
+    {
+        Func<Handled, bool> host = h => h.Id > 0;
+        void Host(AdminKitBuilder k) => k.AddEntity<WriteDb, Handled>("handled_whole", e =>
+        {
+            e.DisplayName = "Handled whole";
+            e.Operations = AdminEntityOperations.Read | AdminEntityOperations.Update;
+            e.Column(h => h.Name);
+            e.Field(h => h.Name);
+            e.Field(h => h.Note);
+            e.UseHandler<HandledHandler>();
+            e.Query(q => q.Where(h => host(h)));
+        });
+
+        var writes = Writes("handled_whole", Host, mcp: m => m.Entity("handled_whole", e => e.AllowUpdate().TrustHandler()));
+        var errors = Validate(m => m.Entity("handled_whole", e => e.AllowUpdate().TrustHandler()), Host);
+
+        Assert.Empty(writes.OnUpdate);
+        Assert.Contains(errors, e => e.StartsWith("AddMcp: Entity(\"handled_whole\"): a query filter or the base scope (Query) of the entity gives the whole row", StringComparison.Ordinal)
+            && e.Contains("TrustHandler() does not waive this", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void TrustHandler_does_not_waive_a_host_method_that_gets_the_whole_row()
+    {
+        static void Host(AdminKitBuilder k) => k.AddEntity<WriteDb, Handled>("handled_method", e =>
+        {
+            e.DisplayName = "Handled method";
+            e.Operations = AdminEntityOperations.Read | AdminEntityOperations.Update;
+            e.Column(h => h.Name);
+            e.Field(h => h.Name);
+            e.Field(h => h.Note);
+            e.UseHandler<HandledHandler>();
+            e.Query(q => q.Where(h => WriteRules.AllowedHandled(h)));
+        });
+
+        var writes = Writes("handled_method", Host, mcp: m => m.Entity("handled_method", e => e.AllowUpdate().TrustHandler()));
+        var errors = Validate(m => m.Entity("handled_method", e => e.AllowUpdate().TrustHandler()), Host);
+
+        Assert.Empty(writes.OnUpdate);
+        Assert.Contains(errors, e => e.StartsWith("AddMcp: Entity(\"handled_method\"): a query filter or the base scope (Query) of the entity gives the whole row", StringComparison.Ordinal)
+            && e.Contains("TrustHandler() does not waive this", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void TrustHandler_keeps_a_member_that_a_host_method_gets_refused()
+    {
+        static void Host(AdminKitBuilder k) => k.AddEntity<WriteDb, Handled>("handled_member", e =>
+        {
+            e.DisplayName = "Handled member";
+            e.Operations = AdminEntityOperations.Read | AdminEntityOperations.Update;
+            e.Column(h => h.Name);
+            e.Field(h => h.Name);
+            e.Field(h => h.Note);
+            e.UseHandler<HandledHandler>();
+            e.Query(q => q.Where(h => WriteRules.AllowedNote(h.Note)));
+        });
+        Expression<Func<Item, bool>> tenant = i => WriteRules.AllowedTenant(i.TenantId);
+
+        var writes = Writes("handled_member", Host, mcp: m => m.Entity("handled_member", e => e.AllowUpdate().TrustHandler()));
+        var errors = Validate(m => m.Entity("handled_member", e => e.AllowUpdate().TrustHandler()), Host);
+        var reads = McpFilterReads.Collect(typeof(Item), [tenant], NoNavigations);
+
+        Assert.DoesNotContain("note", writes.OnUpdate);
+        Assert.Contains("name", writes.OnUpdate);
+        Assert.DoesNotContain(errors, e => e.Contains("handled_member", StringComparison.Ordinal));
+        Assert.True(reads.Unreadable);
+        Assert.False(reads.WholeRow);
+        Assert.Equal(["TenantId"], reads.Names);
+    }
+
+    [Fact]
+    public void The_read_collector_reads_the_members_of_the_row_in_a_delegate_call()
+    {
+        Func<int?, bool> check = tenant => tenant == 1;
+        Func<int, bool> number = n => n > 0;
+        Func<Item, bool> whole = i => i.Id > 0;
+        var navigations = new Dictionary<string, IReadOnlyList<string>> { ["Owner"] = ["OwnerId"] };
+        Expression<Func<Item, bool>> tenant = i => check(i.TenantId);
+        Expression<Func<Item, bool>> invoke = i => check.Invoke(i.Owner!.TenantId) && number(EF.Property<int>(i, "Version"));
+        Expression<Func<Item, bool>> row = i => whole(i);
+
+        var tenantReads = McpFilterReads.Collect(typeof(Item), [tenant], navigations);
+        var invokeReads = McpFilterReads.Collect(typeof(Item), [invoke], navigations);
+        var rowReads = McpFilterReads.Collect(typeof(Item), [row], navigations);
+
+        Assert.True(tenantReads.Unreadable);
+        Assert.False(tenantReads.WholeRow);
+        Assert.Equal(["TenantId"], tenantReads.Names);
+        Assert.False(invokeReads.WholeRow);
+        Assert.Equal(["Owner", "OwnerId", "Version"], invokeReads.Names.Order(StringComparer.Ordinal));
+        Assert.True(rowReads.Unreadable);
+        Assert.True(rowReads.WholeRow);
     }
 
     [Fact]
@@ -251,6 +377,7 @@ public sealed class WriteExposureTests
         Expression<Func<Item, bool>> safe = i => i.Name == "x";
 
         Assert.True(McpFilterReads.Collect(typeof(Item), [method], NoNavigations).Unreadable);
+        Assert.True(McpFilterReads.Collect(typeof(Item), [method], NoNavigations).WholeRow);
         Assert.True(McpFilterReads.Collect(typeof(Item), [invoke], NoNavigations).Unreadable);
         Assert.True(McpFilterReads.Collect(typeof(Item), [row], NoNavigations).Unreadable);
         Assert.False(McpFilterReads.Collect(typeof(Item), [safe], NoNavigations).Unreadable);
