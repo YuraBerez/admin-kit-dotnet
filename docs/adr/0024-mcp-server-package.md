@@ -848,9 +848,10 @@ these points.
   enum, date or time, or GUID; a virtual member of a host object such as `ToString`; a host object given
   to framework code such as `string.Concat` or `Contains`; an interpolation); a host property that EF
   does not map and that is not an auto-property; a value whose static type can be or hold a host object (an
-  allowlist on types: a host type, a framework type that mentions one such as `Nullable<HostStruct>`,
-  `ValueTuple<Host, int>` or `Lazy<Host>`, `object` and the non-generic interfaces cross, except a conversion of a
-  simple value; a host-typed node is allowed only as the object of a member chain and as the source or lambda
+  fixed allowlist on types: simple values, `byte[]`, arrays and the common collection, dictionary (simple key),
+  tuple and LINQ result generics over allowed types, `StringBuilder` and `CultureInfo`; a JSON document or element
+  only as a mapped EF property; every other type crosses, so a host type, `Nullable<HostStruct>`, `Lazy<Host>`,
+  `object`, `ArrayList`, `WeakReference` and the JSON node types cannot carry a host object; a host-typed node is allowed only as the object of a member chain and as the source or lambda
   parameter of a fixed list of LINQ methods); an expression node that is not on the allowlist
   (`Invoke`, `Index`, `MemberInit`, `Block`, `Extension` and the others cross; `TypeAs` is the same as
   `Convert`). A crossing member is always `***` (also on a reveal) and has no filter and no sort; a

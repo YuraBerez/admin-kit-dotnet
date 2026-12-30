@@ -257,60 +257,50 @@ internal sealed class McpEntityExposure
         return IsHost(type) || (type.IsGenericType && type.GetGenericArguments().Any(MentionsHost));
     }
 
+    /// <summary>The generic framework types that pass when each type argument passes (a dictionary also needs a simple key).</summary>
+    private static readonly FrozenSet<Type> AllowedGenerics = new[]
+    {
+        typeof(IEnumerable<>), typeof(ICollection<>), typeof(IReadOnlyCollection<>), typeof(IList<>), typeof(IReadOnlyList<>),
+        typeof(List<>), typeof(HashSet<>), typeof(ISet<>), typeof(Dictionary<,>), typeof(IDictionary<,>), typeof(IReadOnlyDictionary<,>),
+        typeof(KeyValuePair<,>), typeof(IGrouping<,>), typeof(IOrderedEnumerable<>), typeof(Nullable<>),
+        typeof(Tuple<>), typeof(Tuple<,>), typeof(Tuple<,,>), typeof(Tuple<,,,>), typeof(Tuple<,,,,>), typeof(Tuple<,,,,,>), typeof(Tuple<,,,,,,>),
+        typeof(ValueTuple<>), typeof(ValueTuple<,>), typeof(ValueTuple<,,>), typeof(ValueTuple<,,,>), typeof(ValueTuple<,,,,>),
+        typeof(ValueTuple<,,,,,>), typeof(ValueTuple<,,,,,,>),
+    }.ToFrozenSet();
+
+    private static readonly FrozenSet<Type> Dictionaries = new[] { typeof(Dictionary<,>), typeof(IDictionary<,>), typeof(IReadOnlyDictionary<,>) }.ToFrozenSet();
+
     /// <summary>
-    /// True for a type whose value cannot be or hold a host object: a simple value, or a framework type that does not
-    /// mention a host type and is not <see cref="object"/>, a non-generic interface (IFormattable, IEnumerable), a base type
-    /// that holds any value (<see cref="ValueType"/>, <see cref="Enum"/>, <see cref="Array"/>), a delegate, a non-generic
-    /// collection or a type with a public member that holds any value.
+    /// The other framework types that pass: a text builder and a culture (used by plain getters to format a value). They
+    /// keep no object of the caller.
+    /// </summary>
+    internal static readonly FrozenSet<Type> AllowedTypes = new[] { typeof(System.Text.StringBuilder), typeof(System.Globalization.CultureInfo) }.ToFrozenSet();
+
+    /// <summary>
+    /// True for a type on the fixed allowlist of values that cannot be or hold a host object: a simple value, a byte
+    /// array, an array of an allowed type, one of <see cref="AllowedGenerics"/> over allowed types, or one of
+    /// <see cref="AllowedTypes"/>. Every other type fails, so private storage (a JSON node, a weak reference) cannot carry
+    /// an object. A JSON document or element passes only as a mapped EF property (the walk checks the node).
     /// </summary>
     internal static bool TypeOk(Type type)
     {
-        if (IsSimple(type))
+        if (IsSimple(type) || type == typeof(byte[]) || AllowedTypes.Contains(type))
         {
             return true;
         }
 
-        if (MentionsHost(type) || type == typeof(object) || (type.IsInterface && !type.IsGenericType))
-        {
-            return false;
-        }
-
         if (type.IsArray)
         {
-            return TypeOk(type.GetElementType()!);
+            return type.GetArrayRank() == 1 && TypeOk(type.GetElementType()!);
         }
 
-        if (Holder(type))
+        if (!type.IsGenericType || !AllowedGenerics.Contains(type.GetGenericTypeDefinition()))
         {
             return false;
         }
 
-        return (!type.IsGenericType || type.GetGenericArguments().All(TypeOk)) && Holds.GetOrAdd(type, MembersOk);
-    }
-
-    private static readonly System.Collections.Concurrent.ConcurrentDictionary<Type, bool> Holds = new();
-
-    // A type that can hold any value: object, a non-generic interface, a framework base type that holds any value, a delegate.
-    private static bool Holder(Type type) =>
-        type == typeof(object) || (type.IsInterface && !type.IsGenericType) || type == typeof(ValueType) || type == typeof(Enum)
-        || type == typeof(Array) || typeof(Delegate).IsAssignableFrom(type);
-
-    /// <summary>
-    /// True when a framework type cannot carry an object: not a non-generic collection (ArrayList, Hashtable: an
-    /// <see cref="System.Collections.IEnumerable"/> with no <see cref="IEnumerable{T}"/> of an allowed type), and no
-    /// public property or field of a type that holds any value or mentions a host type (WeakReference.Target).
-    /// </summary>
-    private static bool MembersOk(Type type)
-    {
-        if (typeof(System.Collections.IEnumerable).IsAssignableFrom(type)
-            && !(ElementOf(type) is { } element && TypeOk(element)))
-        {
-            return false;
-        }
-
-        const BindingFlags flags = BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static;
-        var types = type.GetProperties(flags).Select(p => p.PropertyType).Concat(type.GetFields(flags).Select(f => f.FieldType));
-        return !types.Any(t => Holder(t) || MentionsHost(t) || (t.IsArray && Holder(t.GetElementType()!)));
+        var arguments = type.GetGenericArguments();
+        return arguments.All(TypeOk) && (!Dictionaries.Contains(type.GetGenericTypeDefinition()) || IsSimple(arguments[0]));
     }
 
     /// <summary>The element type of a collection (not text), or null.</summary>
@@ -442,7 +432,7 @@ internal sealed class McpEntityExposure
         /// value; an array, a conditional or a coalesce (each item, branch and operand is checked as a value on its own);
         /// or a type that passes <see cref="TypeOk"/>.
         /// </summary>
-        private static bool Ok(Expression node) => IsSimple(node.Type) || node switch
+        private bool Ok(Expression node) => IsSimple(node.Type) || node switch
         {
             UnaryExpression { NodeType: ExpressionType.Convert or ExpressionType.ConvertChecked or ExpressionType.TypeAs, Method: null } unary =>
                 IsSimple(unary.Operand.Type) || TypeOk(unary.Type),
@@ -450,8 +440,14 @@ internal sealed class McpEntityExposure
             ConditionalExpression => true,
             BinaryExpression { NodeType: ExpressionType.Coalesce } => true,
             LambdaExpression => false,
+
+            // A JSON value only as a mapped EF property: it is read from the database, not built from an object.
+            MemberExpression { Member: PropertyInfo property } when IsJson(node.Type) => mapped?.Contains(property) == true,
             _ => TypeOk(node.Type),
         };
+
+        private static bool IsJson(Type type) =>
+            (Nullable.GetUnderlyingType(type) ?? type) is var t && (t == typeof(System.Text.Json.JsonDocument) || t == typeof(System.Text.Json.JsonElement));
 
         private static bool IsNull(Expression node) => Strip(node) is ConstantExpression { Value: null };
 

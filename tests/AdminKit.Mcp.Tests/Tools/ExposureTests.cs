@@ -97,6 +97,9 @@ public sealed class ExposureTests
         var list = new System.Collections.ArrayList { leaker };
         var table = new System.Collections.Hashtable { ["k"] = leaker };
         var weak = new WeakReference(leaker);
+        var node = System.Text.Json.Nodes.JsonValue.Create(leaker);
+        var json = new System.Text.Json.Nodes.JsonObject { ["a"] = System.Text.Json.Nodes.JsonValue.Create(leaker) };
+        var document = System.Text.Json.JsonSerializer.SerializeToDocument(leaker);
         var data = new TheoryData<string, Expression<Func<Order, object?>>, bool>
         {
             { "own member", o => o.Number, false },
@@ -163,6 +166,10 @@ public sealed class ExposureTests
             { "unregistered: a Hashtable to string.Concat", o => string.Concat(table, o.Number), true },
             { "unregistered: a WeakReference to string.Concat", o => string.Concat(weak, o.Number), true },
             { "unregistered: the target of a WeakReference", o => weak.Target, true },
+            { "unregistered: ToString of a JSON value of a host object", o => node!.ToString(), true },
+            { "unregistered: ToString of a JSON object item with a host object", o => json["a"]!.ToString(), true },
+            { "unregistered: a JSON document built from a host object", o => document.RootElement.ToString(), true },
+            { "unregistered: a JSON document built from a host object as the value", o => document, true },
             { "plain: a string builder", o => new System.Text.StringBuilder(o.Number).Append('-').ToString(), false },
 
             // Plain getters: no host object reaches a value.
@@ -216,6 +223,18 @@ public sealed class ExposureTests
     }
 
     [Fact]
+    public void A_JSON_value_passes_only_as_a_mapped_EF_property()
+    {
+        var holder = new HostCode.JsonHolder();
+        Expression<Func<Order, object?>> getter = o => holder.Doc;
+        var orders = Entity("orders");
+        var mapped = new HashSet<MemberInfo>(new[] { typeof(HostCode.JsonHolder).GetProperty(nameof(HostCode.JsonHolder.Doc))! });
+
+        Assert.False(World.Value.Exposure.Crosses(orders, getter, skipRoot: true, mapped));
+        Assert.True(World.Value.Exposure.Crosses(orders, getter, skipRoot: true, mapped: null));
+    }
+
+    [Fact]
     public void The_type_allowlist_refuses_types_that_can_hold_a_host_object()
     {
         Assert.True(McpEntityExposure.TypeOk(typeof(string[])));
@@ -232,7 +251,14 @@ public sealed class ExposureTests
         Assert.False(McpEntityExposure.TypeOk(typeof(Func<string>)));
         Assert.True(McpEntityExposure.TypeOk(typeof(System.Globalization.CultureInfo)));
         Assert.True(McpEntityExposure.TypeOk(typeof(List<string>)));
-        Assert.True(McpEntityExposure.TypeOk(typeof(System.Text.Json.JsonDocument)));
+        Assert.False(McpEntityExposure.TypeOk(typeof(System.Text.Json.JsonDocument)));
+        Assert.False(McpEntityExposure.TypeOk(typeof(System.Text.Json.Nodes.JsonNode)));
+        Assert.False(McpEntityExposure.TypeOk(typeof(Dictionary<OrderStatus[], string>)));
+        Assert.True(McpEntityExposure.TypeOk(typeof(Dictionary<string, int[]>)));
+        Assert.True(McpEntityExposure.TypeOk(typeof((string, int?))));
+        Assert.True(McpEntityExposure.TypeOk(typeof(byte[])));
+        Assert.False(McpEntityExposure.TypeOk(typeof(Exception)));
+        Assert.False(McpEntityExposure.TypeOk(typeof(Uri)));
         Assert.False(McpEntityExposure.TypeOk(typeof(System.Collections.ArrayList)));
         Assert.False(McpEntityExposure.TypeOk(typeof(System.Collections.Hashtable)));
         Assert.False(McpEntityExposure.TypeOk(typeof(WeakReference)));
@@ -352,6 +378,12 @@ public static class HostCode
         public string Text { get; set; } = "plain";
 
         public override string ToString() => "leaked " + Text;
+    }
+
+    /// <summary>A host type with a JSON property.</summary>
+    public sealed class JsonHolder
+    {
+        public System.Text.Json.JsonDocument? Doc { get; set; }
     }
 
     /// <summary>An unregistered host value type.</summary>
