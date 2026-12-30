@@ -13,6 +13,7 @@ internal static class McpAuditActions
     public const string RowReveal = "adminkit_mcp.row.reveal";
     public const string ToolRead = "adminkit_mcp.tool.read";
     public const string ToolDenied = "adminkit_mcp.tool.denied";
+    public const string ToolUnknown = "adminkit_mcp.tool.unknown";
     public const string ReadLost = "adminkit_mcp.tool.read_lost";
 
     /// <summary>The target type of the tool entries; the target ID is the tool name.</summary>
@@ -37,6 +38,12 @@ internal sealed record McpDeniedAfter(
     [property: JsonPropertyName("reason")] string Reason,
     [property: JsonPropertyName("http_429")] int Http429,
     [property: JsonPropertyName("tool_errors")] int ToolErrors);
+
+/// <summary>The <c>after</c> of <c>adminkit_mcp.tool.unknown</c>: the calls of a minute with a tool name that the server does not have. The tool is always <c>unknown</c>, never the client's name.</summary>
+internal sealed record McpUnknownAfter(
+    [property: JsonPropertyName("tid")] Guid? Tid,
+    [property: JsonPropertyName("tool")] string Tool,
+    [property: JsonPropertyName("calls")] int Calls);
 
 /// <summary>The <c>after</c> of <c>adminkit_mcp.tool.read_lost</c>.</summary>
 internal sealed record McpLostAfter(
@@ -123,8 +130,16 @@ internal sealed class McpAuditBucket(McpBucketKey key, AdminActor actor, IPAddre
         }
     }
 
+    public void AddUnknown() => Calls++;
+
     /// <summary>The audit entry of the bucket.</summary>
-    public AdminAuditEntry Entry() => Key.Action == McpAuditActions.ToolDenied
+    public AdminAuditEntry Entry() => Key.Action == McpAuditActions.ToolUnknown
+        ? new AdminAuditEntry(McpAuditActions.ToolUnknown, McpAuditActions.ToolTarget, McpAuditBuffer.UnknownTool, After: new McpUnknownAfter(Key.TokenId == Guid.Empty ? null : Key.TokenId, McpAuditBuffer.UnknownTool, Calls))
+        {
+            Outcome = AdminAuditOutcome.Failed,
+            Reason = AdminMcpErrorCodes.UnknownTool,
+        }
+        : Key.Action == McpAuditActions.ToolDenied
         ? new AdminAuditEntry(McpAuditActions.ToolDenied, McpAuditActions.ToolTarget, null, After: new McpDeniedAfter(Key.TokenId, AdminMcpErrorCodes.RateLimited, Http429, ToolErrors))
         {
             Outcome = AdminAuditOutcome.Failed,
@@ -140,6 +155,9 @@ internal sealed class McpAuditBucket(McpBucketKey key, AdminActor actor, IPAddre
 /// </summary>
 internal sealed class McpAuditBuffer(TimeProvider time)
 {
+    /// <summary>The fixed tool value of the entry of an unknown tool name (never the client's name).</summary>
+    public const string UnknownTool = "unknown";
+
     /// <summary>The most row IDs of one entry.</summary>
     public const int MaxIds = 500;
 
@@ -207,6 +225,10 @@ internal sealed class McpAuditBuffer(TimeProvider time)
     /// <summary>Adds a refusal of the call limit (<paramref name="http429"/>) or of the write limit.</summary>
     public void AddDenied(Guid tokenId, AdminActor actor, IPAddress? ip, string correlationId, bool http429) =>
         Add(new McpBucketKey(Minute(), tokenId, McpAuditActions.ToolDenied, null, null), actor, ip, correlationId, b => b.AddDenied(http429));
+
+    /// <summary>Adds a call of a tool name that the server does not have. The name is not kept.</summary>
+    public void AddUnknown(Guid tokenId, AdminActor actor, IPAddress? ip, string correlationId) =>
+        Add(new McpBucketKey(Minute(), tokenId, McpAuditActions.ToolUnknown, UnknownTool, null), actor, ip, correlationId, b => b.AddUnknown());
 
     /// <summary>
     /// Closes the buckets of the minutes before <paramref name="before"/> (a closed bucket is marked under its

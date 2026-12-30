@@ -38,8 +38,12 @@ internal sealed partial class AdminMcpCallFilter(
     {
         var services = request.Services ?? throw new InvalidOperationException("AdminKit MCP: the request has no services.");
         var state = services.GetRequiredService<AdminMcpCallState>();
-        var registration = tools.Registration(request.Params?.Name)
-            ?? throw new McpProtocolException("Unknown tool", McpErrorCode.InvalidParams);
+        if (tools.Registration(request.Params?.Name) is not { } registration)
+        {
+            AuditUnknown(request);
+            throw new McpProtocolException("Unknown tool", McpErrorCode.InvalidParams);
+        }
+
         var toolName = registration.Tool.ProtocolTool.Name;
         CallToolResult? result = null;
         string? code = null;
@@ -136,6 +140,24 @@ internal sealed partial class AdminMcpCallFilter(
         }
 
         return await AuditSuccessAsync(services, state, registration, result!, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Counts a call of a tool name that the server does not have in the aggregate of the minute (a probing client
+    /// cannot flood the audit table). The entry has the fixed tool <c>unknown</c>, never the client's name. It
+    /// never throws: the client gets the protocol error in every case.
+    /// </summary>
+    internal void AuditUnknown(RequestContext<CallToolRequestParams> request)
+    {
+        try
+        {
+            var context = request.Services!.GetRequiredService<IAdminContext>();
+            buffer.AddUnknown(McpCallLimits.TokenIdOf(request.User) ?? Guid.Empty, context.Actor, context.RemoteIp, context.CorrelationId);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            LogUnknownAuditFailed(logger, ex.GetType().Name);
+        }
     }
 
     /// <summary>The list rule of the tool for the caller: a write tool with no rule is never listed (fail closed).</summary>
@@ -268,6 +290,9 @@ internal sealed partial class AdminMcpCallFilter(
 
     [LoggerMessage(EventId = 2506, Level = LogLevel.Warning, Message = "An MCP audit write failed ({Error}).")]
     private static partial void LogAuditException(ILogger logger, string error);
+
+    [LoggerMessage(EventId = 2508, Level = LogLevel.Warning, Message = "AdminKit could not count an MCP call of an unknown tool name in the audit ({Error}).")]
+    private static partial void LogUnknownAuditFailed(ILogger logger, string error);
 
     [LoggerMessage(EventId = 2507, Level = LogLevel.Error, Message = "The MCP read tool {Tool} is refused: an aggregated audit minute is not written 60 seconds after its end.")]
     private static partial void LogReadGate(ILogger logger, string tool);

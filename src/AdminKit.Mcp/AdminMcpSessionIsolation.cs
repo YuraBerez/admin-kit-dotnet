@@ -196,9 +196,17 @@ internal sealed partial class AdminMcpSessionIsolation(
 
     /// <summary>A second guard after the tool collection: only an AdminKit tool instance with its own name runs.</summary>
     internal McpRequestHandler<CallToolRequestParams, CallToolResult> CallToolFilter(McpRequestHandler<CallToolRequestParams, CallToolResult> next) =>
-        (request, cancellationToken) => tools.IsOwn(request.MatchedPrimitive, request.Params?.Name)
-            ? next(request, cancellationToken)
-            : throw new McpProtocolException("Unknown tool", McpErrorCode.InvalidParams);
+        (request, cancellationToken) =>
+        {
+            if (tools.IsOwn(request.MatchedPrimitive, request.Params?.Name))
+            {
+                return next(request, cancellationToken);
+            }
+
+            // The call filter never sees this call: the unknown name is counted in the audit here (the name is not kept).
+            callFilter.AuditUnknown(request);
+            throw new McpProtocolException("Unknown tool", McpErrorCode.InvalidParams);
+        };
 
     /// <summary>
     /// An endpoint convention: before the SDK handler runs, the transport options must still be stateless and

@@ -4,6 +4,7 @@ using System.Text.Json;
 using AdminKit.Mcp.Pipeline;
 using AdminKit.Mcp.Tokens;
 using Microsoft.AspNetCore.Http;
+using Microsoft.EntityFrameworkCore;
 using ModelContextProtocol;
 
 namespace AdminKit.Mcp.Tests.Pipeline;
@@ -236,6 +237,83 @@ public sealed class PipelineHostTests
         using var after = JsonDocument.Parse(denied.After!);
         Assert.Equal(2, after.RootElement.GetProperty("http_429").GetInt32());
         Assert.Equal("rate_limited", denied.Reason);
+    }
+
+    [Fact]
+    public async Task A_call_of_an_unknown_tool_is_one_aggregate_entry_with_the_fixed_tool_and_the_same_protocol_error()
+    {
+        var time = new ManualTime(Start);
+        await using var host = await TestTools.StartAsync(time, new PipelineProbe(), rows: 0);
+        await using var client = await host.McpClientAsync(McpHost.Endpoint);
+
+        var first = await Assert.ThrowsAnyAsync<McpProtocolException>(() => client.CallToolAsync("secret_probe_name_1").AsTask());
+        for (var i = 2; i <= 5; i++)
+        {
+            await Assert.ThrowsAnyAsync<McpProtocolException>(() => client.CallToolAsync("secret_probe_name_" + i).AsTask());
+        }
+
+        Assert.Equal(McpErrorCode.InvalidParams, first.ErrorCode);
+        Assert.Contains("Unknown tool", first.Message, StringComparison.Ordinal);
+        Assert.Empty(await TestTools.AuditAsync(host, McpAuditActions.ToolUnknown));
+        time.Advance(TimeSpan.FromMinutes(1));
+        await Flusher(host).FlushAsync(all: false, CancellationToken.None);
+
+        var entry = Assert.Single(await TestTools.AuditAsync(host, McpAuditActions.ToolUnknown));
+        Assert.Equal("failed", entry.Outcome.ToString());
+        Assert.Equal("unknown_tool", entry.Reason);
+        Assert.Equal("unknown", entry.TargetId);
+        using var after = JsonDocument.Parse(entry.After!);
+        Assert.Equal("unknown", after.RootElement.GetProperty("tool").GetString());
+        Assert.Equal(5, after.RootElement.GetProperty("calls").GetInt32());
+        Assert.NotEqual(Guid.Empty.ToString(), after.RootElement.GetProperty("tid").GetString());
+        await using var db = await host.Services.GetRequiredService<Data.AdminDbContextFactory>().CreateAsync();
+        foreach (var row in await db.AuditEntries.AsNoTracking().ToListAsync())
+        {
+            Assert.DoesNotContain("secret_probe_name", string.Join('|', row.TargetId, row.Before, row.After, row.Reason), StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public async Task A_call_of_an_unknown_tool_uses_a_slot_of_the_call_limit()
+    {
+        var time = new ManualTime(Start);
+        await using var host = await TestTools.StartAsync(time, new PipelineProbe(), rows: 0, mcp: m =>
+        {
+            m.RateLimits.CallsPerMinute = 2;
+            m.RateLimits.WriteCallsPerMinute = 1;
+        });
+        const string body = """{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"nope","arguments":{}}}""";
+
+        var first = await PostAsync(host, body);
+        var second = await PostAsync(host, body);
+        var third = await PostAsync(host, body);
+
+        Assert.Equal(StatusCodes.Status200OK, first.Response.StatusCode);
+        Assert.Equal(StatusCodes.Status200OK, second.Response.StatusCode);
+        Assert.Equal(StatusCodes.Status429TooManyRequests, third.Response.StatusCode);
+        Assert.Contains("Unknown tool", await new StreamReader(first.Response.Body).ReadToEndAsync(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_failed_audit_count_of_an_unknown_tool_does_not_change_the_protocol_error()
+    {
+        var broken = false;
+        await using var host = await TestTools.StartAsync(
+            new ManualTime(Start),
+            new PipelineProbe(),
+            rows: 0,
+            services: s =>
+            {
+                var original = s.Last(d => d.ServiceType == typeof(IAdminContext)).ImplementationFactory!;
+                s.AddScoped<IAdminContext>(sp => broken ? throw new InvalidOperationException("down") : (IAdminContext)original(sp));
+            });
+        await using var client = await host.McpClientAsync(McpHost.Endpoint);
+        broken = true;
+
+        var refused = await Assert.ThrowsAnyAsync<McpProtocolException>(() => client.CallToolAsync("nope").AsTask());
+
+        Assert.Equal(McpErrorCode.InvalidParams, refused.ErrorCode);
+        Assert.Contains("Unknown tool", refused.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -515,9 +593,8 @@ public sealed class PipelineHostTests
         throw new TimeoutException("The value did not show.");
     }
 
-    private static Task<HttpContext> PostAsync(McpHost host)
+    private static Task<HttpContext> PostAsync(McpHost host, string body = """{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}""")
     {
-        const string body = """{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}""";
         return host.Server.SendAsync(c =>
         {
             c.Request.Method = "POST";

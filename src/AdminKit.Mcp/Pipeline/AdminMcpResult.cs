@@ -106,6 +106,9 @@ internal static class AdminMcpErrorCodes
     /// <summary>A tool that <c>tools/list</c> hides for the caller (the host allows no such write, or the admin has no permission for it).</summary>
     public const string ToolUnavailable = "tool_unavailable";
 
+    /// <summary>The reason of the audit entry of a call with a tool name that the server does not have (the client gets a protocol error, not this code).</summary>
+    public const string UnknownTool = "unknown_tool";
+
     /// <summary>The fixed text of a known code, or null.</summary>
     public static string? MessageOf(string code) => code switch
     {

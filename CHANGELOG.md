@@ -6,6 +6,10 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- `AdminKit.Mcp`: a `tools/call` with a tool name that the server does not have is now audited. One aggregate entry for each token and minute (`adminkit_mcp.tool.unknown`, outcome failed, reason `unknown_tool`, `tool = unknown`, the count of calls) is written; the name of the client is never stored. The client still gets the same JSON-RPC error (`-32602`, "Unknown tool").
+
 ### Changed
 
 - Package validation now compares each package with 2.0.0 (before: 1.2.0). The `CompatibilitySuppressions.xml` files of the 2.0 breaks and the `AdminKitFirstRelease` flag of `AdminKit.Mcp` are removed ([ADR-0025](docs/adr/0025-2.0-release-scope.md)).
