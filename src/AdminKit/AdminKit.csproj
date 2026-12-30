@@ -59,6 +59,7 @@
     <!-- ADR-0024: the MCP package uses the branch endpoint seam, the entity catalog and the module catalog of the core. -->
     <InternalsVisibleTo Include="AdminKit.Mcp" />
     <InternalsVisibleTo Include="AdminKit.Mcp.Tests" />
+    <InternalsVisibleTo Include="AdminKit.Mcp.IntegrationTests" />
     <InternalsVisibleTo Include="AdminKit.Challenges.Tests" />
     <InternalsVisibleTo Include="AdminKit.SqlServer.IntegrationTests" />
     <InternalsVisibleTo Include="AdminKit.Sqlite.IntegrationTests" />

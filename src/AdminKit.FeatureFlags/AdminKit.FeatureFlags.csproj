@@ -20,6 +20,7 @@
   <ItemGroup>
     <InternalsVisibleTo Include="AdminKit.FeatureFlags.Tests" />
     <InternalsVisibleTo Include="AdminKit.Mcp.Tests" />
+    <InternalsVisibleTo Include="AdminKit.Mcp.IntegrationTests" />
     <InternalsVisibleTo Include="AdminKit.IntegrationTests" />
     <InternalsVisibleTo Include="AdminKit.SqlServer.IntegrationTests" />
     <InternalsVisibleTo Include="AdminKit.Sqlite.IntegrationTests" />
