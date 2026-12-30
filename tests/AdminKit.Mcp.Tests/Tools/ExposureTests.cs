@@ -102,6 +102,10 @@ public sealed class ExposureTests
         var document = System.Text.Json.JsonSerializer.SerializeToDocument(leaker);
         System.Globalization.CultureInfo ci = new HostCode.LeakyCulture();
         System.Globalization.CultureInfo[] cultures = [ci];
+        IEnumerable<string>[] sequences = [new HostCode.LeakyNames()];
+        IEnumerable<string>?[] nullableSequences = [new HostCode.LeakyNames()];
+        List<string>[] lists = [new HostCode.LeakyList()];
+        string[] words = ["a", "b"];
         List<string> leakyList = new HostCode.LeakyList();
         IEnumerable<string> leakyNames = new HostCode.LeakyNames();
         var data = new TheoryData<string, Expression<Func<Order, object?>>, bool>
@@ -164,7 +168,7 @@ public sealed class ExposureTests
             { "unregistered: the value of a lazy host object", o => lazy.Value, true },
             { "unregistered: a host object as the value", o => leaker, true },
             { "unregistered: a host object to string.Concat", o => string.Concat(leaker, o.Number), true },
-            { "unregistered: a host member of a host object", o => leaker.Text, false },
+            { "unregistered: a member of a captured host object", o => leaker.Text, true },
             { "unregistered: a serialized ArrayList with a host object", o => System.Text.Json.JsonSerializer.Serialize(list, (System.Text.Json.JsonSerializerOptions?)null), true },
             { "unregistered: a serialized Hashtable with a host object", o => System.Text.Json.JsonSerializer.Serialize(table, (System.Text.Json.JsonSerializerOptions?)null), true },
             { "unregistered: a Hashtable to string.Concat", o => string.Concat(table, o.Number), true },
@@ -204,6 +208,16 @@ public sealed class ExposureTests
             { "plain: the count of a list of a projection", o => o.Lines.Select(l => l.Sku).ToList().Count, false },
             { "plain: a new framework list of a projection", o => new List<string>(o.Lines.Select(l => l.Sku)).Count, false },
             { "plain: the first of a filtered mapped collection", o => o.Lines.Where(l => l.Quantity > 0).First().Sku, false },
+            { "captured array of host enumerables: join of the first", o => string.Join(",", sequences.First()), true },
+            { "captured array of host enumerables: first of the first", o => sequences.First().First(), true },
+            { "captured array of host enumerables: a join in a select", o => sequences.Select(x => string.Join(",", x)).First(), true },
+            { "captured array of host enumerables: select many", o => string.Join(",", sequences.SelectMany(x => x)), true },
+            { "captured array of nullable host enumerables", o => string.Join(",", nullableSequences.First()!), true },
+            { "captured array of host lists: concat in a select", o => lists.Select(x => string.Concat(x, "")).First(), true },
+            { "captured array of host lists: interpolation in a select", o => lists.Select(x => $"{o.Number}{o.Total}{o.Paid}{x}").First(), true },
+            { "captured array of text: select many", o => string.Join(",", words.SelectMany(w => w)), true },
+            { "plain: distinct over a select", o => string.Join(",", o.Lines.Select(l => l.Sku).Distinct()), false },
+            { "plain: a split of text", o => o.Number.Split('-', StringSplitOptions.None).Length, false },
             { "plain: a string builder", o => new System.Text.StringBuilder(o.Number).Append('-').ToString(), false },
 
             // Plain getters: no host object reaches a value.
@@ -259,8 +273,7 @@ public sealed class ExposureTests
     [Fact]
     public void A_JSON_value_passes_only_as_a_mapped_EF_property()
     {
-        var holder = new HostCode.JsonHolder();
-        Expression<Func<Order, object?>> getter = o => holder.Doc;
+        Expression<Func<HostCode.JsonHolder, object?>> getter = h => h.Doc;
         var orders = Entity("orders");
         var mapped = new HashSet<MemberInfo>(new[] { typeof(HostCode.JsonHolder).GetProperty(nameof(HostCode.JsonHolder.Doc))! });
 
@@ -354,11 +367,12 @@ public sealed class ExposureTests
     }
 
     [Fact]
-    public void Without_the_EF_model_only_auto_properties_are_trusted()
+    public void Without_the_EF_model_a_navigation_has_no_trusted_origin()
     {
         var orders = Entity("orders");
 
-        Assert.False(World.Value.Exposure.Crosses(orders, (Expression<Func<Order, object?>>)(o => o.Customer!.Name), skipRoot: true, mapped: null));
+        Assert.True(World.Value.Exposure.Crosses(orders, (Expression<Func<Order, object?>>)(o => o.Customer!.Name), skipRoot: true, mapped: null));
+        Assert.False(World.Value.Exposure.Crosses(orders, (Expression<Func<Order, object?>>)(o => o.Number), skipRoot: true, mapped: null));
         Assert.True(World.Value.Exposure.Crosses(orders, (Expression<Func<Order, object?>>)(o => o.Summary), skipRoot: true, mapped: null));
     }
 

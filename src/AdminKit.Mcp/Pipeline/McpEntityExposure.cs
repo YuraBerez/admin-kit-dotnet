@@ -96,7 +96,7 @@ internal sealed class McpEntityExposure
         nameof(Enumerable.Count), nameof(Enumerable.LongCount), nameof(Enumerable.Any), nameof(Enumerable.All), nameof(Enumerable.Sum),
         nameof(Enumerable.Average), nameof(Enumerable.Min), nameof(Enumerable.Max), nameof(Enumerable.Take), nameof(Enumerable.Skip),
         nameof(Enumerable.OrderBy), nameof(Enumerable.OrderByDescending), nameof(Enumerable.ThenBy), nameof(Enumerable.ThenByDescending),
-        nameof(Enumerable.ToList), nameof(Enumerable.ToArray),
+        nameof(Enumerable.ToList), nameof(Enumerable.ToArray), nameof(Enumerable.Distinct),
     }.ToFrozenSet(StringComparer.Ordinal);
 
     private static readonly FrozenSet<string> Keyed = new[]
@@ -363,8 +363,147 @@ internal sealed class McpEntityExposure
                 return true;
             }
 
+            _parameter = getter.Parameters[0];
             Visit(getter.Body, value: true);
+            if (!_crosses)
+            {
+                Check(getter.Body, parent: null);
+            }
+
             return _crosses;
+        }
+
+        private ParameterExpression? _parameter;
+        private readonly Dictionary<Expression, bool> _trust = new(ReferenceEqualityComparer.Instance);
+        private readonly Dictionary<ParameterExpression, bool> _parameterTrust = [];
+
+        // The origin pass: every value that is not a simple value must have a trusted origin (transitive). A captured
+        // or constant value of a type that is not simple, a host member and a cast are not trusted.
+        private void Check(Expression? node, Expression? parent)
+        {
+            if (node is null || _crosses)
+            {
+                return;
+            }
+
+            // A LINQ call is always checked: it gives its lambda parameters their trust, and a simple result of an untrusted
+            // source was computed by unknown code.
+            var linq = node is MethodCallExpression { Method: var method } && method.DeclaringType == typeof(Enumerable) && SafeLinq.Contains(method.Name);
+            var exempt = (IsSimple(node.Type) && !linq)
+                || node is LambdaExpression
+                || node.NodeType == ExpressionType.Quote
+                || node is ConstantExpression { Value: null }
+                || (node is ConstantExpression && parent is MemberExpression);
+            if (!exempt && !Trusted(node))
+            {
+                Cross();
+                return;
+            }
+
+            foreach (var child in Children(node))
+            {
+                Check(child, node);
+            }
+        }
+
+        private static List<Expression?> Children(Expression node) => node switch
+        {
+            MemberExpression m => [m.Expression],
+            MethodCallExpression c => [c.Object, .. c.Arguments],
+            UnaryExpression u => [u.Operand],
+            BinaryExpression b => [b.Left, b.Right],
+            ConditionalExpression c => [c.Test, c.IfTrue, c.IfFalse],
+            LambdaExpression l => [l.Body],
+            NewExpression n => [.. n.Arguments],
+            NewArrayExpression a => [.. a.Expressions],
+            TypeBinaryExpression t => [t.Expression],
+            _ => [],
+        };
+
+        /// <summary>
+        /// True when the value has a trusted origin: the getter's parameter, a mapped EF member or a framework member of a
+        /// trusted node, a simple constant, a framework culture, a <c>new</c> or a framework call over trusted values, a
+        /// result of the fixed LINQ list over a trusted source and trusted arguments, or a lambda parameter of such a call.
+        /// </summary>
+        private bool Trusted(Expression node)
+        {
+            if (_trust.TryGetValue(node, out var known))
+            {
+                return known;
+            }
+
+            var result = TrustedCore(node);
+            _trust[node] = result;
+            return result;
+        }
+
+        private bool TrustedCore(Expression node)
+        {
+            // A LINQ call first: its lambda parameters get the trust of its source, also when the result is a simple value.
+            if (node is MethodCallExpression linqCall && linqCall.Method.DeclaringType == typeof(Enumerable) && SafeLinq.Contains(linqCall.Method.Name))
+            {
+                var source = linqCall.Arguments.Count > 0 && Trusted(linqCall.Arguments[0]);
+                foreach (var lambda in linqCall.Arguments.OfType<LambdaExpression>())
+                {
+                    foreach (var parameter in lambda.Parameters)
+                    {
+                        _parameterTrust[parameter] = source;
+                    }
+                }
+
+                return source && linqCall.Arguments.Skip(1).All(a => a is LambdaExpression l ? Trusted(l.Body) : Trusted(a));
+            }
+
+            if (IsSimple(node.Type) && node is not ParameterExpression)
+            {
+                return Children(node).All(c => c is null || c is LambdaExpression || (c is ConstantExpression && node is MemberExpression) || Trusted(c));
+            }
+
+            if (IsFrameworkCulture(node))
+            {
+                return true;
+            }
+
+            switch (node)
+            {
+                case ParameterExpression parameter:
+                    return parameter == _parameter || (_parameterTrust.TryGetValue(parameter, out var trusted) && trusted);
+                case ConstantExpression constant:
+                    return constant.Value is null;
+                case DefaultExpression:
+                    return true;
+                case MemberExpression { Expression: null }:
+                    return false;
+                case MemberExpression member:
+                    if (member.Expression is ConstantExpression || !Trusted(member.Expression!))
+                    {
+                        return false;
+                    }
+
+                    return member.Member is PropertyInfo property
+                        && (mapped?.Contains(property) == true || (property.DeclaringType is { } declaring && IsFramework(declaring)));
+                case UnaryExpression { NodeType: ExpressionType.Convert or ExpressionType.ConvertChecked or ExpressionType.TypeAs, Method: null } unary:
+                    // A boxing of a simple value, or a conversion of a host object to its own or a base host type (a chain link).
+                    return IsSimple(unary.Operand.Type)
+                        || (IsHost(unary.Type) && unary.Type.IsAssignableFrom(unary.Operand.Type) && Trusted(unary.Operand));
+                case MethodCallExpression call when call.Method.DeclaringType is { } delegateType && typeof(Delegate).IsAssignableFrom(delegateType):
+                    return false;
+                case MethodCallExpression call when call.Method.DeclaringType is { } frameworkType && IsFramework(frameworkType):
+                    return (call.Object is null || Trusted(call.Object)) && call.Arguments.All(Trusted);
+                case NewExpression create when create.Constructor?.DeclaringType is { } createdType:
+                    // A framework type over trusted values, or a host type from simple values only (like a host method).
+                    return create.Arguments.All(Trusted) && (IsFramework(createdType) || create.Arguments.All(a => IsSimple(a.Type)));
+                case NewArrayExpression array:
+                    return array.Expressions.All(Trusted);
+                case ConditionalExpression conditional:
+                    return Trusted(conditional.Test) && Trusted(conditional.IfTrue) && Trusted(conditional.IfFalse);
+                case BinaryExpression { NodeType: ExpressionType.Coalesce } coalesce:
+                    return Trusted(coalesce.Left) && Trusted(coalesce.Right);
+                case LambdaExpression lambda:
+                    return Trusted(lambda.Body);
+                default:
+                    return false;
+            }
         }
 
         private void Cross() => _crosses = true;
