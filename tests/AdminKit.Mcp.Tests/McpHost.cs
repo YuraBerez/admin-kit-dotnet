@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using ModelContextProtocol.Client;
 
@@ -48,6 +49,7 @@ internal sealed class McpHost : IAsyncDisposable
     /// <summary>Builds and maps the host. Start failures of <c>MapAdminKit</c> throw from here.</summary>
     public static async Task<McpHost> StartAsync(
         Action<AdminKitBuilder>? admin = null,
+        Action<AdminKitBuilder, IConfigurationBuilder>? adminWithConfiguration = null,
         Action<IServiceCollection>? first = null,
         Action<AdminMcpOptions>? mcp = null,
         Action<IServiceCollection>? services = null,
@@ -73,6 +75,7 @@ internal sealed class McpHost : IAsyncDisposable
             o.AllowUnpersistedDataProtectionKeys = true;
         });
         admin?.Invoke(kit);
+        adminWithConfiguration?.Invoke(kit, builder.Configuration);
         if (addMcp)
         {
             kit.AddMcp(mcp);

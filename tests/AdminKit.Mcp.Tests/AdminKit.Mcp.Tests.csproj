@@ -27,6 +27,8 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\AdminKit.Mcp\AdminKit.Mcp.csproj" />
     <ProjectReference Include="..\..\src\AdminKit.Sqlite\AdminKit.Sqlite.csproj" />
+    <!-- The feature flag tools: the host tests and the boundary scan of their handlers. -->
+    <ProjectReference Include="..\..\src\AdminKit.FeatureFlags\AdminKit.FeatureFlags.csproj" />
   </ItemGroup>
 
 </Project>

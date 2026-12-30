@@ -38,7 +38,7 @@ internal static class AdminMcpResult
 
     /// <summary>
     /// The tool error of a refusal: <c>IsError = true</c>, the structured content
-    /// <c>{ "error": { "code", "message", "retry_after_seconds"?, "retry_at"?, "rows_left"? }, "notice" }</c>
+    /// <c>{ "error": { "code", "message", "retry_after_seconds"?, "retry_at"?, "rows_left"?, "argument"? }, "notice" }</c>
     /// and one text block with the same JSON. The message is the fixed text of the code.
     /// </summary>
     public static CallToolResult Error(AdminMcpRefusal refusal)
@@ -49,6 +49,11 @@ internal static class AdminMcpResult
             ["code"] = refusal.Code,
             ["message"] = refusal.FixedMessage,
         };
+        if (refusal.Argument is { } argument)
+        {
+            error["argument"] = argument;
+        }
+
         if (refusal.RetryAfterSeconds is { } seconds)
         {
             error["retry_after_seconds"] = seconds;
@@ -62,11 +67,6 @@ internal static class AdminMcpResult
         if (refusal.RowsLeft is { } left)
         {
             error["rows_left"] = left;
-        }
-
-        if (refusal.Code == AdminMcpErrorCodes.InvalidArgument)
-        {
-            error["argument"] = refusal.Argument;
         }
 
         var json = new JsonObject { ["error"] = error, ["notice"] = Notice }.ToJsonString();
@@ -169,10 +169,10 @@ internal sealed partial class AdminMcpRefusal : Exception
 
     public int? RowsLeft { get; init; }
 
-    /// <summary>The path of the argument of an <c>invalid_argument</c> (for example <c>filters.price.min</c>), never a value; null when the key is not a safe name.</summary>
+    /// <summary>The name (key) of the argument that is not valid (<c>invalid_argument</c>), a name of the tool definition; never a value.</summary>
     public string? Argument { get; init; }
 
-    /// <summary>An <c>invalid_argument</c> refusal for the argument path.</summary>
+    /// <summary>An <c>invalid_argument</c> refusal for the argument path (null: the key is not echoed).</summary>
     public static AdminMcpRefusal InvalidArgument(string? argument) =>
         new(AdminMcpErrorCodes.InvalidArgument) { Argument = argument };
 

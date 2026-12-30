@@ -47,7 +47,7 @@ public sealed class ValueTests
         Assert.False(root.GetProperty("additionalProperties").GetBoolean());
         Assert.Equal(keys.Order(StringComparer.Ordinal), root.GetProperty("properties").EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal));
         var refusal = Assert.Throws<AdminMcpRefusal>(() => McpArguments.Read(new Dictionary<string, JsonElement> { ["other"] = Json("1") }, keys));
-        Assert.Equal("other", refusal.Argument);
+        Assert.Null(refusal.Argument);
     }
 
     [Fact]

@@ -6,8 +6,8 @@ namespace AdminKit.Mcp.Tools;
 
 /// <summary>
 /// The strict reader of the arguments of a tool (the SDK does not check them against the input schema). An unknown
-/// key, a wrong JSON type, a value out of its bounds or a text that is too long gives <c>invalid_argument</c> with
-/// the key path; the error never has the value, and a key that is not a safe name is not echoed.
+/// key gives <c>invalid_argument</c> with no <c>argument</c> (client text is not echoed); a wrong JSON type, a value out
+/// of its bounds or a text that is too long gives it with the key path of the tool definition. The error never has a value.
 /// </summary>
 internal sealed partial class McpArguments
 {
@@ -29,7 +29,7 @@ internal sealed partial class McpArguments
     private McpArguments(IReadOnlyDictionary<string, JsonElement> values) => _values = values;
 
     /// <summary>Reads the arguments; null is an empty object.</summary>
-    /// <exception cref="AdminMcpRefusal"><c>invalid_argument</c> for a key that is not in <paramref name="keys"/>.</exception>
+    /// <exception cref="AdminMcpRefusal"><c>invalid_argument</c> with no argument for a key that is not in <paramref name="keys"/>.</exception>
     public static McpArguments Read(IDictionary<string, JsonElement>? arguments, IReadOnlyCollection<string> keys)
     {
         ArgumentNullException.ThrowIfNull(keys);
@@ -38,7 +38,8 @@ internal sealed partial class McpArguments
         {
             if (!keys.Contains(key))
             {
-                throw Invalid(SafeKey(key));
+                // An unknown name is client text: it is never echoed.
+                throw Invalid(null);
             }
 
             values[key] = value;

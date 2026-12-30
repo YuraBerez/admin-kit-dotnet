@@ -12,12 +12,48 @@ internal enum FlagChangeStatus
     NeedsConfirmation,
     Conflict,
     NotFound,
+
+    /// <summary>A preview: the change passed every step before the write, and nothing was written.</summary>
+    Preview,
 }
+
+/// <summary>The stable codes of a <see cref="FlagChangeResult"/> for callers that must not show the texts.</summary>
+internal static class FlagChangeCodes
+{
+    public const string ReasonRequired = "reason_required";
+    public const string ValueNotValid = "value_not_valid";
+    public const string NoOverride = "no_override";
+    public const string DynamicReset = "dynamic_reset";
+    public const string Quota = "quota";
+    public const string OptionsInvalid = "options_invalid";
+    public const string RuleError = "rule_error";
+    public const string RuleWarning = "rule_warning";
+    public const string VersionMismatch = "version_mismatch";
+    public const string ConcurrentChange = "concurrent_change";
+    public const string NotDeclared = "not_declared";
+}
+
+/// <summary>A value and where it comes from, before or after a change.</summary>
+internal sealed record FlagValueState(string? Value, FlagSource Source);
 
 /// <summary>The result of a set or a reset, with the texts for the admin.</summary>
 internal sealed record FlagChangeResult(FlagChangeStatus Status, IReadOnlyList<string> Messages)
 {
+    /// <summary>A stable code (<see cref="FlagChangeCodes"/>), or null. The texts are for the page; a caller that must not copy host text uses the code.</summary>
+    public string? Code { get; init; }
+
+    /// <summary>The number of distinct warnings of the new state, or null when the step did not count them.</summary>
+    public int? WarningCount { get; init; }
+
+    /// <summary>The value before a preview or a saved change.</summary>
+    public FlagValueState? Before { get; init; }
+
+    /// <summary>The value after a preview or a saved change.</summary>
+    public FlagValueState? After { get; init; }
+
     public static FlagChangeResult Of(FlagChangeStatus status, params string[] messages) => new(status, messages);
+
+    public static FlagChangeResult Coded(FlagChangeStatus status, string code, params string[] messages) => new(status, messages) { Code = code };
 }
 
 /// <summary>One declared key on the list.</summary>
@@ -102,10 +138,23 @@ internal sealed partial class FlagsService(
     }
 
     public Task<FlagChangeResult> SetAsync(string key, string? value, int? expectedVersion, string? reason, bool confirmWarnings, CancellationToken cancellationToken) =>
-        ChangeAsync(key, value, isReset: false, expectedVersion, reason, confirmWarnings, cancellationToken);
+        ChangeAsync(key, value, isReset: false, expectedVersion, reason, confirmWarnings, preview: false, cancellationToken);
 
     public Task<FlagChangeResult> ResetAsync(string key, int? expectedVersion, string? reason, bool confirmWarnings, CancellationToken cancellationToken) =>
-        ChangeAsync(key, null, isReset: true, expectedVersion, reason, confirmWarnings, cancellationToken);
+        ChangeAsync(key, null, isReset: true, expectedVersion, reason, confirmWarnings, preview: false, cancellationToken);
+
+    /// <summary>
+    /// A set that can stop before the write. With <paramref name="preview"/> it runs every step up to and including
+    /// the checks and the rules (with the warnings accepted, so the change shows) and returns
+    /// <see cref="FlagChangeStatus.Preview"/> before the write hook, the writer, the poller and the audit entry.
+    /// The rules of the host run in a preview, so they must be free of side effects.
+    /// </summary>
+    public Task<FlagChangeResult> SetAsync(string key, string? value, int? expectedVersion, string? reason, bool confirmWarnings, bool preview, CancellationToken cancellationToken) =>
+        ChangeAsync(key, value, isReset: false, expectedVersion, reason, confirmWarnings, preview, cancellationToken);
+
+    /// <summary>A reset that can stop before the write; see <see cref="SetAsync(string, string?, int?, string?, bool, bool, CancellationToken)"/>.</summary>
+    public Task<FlagChangeResult> ResetAsync(string key, int? expectedVersion, string? reason, bool confirmWarnings, bool preview, CancellationToken cancellationToken) =>
+        ChangeAsync(key, null, isReset: true, expectedVersion, reason, confirmWarnings, preview, cancellationToken);
 
     private async Task<FlagChangeResult> ChangeAsync(
         string key,
@@ -114,6 +163,7 @@ internal sealed partial class FlagsService(
         int? expectedVersion,
         string? reason,
         bool confirmWarnings,
+        bool preview,
         CancellationToken cancellationToken)
     {
         await authorization.EnsurePermissionAsync(FlagsPermissions.Manage, cancellationToken).ConfigureAwait(false);
@@ -132,22 +182,22 @@ internal sealed partial class FlagsService(
             }
             else if (isReset)
             {
-                return await ResetUndeclaredAsync(key, expectedVersion, trimmed, rows, cancellationToken).ConfigureAwait(false);
+                return await ResetUndeclaredAsync(key, expectedVersion, trimmed, rows, preview, cancellationToken).ConfigureAwait(false);
             }
             else
             {
-                return FlagChangeResult.Of(FlagChangeStatus.NotFound, "The key is not declared.");
+                return FlagChangeResult.Coded(FlagChangeStatus.NotFound, FlagChangeCodes.NotDeclared, "The key is not declared.");
             }
         }
 
         if (trimmed.Length is 0 or > ReasonMaxLength)
         {
-            return FlagChangeResult.Of(FlagChangeStatus.Invalid, $"A reason of 1 to {ReasonMaxLength} characters is required.");
+            return FlagChangeResult.Coded(FlagChangeStatus.Invalid, FlagChangeCodes.ReasonRequired, $"A reason of 1 to {ReasonMaxLength} characters is required.");
         }
 
         if (isReset && dynamicRow is not null)
         {
-            return FlagChangeResult.Of(FlagChangeStatus.Invalid, "A dynamic key has no lower value to go back to. Delete the key instead.");
+            return FlagChangeResult.Coded(FlagChangeStatus.Invalid, FlagChangeCodes.DynamicReset, "A dynamic key has no lower value to go back to. Delete the key instead.");
         }
 
         string? value = null;
@@ -155,7 +205,7 @@ internal sealed partial class FlagsService(
         {
             if (!FlagValues.TryParse(declaration, input, out var canonical, out var error))
             {
-                return FlagChangeResult.Of(FlagChangeStatus.Invalid, error!);
+                return FlagChangeResult.Coded(FlagChangeStatus.Invalid, FlagChangeCodes.ValueNotValid, error!);
             }
 
             value = canonical;
@@ -166,12 +216,12 @@ internal sealed partial class FlagsService(
         var stored = rows.FirstOrDefault(r => string.Equals(r.Key, declaration.Key, StringComparison.OrdinalIgnoreCase));
         if (stored?.Version != expectedVersion)
         {
-            return FlagChangeResult.Of(FlagChangeStatus.Conflict, "Another admin changed this value.");
+            return FlagChangeResult.Coded(FlagChangeStatus.Conflict, FlagChangeCodes.VersionMismatch, "Another admin changed this value.");
         }
 
         if (isReset && stored is null)
         {
-            return FlagChangeResult.Of(FlagChangeStatus.Invalid, "The key has no override.");
+            return FlagChangeResult.Coded(FlagChangeStatus.Invalid, FlagChangeCodes.NoOverride, "The key has no override.");
         }
 
         var snapshot = FlagsSnapshot.Create(settings, rows, Shadows);
@@ -183,19 +233,26 @@ internal sealed partial class FlagsService(
             var newBytes = System.Text.Encoding.UTF8.GetByteCount(value);
             if (newBytes > oldBytes && snapshot.DynamicBytes - oldBytes + newBytes > quota.MaxTotalBytes)
             {
-                return FlagChangeResult.Of(FlagChangeStatus.Invalid, "The limit for the size of all values is reached.");
+                return FlagChangeResult.Coded(FlagChangeStatus.Invalid, FlagChangeCodes.Quota, "The limit for the size of all values is reached.");
             }
         }
 
         var state = new FlagsState(settings, snapshot.Values, configuration.Lower);
         var after = state.With(declaration.Key, value);
-        var outcome = await checks.RunAsync(state, after, declaration.Key, isReset, confirmWarnings, cancellationToken).ConfigureAwait(false);
+        var outcome = await checks.RunAsync(state, after, declaration.Key, isReset, confirmWarnings || preview, cancellationToken).ConfigureAwait(false);
         if (outcome.Stop is { } stop)
         {
             return stop;
         }
 
         var warnings = outcome.Warnings;
+        var beforeState = new FlagValueState(state.Effective(declaration.Key), state.SourceOf(declaration.Key));
+        var afterState = new FlagValueState(after.Effective(declaration.Key), after.SourceOf(declaration.Key));
+        if (preview)
+        {
+            return new FlagChangeResult(FlagChangeStatus.Preview, []) { WarningCount = warnings.Length, Before = beforeState, After = afterState };
+        }
+
         var entry = new AdminAuditEntry(
             isReset ? "flags.reset" : "flags.set",
             TargetType,
@@ -212,11 +269,11 @@ internal sealed partial class FlagsService(
         var write = new FlagWrite(declaration, value, stored?.Key, versions, trimmed, entry, stored?.Kind ?? AdminFeatureFlagOverride.DeclaredKind, stored?.ValueSchema);
         if (!await writer.WriteAsync(write, cancellationToken).ConfigureAwait(false))
         {
-            return FlagChangeResult.Of(FlagChangeStatus.Conflict, "Another admin changed a feature flag. The list was loaded again.");
+            return FlagChangeResult.Coded(FlagChangeStatus.Conflict, FlagChangeCodes.ConcurrentChange, "Another admin changed a feature flag. The list was loaded again.");
         }
 
         await poller.ApplyCommittedAsync(cancellationToken).ConfigureAwait(false);
-        return FlagChangeResult.Of(FlagChangeStatus.Saved);
+        return FlagChangeResult.Of(FlagChangeStatus.Saved) with { WarningCount = warnings.Length, Before = beforeState, After = afterState };
     }
 
     private bool Shadows(string key) => settings.Dynamic is { } dynamic && configuration.LowerShadows(key, dynamic.Prefix);
@@ -224,22 +281,29 @@ internal sealed partial class FlagsService(
     // Q10: removes the row of a key that no declaration names. It is not in the configuration (the
     // provider holds declared keys only), so no rule or options check applies; the lock and the
     // version set check of the writer still apply.
-    private async Task<FlagChangeResult> ResetUndeclaredAsync(string key, int? expectedVersion, string reason, IReadOnlyList<FlagRow> rows, CancellationToken cancellationToken)
+    private async Task<FlagChangeResult> ResetUndeclaredAsync(string key, int? expectedVersion, string reason, IReadOnlyList<FlagRow> rows, bool preview, CancellationToken cancellationToken)
     {
         if (reason.Length is 0 or > ReasonMaxLength)
         {
-            return FlagChangeResult.Of(FlagChangeStatus.Invalid, $"A reason of 1 to {ReasonMaxLength} characters is required.");
+            return FlagChangeResult.Coded(FlagChangeStatus.Invalid, FlagChangeCodes.ReasonRequired, $"A reason of 1 to {ReasonMaxLength} characters is required.");
         }
 
         var stored = rows.FirstOrDefault(r => string.Equals(r.Key, key, StringComparison.Ordinal));
         if (stored is null)
         {
-            return FlagChangeResult.Of(FlagChangeStatus.NotFound, "The key is not declared.");
+            return FlagChangeResult.Coded(FlagChangeStatus.NotFound, FlagChangeCodes.NotDeclared, "The key is not declared.");
         }
 
         if (stored.Version != expectedVersion)
         {
-            return FlagChangeResult.Of(FlagChangeStatus.Conflict, "Another admin changed this value.");
+            return FlagChangeResult.Coded(FlagChangeStatus.Conflict, FlagChangeCodes.VersionMismatch, "Another admin changed this value.");
+        }
+
+        var beforeState = new FlagValueState(stored.Value, FlagSource.Override);
+        var afterState = new FlagValueState(null, FlagSource.NotSet);
+        if (preview)
+        {
+            return new FlagChangeResult(FlagChangeStatus.Preview, []) { WarningCount = 0, Before = beforeState, After = afterState };
         }
 
         var entry = new AdminAuditEntry(
@@ -252,10 +316,10 @@ internal sealed partial class FlagsService(
         var versions = rows.ToDictionary(r => r.Key, r => r.Version, StringComparer.Ordinal);
         if (!await writer.WriteAsync(new FlagWrite(null, null, stored.Key, versions, reason, entry), cancellationToken).ConfigureAwait(false))
         {
-            return FlagChangeResult.Of(FlagChangeStatus.Conflict, "Another admin changed a feature flag. The list was loaded again.");
+            return FlagChangeResult.Coded(FlagChangeStatus.Conflict, FlagChangeCodes.ConcurrentChange, "Another admin changed a feature flag. The list was loaded again.");
         }
 
-        return FlagChangeResult.Of(FlagChangeStatus.Saved);
+        return FlagChangeResult.Of(FlagChangeStatus.Saved) with { WarningCount = 0, Before = beforeState, After = afterState };
     }
 
     [LoggerMessage(EventId = 40, Level = LogLevel.Warning, Message = "AdminKit feature flags: the list cannot read the overrides ({Exception}).")]

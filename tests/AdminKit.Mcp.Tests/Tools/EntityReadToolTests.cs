@@ -289,7 +289,7 @@ public sealed class EntityReadToolTests
     [InlineData("""{"entity":"orders","page_size":0}""", "page_size")]
     [InlineData("""{"entity":"orders","page":100001}""", "page")]
     [InlineData("""{"entity":"orders","search":"   "}""", "search")]
-    [InlineData("""{"entity":"orders","unknown_key":1}""", "unknown_key")]
+    [InlineData("""{"entity":"orders","unknown_key":1}""", null)]
     [InlineData("""{"entity":"orders","Bad Key!":1}""", null)]
     [InlineData("""{"entity":"Orders"}""", "entity")]
     [InlineData("""{"entity":"orders","filters":{"status":{"value":"New","min":1}}}""", "filters.status")]
@@ -304,7 +304,8 @@ public sealed class EntityReadToolTests
         var error = await ErrorAsync(client, "search_rows", parsed);
 
         Assert.Equal(AdminMcpErrorCodes.InvalidArgument, error.GetProperty("code").GetString());
-        Assert.Equal(argument, error.GetProperty("argument").GetString());
+        Assert.Equal(argument, error.TryGetProperty("argument", out var named) ? named.GetString() : null);
+        Assert.DoesNotContain("unknown_key", error.GetRawText(), StringComparison.Ordinal);
         Assert.DoesNotContain("Bad Key", error.GetRawText(), StringComparison.Ordinal);
         Assert.DoesNotContain("ten", error.GetRawText(), StringComparison.Ordinal);
         Assert.Equal(0, Used(host, "orders"));
