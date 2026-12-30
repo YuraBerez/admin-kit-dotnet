@@ -139,8 +139,13 @@ public sealed class PackagedMcpTests(PackagedHost packages) : IClassFixture<Pack
 
         // The reads: one aggregated entry for each tool with the IDs of the rows, never their values.
         var reads = entries.Where(e => e.Action == "adminkit_mcp.tool.read").ToList();
-        Assert.Equal(["1", "2", "3"], RowIds(reads.Single(e => e.TargetId == "search_rows")).Order().ToList());
-        Assert.Equal(["1"], RowIds(reads.Single(e => e.TargetId == "get_row")).Distinct().ToList());
+        // A call that spans a UTC minute boundary writes one entry per minute, so collect all entries of each tool.
+        var searches = reads.Where(e => e.TargetId == "search_rows").ToList();
+        Assert.NotEmpty(searches);
+        Assert.Equal(["1", "2", "3"], searches.SelectMany(e => RowIds(e)).Distinct().Order().ToList());
+        var gets = reads.Where(e => e.TargetId == "get_row").ToList();
+        Assert.NotEmpty(gets);
+        Assert.Equal(["1"], gets.SelectMany(e => RowIds(e)).Distinct().ToList());
         Assert.DoesNotContain(entries, e => (e.After ?? string.Empty).Contains("secret-one", StringComparison.Ordinal));
     }
 
