@@ -6,6 +6,10 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+## [2.0.1] - 2026-12-30
+
+Patch release. No public API change.
+
 ### Fixed
 
 - `AdminKit.Mcp`: a `tools/call` with a tool name that the server does not have is now audited. One aggregate entry for each token and minute (`adminkit_mcp.tool.unknown`, outcome failed, reason `unknown_tool`, `tool = unknown`, the count of calls) is written; the name of the client is never stored. The client still gets the same JSON-RPC error (`-32602`, "Unknown tool").
@@ -1340,7 +1344,8 @@ for ASP.NET Core Identity. Getting started: [docs/getting-started.md](docs/getti
   navigations (GET or HEAD, `navigate`, `document`). So a same-site page on another origin, which
   gets the `SameSite=Strict` cookie, cannot use an admin session in the background.
 
-[Unreleased]: https://github.com/YuraBerez/admin-kit-dotnet/compare/v2.0.0...HEAD
+[Unreleased]: https://github.com/YuraBerez/admin-kit-dotnet/compare/v2.0.1...HEAD
+[2.0.1]: https://github.com/YuraBerez/admin-kit-dotnet/compare/v2.0.0...v2.0.1
 [2.0.0]: https://github.com/YuraBerez/admin-kit-dotnet/compare/v1.2.1...v2.0.0
 [1.2.1]: https://github.com/YuraBerez/admin-kit-dotnet/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/YuraBerez/admin-kit-dotnet/compare/v1.1.0...v1.2.0
