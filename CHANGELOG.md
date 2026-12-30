@@ -35,6 +35,9 @@ AdminKit 2.0.0 collects these breaks ([admin-kit-dotnet#165](https://github.com/
   process, which must be stateless. The server has no tools yet. Dependency:
   `ModelContextProtocol.AspNetCore` `[2.4.1, 3.0.0)` (ADR-0008 amendment). Guide:
   [docs/mcp.md](docs/mcp.md). The release now publishes 14 packages.
+- Agent Skills for `AdminKit.Mcp` in `skills/`: `adminkit-mcp` (for agents that use the server) and
+  `adminkit-mcp-host` (for developers who wire it into a host). Linked from the README and
+  [docs/mcp.md](docs/mcp.md#agent-skills).
 - `AdminKit.Mcp` entity write tools `create_row`, `update_row` and `run_row_action` (ADR-0024, amendment
   "entity write tools"): writes only through the entity service of the form and the action runner;
   `confirm = false` is a preview that runs the checks and saves nothing (a handler is never called);
