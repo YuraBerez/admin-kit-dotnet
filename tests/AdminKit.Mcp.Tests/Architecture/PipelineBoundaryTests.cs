@@ -26,16 +26,16 @@ public sealed class PipelineBoundaryTests
     {
         var registrations = RegisteredTools();
         var tools = Package.GetTypes().Where(t => t.Namespace?.StartsWith(ToolsNamespace, StringComparison.Ordinal) == true)
-            .Concat(registrations.Select(r => r.Method?.DeclaringType).OfType<Type>())
+            .Concat(registrations.SelectMany(r => r.Methods ?? []).Where(m => m.Module.Assembly == Package).Select(m => m.DeclaringType).OfType<Type>())
             .ToList();
 
         // Each type with its outermost type and every nested and compiler type; then each tool with the rules of its kind.
         var violations = BoundaryScanner.Scan(tools, Package, PipelineNamespace, TokensNamespace)
-            .Concat(registrations.SelectMany(r => BoundaryScanner.ScanTool(r.Method!, r.Kind, PipelineNamespace, TokensNamespace)))
+            .Concat(registrations.SelectMany(r => r.Methods!.SelectMany(m => BoundaryScanner.ScanTool(m, r.Kind, SourceBoundary.TrustedFlagsMethods, PipelineNamespace, TokensNamespace))))
             .ToList();
 
         Assert.True(violations.Count == 0, string.Join(Environment.NewLine, violations));
-        Assert.All(registrations, r => Assert.NotNull(r.Method));
+        Assert.All(registrations, r => Assert.NotEmpty(r.Methods!));
     }
 
     [Fact]
@@ -78,7 +78,6 @@ public sealed class PipelineBoundaryTests
     [InlineData(typeof(ContextShape), "AdminKitDbContext")]
     [InlineData(typeof(AuditReaderToolShape), "IAdminAuditReader.ListAsync")]
     [InlineData(typeof(AuditWriterToolShape), "AdminAuditWriter.WriteAsync")]
-    [InlineData(typeof(AuditLogToolShape), "IAdminAuditLog.WriteAsync")]
     [InlineData(typeof(FactoryToolShape), "AdminDbContextFactory")]
     [InlineData(typeof(DirectWriteShape), "CreateAsync (a direct entity read)")]
     [InlineData(typeof(ConcreteServiceShape), "AdminEntityService.FindAsync")]
@@ -95,6 +94,9 @@ public sealed class PipelineBoundaryTests
     [InlineData(typeof(InterfaceDispatchShape), "IAdminEntityService.SearchAsync")]
     [InlineData(typeof(VirtualDispatchShape), "IAdminEntityService.FindAsync")]
     [InlineData(typeof(StaticDelegateShape), "IAdminAuditReader.GetAsync")]
+    [InlineData(typeof(AuditLogWriteShape), "IAdminAuditLog.WriteAsync (an audit write)")]
+    [InlineData(typeof(AuditLogAroundShape), "IAdminAuditLog.WriteAroundAsync (an audit write)")]
+    [InlineData(typeof(UnitOfWorkCallbackShape), "IAdminAuditLog.WriteAsync (an audit write)")]
     [InlineData(typeof(ActivatorShape), "Activator.CreateInstance")]
     [InlineData(typeof(ActivatorShape), "IAdminEntityService.SearchAsync")]
     public void The_scanner_finds_each_IL_shape(Type fixture, string expected)
@@ -177,8 +179,8 @@ public sealed class PipelineBoundaryTests
         Assert.True(BoundaryScanner.IsEf(typeof(DbSet<Product>)));
     }
 
-    /// <summary>The tools that <c>AddMcp</c> registers.</summary>
-    private static List<AdminMcpToolRegistration> RegisteredTools()
+    /// <summary>The tools that <c>AddMcp</c> registers: the registrations of the packages and the tools of every source.</summary>
+    internal static List<AdminMcpToolRegistration> RegisteredTools()
     {
         var services = new ServiceCollection();
         services.AddLogging();
@@ -187,8 +189,8 @@ public sealed class PipelineBoundaryTests
             o.UseSqlite("Data Source=unused.db");
             o.TotpIssuer = "Example Admin";
             o.AllowUnpersistedDataProtectionKeys = true;
-        }).AddMcp();
+        }).AddFeatureFlags(new Microsoft.Extensions.Configuration.ConfigurationBuilder(), f => f.AddFlag("Checkout:NewFlow")).AddMcp();
         using var provider = services.BuildServiceProvider();
-        return [.. provider.GetServices<AdminMcpToolRegistration>()];
+        return [.. provider.GetRequiredService<AdminMcpTools>().Registrations];
     }
 }

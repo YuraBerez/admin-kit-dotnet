@@ -28,7 +28,7 @@ internal sealed class FlagChecks(FlagsSettings settings, FlagsConfiguration conf
         ArgumentNullException.ThrowIfNull(after);
         if (ValidateOptions(key, before, after) is { Count: > 0 } failures)
         {
-            return new FlagCheckOutcome(new FlagChangeResult(FlagChangeStatus.Invalid, failures), []);
+            return new FlagCheckOutcome(new FlagChangeResult(FlagChangeStatus.Invalid, failures) { Code = FlagChangeCodes.OptionsInvalid }, []);
         }
 
         var change = new AdminFeatureFlagChange(key, after.Effective(key), isReset);
@@ -40,13 +40,13 @@ internal sealed class FlagChecks(FlagsSettings settings, FlagsConfiguration conf
             var newErrors = afterIssues.Where(i => i.IsError && !beforeErrors.Contains((i.Key, i.Message))).Select(i => i.Message).Distinct().ToArray();
             if (newErrors.Length > 0)
             {
-                return new FlagCheckOutcome(FlagChangeResult.Of(FlagChangeStatus.Refused, newErrors), []);
+                return new FlagCheckOutcome(FlagChangeResult.Coded(FlagChangeStatus.Refused, FlagChangeCodes.RuleError, newErrors), []);
             }
         }
 
         var warnings = afterIssues.Where(i => !i.IsError).Select(i => i.Message).Distinct().ToArray();
         return warnings.Length > 0 && !confirmWarnings
-            ? new FlagCheckOutcome(FlagChangeResult.Of(FlagChangeStatus.NeedsConfirmation, warnings), warnings)
+            ? new FlagCheckOutcome(FlagChangeResult.Coded(FlagChangeStatus.NeedsConfirmation, FlagChangeCodes.RuleWarning, warnings) with { WarningCount = warnings.Length }, warnings)
             : new FlagCheckOutcome(null, warnings);
     }
 

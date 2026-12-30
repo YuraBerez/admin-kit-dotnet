@@ -257,11 +257,11 @@ internal static class AuditTools
     {
         if (request.Params?.Arguments is { } arguments && arguments.Keys.Any(k => !known.Contains(k, StringComparer.Ordinal)))
         {
-            var unknown = arguments.Keys.First(k => !known.Contains(k, StringComparer.Ordinal));
-            throw Invalid(unknown.Length <= 64 ? unknown : null);
+            // An unknown name is never echoed: the error has no argument.
+            throw Invalid(null);
         }
     }
 
-    /// <summary>An argument that breaks the input schema: <c>invalid_argument</c> with the key, never the value.</summary>
+    /// <summary>An argument that breaks the input schema: <c>invalid_argument</c> with the key (null for an unknown name), never the value.</summary>
     private static AdminMcpRefusal Invalid(string? name) => new(AdminMcpErrorCodes.InvalidArgument) { Argument = name };
 }

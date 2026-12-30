@@ -444,7 +444,6 @@ public sealed class AuditSearchTests
     [InlineData("correlation_id", "{65}")]
     [InlineData("outcome", "pending")]
     [InlineData("actor_kind", "robot")]
-    [InlineData("unknown_name", "x")]
     public async Task An_argument_that_breaks_the_schema_is_invalid_argument_with_the_key_and_a_failed_entry(string name, object value)
     {
         await using var world = await AuditWorld.StartAsync();
@@ -471,6 +470,23 @@ public sealed class AuditSearchTests
     }
 
     [Fact]
+    public async Task An_unknown_argument_name_is_invalid_argument_without_the_name_and_a_failed_entry()
+    {
+        await using var world = await AuditWorld.StartAsync();
+
+        var (result, json) = await world.SearchAsync(new() { ["unknown_name"] = "x" });
+
+        Assert.True(result.IsError);
+        var error = json.GetProperty("error");
+        Assert.Equal(AdminMcpErrorCodes.InvalidArgument, error.GetProperty("code").GetString());
+        Assert.False(error.TryGetProperty("argument", out _));
+        Assert.DoesNotContain("unknown_name", json.GetRawText(), StringComparison.Ordinal);
+        var entry = Assert.Single(await world.CallEntriesAsync());
+        Assert.Equal(AdminMcpErrorCodes.InvalidArgument, entry.Reason);
+        Assert.Equal("failed", entry.Outcome.ToString());
+    }
+
+    [Fact]
     public async Task A_missing_or_unknown_argument_of_get_audit_entry_gives_no_data()
     {
         await using var world = await AuditWorld.StartAsync();
@@ -482,7 +498,7 @@ public sealed class AuditSearchTests
         Assert.False(missingJson.TryGetProperty("data", out _));
         Assert.True(extra.IsError);
         Assert.Equal(AdminMcpErrorCodes.InvalidArgument, Code(extraJson));
-        Assert.Equal("extra", extraJson.GetProperty("error").GetProperty("argument").GetString());
+        Assert.False(extraJson.GetProperty("error").TryGetProperty("argument", out _));
     }
 
     [Fact]

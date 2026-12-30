@@ -170,6 +170,17 @@ f.AllowDynamicKeys(d => { d.Prefix = "RemoteConfig"; d.MaxKeys = 200; d.MaxTotal
   same transaction as the row. A change of the value is `flags.set`.
 - A worker that uses `AddAdminKitFeatureFlagReader` needs the same `AllowDynamicKeys` prefix.
 
+## Over MCP
+
+With `AdminKit.Mcp` in the host, an AI agent can list the flags and, when the host opts in with
+`FeatureFlags.AllowWrites`, preview, set and reset an override through the same `FlagsService` as the
+page: the permission checks, the reason, the version, the rules, the options checks and the audit
+entry (with `via = mcp`) are the same. The tools are listed in [docs/mcp.md](mcp.md#feature-flag-tools).
+
+A rule (`IAdminFeatureFlagRule`) and a live options validator can run in a preview, on a list and on a
+write. Write them free of side effects: no write, no network call, no state. The result of a tool has
+only codes and counts, never the text of a rule or a validator.
+
 ## Client endpoint
 
 ```csharp

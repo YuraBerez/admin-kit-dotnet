@@ -51,8 +51,9 @@ The admin already has one path to the data, and every rule is on that path:
   EF concurrency token, and compares each token with `object.Equals`
   (`Entities/AdminEntityRuntime.Writes.cs:207-238`). A `byte[]` token is compared by reference
   there, so it never matches a value from another load. `FlagsService.SetAsync` and
-  `ResetAsync` take `int? expectedVersion`; null skips the check
-  (`AdminKit.FeatureFlags/FlagsService.cs:104-107`).
+  `ResetAsync` take `int? expectedVersion`. The check is `stored?.Version != expectedVersion`, so
+  null means "the key has no override row", and a mismatch is a `conflict`. The sentence "null
+  skips the check" is true for the entity writes (`Expect`), not for the flag service.
 - Sessions: each sign-in is a row of `admin_sessions`; the profile page and the admin page list
   and end sessions. A change of the security stamp ends all sessions. An MFA session has an idle
   limit of 30 minutes and an absolute limit of 8 hours by default, at most 7 days
@@ -404,9 +405,9 @@ permission for it.
 | `run_row_action` | `entity`, `action`, `ids` (1 to 20), `reason`, `confirm` | `AdminActionRunner.RunAsync` or `RunBulkAsync` (the action's permission, `.read`, scope guard). Opt-in `AllowActions(ids)`; the built-in delete and restore are the actions `entities.<key>.delete` and `entities.<key>.restore` |
 | `search_audit` | `from?`, `to?`, `actor_id?`, `module?`, `action?`, `target_type?`, `target_id?`, `outcome?`, `via?`, `correlation_id?`, `cursor?`, `page_size?` (1 to 50) | `IAdminAuditReader.ListAsync` (`audit.read`, sensitive: only an MFA-grade token inside its window) |
 | `get_audit_entry` | `id` | `IAdminAuditReader.GetAsync`: the stored, redacted `before` and `after` |
-| `list_feature_flags` | none | `FlagsService.ListAsync` (`flags.view`): key, type, value, source, version, issues |
-| `set_feature_flag` | `key`, `value` (text, as the page takes it), `expected_version` (required), `reason`, `confirm`, `confirm_warnings?` | `FlagsService.SetAsync` (`flags.manage`, sensitive). Opt-in `FeatureFlags.AllowWrites` |
-| `reset_feature_flag` | `key`, `expected_version` (required), `reason`, `confirm` | `FlagsService.ResetAsync` (`flags.manage`). Opt-in `FeatureFlags.AllowWrites` |
+| `list_feature_flags` | `limit?` (1 to 100), `after_key?` | `FlagsService.ListAsync` (`flags.view`): a page in key order with key, type, value, source, version, `has_override`, issue codes |
+| `set_feature_flag` | `key`, `value` (text, as the page takes it), `expected_version` (required, 0 = no override), `reason`, `confirm`, `confirm_warnings?` | `FlagsService.SetAsync` (`flags.manage`, sensitive). Opt-in `FeatureFlags.AllowWrites`. `confirm = false` is a preview |
+| `reset_feature_flag` | `key`, `expected_version` (required), `reason`, `confirm`, `confirm_warnings?` | `FlagsService.ResetAsync` (`flags.manage`). Opt-in `FeatureFlags.AllowWrites`. `confirm = false` is a preview |
 
 Rules for all tools:
 
@@ -439,8 +440,9 @@ Rules for all tools:
   list as `Tokens`, `Entities/AdminEntityRuntime.Writes.cs:207-208`) or a token of another CLR
   type. Without a token, `Expect` returns true for any version (line 218), so the check would do
   nothing.
-- The flag tools require `expected_version` in the input schema and never pass null to
-  `FlagsService.SetAsync` or `ResetAsync` (`AdminKit.FeatureFlags/FlagsService.cs:104-107`).
+- The flag tools require `expected_version` in the input schema. The value 0 goes to
+  `FlagsService.SetAsync` or `ResetAsync` as null on purpose: the key has no override row. A missing,
+  null or non-integer argument is refused before the service.
 - `create_row` and `run_row_action` have no version. An action has its own checks in
   `AdminActionRunner`.
 
@@ -825,12 +827,13 @@ and any `DbContext` or context factory in a tool type. Both are always listed; t
 
 - **Arguments.** `search_audit` takes `from`, `to`, `actor_kind`, `actor_id`, `module`, `action`,
   `target_type`, `target_id`, `outcome`, `via`, `correlation_id`, `cursor` and `page_size` (1 to 50,
-  default 20). The `ip` filter is not exposed. A value that breaks a limit of the input schema, and an unknown
-  argument name, is `invalid_argument` with the key in the `argument` property of the error object (never the
-  value), audited as a failed call with that code.
+  default 20). The `ip` filter is not exposed. A value that breaks a limit of the input schema is
+  `invalid_argument` with the key in the `argument` property of the error object (never the value). An unknown
+  argument name is `invalid_argument` with no `argument` (the name is not echoed). Both are audited as a failed
+  call with that code.
 - **Window.** No range gives the last 7 days; `to` alone gives 7 days before `to`; `from` alone is open
   at the end and at most 31 days old; both ends give at most 31 days with `to` after `from`. A time needs
-  an offset. A refusal is `invalid_argument` (fixed text, no key, no value).
+  an offset. A refusal is `invalid_argument` (fixed text, no value).
 - **Cursor.** Older only. `a1.` and the base64url (no padding) of `<fromTicks>_<ticks>_<id>`, at most 96
   characters, strict and canonical. The cursor carries the effective `from`, so one paging run has one
   window. It is not signed. A tampered cursor can move only the position and, inside the window rules, the
@@ -846,3 +849,69 @@ and any `DbContext` or context factory in a tool type. Both are always listed; t
   limit.
 - **Call entry.** One `adminkit_mcp.tool.call` entry with `entry_ids`, no argument value, fail closed.
 
+## Amendment: tool sources and flag tools (2026-12-30)
+
+The feature flag tools are written in `AdminKit.FeatureFlags`, which cannot see the SDK and is not seen
+by `AdminKit.Mcp`. This amendment sets the contract that joins them.
+
+- **Contract `IAdminMcpToolSource` (internal, in `AdminKit`).** `InternalsVisibleTo` already names both
+  packages, so no change was needed. A source gives `AdminMcpToolDefinition` records: name, description
+  (without the notice), access (`Read` or `Write`), group, permission, the parameters (type, required,
+  bounds, unit of the length), the type of the `data` result, and one handler. The handler gets the
+  request services and the checked arguments (`AdminMcpToolCall`) and returns an object of that type. It
+  builds no envelope and throws no refusal type. A package adds its source with `TryAddEnumerable`.
+  `AdminKit.FeatureFlags` has no reference to `AdminKit.Mcp` or the SDK; an architecture test checks it.
+- **Adapter (`AdminKit.Mcp`).** The adapter makes an `AIFunction` for each definition and registers it
+  with the new `AdminMcpToolRegistration.Create(AIFunction, ...)` overload, so the notice, the structured
+  content, the start checks and the call filter apply as for every tool. The input schema is made from the
+  parameters (`additionalProperties: false`), and the output schema from the result type with
+  `JsonSchemaExporter`, so the schema and the check cannot drift apart. A test checks every real result
+  against the published schema.
+- **Rule of a source tool.** The list rule of the registration is: the opt-in of the group (a write tool
+  of the group `feature_flags` needs `FeatureFlags.AllowWrites`; a write tool of an unknown group is never
+  listed and never runs) and `AdminMcpListContext.MayUseAsync(permission)`, which is true also when only
+  the MFA window is missing. The call filter applies the same rule at call time: a hidden tool gets
+  `tool_unavailable` and a failed `adminkit_mcp.tool.call` entry. A permission that was removed after
+  `tools/list` gives the same code. Outside the MFA window the tool stays listed and the permission
+  check of `FlagsService` gives `mfa_required`. A call that is refused by the permission check or by
+  the MFA window has already used a slot of the write limit, as for every write tool. A preview is a
+  call of a write tool: it needs the same gates and uses a slot of the write limit too, so a preview
+  and the commit are two slots.
+- **Arguments.** The SDK builds the arguments from the request. A duplicate property in the body is
+  already one value there: the last value wins (checked on SDK 2.4.1 and 2.5.0), and a `null` as the
+  last value is a `null`. The check and the handler read only these arguments and never parse the
+  body again, so the value that is checked is the value that runs. A test pins both. The check refuses
+  a property that is not in the definition, a missing required property, `null` for any property (an
+  optional property is left out), a wrong JSON type, a number that is not an integer (`1.0`, `1e0`,
+  `-0`), an integer out of its bounds, a string over its bounds (`key` and `reason` in UTF-16 code
+  units, `value` in UTF-8 bytes), and a string with a lone surrogate. A failure is the tool error
+  `invalid_argument` with `argument` (a name from the definition, never a value, and no property at all
+  for an unknown name). The handler does not run.
+- **`confirm` and the preview.** `confirm = false` runs `FlagsService` with `preview = true`: every
+  step up to and including the checks and the rules, with the warnings accepted so the change shows,
+  and a return before the write hook, the writer, the poller and the audit entry. The same holds for the
+  reset of a row that no declaration names. `confirm = true` writes, and `confirm_warnings` says that
+  the admin accepted the listed warnings. A rule of the host runs in a preview, on a list and on a
+  write, so it must be free of side effects.
+- **Version.** `expected_version` and `version` of a list row are the stored version, and 0 with
+  `has_override = false` means that the key has no row. 0 goes to the service as null (see "Writes and
+  versions").
+- **Result shape.** A result field is a number, a boolean, a key, a value (data), or a code of a fixed
+  list. No text from the flags service, a rule, a validator or an exception is copied. A write result is
+  `{ status, key, code?, warning_count?, before?, after? }` with the status `succeeded`, `preview`,
+  `invalid`, `conflict`, `not_found`, `needs_confirmation` or `rejected`, and the codes
+  `reason_required`, `value_not_valid`, `no_override`, `dynamic_reset`, `quota`, `options_invalid`,
+  `rule_error`, `rule_warning`, `version_mismatch`, `concurrent_change`, `not_declared`. A value is cut at
+  1024 UTF-8 bytes on a character boundary with `value_truncated`. A key that comes from the database (a
+  row that no declaration names, an ignored dynamic row) is cut at 200 UTF-8 bytes with `key_truncated`.
+  A list is a page of at most 100 rows in key order (`limit`, `after_key`, `next_after_key`), with at most
+  5 issue codes for each row and at most 50 keys of rows that no declaration names.
+- **Descriptions.** The write tools say: set `confirm_warnings` to true only after the user agreed to
+  the warnings, and do not repeat a `conflict` call without a new `list_feature_flags` and the user's
+  agreement. A test checks the text.
+- **Architecture test.** The scan roots are the handlers of every tool of every registered source, with
+  the rules of the kind of the tool; the adapter types are not roots (they use reflection and delegate
+  calls by design, and they have their own tests). The flags service is trusted by exact method (declaring
+  type, assembly and full signature): `ListAsync` and the preview-capable `SetAsync` and `ResetAsync`
+  only. The page overloads, `BeforeWrite` and every other method are scanned. `FlagsService.SetAsync` and
+  `ResetAsync` are also writes that a `Read` tool must not reach.

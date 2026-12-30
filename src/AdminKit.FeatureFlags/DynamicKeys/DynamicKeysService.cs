@@ -7,7 +7,7 @@ namespace AdminKit.FeatureFlags;
 /// Create, edit the schema of, and delete dynamic keys (plan 3.4). Each method checks
 /// <c>flags.manage</c> first, reads the table fresh, checks, and writes through the same
 /// <see cref="IFlagWriter"/> (lock, version set check, audit entry in the unit of work) as a set.
-/// Setting the value of a dynamic key is <see cref="FlagsService.SetAsync"/>.
+/// Setting the value of a dynamic key is <see cref="FlagsService.SetAsync(string, string?, int?, string?, bool, CancellationToken)"/>.
 /// </summary>
 internal sealed class DynamicKeysService(
     IAdminAuthorization authorization,

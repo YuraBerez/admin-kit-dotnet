@@ -38,7 +38,7 @@ internal static class AdminMcpResult
 
     /// <summary>
     /// The tool error of a refusal: <c>IsError = true</c>, the structured content
-    /// <c>{ "error": { "code", "message", "argument"?, "retry_after_seconds"?, "retry_at"?, "rows_left"? }, "notice" }</c>
+    /// <c>{ "error": { "code", "message", "retry_after_seconds"?, "retry_at"?, "rows_left"? }, "notice" }</c>
     /// and one text block with the same JSON. The message is the fixed text of the code.
     /// </summary>
     public static CallToolResult Error(AdminMcpRefusal refusal)
@@ -151,14 +151,14 @@ internal sealed partial class AdminMcpRefusal : Exception
     /// <summary>The text of the tool error.</summary>
     public string FixedMessage { get; }
 
-    /// <summary>The key of the argument that is not valid (<c>invalid_argument</c>); never its value.</summary>
-    public string? Argument { get; init; }
-
     public int? RetryAfterSeconds { get; init; }
 
     public DateTimeOffset? RetryAt { get; init; }
 
     public int? RowsLeft { get; init; }
+
+    /// <summary>The name (key) of the argument that is not valid (<c>invalid_argument</c>), a name of the tool definition; never a value.</summary>
+    public string? Argument { get; init; }
 
     /// <summary>The refusal of the write limit.</summary>
     public static AdminMcpRefusal RateLimited(TimeSpan retryAfter) =>

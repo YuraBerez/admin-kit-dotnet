@@ -71,18 +71,26 @@ internal static class BoundaryScanner
     /// <paramref name="follow"/> (an assembly) outside <paramref name="trusted"/> namespaces is scanned too.
     /// </summary>
     public static IReadOnlyList<BoundaryViolation> Scan(IEnumerable<Type> roots, Assembly? follow = null, params string[] trusted) =>
-        ScanMethods(roots.Select(Outermost).SelectMany(WithNested).Distinct().SelectMany(MethodsOf), follow, trusted, extra: null);
+        ScanMethods(roots.Select(Outermost).SelectMany(WithNested).Distinct().SelectMany(MethodsOf), follow, trusted, extra: null, trustedMethods: null);
 
     /// <summary>
     /// The violations of one registered tool: everything that its method reaches in its own assembly (outside
     /// <paramref name="trusted"/>), the compiler types of its lambdas and state machines too. A tool that is not a
     /// <c>Write</c> tool may not reach a write: <c>AdminMcpWrites</c> or a write of the entity service.
     /// </summary>
-    public static IReadOnlyList<BoundaryViolation> ScanTool(MethodInfo method, AdminKit.Mcp.Pipeline.AdminMcpToolKind kind, params string[] trusted)
+    public static IReadOnlyList<BoundaryViolation> ScanTool(MethodInfo method, AdminKit.Mcp.Pipeline.AdminMcpToolKind kind, params string[] trusted) =>
+        ScanTool(method, kind, trustedMethods: null, trusted);
+
+    /// <summary>
+    /// As <see cref="ScanTool(MethodInfo, AdminKit.Mcp.Pipeline.AdminMcpToolKind, string[])"/>, with an allow-list of exact methods that the scan
+    /// does not enter (the audited write path of a package: the flags service). A method is trusted by its module and
+    /// metadata token, which is its declaring type, its assembly and its signature, never by its name or namespace.
+    /// </summary>
+    public static IReadOnlyList<BoundaryViolation> ScanTool(MethodInfo method, AdminKit.Mcp.Pipeline.AdminMcpToolKind kind, IReadOnlyCollection<MethodBase>? trustedMethods, params string[] trusted)
     {
         ArgumentNullException.ThrowIfNull(method);
         Func<MemberInfo, string?>? extra = kind == AdminKit.Mcp.Pipeline.AdminMcpToolKind.Write ? null : WriteOfAReadTool;
-        return ScanMethods([method], method.Module.Assembly, trusted, extra);
+        return ScanMethods([method], method.Module.Assembly, trusted, extra, trustedMethods);
     }
 
     /// <summary>The outermost declaring type: a lambda of a tool is in a nested compiler type of it.</summary>
@@ -101,12 +109,13 @@ internal static class BoundaryScanner
     {
         MethodBase m when m.DeclaringType == typeof(AdminKit.Mcp.Pipeline.AdminMcpWrites) => $"AdminMcpWrites.{m.Name} (a write in a tool that is not a Write tool)",
         MethodBase m when m.DeclaringType is { } t && typeof(IAdminEntityService).IsAssignableFrom(t) && ServiceWriteMethods.Contains(m.Name) => $"{t.Name}.{m.Name} (a write in a tool that is not a Write tool)",
+        MethodBase m when m.DeclaringType == typeof(AdminKit.FeatureFlags.FlagsService) && m.Name is "SetAsync" or "ResetAsync" => $"FlagsService.{m.Name} (a write in a tool that is not a Write tool)",
         _ => null,
     };
 
     private static IEnumerable<MethodBase> MethodsOf(Type type) => type.GetMethods(All).Cast<MethodBase>().Concat(type.GetConstructors(All));
 
-    private static List<BoundaryViolation> ScanMethods(IEnumerable<MethodBase> start, Assembly? follow, string[] trusted, Func<MemberInfo, string?>? extra)
+    private static List<BoundaryViolation> ScanMethods(IEnumerable<MethodBase> start, Assembly? follow, string[] trusted, Func<MemberInfo, string?>? extra, IReadOnlyCollection<MethodBase>? trustedMethods)
     {
         var violations = new List<BoundaryViolation>();
         var seen = new HashSet<MethodBase>();
@@ -161,6 +170,9 @@ internal static class BoundaryScanner
         }
 
         return violations;
+
+        bool IsTrustedMethod(MethodBase callee) =>
+            trustedMethods?.Any(t => t.Module == callee.Module && t.MetadataToken == callee.MetadataToken) == true;
 
         bool Followed(Type? type) =>
             type is not null && type.Assembly == follow && !TrustedTypes.Contains(Outermost(type))
@@ -221,7 +233,7 @@ internal static class BoundaryScanner
                         }
                     }
 
-                    if (Followed(callee.DeclaringType))
+                    if (Followed(callee.DeclaringType) && !IsTrustedMethod(callee))
                     {
                         Add(callee is MethodInfo { IsGenericMethod: true } g ? g.GetGenericMethodDefinition() : callee);
                     }
@@ -324,7 +336,7 @@ internal static class BoundaryScanner
                         return name + " (an audit read)";
                     }
 
-                    if (typeof(IAdminAuditLog).IsAssignableFrom(type) || typeof(AdminAuditWriter).IsAssignableFrom(type))
+                    if (IsAuditWrite(type))
                     {
                         return name + " (an audit write)";
                     }
@@ -422,6 +434,13 @@ internal static class BoundaryScanner
         typeof(DbContext).IsAssignableFrom(type)
         || type.Namespace?.StartsWith("Microsoft.EntityFrameworkCore", StringComparison.Ordinal) == true
         || type == typeof(Data.AdminDbContextFactory);
+
+    /// <summary>
+    /// The audit log (every member) and the audit writer: a tool or a tool-source handler never writes an audit
+    /// entry itself, the pipeline does. The writer is internal to the core, so it is matched by name.
+    /// </summary>
+    private static bool IsAuditWrite(Type type) =>
+        typeof(IAdminAuditLog).IsAssignableFrom(type) || type.FullName == "AdminKit.Audit.AdminAuditWriter";
 
     private static bool IsMemberLookup(Type type)
     {
