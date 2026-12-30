@@ -1,5 +1,6 @@
 using System.Reflection;
 using AdminKit.Hosting;
+using AdminKit.Mcp.Tests.Pipeline;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.Routing.Patterns;
@@ -14,7 +15,9 @@ namespace AdminKit.Mcp.Tests;
 /// <summary>The wrapper of ConfigureSessionOptions, the reset, the start checks and the SDK pins (ADR-0024, "Isolation from a host MCP server").</summary>
 public sealed class IsolationTests
 {
-    private static readonly McpServerTool AdminTool = McpServerTool.Create(() => "admin", new McpServerToolCreateOptions { Name = "adminkit_probe" });
+    private static readonly AdminMcpToolRegistration AdminRegistration = TestTools.Probe(() => "admin");
+
+    private static readonly McpServerTool AdminTool = AdminRegistration.Tool;
 
     /// <summary>
     /// Every public instance member of <see cref="McpServerOptions"/> and what the isolation does with it. A new
@@ -31,7 +34,7 @@ public sealed class IsolationTests
         ["KnownClientInfo"] = "reset: null",
         ["KnownClientCapabilities"] = "reset: null",
         ["Handlers"] = "reset: new",
-        ["Filters"] = "reset: new, only the AdminKit call-tool filter",
+        ["Filters"] = "reset: new, only the AdminKit filters (guard, call filter, list-tools filter)",
         ["ToolCollection"] = "reset: the AdminKit tools",
         ["ResourceCollection"] = "reset: null",
         ["PromptCollection"] = "reset: null",
@@ -81,7 +84,7 @@ public sealed class IsolationTests
     {
         var logs = new ListLogger();
         using var factory = LoggerFactory.Create(b => b.AddProvider(logs));
-        var isolation = new AdminMcpSessionIsolation(Tools(), factory.CreateLogger<AdminMcpSessionIsolation>());
+        var isolation = TestTools.Isolation(Tools(), factory.CreateLogger<AdminMcpSessionIsolation>());
 
         var error = Assert.Throws<InvalidOperationException>(() => isolation.CheckSdkMembers(typeof(NewHookOptions), Known));
 
@@ -97,7 +100,7 @@ public sealed class IsolationTests
     {
         var logs = new ListLogger();
         using var factory = LoggerFactory.Create(b => b.AddProvider(logs));
-        var isolation = new AdminMcpSessionIsolation(Tools(), factory.CreateLogger<AdminMcpSessionIsolation>());
+        var isolation = TestTools.Isolation(Tools(), factory.CreateLogger<AdminMcpSessionIsolation>());
 
         isolation.CheckSdkMembers(typeof(NewValueOptions), Known);
 
@@ -176,8 +179,8 @@ public sealed class IsolationTests
         Assert.Null(options.Handlers.ListToolsHandler);
         Assert.Null(options.Handlers.CallToolHandler);
         Assert.NotSame(hostFilters, options.Filters);
-        Assert.Single(options.Filters.Request.CallToolFilters);
-        Assert.Empty(options.Filters.Request.ListToolsFilters);
+        Assert.Equal(2, options.Filters.Request.CallToolFilters.Count);
+        Assert.Single(options.Filters.Request.ListToolsFilters);
         Assert.Empty(options.Filters.Message.IncomingFilters);
         Assert.Empty(options.Filters.Message.OutgoingFilters);
         Assert.Null(RequestHandlers.GetValue(options));
@@ -300,7 +303,7 @@ public sealed class IsolationTests
     {
         var logs = new ListLogger();
         using var factory = LoggerFactory.Create(b => b.AddProvider(logs));
-        var isolation = new AdminMcpSessionIsolation(Tools(), factory.CreateLogger<AdminMcpSessionIsolation>());
+        var isolation = TestTools.Isolation(Tools(), factory.CreateLogger<AdminMcpSessionIsolation>());
         var transport = new HttpServerTransportOptions();
         new AdminMcpTransportSetup(isolation).PostConfigure(null, transport);
 
@@ -355,9 +358,9 @@ public sealed class IsolationTests
     [Fact]
     public void A_tool_name_registered_twice_throws()
     {
-        var copy = McpServerTool.Create(() => "copy", new McpServerToolCreateOptions { Name = "adminkit_probe" });
+        var copy = TestTools.Probe(() => "copy");
 
-        var error = Assert.Throws<InvalidOperationException>(() => new AdminMcpTools([new(AdminTool), new(copy)]));
+        var error = Assert.Throws<InvalidOperationException>(() => new AdminMcpTools([AdminRegistration, copy]));
         Assert.Contains("more than once", error.Message, StringComparison.Ordinal);
     }
 
@@ -410,9 +413,9 @@ public sealed class IsolationTests
             .Order(StringComparer.Ordinal),
     ];
 
-    private static AdminMcpTools Tools() => new([new AdminMcpToolRegistration(AdminTool)]);
+    private static AdminMcpTools Tools() => new([AdminRegistration]);
 
-    private static AdminMcpSessionIsolation Isolation() => new(Tools(), NullLogger<AdminMcpSessionIsolation>.Instance);
+    private static AdminMcpSessionIsolation Isolation() => TestTools.Isolation(Tools(), NullLogger<AdminMcpSessionIsolation>.Instance);
 
     private static (AdminMcpSessionIsolation Isolation, HttpServerTransportOptions Transport) Setup(Func<HttpContext, McpServerOptions, CancellationToken, Task>? host, bool check = true)
     {

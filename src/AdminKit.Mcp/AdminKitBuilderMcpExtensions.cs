@@ -1,4 +1,5 @@
 using AdminKit.Mcp;
+using AdminKit.Mcp.Pipeline;
 using AdminKit.Mcp.Tokens;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.Extensions.DependencyInjection;
@@ -43,6 +44,21 @@ public static class AdminKitBuilderMcpExtensions
         // start check in MapAdminKit refuses any other mode (ADR-0024 amendment).
         services.AddMcpServer().WithHttpTransport();
         services.TryAddSingleton<AdminMcpTools>();
+
+        // The request pipeline (ADR-0024, amendment "request pipeline").
+        services.TryAddSingleton<AdminMcpCallFilter>();
+        services.TryAddSingleton<AdminMcpListToolsFilter>();
+        services.TryAddSingleton<McpCallLimits>();
+        services.TryAddSingleton<McpRowBudget>();
+        services.TryAddSingleton<McpAuditBuffer>();
+        services.TryAddScoped<AdminMcpCallState>();
+        services.TryAddScoped<AdminMcpTokenRecheck>();
+        services.TryAddScoped<AdminMcpRows>();
+        services.TryAddScoped<AdminMcpAuditReads>();
+        services.TryAddScoped<IAdminMcpCall, AdminMcpCall>();
+        services.TryAddSingleton<IMcpAuditSink, McpAuditSink>();
+        services.AddSingleton<McpAuditFlusher>();
+        services.AddHostedService(sp => sp.GetRequiredService<McpAuditFlusher>());
         services.TryAddSingleton<AdminMcpSessionIsolation>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IPostConfigureOptions<HttpServerTransportOptions>, AdminMcpTransportSetup>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<AdminKitOptions>, AdminMcpOptionsValidator>());

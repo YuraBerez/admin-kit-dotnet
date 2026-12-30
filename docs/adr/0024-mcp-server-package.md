@@ -9,6 +9,7 @@
   The design below does not change. Only the compatibility wording changes. See
   [ADR-0025](0025-2.0-release-scope.md).
 - Amendment (2026-12-29, package skeleton): see "Amendment: package skeleton" at the end.
+- Amendment (2026-12-30, request pipeline): see "Amendment: request pipeline" at the end.
 
 ## Context
 
@@ -420,8 +421,9 @@ Rules for all tools:
 - A write result is `succeeded`, `invalid` (errors by field key), `not_found`, `conflict`,
   `in_use`, `duplicate` or `rejected` (with the handler message key), as the UI shows them.
 - A denied call is a tool error with the reason (`missing_permission`, `mfa_required`,
-  `read_only_token`, `row_budget_exceeded`); the denial is logged as in the UI. A service error
-  gives a general text; the log has the details (an `McpException` carries only safe text).
+  `read_only_token`, `token_not_valid`, `rate_limited`, `row_budget_exceeded`); the denial is
+  logged as in the UI. A service error gives `service_error` with a general text; the log has the
+  details (an `McpException` carries only safe text).
 
 ### Writes and versions (D7, ACCEPTED (2026-12-29))
 
@@ -487,8 +489,12 @@ read to another place.
   tool and entity per minute, with the number of calls, the number of rows and the row IDs (at
   most 500; then `ids_truncated: true`). Never an argument value, a search text or a filter value.
   The aggregate is kept in memory on each instance and written at the end of the minute and when
-  the host stops. A crash of the process loses at most one minute of aggregated read entries.
-- Every entry has target type `mcp_tool` (or the entity for a reveal), the token ID in `after`,
+  the host stops. A crash of the process loses about one minute of aggregated read entries while
+  the database works (at most one minute plus 5 s, the flush tick), and at most two minutes in the
+  worst case: `Read` calls stop when a closed minute is not written 60 s after its end (see
+  "Amendment: request pipeline").
+- Every entry has target type `mcp_tool` (or the entity for a reveal), the token ID in `after`
+  (key `tid`: the redactor masks `token_id`),
   and the correlation ID of the request (the trace ID), so the call entry and the entries of the
   write share it.
 - A write audits as it does from the UI (`entities.<key>.update`, the action entries,
@@ -499,8 +505,12 @@ read to another place.
 
 ### Rate limits
 
-- In process, for each instance (as the sign-in limiter, `System.Threading.RateLimiting` from the
-  shared framework). Answer `429` with `Retry-After` before the MCP handler runs.
+- In process, for each instance, with sliding counters (a window of 60 buckets is the sum of 61, so
+  no interval shorter than the window holds more than the limit). The call limit answers `429` with
+  `Retry-After` before the MCP handler runs. The write limit answers the tool error
+  `rate_limited` with `retry_after_seconds`: the tool name is known only after the SDK reads the
+  body. The refusals of both limits are audited in one `adminkit_mcp.tool.denied` entry for each
+  token and minute, with counts.
 - For each token: 120 calls a minute; of these at most 20 write calls a minute. For each IP
   address: 10 failed authentications a minute. The host can change the three numbers.
 - The failed-authentication limit counts failures only, and the token authenticator owns it (it
@@ -665,8 +675,9 @@ own endpoint instead:
 - The audit log grows with agent reads, but by at most one entry for each token, tool and entity
   per minute. Example: one agent that reads two entities with two tools all day writes at most
   4 × 1,440 = 5,760 aggregated entries a day; writes, reveals and audit reads add one entry each.
-- Rate limits and row budgets are for each instance, not global. A crash loses at most one minute
-  of aggregated read entries.
+- Rate limits and row budgets are for each instance, not global. A crash loses about one minute of
+  aggregated read entries (at most one minute plus 5 s) while the database works, and at most two
+  minutes when the database also fails.
 - Accepted limitation: the isolation design does not reset `Capabilities` (the feature list that
   the MCP server sends in `initialize`). It is advertisement only: it shows what the server can do
   and no code runs for it. The tool and permission checks do not depend on it.
@@ -757,3 +768,31 @@ The token work changes these points of the design.
   the database once before a permit is taken; the extra reads are at most the requests in flight.
 - **Cache.** The cache keeps found rows only (never an unknown hash), for 10 seconds. A revoke on
   the same instance removes the entry after its commit.
+
+## Amendment: request pipeline (2026-12-30)
+
+The request pipeline (limits, row budget, call audit, result envelope) changes these points.
+
+- **Write limit as a tool error.** The per-token write limit answers `rate_limited` with
+  `retry_after_seconds` in the tool result, not HTTP `429` (the call limit stays HTTP `429`).
+- **Sliding counters.** The call limit, the write limit and the row budget use one sliding counter
+  type on the `TimeProvider`, not `System.Threading.RateLimiting`: 61 buckets of 1 s for a window of
+  one minute, 61 buckets of 1 minute for the hour of the row budget. `Retry-After` and `retry_at`
+  come from the same rule: the time when the oldest buckets that free enough permits leave the ring.
+- **New error codes.** `token_not_valid` (the database re-check refused the token, or the principal
+  is not a token principal), `rate_limited` and `service_error`.
+- **Rows only through the pipeline helpers.** A tool reads rows only through `AdminMcpRows` and the
+  audit log only through `AdminMcpAuditReads`. Each helper reserves rows for the entity, calls the
+  entity service for the same entity, and settles at once with the returned row IDs. An
+  architecture test reads the IL of the tool types and fails on another path to rows (an entity
+  service read, a direct `AdminEntity` read, EF Core, the audit reader, reflection, `dynamic`,
+  `[UnsafeAccessor]`). A call through another assembly is left for the review.
+- **Database re-check.** A write and a reveal read the token row first. A refusal of a found token
+  also writes `adminkit_mcp.token.rejected` with the admin as the target.
+- **Aggregates.** `adminkit_mcp.tool.denied` (the call-limit and write-limit refusals of a token in
+  a minute) and `adminkit_mcp.tool.read_lost` (a count of dropped aggregates). A failed flush is
+  retried at every tick, each bucket in its own unit of work. A bucket that fails on 3 ticks in
+  which other buckets were written is dropped into `read_lost`. While a closed minute is not written
+  60 s after its end, `Read` calls get `service_error`.
+- **Loss bound.** About one minute (at most one minute plus 5 s) while the database works; at most
+  two minutes when the database also fails.
