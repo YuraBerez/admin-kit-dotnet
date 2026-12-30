@@ -67,7 +67,6 @@ override AdminKit.StoreBilling.Pages.CatalogPage.OnInitializedAsync() -> System.
 override AdminKit.StoreBilling.Pages.DeadLettersPage.OnInitializedAsync() -> System.Threading.Tasks.Task!
 ~override AdminKit.StoreBilling.Tabs.SubscriptionsTab.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
 override AdminKit.StoreBilling.Tabs.SubscriptionsTab.OnAfterRenderAsync(bool firstRender) -> System.Threading.Tasks.Task!
-static AdminKit.AdminKitBuilderStoreBillingExtensions.AddStoreBilling(this AdminKit.AdminKitBuilder! builder, System.Action<AdminKit.AdminStoreBillingOptions!>! configure) -> AdminKit.AdminKitBuilder!
 AdminKit.StoreBilling.Widgets.ActiveSubscriptionsWidget
 AdminKit.StoreBilling.Widgets.ActiveSubscriptionsWidget.ActiveSubscriptionsWidget() -> void
 AdminKit.StoreBilling.Widgets.ActiveSubscriptionsWidget.Context.get -> AdminKit.AdminWidgetContext?
@@ -96,3 +95,4 @@ AdminKit.StoreBilling.Widgets.DeadLettersWidget.Context.set -> void
 AdminKit.StoreBilling.Widgets.DeadLettersWidget.Dispose() -> void
 override AdminKit.StoreBilling.Widgets.DeadLettersWidget.OnAfterRenderAsync(bool firstRender) -> System.Threading.Tasks.Task!
 ~override AdminKit.StoreBilling.Widgets.DeadLettersWidget.BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder __builder) -> void
+static AdminKit.AdminKitBuilderStoreBillingExtensions.AddBilling(this AdminKit.AdminKitBuilder! builder, System.Action<AdminKit.AdminStoreBillingOptions!>! configure) -> AdminKit.AdminKitBuilder!

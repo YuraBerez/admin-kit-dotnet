@@ -1,3 +1,1 @@
 #nullable enable
-*REMOVED*static AdminKit.AdminKitBuilderStoreBillingExtensions.AddStoreBilling(this AdminKit.AdminKitBuilder! builder, System.Action<AdminKit.AdminStoreBillingOptions!>! configure) -> AdminKit.AdminKitBuilder!
-static AdminKit.AdminKitBuilderStoreBillingExtensions.AddBilling(this AdminKit.AdminKitBuilder! builder, System.Action<AdminKit.AdminStoreBillingOptions!>! configure) -> AdminKit.AdminKitBuilder!

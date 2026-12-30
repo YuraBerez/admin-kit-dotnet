@@ -1,3 +1,1 @@
 #nullable enable
-*REMOVED*static Microsoft.Extensions.DependencyInjection.AdminKitOptionsPostgreSqlExtensions.UseNpgsql(this AdminKit.AdminKitOptions! options, string! connectionString) -> AdminKit.AdminKitOptions!
-static Microsoft.Extensions.DependencyInjection.AdminKitOptionsPostgreSqlExtensions.UsePostgreSql(this AdminKit.AdminKitOptions! options, string! connectionString) -> AdminKit.AdminKitOptions!
