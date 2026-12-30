@@ -4,7 +4,7 @@ using Testcontainers.PostgreSql;
 namespace AdminKit.PackageTests;
 
 /// <summary>
-/// The billing, quiz, identity and challenges packages in a host that uses the packed packages (not project
+/// The billing, quiz, identity, challenges and Mcp packages in a host that uses the packed packages (not project
 /// references): each shipped page group loads with its stylesheets and kit components, and has no style
 /// problem at 360 and 1280 pixels.
 /// </summary>
@@ -17,7 +17,7 @@ public sealed class PackagedModulesTests(PackagedHost packages) : IClassFixture<
     public Task DisposeAsync() => _postgres.DisposeAsync().AsTask();
 
     [Fact]
-    public async Task The_packed_billing_quiz_identity_and_challenges_pages_load_with_their_style()
+    public async Task The_packed_billing_quiz_identity_challenges_and_mcp_pages_load_with_their_style()
     {
         Assert.Equal(0, Microsoft.Playwright.Program.Main(["install", "chromium"]));
         var dir = await packages.BuildModulesHostAsync("modules");
@@ -59,6 +59,13 @@ public sealed class PackagedModulesTests(PackagedHost packages) : IClassFixture<
             await CreateDraftAsync(page, "challenges", "Morning", "morning");
             await page.Locator(".adminkit-challenges-status").WaitForAsync();
             found.AddRange(await PackagedBrowser.StyleProblemsAsync(page, "challenges editor", KitProblems));
+
+            // Mcp: the token section on the sessions page, then the create dialog.
+            await OpenAsync(page, origin + "/admin/profile/sessions", "[data-mcp-section=own] [data-mcp-action=create]");
+            found.AddRange(await PackagedBrowser.StyleProblemsAsync(page, "mcp tokens", KitProblems));
+            await page.ClickAsync("[data-mcp-action=create]");
+            await page.Locator(".adminkit-mcp-create input[data-mcp-field=name]").WaitForAsync();
+            found.AddRange(await PackagedBrowser.StyleProblemsAsync(page, "mcp create dialog", KitProblems));
             return found;
         });
 

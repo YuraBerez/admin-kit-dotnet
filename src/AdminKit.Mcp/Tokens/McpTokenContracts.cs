@@ -49,6 +49,12 @@ internal interface IMcpTokenService
     /// <summary>The lifetimes at most <c>MaxTokenLifetime</c>, the shortest first.</summary>
     IReadOnlyList<McpTokenLifetime> Lifetimes { get; }
 
+    /// <summary>
+    /// Until when a token issued now with <paramref name="lifetime"/> is MFA-grade: null when the session of the
+    /// caller has no MFA step, else the shorter of the absolute session limit and the token lifetime.
+    /// </summary>
+    DateTimeOffset? MfaUntilFor(McpTokenLifetime lifetime);
+
     /// <summary>Issues a token for the caller. Needs <c>adminkit_mcp.use</c>.</summary>
     /// <exception cref="McpTokenException"><c>name_invalid</c>, <c>lifetime_not_allowed</c>, <c>session_ended</c> or <c>too_many_tokens</c>.</exception>
     /// <exception cref="AdminForbiddenException">A token principal, or no <c>adminkit_mcp.use</c>.</exception>

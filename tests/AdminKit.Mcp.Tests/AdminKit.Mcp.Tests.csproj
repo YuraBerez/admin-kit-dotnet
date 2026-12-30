@@ -5,6 +5,7 @@
   <!-- No direct Microsoft.Extensions.* 10.x package: the newest 2.x SDK leg brings 11.x, and a lower direct
        reference would give NU1605 (ADR-0024, "Dependency"). -->
   <ItemGroup>
+    <PackageReference Include="bunit" Version="2.16.3" />
     <PackageReference Include="coverlet.collector" Version="10.1.1" />
     <PackageReference Include="Microsoft.AspNetCore.TestHost" Version="10.0.16" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
@@ -13,9 +14,14 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Using Include="Bunit" />
     <Using Include="Xunit" />
     <!-- UseSqlite is in the namespace of AddAdminKit (ADR-0012). -->
     <Using Include="Microsoft.Extensions.DependencyInjection" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\AdminKit.TestSupport\RazorStyleRules.cs" Link="Shared\RazorStyleRules.cs" />
   </ItemGroup>
 
   <ItemGroup>
