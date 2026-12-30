@@ -463,11 +463,17 @@ authenticator saw it, which can be up to 10 seconds old (the token cache).
 
 `describe_entity` columns have `key`, `label`, `kind` (`text`, `number`, `boolean`, `choice`,
 `datetime`, `date`, `time`, `id`, `json`, `latlng`), `sortable`, `default_sort`, `filter` (`exact`,
-`contains`, `range` or null), `sensitive`, `revealable`, `choices` and `reference { entity }`. Fields
+`contains`, `range` or null), `sensitive`, `revealable`, `choices`, `options` and `reference { entity }`. Fields
 have `writable_on_create` and `writable_on_update` (true only for an
 [MCP-writable field](#mcp-writable-fields)), and the rules `required`, `max_length`, `min`, `max` and
 `target_entity` (the entity that a foreign key value must be a row of) when one is true.
 `reference.entity` is the key of the target only when the admin can read it over MCP.
+`choices` has the allowed values of a member: the options of a [select field](entities.md#select-fields)
+(and of a column with its key) in the value form of the write tools, else the names of an enum, else null.
+`options` has the options of a select field with their labels (`{ value, label }`), else null. A select
+with an option source calls the source for each `describe_entity` call. A sensitive or crossing member
+shows no options. `search_rows` and `get_row` return the stored value, never the option label or the
+label of a status chip.
 
 ### Values
 
@@ -557,7 +563,8 @@ Result `data`:
   `preview`, `invalid`, `not_found`, `conflict`, `duplicate`, `in_use` or `rejected`. `id` is the key
   of the new row after a create (null in a create preview). `fields` has the keys of the call, never a
   value. `errors` maps a field key to a code: `required`, `too_long`, `precision`, `range`, `pattern`
-  (a validation attribute or `Pattern(...)`), `not_valid`, `reference_not_found` or `rule` (a row rule
+  (a validation attribute or `Pattern(...)`), `not_valid`, `not_an_option` (a value of a select field that is
+  not one of its options), `reference_not_found` or `rule` (a row rule
   or a handler error). An error of the row, or of a field that `describe_entity` does not show, is on
   the key `row`.
 - `run_row_action`: `{ status, entity, action, runs, not_run }`. Each run is `{ id, status, code }`

@@ -465,11 +465,12 @@ internal static class WriteWorld
             e.Title(i => i.Name);
             e.Column(i => i.Name);
             e.Field(i => i.Name).MaxLength(40).Required();
-            e.Field(i => i.Sku);
+            // A select with an async source (with a none option) and a select that allows only part of an enum.
+            e.Field(i => i.Sku).Options(SkuOptionsAsync).NoneOption("No SKU");
             e.Field(i => i.Count).Range(0, 100);
             e.Field(i => i.Code).Pattern("^[A-Z]{3}$", RuleMarker);
             e.Field(i => i.Price);
-            e.Field(i => i.Kind);
+            e.Field(i => i.Kind).Option(ItemKind.Plain, "Plain item");
             e.Field(i => i.At);
             e.Field(i => i.Secret).Sensitive();
             e.Field(i => i.TenantId);
@@ -633,6 +634,13 @@ internal static class WriteWorld
         m.Entity("bins", e => e.AllowActions("entities.bins.delete", "entities.bins.restore"));
         m.Entity("handled", e => e.AllowCreate().AllowUpdate().TrustHandler());
         m.Entity("scoped", e => e.AllowUpdate());
+    }
+
+    /// <summary>The options of the SKU field: an async source that reads no database.</summary>
+    public static async Task<IEnumerable<AdminEntityOption<string?>>> SkuOptionsAsync(IServiceProvider services, CancellationToken cancellationToken)
+    {
+        await Task.Yield();
+        return [new("L-1", "Lamp SKU"), new("L-2", "Second SKU")];
     }
 
     /// <summary>Starts the host and adds the rows.</summary>

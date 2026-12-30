@@ -93,6 +93,10 @@
                   {
                     @AdminEntityReferenceCell.Render(field.Member, reference, field.Text)
                   }
+                  else if (field.Tone is { } tone)
+                  {
+                    <span class="adminkit-entity-chip"><AdminStatusChip Text="@field.Text" Tone="@tone" /></span>
+                  }
                   else
                   {
                     @field.Text
@@ -259,10 +263,13 @@
     }
 
     // A JSON value is preformatted text; a masked or empty one is not.
-    private IEnumerable<(AdminEntityMember Member, string Text, bool Json, AdminEntityDisplay? Reference, string? Zone)> FieldRows(AdminEntityRecord record) =>
-        _entity!.DetailMembers.Select((m, i) => (m, Values.Format(_entity, m, record.Values[i], list: false, Zone.Zone),
+    private IEnumerable<(AdminEntityMember Member, string Text, bool Json, AdminEntityDisplay? Reference, string? Zone, AdminStatusTone? Tone)> FieldRows(AdminEntityRecord record) =>
+        _entity!.DetailMembers.Select((m, i) => (m, Values.Format(_entity, m, record.Values[i], list: false, Zone.Zone, _choices.GetValueOrDefault(m.Key)),
             m.Kind == AdminEntityKind.Json && record.Values[i] is not null && !ReferenceEquals(record.Values[i], AdminEntityValues.Masked),
-            record.Values[i] as AdminEntityDisplay, AdminEntityValues.ZoneOffsetText(m, Zone.Zone, record.Values[i])));
+            record.Values[i] as AdminEntityDisplay, AdminEntityValues.ZoneOffsetText(m, Zone.Zone, record.Values[i]), AdminEntityValues.ChipTone(m, record.Values[i])));
+
+    // The options of each select field, by key (a failed load shows the raw values).
+    private Dictionary<string, IReadOnlyList<AdminEntityChoice>> _choices = new(StringComparer.Ordinal);
 
     // The label of a field, with the zone ID of a date and time field.
     private string FieldLabel(AdminEntityMember member) =>
@@ -305,6 +312,15 @@
         catch (AdminEntityException ex)
         {
             _error = ex.TimedOut ? L["EntitiesTimeout"] : L["EntitiesFailed"];
+        }
+
+        try
+        {
+            _choices = _record is null ? new(StringComparer.Ordinal) : await AdminEntitySelect.LoadAllAsync(Rows, _entity, _entity.DetailMembers);
+        }
+        catch (AdminEntityException)
+        {
+            _choices = new(StringComparer.Ordinal);
         }
 
         _loaded = true;

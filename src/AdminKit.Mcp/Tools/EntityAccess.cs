@@ -140,7 +140,7 @@ internal sealed class EntityAccess(
         foreach (var column in entity.Columns)
         {
             var crosses = view.CrossingKeys.Contains(column.Key);
-            var item = Member(entity, view, column, reveal);
+            var item = await MemberAsync(entity, view, column, reveal, cancellationToken).ConfigureAwait(false);
             item["sortable"] = column.Sortable && !crosses;
             item["default_sort"] = column.DefaultSort && !crosses ? (column.DefaultDescending ? "desc" : "asc") : null;
             item["filter"] = crosses || column.Sensitive ? null : McpValues.FilterName(column.FilterKind);
@@ -152,7 +152,7 @@ internal sealed class EntityAccess(
         foreach (var field in entity.DetailMembers)
         {
             var crosses = view.CrossingKeys.Contains(field.Key);
-            var item = Member(entity, view, field, reveal);
+            var item = await MemberAsync(entity, view, field, reveal, cancellationToken).ConfigureAwait(false);
             item["reference"] = await ReferenceAsync(view, field, cancellationToken).ConfigureAwait(false);
             // The MCP-writable fields (ADR-0024, amendment "entity write tools"), not every field that the form can write.
             var onCreate = create && !crosses && entity.Fields.Contains(field) && view.Writes.OnCreate.Contains(field.Key);
@@ -246,10 +246,27 @@ internal sealed class EntityAccess(
         return true;
     }
 
-    private JsonObject Member(AdminEntity entity, McpEntityView view, AdminEntityMember member, bool reveal)
+    /// <summary>
+    /// One column or field. <c>choices</c> has the allowed values: the options of a select (in the value form of the
+    /// tools), else the names of an enum; <c>options</c> has the options of a select with their labels. A sensitive or
+    /// crossing member shows no options.
+    /// </summary>
+    private async Task<JsonObject> MemberAsync(AdminEntity entity, McpEntityView view, AdminEntityMember member, bool reveal, CancellationToken cancellationToken)
     {
         var crosses = view.CrossingKeys.Contains(member.Key);
-        var choices = member.Kind == AdminEntityKind.Choice ? new JsonArray([.. Enum.GetNames(member.Underlying).Select(n => (JsonNode?)JsonValue.Create(n))]) : null;
+        JsonArray? choices = member.Kind == AdminEntityKind.Choice ? new JsonArray([.. Enum.GetNames(member.Underlying).Select(n => (JsonNode?)JsonValue.Create(n))]) : null;
+        JsonArray? options = null;
+        if (member.Select is not null && !member.Sensitive && !crosses)
+        {
+            var loaded = await call.Rows.ChoicesAsync(entity, member, cancellationToken).ConfigureAwait(false);
+            choices = new JsonArray([.. loaded.Select(c => McpValues.ToJson(c.Value, McpValues.ListLength, list: true, out _, out _))]);
+            options = new JsonArray([.. loaded.Select(c => (JsonNode?)new JsonObject
+            {
+                ["value"] = McpValues.ToJson(c.Value, McpValues.ListLength, list: true, out _, out _),
+                ["label"] = values.Label(entity, c.Label),
+            })]);
+        }
+
         return new JsonObject
         {
             ["key"] = member.Key,
@@ -258,6 +275,7 @@ internal sealed class EntityAccess(
             ["sensitive"] = member.Sensitive || crosses,
             ["revealable"] = reveal && view.Revealable(member),
             ["choices"] = choices,
+            ["options"] = options,
         };
     }
 

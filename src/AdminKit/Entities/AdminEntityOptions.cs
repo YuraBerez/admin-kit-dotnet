@@ -1,5 +1,6 @@
 using System.Linq.Expressions;
 using System.Text.RegularExpressions;
+using AdminKit.Components;
 using AdminKit.Entities;
 
 namespace AdminKit;
@@ -119,7 +120,7 @@ public sealed partial class AdminEntityOptions<TEntity>
     public AdminEntityColumn<TEntity, TValue> Column<TValue>(Expression<Func<TEntity, TValue>> member)
     {
         var added = Member(member, null, Columns, "Column");
-        return new AdminEntityColumn<TEntity, TValue>(added);
+        return new AdminEntityColumn<TEntity, TValue>(added, Errors);
     }
 
     /// <summary>Adds a computed list column. Its value must translate to SQL when the column has a sort, a filter or a search.</summary>
@@ -130,7 +131,7 @@ public sealed partial class AdminEntityOptions<TEntity>
     public AdminEntityColumn<TEntity, TValue> Column<TValue>(string key, Expression<Func<TEntity, TValue>> value)
     {
         var added = Member(value, key, Columns, "Column");
-        return new AdminEntityColumn<TEntity, TValue>(added);
+        return new AdminEntityColumn<TEntity, TValue>(added, Errors);
     }
 
     /// <summary>Adds a field of the detail page over a member of the entity or of an owned type. Without fields, the detail page shows the columns.</summary>
@@ -322,8 +323,13 @@ public sealed class AdminEntityColumn<TEntity, TValue>
     where TEntity : class
 {
     private readonly AdminEntityMember _member;
+    private readonly List<string> _errors;
 
-    internal AdminEntityColumn(AdminEntityMember member) => _member = member;
+    internal AdminEntityColumn(AdminEntityMember member, List<string> errors)
+    {
+        _member = member;
+        _errors = errors;
+    }
 
     /// <summary>The key of the column (the member path in snake case, or the key of a computed column).</summary>
     public string Key => _member.Key;
@@ -386,6 +392,57 @@ public sealed class AdminEntityColumn<TEntity, TValue>
     public AdminEntityColumn<TEntity, TValue> Json()
     {
         _member.ForceJson = true;
+        return this;
+    }
+
+    /// <summary>
+    /// Shows a value of the column as a status chip (<see cref="AdminStatusChip"/>) with a tone and a label, in the
+    /// list and on the detail page (a field with the same key shows the chip too). The CSV export has the label as
+    /// plain text. A value without a <c>Chip</c> call shows a chip with the tone of <see cref="ChipDefault"/> and its
+    /// usual text; an empty value shows no chip unless it is mapped. A filter of the column is a select of the mapped
+    /// values. Each value once.
+    /// </summary>
+    /// <param name="value">The value, for example <c>OrderStatus.Paid</c> or <c>true</c>; null maps the empty value.</param>
+    /// <param name="tone">The tone of the chip.</param>
+    /// <param name="label">A strings key or the text of the chip; null for the usual text of the value (the enum name, the option label).</param>
+    /// <returns>The column.</returns>
+    public AdminEntityColumn<TEntity, TValue> Chip(TValue value, AdminStatusTone tone, string? label = null)
+    {
+        var chips = _member.Chips ??= new AdminEntityChips();
+        if (!Enum.IsDefined(tone))
+        {
+            _errors.Add($"Column '{_member.Key}': Chip has the tone {(int)tone}, which is not a defined tone.");
+        }
+
+        if (label is not null && string.IsNullOrWhiteSpace(label))
+        {
+            _errors.Add($"Column '{_member.Key}': Chip has an empty label. Use null for the usual text of the value.");
+        }
+
+        if (chips.Map.Any(c => Equals(c.Value, value)))
+        {
+            _errors.Add($"Column '{_member.Key}': Chip maps the value '{value}' twice.");
+            return this;
+        }
+
+        chips.Map.Add(new AdminEntityChip(value, tone, label));
+        return this;
+    }
+
+    /// <summary>
+    /// Shows the column as status chips and sets the tone of a value that has no <see cref="Chip"/> call. The default
+    /// tone is <see cref="AdminStatusTone.Neutral"/>.
+    /// </summary>
+    /// <param name="tone">The tone.</param>
+    /// <returns>The column.</returns>
+    public AdminEntityColumn<TEntity, TValue> ChipDefault(AdminStatusTone tone)
+    {
+        if (!Enum.IsDefined(tone))
+        {
+            _errors.Add($"Column '{_member.Key}': ChipDefault has the tone {(int)tone}, which is not a defined tone.");
+        }
+
+        (_member.Chips ??= new AdminEntityChips()).DefaultTone = tone;
         return this;
     }
 }
@@ -569,6 +626,85 @@ public sealed class AdminEntityField<TEntity, TValue>
     public AdminEntityField<TEntity, TValue> NoReference()
     {
         _member.NoReference = true;
+        return this;
+    }
+
+    /// <summary>
+    /// Adds an option and makes the field a select (<see cref="AdminSelect{T}"/>) in the form. Call it once for each
+    /// option, in the order to show. The service checks on the server that a written value is one of the options, for
+    /// every channel (the form and MCP). A field that can be empty also has a "none" option (see
+    /// <see cref="NoneOption"/>). A column with the same key shows the label and has a select filter. For text,
+    /// numbers, enums and IDs (start check). Not with <see cref="Options"/>.
+    /// </summary>
+    /// <param name="value">The value that the field stores; not null.</param>
+    /// <param name="label">A strings key or the text that the admin sees.</param>
+    /// <returns>The field.</returns>
+    public AdminEntityField<TEntity, TValue> Option(TValue value, string label)
+    {
+        var select = _member.Select ??= new AdminEntitySelect();
+        if (string.IsNullOrWhiteSpace(label))
+        {
+            _errors.Add($"Field '{_member.Key}': Option has an empty label.");
+        }
+
+        if (select.Source is not null)
+        {
+            _errors.Add($"Field '{_member.Key}': use Option or Options, not both.");
+        }
+
+        if (value is null)
+        {
+            _errors.Add($"Field '{_member.Key}': Option has a null value. A field that can be empty has a none option without a call; NoneOption(label) sets its label.");
+        }
+        else if (AdminEntitySelect.Contains(select.Static, value))
+        {
+            _errors.Add($"Field '{_member.Key}': Option has the value '{value}' twice.");
+        }
+        else
+        {
+            select.Static.Add(new AdminEntityChoice(value, label ?? string.Empty));
+        }
+
+        return this;
+    }
+
+    /// <summary>
+    /// Makes the field a select whose options come from <paramref name="source"/>, for example rows of another table.
+    /// The source runs in a new service scope each time the form, the list, the detail page, a write check or MCP
+    /// <c>describe_entity</c> needs the options, so keep it fast; at most 1,000 options. A null value and a repeated
+    /// value are left out. The service checks on the server that a written value is one of the options. Not with
+    /// <see cref="Option"/>.
+    /// </summary>
+    /// <param name="source">Gives the options: the services of the scope and a cancellation token.</param>
+    /// <returns>The field.</returns>
+    public AdminEntityField<TEntity, TValue> Options(Func<IServiceProvider, CancellationToken, Task<IEnumerable<AdminEntityOption<TValue>>>> source)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        var select = _member.Select ??= new AdminEntitySelect();
+        if (select.Source is not null || select.Static.Count > 0)
+        {
+            _errors.Add($"Field '{_member.Key}': use Option or Options, not both, and Options once.");
+            return this;
+        }
+
+        select.Source = async (services, cancellationToken) => AdminEntitySelect.FromSource(await source(services, cancellationToken).ConfigureAwait(false));
+        return this;
+    }
+
+    /// <summary>
+    /// Sets the label of the "none" option of a select field that can be empty (a nullable member without
+    /// <see cref="Required"/>). The default label is "—". The option sets the value to null.
+    /// </summary>
+    /// <param name="label">A strings key or the text that the admin sees.</param>
+    /// <returns>The field.</returns>
+    public AdminEntityField<TEntity, TValue> NoneOption(string label)
+    {
+        if (string.IsNullOrWhiteSpace(label))
+        {
+            _errors.Add($"Field '{_member.Key}': NoneOption has an empty label.");
+        }
+
+        (_member.Select ??= new AdminEntitySelect()).NoneLabel = label;
         return this;
     }
 }

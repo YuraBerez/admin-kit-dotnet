@@ -103,6 +103,23 @@ internal sealed class FakeEntityService : IAdminEntityService
         return Task.FromResult(new AdminPickerPage(Options(text), hasMore: false));
     }
 
+    /// <summary>When set, the option loads fail with it.</summary>
+    public Exception? ChoicesThrow { get; set; }
+
+    /// <summary>The members whose options were loaded.</summary>
+    public List<string> ChoiceLoads { get; } = [];
+
+    public Task<IReadOnlyList<AdminEntityChoice>> ChoicesAsync(AdminEntity entity, AdminEntityMember member, CancellationToken cancellationToken = default)
+    {
+        ChoiceLoads.Add(member.Key);
+        if (ChoicesThrow is { } ex)
+        {
+            return Task.FromException<IReadOnlyList<AdminEntityChoice>>(ex);
+        }
+
+        return member.Select is { } select ? select.LoadAsync(new ServiceCollection().BuildServiceProvider(), cancellationToken) : Task.FromResult<IReadOnlyList<AdminEntityChoice>>([]);
+    }
+
     private Task<AdminEntityWriteResult> Write(string operation, string? id, IReadOnlyDictionary<string, object?> values, IReadOnlyList<object?>? version, string? reason)
     {
         Writes.Add((operation, id, values, version, reason));

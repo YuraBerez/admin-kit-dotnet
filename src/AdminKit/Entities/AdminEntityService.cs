@@ -188,6 +188,14 @@ internal interface IAdminEntityService
     /// <exception cref="AdminForbiddenException">The admin may not read the entity, or may not create or update rows.</exception>
     /// <exception cref="AdminEntityException">The database call failed or did not answer in time.</exception>
     Task<AdminPickerPage> SearchReferenceAsync(AdminEntity entity, string field, string? text, int skip = 0, int take = AdminEntityReference.DefaultPageSize, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// The options of a select member (a field with <c>.Option</c> or <c>.Options</c>, or a column with its key); empty
+    /// for another member. Needs <c>entities.&lt;key&gt;.read</c>. A source runs in a new scope with the entity timeout.
+    /// </summary>
+    /// <exception cref="AdminForbiddenException">The admin may not read the entity.</exception>
+    /// <exception cref="AdminEntityException">The source failed or did not answer in time.</exception>
+    Task<IReadOnlyList<AdminEntityChoice>> ChoicesAsync(AdminEntity entity, AdminEntityMember member, CancellationToken cancellationToken = default);
 }
 
 /// <summary>
@@ -308,6 +316,11 @@ internal sealed partial class AdminEntityService(
         }
 
         await EnsureAsync(entity, AdminEntityVerbs.Create, cancellationToken).ConfigureAwait(false);
+        if (await NotOptionsAsync(entity, copy, cancellationToken).ConfigureAwait(false) is { } notOption)
+        {
+            return (null, notOption);
+        }
+
         return (new AdminEntityWrite(null, copy, null, trimmed), null);
     }
 
@@ -343,6 +356,11 @@ internal sealed partial class AdminEntityService(
         }
 
         await EnsureAsync(entity, AdminEntityVerbs.Update, cancellationToken).ConfigureAwait(false);
+        if (await NotOptionsAsync(entity, copy, cancellationToken).ConfigureAwait(false) is { } notOption)
+        {
+            return (null, notOption);
+        }
+
         return (new AdminEntityWrite(id, copy, version is null ? null : [.. version], trimmed), null);
     }
 
@@ -449,7 +467,7 @@ internal sealed partial class AdminEntityService(
                 ct =>
                 {
                     starting?.Invoke();
-                    return AdminEntityCsv.WriteAsync(output, header, columns, entity.ExportAsync(scope.ServiceProvider, query, entity.ExportMaxRows + 1, ct), entity.ExportMaxRows, ct);
+                    return AdminEntityCsv.WriteAsync(output, header, columns, ChipLabels(entity, columns, entity.ExportAsync(scope.ServiceProvider, query, entity.ExportMaxRows + 1, ct)), entity.ExportMaxRows, ct);
                 },
                 r => AdminAuditResult.Succeeded(AdminEntityCsv.AuditShape(entity, query, r)),
                 linked.Token).ConfigureAwait(false);
@@ -463,6 +481,29 @@ internal sealed partial class AdminEntityService(
         {
             LogFailed(logger, entity.Key, "export", ex);
             throw new AdminEntityException(entity.Key, "export", timedOut: false, ex);
+        }
+    }
+
+    /// <summary>The rows of an export with the label of each mapped chip as plain text in place of its value (the other values stay).</summary>
+    private IAsyncEnumerable<IReadOnlyList<object?>> ChipLabels(AdminEntity entity, IReadOnlyList<AdminEntityMember> columns, IAsyncEnumerable<IReadOnlyList<object?>> rows)
+    {
+        return columns.Any(c => c.Chips is { Map.Count: > 0 }) ? Map(rows) : rows;
+
+        async IAsyncEnumerable<IReadOnlyList<object?>> Map(IAsyncEnumerable<IReadOnlyList<object?>> source)
+        {
+            await foreach (var row in source.ConfigureAwait(false))
+            {
+                var copy = row.ToArray();
+                for (var i = 0; i < copy.Length && i < columns.Count; i++)
+                {
+                    if (columns[i].Chips?.Find(copy[i]) is { Label: { } label })
+                    {
+                        copy[i] = entityValues.Label(entity, label);
+                    }
+                }
+
+                yield return copy;
+            }
         }
     }
 
@@ -600,6 +641,45 @@ internal sealed partial class AdminEntityService(
         }
 
         return errors.Count == 0 ? null : AdminEntityWriteResult.Invalid(errors, codes);
+    }
+
+    /// <summary>
+    /// Validation step 4b, after the permission check (a source is host code): each value of a select field that is
+    /// not null must be one of its options. Null when every value is an option.
+    /// </summary>
+    private async Task<AdminEntityWriteResult?> NotOptionsAsync(AdminEntity entity, Dictionary<string, object?> copy, CancellationToken cancellationToken)
+    {
+        var errors = new Dictionary<string, string>(StringComparer.Ordinal);
+        var codes = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var (key, value) in copy)
+        {
+            if (value is null || entity.Field(key) is not { Select: { } select } field)
+            {
+                continue;
+            }
+
+            var choices = select.Known ?? await CallAsync(entity, "options", (services, ct) => select.LoadAsync(services, ct), cancellationToken).ConfigureAwait(false);
+            if (!AdminEntitySelect.Contains(choices, value))
+            {
+                errors[field.Key] = entityValues.Message(entity, "EntityFieldNotOption");
+                codes[field.Key] = AdminEntityErrorCodes.NotAnOption;
+            }
+        }
+
+        return errors.Count == 0 ? null : AdminEntityWriteResult.Invalid(errors, codes);
+    }
+
+    public async Task<IReadOnlyList<AdminEntityChoice>> ChoicesAsync(AdminEntity entity, AdminEntityMember member, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(entity);
+        ArgumentNullException.ThrowIfNull(member);
+        if (member.Select is not { } select)
+        {
+            return [];
+        }
+
+        await authorization.EnsurePermissionAsync(entity.Permission(AdminEntityVerbs.Read), cancellationToken).ConfigureAwait(false);
+        return select.Known ?? await CallAsync(entity, "options", (services, ct) => select.LoadAsync(services, ct), cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>The permission check of a write: a short unit, so it reads the database and not the cache (a revoke after the page rendered denies the write).</summary>

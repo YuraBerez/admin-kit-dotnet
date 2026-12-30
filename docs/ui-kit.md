@@ -238,6 +238,26 @@ loads all rows: the host gives one callback and the table asks for one page.
 - Existing pages (users, audit log, files, billing) move to the kit one by one; this release adds the
   parts and shows them on the sample UI kit page.
 
+## Entity builder: select field and status chip
+
+A host entity of `AddEntity` uses two kit components without a Razor page:
+
+- `.Option(value, label)` or `.Options(source)` on a field makes it an `AdminSelect` in the
+  form. The service checks on the server that a written value is one of the options. A column
+  with the same key shows the option label and has an `AdminSelect` filter.
+- `.Chip(value, tone, label)` and `.ChipDefault(tone)` on a column show the value as an
+  `AdminStatusChip` in the list and on the detail page. The CSV export has the label as text.
+
+```csharp
+e.Column(p => p.Status).Filter()
+    .Chip(OrderStatus.Paid, AdminStatusTone.Success, "Paid")
+    .ChipDefault(AdminStatusTone.Neutral);
+e.Field(p => p.Status).Option(OrderStatus.Open, "Open").Option(OrderStatus.Paid, "Paid");
+```
+
+The rules (the "none" option, an async source, the start checks, MCP) are in
+[Host entities](entities.md#select-fields).
+
 ## Menu and layout
 
 Every menu entry has an icon; an entry that gives none gets a default one. A group title is a plain

@@ -1497,6 +1497,10 @@
     <value>Use a value from {0} to {1}.</value>
     <comment>Error of a value out of range; {0} smallest, {1} largest.</comment>
   </data>
+  <data name="EntityFieldNotOption" xml:space="preserve">
+    <value>Choose one of the options.</value>
+    <comment>Error of a select field whose value is not one of its options.</comment>
+  </data>
   <data name="EntityFieldPattern" xml:space="preserve">
     <value>The value does not have the expected format.</value>
     <comment>Error of a text that does not match the pattern of the field.</comment>

@@ -411,6 +411,7 @@ public sealed class PackagedHost : IAsyncLifetime
             """);
         await File.WriteAllTextAsync(Path.Combine(dir, "Program.cs"), """
             using AdminKit;
+            using AdminKit.Components;
             using Microsoft.EntityFrameworkCore;
 
             var builder = WebApplication.CreateBuilder(args);
@@ -429,10 +430,14 @@ public sealed class PackagedHost : IAsyncLifetime
                     e.Title(o => o.Number);
                     e.Column(o => o.Number).Search().Sort();
                     e.Column(o => o.Note);
+                    e.Column(o => o.Status).Filter()
+                        .Chip("paid", AdminStatusTone.Success, "Paid")
+                        .Chip("open", AdminStatusTone.Warning, "Open");
                     e.Column(o => o.Secret);
                     e.Sensitive(o => o.Secret);
                     e.Field(o => o.Number).MaxLength(40).Required();
                     e.Field(o => o.Note);
+                    e.Field(o => o.Status).Option("open", "Open").Option("paid", "Paid");
                     e.Field(o => o.Secret);
                 })
                 .AddMcp(m => m.Entity("orders", e => e.AllowUpdate()));
@@ -450,9 +455,9 @@ public sealed class PackagedHost : IAsyncLifetime
                 if (!await db.Orders.AnyAsync())
                 {
                     db.Orders.AddRange(
-                        new Order { Id = 1, Number = "A-1", Note = "first", Secret = "secret-one", Version = 1 },
-                        new Order { Id = 2, Number = "A-2", Note = "second", Secret = "secret-two", Version = 1 },
-                        new Order { Id = 3, Number = "A-3", Note = "third", Secret = "secret-three", Version = 1 });
+                        new Order { Id = 1, Number = "A-1", Note = "first", Status = "open", Secret = "secret-one", Version = 1 },
+                        new Order { Id = 2, Number = "A-2", Note = "second", Status = "paid", Secret = "secret-two", Version = 1 },
+                        new Order { Id = 3, Number = "A-3", Note = "third", Status = "open", Secret = "secret-three", Version = 1 });
                     await db.SaveChangesAsync();
                 }
             }
@@ -465,6 +470,7 @@ public sealed class PackagedHost : IAsyncLifetime
                 public int Id { get; set; }
                 public string Number { get; set; } = string.Empty;
                 public string? Note { get; set; }
+                public string Status { get; set; } = "open";
                 public string? Secret { get; set; }
                 public long Version { get; set; }
             }

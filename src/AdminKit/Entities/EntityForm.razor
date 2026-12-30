@@ -111,6 +111,9 @@
 
     // The display text of the target row of each reference field as loaded (its key text is in _form), and the reference fields whose target the admin may not read.
     private Dictionary<string, string?> _shown = new(StringComparer.Ordinal);
+
+    // The options of each select field, by field key.
+    private Dictionary<string, IReadOnlyList<AdminEntityChoice>> _choices = new(StringComparer.Ordinal);
     private HashSet<string> _hiddenReferences = new(StringComparer.Ordinal);
 
     /// <summary>The entity key from the route of the page.</summary>
@@ -155,6 +158,17 @@
         _fieldErrors = new(StringComparer.Ordinal);
         if (_entity is null)
         {
+            return;
+        }
+
+        try
+        {
+            _choices = await AdminEntitySelect.LoadAllAsync(Rows, _entity, FormFields());
+        }
+        catch (AdminEntityException ex)
+        {
+            _loadError = ex.TimedOut ? L["EntitiesTimeout"] : L["EntitiesFailed"];
+            _loaded = true;
             return;
         }
 
@@ -394,6 +408,32 @@
         SetField(key, lat.Length == 0 && lng.Length == 0 ? string.Empty : lat + ", " + lng);
     }
 
+    /// <summary>
+    /// The options of a select field as form text: the "none" option when the field can be empty (or has no value yet),
+    /// the options in their order, and a stored value that is no longer an option (shown as it is, so the form keeps it).
+    /// </summary>
+    private List<AdminSelectOption<string>> SelectOptions(AdminEntityMember field, string current)
+    {
+        var options = new List<AdminSelectOption<string>>();
+        if (!field.IsRequired || current.Length == 0)
+        {
+            var none = field.Select!.NoneLabel is { } noneLabel ? Values.Label(_entity!, noneLabel) : AdminEntityValues.Empty;
+            options.Add(new AdminSelectOption<string>(string.Empty, none));
+        }
+
+        foreach (var choice in _choices.GetValueOrDefault(field.Key) ?? [])
+        {
+            options.Add(new AdminSelectOption<string>(AdminEntityValues.ToText(field, choice.Value), Values.Label(_entity!, choice.Label)));
+        }
+
+        if (current.Length > 0 && !options.Any(o => string.Equals(o.Value, current, StringComparison.Ordinal)))
+        {
+            options.Add(new AdminSelectOption<string>(current, current));
+        }
+
+        return options;
+    }
+
     private RenderFragment Input(AdminEntityMember field) => __builder =>
     {
         var name = Values.Label(_entity!, field.Label);
@@ -412,12 +452,17 @@
         if (!field.CanWrite(Create))
         {
             var value = _record is null ? null : _record.Values[IndexOf(field)];
-            <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" T="string" Value="@Values.Format(_entity!, field, value, list: false)" ReadOnly="true" Label="@label" Class="@(css + " adminkit-entity-input-readonly")" />
+            <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" T="string" Value="@Values.Format(_entity!, field, value, list: false, choices: _choices.GetValueOrDefault(field.Key))" ReadOnly="true" Label="@label" Class="@(css + " adminkit-entity-input-readonly")" />
             return;
         }
 
         var error = _fieldErrors.GetValueOrDefault(field.Key);
-        if (field.Kind is AdminEntityKind.Boolean or AdminEntityKind.Choice)
+        if (field.Select is not null)
+        {
+            var current = _form.GetValueOrDefault(field.Key, string.Empty);
+            <AdminSelect T="string" Value="@current" ValueChanged="@(v => SetField(field.Key, v))" Options="@SelectOptions(field, current)" Label="@label" Required="field.IsRequired" Error="@(error is not null)" ErrorText="@error" Class="@(css + " adminkit-entity-select")" data-field="@field.Key" />
+        }
+        else if (field.Kind is AdminEntityKind.Boolean or AdminEntityKind.Choice)
         {
             <MudSelect Variant="Variant.Outlined" Margin="Margin.Dense" T="string" Value="@_form.GetValueOrDefault(field.Key, string.Empty)" ValueChanged="@(v => SetField(field.Key, v))" Label="@label" Required="field.IsRequired" Error="@(error is not null)" ErrorText="@error" Class="@css">
               @if (!field.IsRequired || string.IsNullOrEmpty(_form.GetValueOrDefault(field.Key)))

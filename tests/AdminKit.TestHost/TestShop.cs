@@ -1,4 +1,5 @@
 using System.Data.Common;
+using AdminKit.Components;
 using AdminKit.Hosting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
@@ -236,13 +237,18 @@ public static class TestShop
                 e.Title(p => p.Name);
                 e.Query(q => q.Where(p => !p.Internal).AsNoTracking());
                 e.Column(p => p.Name).Search().Sort();
-                e.Column(p => p.Status).Filter();
+                e.Column(p => p.Status).Filter()
+                    .Chip(ProductStatus.Active, AdminStatusTone.Success, "On sale")
+                    .Chip(ProductStatus.Retired, AdminStatusTone.Warning);
                 e.Column(p => p.Price).Sort().Filter(AdminFilterKind.Range);
                 e.Column(p => p.Warehouse.City).Label("City").Search().Sort();
                 e.Column(p => p.UpdatedAt).DefaultSort(descending: true).Filter();
                 e.Column(p => p.InternalNote).Sensitive();
                 e.Field(p => p.Name).Required();
-                e.Field(p => p.Status).AuditValues();
+                e.Field(p => p.Status).AuditValues()
+                    .Option(ProductStatus.Draft, "Draft")
+                    .Option(ProductStatus.Active, "Active")
+                    .Option(ProductStatus.Retired, "Retired");
                 e.Field(p => p.Price).Range(0m, 100_000m).AuditValues();
                 e.Field(p => p.Attributes).AuditValues();
                 e.Field(p => p.InternalNote).Sensitive().Multiline();

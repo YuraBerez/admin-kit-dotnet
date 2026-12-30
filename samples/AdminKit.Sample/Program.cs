@@ -1,4 +1,5 @@
 using AdminKit;
+using AdminKit.Components;
 using AdminKit.Sample;
 using AdminKit.Sample.Orders;
 using Microsoft.AspNetCore.Identity;
@@ -85,17 +86,25 @@ builder.Services.AddAdminKit(o =>
     // A host entity: a list with search, filters, sort and paging, and a detail page with the
     // variants, read through SampleDbContext (guide: docs/entities.md). The purchase price is
     // sensitive: the list shows ***, the detail page only to admins that may update products.
+    // The status is a select field with its own labels (the server accepts only these values) and a
+    // status-chip column (the list, the detail page and the CSV export show the chip label).
     .AddEntity<SampleDbContext, Product>("product", e =>
     {
         e.DisplayName = "Products";
         e.Operations = AdminEntityOperations.Read | AdminEntityOperations.Update;
         e.Title(p => p.Name);
         e.Column(p => p.Name).Search().Sort();
-        e.Column(p => p.Status).Filter();
+        e.Column(p => p.Status).Filter()
+            .Chip(ProductStatus.Active, AdminStatusTone.Success, "On sale")
+            .Chip(ProductStatus.Retired, AdminStatusTone.Warning, "Retired")
+            .ChipDefault(AdminStatusTone.Neutral);
         e.Column(p => p.Price).Sort().Filter(AdminFilterKind.Range);
         e.Column(p => p.UpdatedAt).DefaultSort(descending: true).Filter();
         e.Field(p => p.Name);
-        e.Field(p => p.Status);
+        e.Field(p => p.Status)
+            .Option(ProductStatus.Draft, "Draft")
+            .Option(ProductStatus.Active, "On sale")
+            .Option(ProductStatus.Retired, "Retired");
         e.Field(p => p.Price);
         e.Field(p => p.PurchasePrice).Sensitive();
         e.Field(p => p.Attributes);
