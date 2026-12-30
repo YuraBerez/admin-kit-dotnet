@@ -91,6 +91,9 @@ public sealed class PipelineBoundaryTests
     [InlineData(typeof(InterfaceDispatchShape), "IAdminEntityService.SearchAsync")]
     [InlineData(typeof(VirtualDispatchShape), "IAdminEntityService.FindAsync")]
     [InlineData(typeof(StaticDelegateShape), "IAdminAuditReader.GetAsync")]
+    [InlineData(typeof(AuditLogWriteShape), "IAdminAuditLog.WriteAsync (an audit write)")]
+    [InlineData(typeof(AuditLogAroundShape), "IAdminAuditLog.WriteAroundAsync (an audit write)")]
+    [InlineData(typeof(UnitOfWorkCallbackShape), "IAdminAuditLog.WriteAsync (an audit write)")]
     [InlineData(typeof(ActivatorShape), "Activator.CreateInstance")]
     [InlineData(typeof(ActivatorShape), "IAdminEntityService.SearchAsync")]
     public void The_scanner_finds_each_IL_shape(Type fixture, string expected)

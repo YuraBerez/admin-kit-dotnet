@@ -325,3 +325,24 @@ internal static class AllowedRegistrationShape
 {
     public static AdminMcpToolRegistration Create() => AdminMcpToolRegistration.Create(() => AdminMcpResult.Ok(1), "zz_ok", "A probe.", AdminMcpToolKind.Read);
 }
+
+internal static class AuditLogWriteShape
+{
+    public static Task Run(IAdminAuditLog log, AdminAuditEntry entry) => log.WriteAsync(entry);
+}
+
+internal static class AuditLogAroundShape
+{
+    public static Task<int> Run(IAdminAuditLog log, AdminAuditEntry entry) => log.WriteAroundAsync(entry, _ => Task.FromResult(1), CancellationToken.None);
+}
+
+internal static class UnitOfWorkCallbackShape
+{
+    // The work callback is a closure type of the handler: its body is scanned like the handler.
+    public static Task<int> Run(IAdminUnitOfWork unitOfWork, IAdminAuditLog log, AdminAuditEntry entry) =>
+        unitOfWork.ExecuteAsync(async ct =>
+        {
+            await log.WriteAsync(entry, ct);
+            return 1;
+        });
+}

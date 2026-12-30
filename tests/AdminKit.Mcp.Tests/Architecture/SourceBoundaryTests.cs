@@ -55,6 +55,19 @@ public sealed class SourceBoundaryTests
         Assert.Empty(write);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_source_handler_that_writes_the_audit_log_fails(bool write)
+    {
+        var kind = write ? AdminMcpToolKind.Write : AdminMcpToolKind.Read;
+        var direct = BoundaryScanner.ScanTool(((Delegate)SourceShapes.WritesAudit).Method, kind, SourceBoundary.TrustedFlagsMethods, Pipeline, Tokens);
+        var inUnit = BoundaryScanner.ScanTool(((Delegate)SourceShapes.WritesAuditInUnitOfWork).Method, kind, SourceBoundary.TrustedFlagsMethods, Pipeline, Tokens);
+
+        Assert.Contains(direct, v => v.Member.Contains("IAdminAuditLog.WriteAsync (an audit write)", StringComparison.Ordinal));
+        Assert.Contains(inUnit, v => v.Member.Contains("IAdminAuditLog.WriteAsync (an audit write)", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void A_source_handler_that_reaches_the_database_fails()
     {
@@ -116,6 +129,24 @@ internal static class SourceShapes
 
     public static async Task<object> ReadResets(AdminMcpToolCall call, CancellationToken cancellationToken) =>
         await call.Services.GetRequiredService<FlagsService>().ResetAsync("A:B", null, "r", false, true, cancellationToken);
+
+    public static async Task<object> WritesAudit(AdminMcpToolCall call, CancellationToken cancellationToken)
+    {
+        await call.Services.GetRequiredService<IAdminAuditLog>().WriteAsync(new AdminAuditEntry("flags.set", "FeatureFlag", "A:B"), cancellationToken);
+        return new object();
+    }
+
+    public static async Task<object> WritesAuditInUnitOfWork(AdminMcpToolCall call, CancellationToken cancellationToken)
+    {
+        var log = call.Services.GetRequiredService<IAdminAuditLog>();
+        return await call.Services.GetRequiredService<IAdminUnitOfWork>().ExecuteAsync<object>(
+            async ct =>
+            {
+                await log.WriteAsync(new AdminAuditEntry("flags.set", "FeatureFlag", "A:B"), ct);
+                return new object();
+            },
+            cancellationToken);
+    }
 
     public static Task<object> TouchesContext(AdminMcpToolCall call, CancellationToken cancellationToken) =>
         Task.FromResult<object>(call.Services.GetRequiredService<AdminKit.Data.AdminKitDbContext>().AuditEntries.Count());

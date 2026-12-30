@@ -336,6 +336,11 @@ internal static class BoundaryScanner
                         return name + " (an audit read)";
                     }
 
+                    if (IsAuditWrite(type))
+                    {
+                        return name + " (an audit write)";
+                    }
+
                     if (type == typeof(AdminEntityWriteResult) && method.Name == "get_" + nameof(AdminEntityWriteResult.AuditAfter))
                     {
                         return name + " (row values before redaction)";
@@ -428,6 +433,13 @@ internal static class BoundaryScanner
         typeof(DbContext).IsAssignableFrom(type)
         || type.Namespace?.StartsWith("Microsoft.EntityFrameworkCore", StringComparison.Ordinal) == true
         || type == typeof(Data.AdminDbContextFactory);
+
+    /// <summary>
+    /// The audit log (every member) and the audit writer: a tool or a tool-source handler never writes an audit
+    /// entry itself, the pipeline does. The writer is internal to the core, so it is matched by name.
+    /// </summary>
+    private static bool IsAuditWrite(Type type) =>
+        typeof(IAdminAuditLog).IsAssignableFrom(type) || type.FullName == "AdminKit.Audit.AdminAuditWriter";
 
     private static bool IsMemberLookup(Type type)
     {
