@@ -34,6 +34,12 @@ internal sealed class McpTokenService(
     public IReadOnlyList<McpTokenLifetime> Lifetimes =>
         [.. Enum.GetValues<McpTokenLifetime>().Where(l => TimeSpan.FromDays((int)l) <= mcpOptions.MaxTokenLifetime).Order()];
 
+    public DateTimeOffset? MfaUntilFor(McpTokenLifetime lifetime)
+    {
+        var now = time.GetUtcNow();
+        return MfaUntil(AdminClaims.IsMfa(context.User), now, now + TimeSpan.FromDays((int)lifetime));
+    }
+
     public Task<McpTokenIssued> IssueAsync(McpTokenRequest request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -80,7 +86,7 @@ internal sealed class McpTokenService(
 
                 var (token, hash, prefix) = McpTokenFormat.Create();
                 var expiresAt = now + TimeSpan.FromDays((int)request.Lifetime);
-                DateTimeOffset? mfaUntil = mfa ? Min(now + options.Value.Session.AbsoluteTimeout, expiresAt) : null;
+                var mfaUntil = MfaUntil(mfa, now, expiresAt);
                 var id = Guid.CreateVersion7(now);
                 db.McpTokens.Add(new AdminMcpToken
                 {
@@ -193,6 +199,9 @@ internal sealed class McpTokenService(
 
     private bool Usable(AdminMcpToken token, DateTimeOffset now) =>
         token.RevokedAt is null && now < token.ExpiresAt && !McpTokenReasons.IsIdle(token.LastUsedAt, token.CreatedAt, now, mcpOptions.TokenIdleTimeout);
+
+    private DateTimeOffset? MfaUntil(bool mfa, DateTimeOffset now, DateTimeOffset expiresAt) =>
+        mfa ? Min(now + options.Value.Session.AbsoluteTimeout, expiresAt) : null;
 
     private static DateTimeOffset Min(DateTimeOffset a, DateTimeOffset b) => a <= b ? a : b;
 }

@@ -1,0 +1,131 @@
+@using System.ComponentModel
+@using AdminKit.Components
+@using AdminKit.Mcp
+@using AdminKit.Mcp.Tokens
+@using Microsoft.AspNetCore.Components
+@using Microsoft.Extensions.Localization
+@using MudBlazor
+@namespace AdminKit.Mcp.Pages
+@attribute [EditorBrowsable(EditorBrowsableState.Never)]
+@inject IMcpTokenService Tokens
+@inject IDialogService Dialogs
+@inject AdminConfirmDialog Confirm
+@inject AdminToast Toast
+@inject AdminFormat Format
+@inject IStringLocalizer<McpStrings> L
+@* The MCP tokens as a section of the sessions pages: the own tokens on /profile/sessions (list, create, revoke) and the
+   tokens of another admin on /admins/{id}/sessions (list, revoke). The services check the permission again. The text of a
+   token never reaches this component: the create dialog holds it. Public only because Razor components are public;
+   it is not a contract. *@
+<AdminAuthorizeView Permission="@Permission">
+  <section class="adminkit-stack adminkit-mcp-tokens" data-mcp-section="@Mode" aria-labelledby="adminkit-mcp-tokens-title">
+    <div class="adminkit-stack">
+      <MudText Typo="Typo.h5" HtmlTag="h2" id="adminkit-mcp-tokens-title">@L["McpTokensTitle"]</MudText>
+      <MudText Typo="Typo.body2" HtmlTag="p" Class="adminkit-page-subtitle">@IntroText</MudText>
+    </div>
+    @if (Own)
+    {
+      <div class="adminkit-page-actions">
+        <AdminButton Kind="AdminButtonKind.Primary" Icon="@Icons.Material.Outlined.Add" OnClick="CreateAsync" data-mcp-action="create">@L["McpCreate"]</AdminButton>
+      </div>
+    }
+    <AdminDataTable @key="AdminId" @ref="_table" TItem="McpTokenSummary" Caption="@L["McpTokensCaption"]" Load="LoadAsync" RowKey="t => t.Id.ToString()" Paged="false"
+                    EmptyText="@EmptyText">
+      <Columns>
+        <AdminColumn TItem="McpTokenSummary" Title="@L["McpColName"]" RowHeader="true" Value="t => t.Name" />
+        <AdminColumn TItem="McpTokenSummary" Title="@L["McpColPrefix"]" Priority="AdminColumnPriority.Low">
+          <Cell><code class="adminkit-mono">@context.Prefix</code></Cell>
+        </AdminColumn>
+        <AdminColumn TItem="McpTokenSummary" Title="@L["McpColAccess"]">
+          <Cell>
+            <AdminStatusChip Tone="@AccessTone(context)" Text="@AccessText(context)" />
+          </Cell>
+        </AdminColumn>
+        <AdminColumn TItem="McpTokenSummary" Title="@L["McpColMfa"]" Priority="AdminColumnPriority.Low" Value="MfaText" />
+        <AdminColumn TItem="McpTokenSummary" Title="@L["McpColCreated"]" Priority="AdminColumnPriority.Low" Value="t => Format.DateTime(t.CreatedAt)" />
+        <AdminColumn TItem="McpTokenSummary" Title="@L["McpColExpires"]" Value="t => Format.DateTime(t.ExpiresAt)" />
+        <AdminColumn TItem="McpTokenSummary" Title="@L["McpColLastUsed"]" Priority="AdminColumnPriority.Low" Value="LastUsedText" />
+        <AdminColumn TItem="McpTokenSummary" Title="@L["McpColLastIp"]" Priority="AdminColumnPriority.Low" Value="IpText" />
+      </Columns>
+      <RowActions Context="token">
+        <AdminButton Kind="AdminButtonKind.Secondary" Disabled="_busy" OnClick="@(() => RevokeAsync(token))" aria-label="@L["McpRevokeRow", token.Name]" data-mcp-action="revoke">@L["McpRevoke"]</AdminButton>
+      </RowActions>
+    </AdminDataTable>
+  </section>
+</AdminAuthorizeView>
+
+@code {
+    private AdminDataTable<McpTokenSummary>? _table;
+    private bool _busy;
+
+    /// <summary>The admin whose tokens to show; null for the signed-in admin.</summary>
+    [Parameter]
+    public Guid? AdminId { get; set; }
+
+    private string MfaText(McpTokenSummary t) => t.MfaUntil is { } until ? Format.DateTime(until) : L["McpNoValue"];
+
+    private string LastUsedText(McpTokenSummary t) => t.LastUsedAt is { } used ? Format.DateTime(used) : L["McpNever"];
+
+    private string IpText(McpTokenSummary t) => t.LastUsedIp ?? L["McpNoValue"];
+
+    private string IntroText => L[Own ? "McpTokensIntro" : "McpTokensManagerIntro"];
+
+    private string EmptyText => L[Own ? "McpEmpty" : "McpEmptyManager"];
+
+    private string AccessText(McpTokenSummary t) => L[t.ReadOnly ? "McpReadOnlyChip" : "McpReadWriteChip"];
+
+    private static AdminStatusTone AccessTone(McpTokenSummary t) => t.ReadOnly ? AdminStatusTone.Neutral : AdminStatusTone.Warning;
+
+    private string Mode => Own ? "own" : "manager";
+
+    private bool Own => AdminId is null;
+
+    private string Permission => Own ? McpPermissions.Use : McpPermissions.ManageTokens;
+
+    private async Task<AdminDataPage<McpTokenSummary>> LoadAsync(AdminDataRequest request, CancellationToken cancellationToken)
+    {
+        var list = await Tokens.ListAsync(AdminId, cancellationToken);
+        return new AdminDataPage<McpTokenSummary> { Items = list, TotalCount = list.Count };
+    }
+
+    private async Task CreateAsync()
+    {
+        var dialog = await Dialogs.ShowAsync<McpTokenCreateDialog>(L["McpCreateTitle"], new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseOnEscapeKey = true, BackdropClick = false });
+        await dialog.Result;
+        // A token may exist even when the dialog was left with Escape: read the list again either way.
+        await ReloadAsync();
+    }
+
+    private async Task RevokeAsync(McpTokenSummary token)
+    {
+        if (!await Confirm.ConfirmAsync(L["McpRevokeTitle"], L["McpRevokeText", token.Name], L["McpRevoke"], destructive: true))
+        {
+            return;
+        }
+
+        _busy = true;
+        try
+        {
+            await Tokens.RevokeAsync(token.Id, CancellationToken.None);
+            Toast.Success(L["McpRevoked"]);
+        }
+        catch (McpTokenException ex)
+        {
+            Toast.Error(McpTokenMessages.For(L, ex.Code));
+        }
+        finally
+        {
+            _busy = false;
+        }
+
+        await ReloadAsync();
+    }
+
+    private async Task ReloadAsync()
+    {
+        if (_table is not null)
+        {
+            await _table.Reload();
+        }
+    }
+}

@@ -1,0 +1,151 @@
+@using System.ComponentModel
+@using AdminKit.Components
+@using AdminKit.Data
+@using AdminKit.Mcp.Tokens
+@using Microsoft.AspNetCore.Components
+@using Microsoft.Extensions.Localization
+@using Microsoft.JSInterop
+@using MudBlazor
+@namespace AdminKit.Mcp.Pages
+@attribute [EditorBrowsable(EditorBrowsableState.Never)]
+@implements IDisposable
+@inject IMcpTokenService Tokens
+@inject IStringLocalizer<McpStrings> L
+@inject AdminFormat Format
+@inject AdminToast Toast
+@inject NavigationManager Navigation
+@inject IJSRuntime Js
+@* The dialog that creates a token and shows it once. The token text lives only in _token: it is cleared when the
+   admin leaves the dialog and when the component is disposed, it is never logged, put in a toast, or returned in
+   the dialog result. Public only because Razor components are public; it is not a contract. *@
+<MudDialog Class="adminkit-mcp-create">
+  <DialogContent>
+    @if (_token is null)
+    {
+      <div class="adminkit-stack" data-mcp-dialog="form">
+        @if (_error is not null)
+        {
+          <AdminAlert Tone="AdminAlertTone.Error" data-mcp-error="true">@_error</AdminAlert>
+        }
+        <AdminTextField @bind-Value="_name" Label="@L["McpName"]" HelperText="@L["McpNameHelp"]" MaxLength="@AdminMcpToken.NameMaxLength" Required="true" Immediate="true" data-mcp-field="name" />
+        <AdminSelect T="int" Label="@L["McpLifetime"]" Value="_days" ValueChanged="OnLifetime" Options="_options" data-mcp-field="lifetime" />
+        <MudCheckBox T="bool" @bind-Value="_readOnly" Label="@L["McpReadOnlyLabel"]" data-mcp-field="read-only" />
+        @if (_mfaUntil is { } until)
+        {
+          <AdminAlert Tone="AdminAlertTone.Success" data-mcp-mfa="grade">@L["McpMfaUntil", Format.DateTime(until)]</AdminAlert>
+        }
+        else
+        {
+          <AdminAlert Tone="AdminAlertTone.Warning" data-mcp-mfa="none">
+            @L["McpMfaNone"]
+            <AdminButton Kind="AdminButtonKind.Secondary" Href="@StepUpHref" data-mcp-action="step-up">@L["McpStepUp"]</AdminButton>
+          </AdminAlert>
+        }
+        <AdminAlert Tone="AdminAlertTone.Info" data-mcp-stops="true">@L["McpStopsWhen"]</AdminAlert>
+      </div>
+    }
+    else
+    {
+      <div class="adminkit-stack" data-mcp-dialog="token">
+        <AdminAlert Tone="AdminAlertTone.Warning">@L["McpShownOnce"]</AdminAlert>
+        <AdminTextField Value="@_token" Label="@L["McpTokenLabel"]" ReadOnly="true" Class="adminkit-mono" data-mcp-token="true" autocomplete="off" />
+      </div>
+    }
+  </DialogContent>
+  <DialogActions>
+    @if (_token is null)
+    {
+      <AdminButton Kind="AdminButtonKind.Quiet" OnClick="Cancel" data-mcp-action="cancel">@L["McpCancel"]</AdminButton>
+      <AdminButton Kind="AdminButtonKind.Primary" OnClick="CreateAsync" Disabled="@(_busy || string.IsNullOrWhiteSpace(_name))" data-mcp-action="submit">@L["McpCreateAction"]</AdminButton>
+    }
+    else
+    {
+      <AdminButton Kind="AdminButtonKind.Secondary" Icon="@Icons.Material.Outlined.ContentCopy" OnClick="CopyAsync" data-mcp-action="copy">@L["McpCopy"]</AdminButton>
+      <AdminButton Kind="AdminButtonKind.Primary" OnClick="Done" data-mcp-action="done">@L["McpDone"]</AdminButton>
+    }
+  </DialogActions>
+</MudDialog>
+
+@code {
+    private string? _token;
+    private string? _name;
+    private string? _error;
+    private bool _readOnly = true;
+    private bool _busy;
+    private int _days;
+    private DateTimeOffset? _mfaUntil;
+    private IReadOnlyList<AdminSelectOption<int>> _options = [];
+
+    [CascadingParameter]
+    private IMudDialogInstance Dialog { get; set; } = default!;
+
+    private string StepUpHref => "step-up?ReturnUrl=" + Uri.EscapeDataString(new Uri(Navigation.Uri).PathAndQuery);
+
+    /// <summary>Clears the token text when the dialog goes away, however it was closed.</summary>
+    public void Dispose() => _token = null;
+
+    /// <inheritdoc />
+    protected override void OnInitialized()
+    {
+        var lifetimes = Tokens.Lifetimes;
+        _options = [.. lifetimes.Select(l => new AdminSelectOption<int>((int)l, (int)l == 1 ? L["McpLifetimeDay"] : L["McpLifetimeDays", (int)l]))];
+        // 7 days when allowed, else the longest allowed lifetime below it, else the shortest.
+        var list = lifetimes.Select(l => (int)l).ToList();
+        _days = list.Contains(7) ? 7 : list.Where(d => d < 7).DefaultIfEmpty(list.Count > 0 ? list[0] : 1).Max();
+        _mfaUntil = MfaUntil();
+    }
+
+    private DateTimeOffset? MfaUntil() => Tokens.MfaUntilFor((McpTokenLifetime)_days);
+
+    private void OnLifetime(int days)
+    {
+        _days = days;
+        _mfaUntil = MfaUntil();
+    }
+
+    private async Task CreateAsync()
+    {
+        _error = null;
+        _busy = true;
+        try
+        {
+            var issued = await Tokens.IssueAsync(new McpTokenRequest(_name ?? string.Empty, (McpTokenLifetime)_days, _readOnly), CancellationToken.None);
+            _token = issued.Token;
+            Toast.Success(L["McpCreated"]);
+        }
+        catch (McpTokenException ex)
+        {
+            _error = McpTokenMessages.For(L, ex.Code);
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task CopyAsync()
+    {
+        if (_token is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await Js.InvokeVoidAsync("navigator.clipboard.writeText", _token);
+            Toast.Success(L["McpCopied"]);
+        }
+        catch (Exception ex) when (ex is JSException or InvalidOperationException or TaskCanceledException)
+        {
+            Toast.Warning(L["McpCopyFailed"]);
+        }
+    }
+
+    private void Cancel() => Dialog.Cancel();
+
+    private void Done()
+    {
+        _token = null;
+        Dialog.Close(DialogResult.Ok(true));
+    }
+}

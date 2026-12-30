@@ -1,0 +1,163 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="McpTokensTitle" xml:space="preserve">
+    <value>MCP tokens</value>
+  </data>
+  <data name="McpTokensIntro" xml:space="preserve">
+    <value>A token lets an AI agent call the MCP server as you, with your permissions. The token text shows once, when you create it.</value>
+  </data>
+  <data name="McpTokensManagerIntro" xml:space="preserve">
+    <value>The usable MCP tokens of this admin. Revoking a token stops it at once.</value>
+  </data>
+  <data name="McpTokensCaption" xml:space="preserve">
+    <value>MCP tokens</value>
+  </data>
+  <data name="McpEmpty" xml:space="preserve">
+    <value>You have no usable MCP tokens.</value>
+  </data>
+  <data name="McpEmptyManager" xml:space="preserve">
+    <value>This admin has no usable MCP tokens.</value>
+  </data>
+  <data name="McpColName" xml:space="preserve">
+    <value>Name</value>
+  </data>
+  <data name="McpColPrefix" xml:space="preserve">
+    <value>Token start</value>
+  </data>
+  <data name="McpColAccess" xml:space="preserve">
+    <value>Access</value>
+  </data>
+  <data name="McpColMfa" xml:space="preserve">
+    <value>Two-factor until</value>
+  </data>
+  <data name="McpColCreated" xml:space="preserve">
+    <value>Created</value>
+  </data>
+  <data name="McpColExpires" xml:space="preserve">
+    <value>Expires</value>
+  </data>
+  <data name="McpColLastUsed" xml:space="preserve">
+    <value>Last used</value>
+  </data>
+  <data name="McpColLastIp" xml:space="preserve">
+    <value>Last IP</value>
+  </data>
+  <data name="McpReadOnlyChip" xml:space="preserve">
+    <value>Read only</value>
+  </data>
+  <data name="McpReadWriteChip" xml:space="preserve">
+    <value>Read and write</value>
+  </data>
+  <data name="McpNever" xml:space="preserve">
+    <value>Never</value>
+  </data>
+  <data name="McpNoValue" xml:space="preserve">
+    <value>—</value>
+  </data>
+  <data name="McpCreate" xml:space="preserve">
+    <value>New token</value>
+  </data>
+  <data name="McpCreateTitle" xml:space="preserve">
+    <value>New MCP token</value>
+  </data>
+  <data name="McpName" xml:space="preserve">
+    <value>Name</value>
+  </data>
+  <data name="McpNameHelp" xml:space="preserve">
+    <value>A label that helps you recognize the token. Up to 100 characters.</value>
+  </data>
+  <data name="McpLifetime" xml:space="preserve">
+    <value>Lifetime</value>
+  </data>
+  <data name="McpLifetimeDay" xml:space="preserve">
+    <value>1 day</value>
+  </data>
+  <data name="McpLifetimeDays" xml:space="preserve">
+    <value>{0} days</value>
+  </data>
+  <data name="McpReadOnlyLabel" xml:space="preserve">
+    <value>Read only: the token cannot change data or show sensitive values</value>
+  </data>
+  <data name="McpMfaUntil" xml:space="preserve">
+    <value>This token will be two-factor grade until {0}. A sensitive permission works over MCP only until then.</value>
+  </data>
+  <data name="McpMfaNone" xml:space="preserve">
+    <value>This token will not be two-factor grade, because this session did not use two-factor authentication. A sensitive permission will not work over MCP.</value>
+  </data>
+  <data name="McpStepUp" xml:space="preserve">
+    <value>Step up first</value>
+  </data>
+  <data name="McpStopsWhen" xml:space="preserve">
+    <value>This token stops when you change or reset your password, sign out everywhere, get a role change, are deactivated or reactivated, reset or re-enroll two-factor authentication, or make new recovery codes. A normal sign-out does not stop it.</value>
+  </data>
+  <data name="McpCreateAction" xml:space="preserve">
+    <value>Create token</value>
+  </data>
+  <data name="McpCreateNeedsName" xml:space="preserve">
+    <value>Enter a name first.</value>
+  </data>
+  <data name="McpCancel" xml:space="preserve">
+    <value>Cancel</value>
+  </data>
+  <data name="McpDone" xml:space="preserve">
+    <value>Done</value>
+  </data>
+  <data name="McpShownOnce" xml:space="preserve">
+    <value>Copy the token now. It is shown only once and cannot be shown again.</value>
+  </data>
+  <data name="McpTokenLabel" xml:space="preserve">
+    <value>Token</value>
+  </data>
+  <data name="McpCopy" xml:space="preserve">
+    <value>Copy</value>
+  </data>
+  <data name="McpCopied" xml:space="preserve">
+    <value>Token copied.</value>
+  </data>
+  <data name="McpCopyFailed" xml:space="preserve">
+    <value>The browser did not allow the copy. Select the token and copy it by hand.</value>
+  </data>
+  <data name="McpCreated" xml:space="preserve">
+    <value>Token created.</value>
+  </data>
+  <data name="McpRevoke" xml:space="preserve">
+    <value>Revoke</value>
+  </data>
+  <data name="McpRevokeRow" xml:space="preserve">
+    <value>Revoke {0}</value>
+  </data>
+  <data name="McpRevokeTitle" xml:space="preserve">
+    <value>Revoke this token?</value>
+  </data>
+  <data name="McpRevokeText" xml:space="preserve">
+    <value>The agent that uses {0} stops working at once. You cannot undo this.</value>
+  </data>
+  <data name="McpRevoked" xml:space="preserve">
+    <value>Token revoked.</value>
+  </data>
+  <data name="McpErrorNameInvalid" xml:space="preserve">
+    <value>Enter a name of 1 to 100 characters with no control characters.</value>
+  </data>
+  <data name="McpErrorLifetime" xml:space="preserve">
+    <value>This lifetime is not allowed.</value>
+  </data>
+  <data name="McpErrorTooMany" xml:space="preserve">
+    <value>You have the most tokens that one admin can have. Revoke one first.</value>
+  </data>
+  <data name="McpErrorSessionEnded" xml:space="preserve">
+    <value>This session has ended. Sign in again.</value>
+  </data>
+  <data name="McpErrorNotFound" xml:space="preserve">
+    <value>The token does not exist any more.</value>
+  </data>
+  <data name="McpErrorGeneric" xml:space="preserve">
+    <value>The token request was refused.</value>
+  </data>
+  <data name="McpLoadFailed" xml:space="preserve">
+    <value>Could not load the tokens.</value>
+  </data>
+</root>

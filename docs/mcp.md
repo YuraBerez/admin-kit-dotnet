@@ -4,8 +4,8 @@
 services. Decision: [ADR-0024](adr/0024-mcp-server-package.md).
 
 > **Status.** This version has the module, the options and their start checks, the endpoint with its
-> own bearer scheme, the isolation from a host MCP server, and the personal tokens. The server has no
-> tools yet. The token pages, the request pipeline and the tools come in later versions of 2.0.
+> own bearer scheme, the isolation from a host MCP server, the personal tokens and the token UI. The
+> server has no tools yet. The request pipeline and the tools come in later versions of 2.0.
 
 ## Install
 
@@ -118,6 +118,27 @@ A token stops when:
 
 A normal sign-out does not stop the tokens. "End other sessions" on the sessions page does not stop
 them either. A lockout after wrong passwords does not stop them (as for cookie sessions).
+
+### Token UI
+
+`AddMcp` adds a section "MCP tokens" to two pages of the core. It needs no host code.
+
+- `/profile/sessions` (an admin with `adminkit_mcp.use`): the list of the own usable tokens (name,
+  token start, read only, MFA-grade until, created, expires, last used, last IP), "New token" and
+  "Revoke" (after a confirm).
+- `/admins/{id}/sessions` (an admin with `adminkit_mcp.tokens.manage` and an MFA session): the list
+  and "Revoke" for that admin. This section cannot create a token.
+
+The create dialog asks for a name (at most 100 characters), a lifetime (1, 7 or 30 days, only up to
+`MaxTokenLifetime`; 7 days is the default) and "read only" (on by default). It says whether the new
+token is MFA-grade and until when; a session without an MFA step gets a link to the step-up page
+first. After "Create token" the dialog shows the token once, with a copy button. The text lives only
+in the dialog: it is cleared when the dialog closes, it is not in a toast, a log or the audit log,
+and a later page load never shows it. The strings are in the module resources (English).
+
+The sections plug into the core through `AdminSessionsSection`, an internal registration that the
+pages `/profile/sessions` and `/admins/{id}/sessions` render below the session list. It is not a
+host extension point.
 
 The token UI shows this text at issue: "This token stops when you change or reset your password,
 sign out everywhere, get a role change, are deactivated or reactivated, reset or re-enroll

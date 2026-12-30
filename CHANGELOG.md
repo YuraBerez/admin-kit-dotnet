@@ -58,7 +58,15 @@ AdminKit 2.0.0 collects these breaks ([admin-kit-dotnet#165](https://github.com/
   reactivate, 2FA reset or enrollment, new recovery codes); a normal sign-out does not stop it. Each
   client address can fail 10 authentications a minute (`429` with `Retry-After`). Audit actions
   `adminkit_mcp.token.create`, `.revoke` and `.rejected`. Rows that ended more than 30 days ago are
-  deleted daily. The token UI comes later. Guide: [docs/mcp.md](docs/mcp.md#tokens).
+  deleted daily. Guide: [docs/mcp.md](docs/mcp.md#tokens).
+- `AdminKit.Mcp` token UI (ADR-0024): a section "MCP tokens" on `/profile/sessions` (list with name, prefix,
+  read only, MFA-grade until, created, expires, last used and last IP; a create dialog with a name, a
+  lifetime of 1, 7 (default) or 30 days up to `MaxTokenLifetime` and "read only" on by default, which says
+  whether the token is MFA-grade and until when, links to the step-up page when it is not, and shows what
+  stops a token; the token text shows once, with a copy button; revoke after a confirm) and a section on
+  `/admins/{id}/sessions` for an admin with `adminkit_mcp.tokens.manage` (list and revoke). The package
+  adds them through the sessions-section seam of the core. The strings are in the module resources
+  (English). The light success toast now has dark text (white on the success green is 3.3:1).
 - Admins have a nullable column `token_stamp` (migration `AdminTokenStamp` on PostgreSQL, SQL Server and
   SQLite; add-only, no backfill). Apply the migration before the new version runs, as for every
   AdminKit migration. A plain sign-out now renews only the security stamp; every other action that
