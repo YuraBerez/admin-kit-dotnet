@@ -730,7 +730,11 @@ listed, and a call of a write tool gets `tool_unavailable`. Every input schema h
 - Aggregated, one entry for each token, tool and entity per minute: other reads
   (`adminkit_mcp.tool.read`, with the counts of calls and rows and at most 500 row IDs in at most
   12 KB, then `ids_truncated: true`), and the refusals of the call and write limits
-  (`adminkit_mcp.tool.denied`, with the counts `http_429` and `tool_errors`). The token ID is the
+  (`adminkit_mcp.tool.denied`, with the counts `http_429` and `tool_errors`), and the calls of a tool
+  name that the server does not have (`adminkit_mcp.tool.unknown`, outcome failed, reason
+  `unknown_tool`, `tool = unknown` and the count `calls`; the client's name is never stored). The
+  client still gets the JSON-RPC error `-32602` ("Unknown tool"), and the call uses a slot of the call
+  limit. A failed audit count never changes that error. The token ID is the
   key `tid`. No entry has an argument value, a search text or a filter value.
 - The aggregates are written about 5 seconds after the end of each minute and when the host stops.
   A failed write is tried again every 5 seconds; it is not dropped. While a closed minute is not
@@ -775,8 +779,6 @@ through them.
 
 ### Known limits
 
-- A call of a tool name that the server does not have is a JSON-RPC error (`-32602`), and it writes no
-  `adminkit_mcp.tool.call` entry. It still uses a slot of the call limit.
 - Limits, budgets and the token cache are for each instance of the host (see [Limits](#limits)).
 
 ## A host MCP server in the same process
