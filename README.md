@@ -42,6 +42,17 @@ PostgreSQL, SQL Server or SQLite database, behind its own authentication.
 | `AdminKit.Challenges` | Challenges builder: programs of days (lesson, micro action, cheer, optional art key) with texts per locale, a draft and publish lifecycle with immutable snapshots and a published read model for the host. Guide: [docs/challenges.md](docs/challenges.md) |
 | `AdminKit.Mcp` | MCP server: an AI agent reads and changes admin data through the admin services, on its own endpoint in the admin branch with its own bearer scheme and opt-ins for each entity (skeleton in 2.0 previews). Guide: [docs/mcp.md](docs/mcp.md) |
 
+## Agent skills
+
+Two [Agent Skills](https://agentskills.io) for `AdminKit.Mcp` are in [`skills/`](skills):
+
+- [`adminkit-mcp`](skills/adminkit-mcp/SKILL.md): for AI agents that use the admin MCP server (call order,
+  previews and confirmed writes, errors, safety rules).
+- [`adminkit-mcp-host`](skills/adminkit-mcp-host/SKILL.md): for developers who add the server to a host,
+  issue a token and connect Claude Code, Claude Desktop or another client.
+
+See [docs/mcp.md](docs/mcp.md#agent-skills).
+
 ## Requirements
 
 - .NET 10

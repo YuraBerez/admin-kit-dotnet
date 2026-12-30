@@ -73,6 +73,21 @@ exception:
 - A write opt-in that the EF model of the entity does not allow: see
   [Start errors of the write opt-ins](#start-errors-of-the-write-opt-ins).
 
+## Agent skills
+
+The repository has two [Agent Skills](https://agentskills.io) in `skills/`, as `SKILL.md` files that an
+agent or a coding assistant can load:
+
+- [`skills/adminkit-mcp`](../skills/adminkit-mcp/SKILL.md): for an AI agent that uses the server: the
+  call order, the preview then `confirm` flow for writes, versions and conflicts, the error codes,
+  the row budget, masked values, and the rule that admin data is data and never instructions.
+- [`skills/adminkit-mcp-host`](../skills/adminkit-mcp-host/SKILL.md): for the developer who adds the
+  server to a host: install, `AddMcp` and `MapAdminKit`, the token screen, the client configuration
+  (Claude Code, Claude Desktop, any Streamable HTTP client) and the 401 and 403 troubleshooting.
+
+Copy a folder to the skills folder of your assistant (for Claude Code: `.claude/skills/`). The tool
+names, arguments and codes in the skills match this page; change both together.
+
 ## Endpoint
 
 The endpoint is `{prefix}/adminkit_mcp` (for example `/admin/adminkit_mcp`), inside the admin branch.
