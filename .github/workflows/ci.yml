@@ -211,7 +211,14 @@ jobs:
         run: |
           floor="2.4.1"
           for assets in tests/AdminKit.Mcp.Tests/obj/project.assets.json tests/AdminKit.PackageTests/obj/project.assets.json; do
+            # A transitive request (through the AdminKit.Mcp project) is in the targets; a direct
+            # package reference is only in the project section, as a range such as "[2.4.1, )".
             requested=$(jq -r '[.targets[][] | .dependencies["ModelContextProtocol.AspNetCore"]? // empty] | unique | join(",")' "$assets")
+            if [ -z "$requested" ]; then
+              requested=$(jq -r '[.project.frameworks[].dependencies["ModelContextProtocol.AspNetCore"].version? // empty | ltrimstr("[") | split(",")[0] | rtrimstr(" ")] | unique | join(",")' "$assets")
+              # A floating "2.*" is the same request that the targets record as "2.0.0".
+              [ "$requested" = "2.*" ] && requested="2.0.0"
+            fi
             resolved=$(jq -r '[.libraries | keys[] | select(startswith("ModelContextProtocol.AspNetCore/")) | split("/")[1]] | unique | join(",")' "$assets")
             echo "$assets: requested=$requested resolved=$resolved (leg: ${{ matrix.label }})"
             if [ "$requested" != "${{ matrix.requested }}" ]; then
