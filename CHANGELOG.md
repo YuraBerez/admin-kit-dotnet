@@ -179,7 +179,8 @@ AdminKit 2.0.0 collects these breaks ([admin-kit-dotnet#165](https://github.com/
   gives to a delegate or a host method (`h => Check(h.TenantId)`) stays refused; before, MCP could write it. A
   filter that gives the whole row to host code or a delegate (`h => Check(h)`) now refuses every field also with
   `TrustHandler()` (before, the trust waived it), and the start check says why. Give the host code the members
-  that it needs.
+  that it needs. The check at the time of each write call follows the same rule: `create_row` and
+  `update_row` refuse the field as `invalid_argument`, not a `service_error`.
 
 ## [1.2.1] - 2026-12-29
 
