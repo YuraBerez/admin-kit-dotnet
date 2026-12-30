@@ -157,6 +157,13 @@ e.Field(p => p.CategoryCode).Options(async (services, cancellationToken) =>
   The source can give at most 1,000 options; AdminKit leaves out a null value and a repeated value.
   Use `Option` or `Options`, not both.
 - A label is a strings key or text, the same as the other labels of the registration.
+- **A source is your code, and AdminKit does not check permissions on what it reads.** Its labels
+  show to every admin who can read this entity (the form, the list, the detail page, the filter)
+  and to MCP `describe_entity`. This is not like `.Reference<TTarget>`, which hides a target that
+  the admin may not read. A source that reads another table shows its rows to an admin without the
+  permission of that table. So give only labels that this audience may see, or check the
+  permission in the source (`IAdminAuthorization` and the `IAdminContext` of the admin are in its
+  scope). For a link to a row that follows the permission of its entity, use `.Reference`.
 - A field that can be empty (a nullable member without `.Required()`) has a "none" option. It
   sets null. Its default label is "—"; `.NoneOption(label)` changes it.
 - **The server checks the value.** Each value that is not null must be one of the options, on

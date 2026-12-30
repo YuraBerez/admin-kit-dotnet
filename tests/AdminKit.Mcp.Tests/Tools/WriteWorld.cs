@@ -464,6 +464,7 @@ internal static class WriteWorld
             e.Permission(AdminEntityOperations.Create, AdminBuiltInRoles.Admin, sensitive: true);
             e.Title(i => i.Name);
             e.Column(i => i.Name);
+            e.Column(i => i.Sku);
             e.Field(i => i.Name).MaxLength(40).Required();
             // A select with an async source (with a none option) and a select that allows only part of an enum.
             e.Field(i => i.Sku).Options(SkuOptionsAsync).NoneOption("No SKU");
@@ -636,11 +637,25 @@ internal static class WriteWorld
         m.Entity("scoped", e => e.AllowUpdate());
     }
 
-    /// <summary>The options of the SKU field: an async source that reads no database.</summary>
+    /// <summary>The calls of the SKU option source, and a switch that makes it fail.</summary>
+    public sealed class SkuSource
+    {
+        private int _calls;
+
+        public int Calls => Volatile.Read(ref _calls);
+
+        public bool Fail { get; set; }
+
+        public void Called() => Interlocked.Increment(ref _calls);
+    }
+
+    /// <summary>The options of the SKU field: an async source that reads a service of its scope and no database.</summary>
     public static async Task<IEnumerable<AdminEntityOption<string?>>> SkuOptionsAsync(IServiceProvider services, CancellationToken cancellationToken)
     {
         await Task.Yield();
-        return [new("L-1", "Lamp SKU"), new("L-2", "Second SKU")];
+        var source = services.GetRequiredService<SkuSource>();
+        source.Called();
+        return source.Fail ? throw new InvalidOperationException("the SKU list is down") : [new("L-1", "Lamp SKU"), new("L-2", "Second SKU")];
     }
 
     /// <summary>Starts the host and adds the rows.</summary>
@@ -665,6 +680,7 @@ internal static class WriteWorld
                 s.AddScoped<Tokens.IMcpTokenCheck, PassingCheck>();
                 s.AddSingleton(counter);
                 s.AddSingleton<HandlerCalls>();
+                s.AddSingleton<SkuSource>();
                 s.AddDbContext<WriteDb>(o => o.UseSqlite(connection).AddInterceptors(counter));
                 services?.Invoke(s);
             });

@@ -3,6 +3,7 @@ using AdminKit.Entities;
 using AdminKit.Mcp.Pipeline;
 using AdminKit.Modules;
 using Microsoft.Extensions.Localization;
+using Microsoft.Extensions.Logging;
 
 namespace AdminKit.Mcp.Tools;
 
@@ -10,7 +11,7 @@ namespace AdminKit.Mcp.Tools;
 /// The entities of the read tools for the caller (scoped): the resolution (an excluded key is the same as an
 /// unknown key), the access flags of the token, and the describe output. It reads no row.
 /// </summary>
-internal sealed class EntityAccess(
+internal sealed partial class EntityAccess(
     AdminEntityCatalog catalog,
     AdminMcpOptions options,
     IAdminAuthorization authorization,
@@ -19,7 +20,8 @@ internal sealed class EntityAccess(
     AdminModuleCatalog modules,
     McpEntityExposure exposure,
     IAdminMcpCall call,
-    IAdminUnitOfWork unitOfWork)
+    IAdminUnitOfWork unitOfWork,
+    ILogger<EntityAccess> logger)
 {
     /// <summary>The registered entity of the key that is not excluded.</summary>
     /// <exception cref="AdminMcpRefusal"><c>entity_not_found</c> for an unknown or an excluded key (the same answer).</exception>
@@ -136,11 +138,13 @@ internal sealed class EntityAccess(
         var update = access["update"]!.GetValue<bool>();
         var reveal = access["reveal"]!.GetValue<bool>();
 
+        // A column and a field with one key share one select: its source runs once in this call.
+        var loaded = new Dictionary<AdminEntitySelect, IReadOnlyList<AdminEntityChoice>?>();
         var columns = new JsonArray();
         foreach (var column in entity.Columns)
         {
             var crosses = view.CrossingKeys.Contains(column.Key);
-            var item = await MemberAsync(entity, view, column, reveal, cancellationToken).ConfigureAwait(false);
+            var item = await MemberAsync(entity, view, column, reveal, loaded, cancellationToken).ConfigureAwait(false);
             item["sortable"] = column.Sortable && !crosses;
             item["default_sort"] = column.DefaultSort && !crosses ? (column.DefaultDescending ? "desc" : "asc") : null;
             item["filter"] = crosses || column.Sensitive ? null : McpValues.FilterName(column.FilterKind);
@@ -152,7 +156,7 @@ internal sealed class EntityAccess(
         foreach (var field in entity.DetailMembers)
         {
             var crosses = view.CrossingKeys.Contains(field.Key);
-            var item = await MemberAsync(entity, view, field, reveal, cancellationToken).ConfigureAwait(false);
+            var item = await MemberAsync(entity, view, field, reveal, loaded, cancellationToken).ConfigureAwait(false);
             item["reference"] = await ReferenceAsync(view, field, cancellationToken).ConfigureAwait(false);
             // The MCP-writable fields (ADR-0024, amendment "entity write tools"), not every field that the form can write.
             var onCreate = create && !crosses && entity.Fields.Contains(field) && view.Writes.OnCreate.Contains(field.Key);
@@ -249,18 +253,33 @@ internal sealed class EntityAccess(
     /// <summary>
     /// One column or field. <c>choices</c> has the allowed values: the options of a select (in the value form of the
     /// tools), else the names of an enum; <c>options</c> has the options of a select with their labels. A sensitive or
-    /// crossing member shows no options.
+    /// crossing member shows no options. A source that fails or times out leaves only that member without options
+    /// (logged); the write tools still check the options.
     /// </summary>
-    private async Task<JsonObject> MemberAsync(AdminEntity entity, McpEntityView view, AdminEntityMember member, bool reveal, CancellationToken cancellationToken)
+    private async Task<JsonObject> MemberAsync(AdminEntity entity, McpEntityView view, AdminEntityMember member, bool reveal, Dictionary<AdminEntitySelect, IReadOnlyList<AdminEntityChoice>?> loaded, CancellationToken cancellationToken)
     {
         var crosses = view.CrossingKeys.Contains(member.Key);
         JsonArray? choices = member.Kind == AdminEntityKind.Choice ? new JsonArray([.. Enum.GetNames(member.Underlying).Select(n => (JsonNode?)JsonValue.Create(n))]) : null;
         JsonArray? options = null;
-        if (member.Select is not null && !member.Sensitive && !crosses)
+        if (member.Select is { } select && !member.Sensitive && !crosses)
         {
-            var loaded = await call.Rows.ChoicesAsync(entity, member, cancellationToken).ConfigureAwait(false);
-            choices = new JsonArray([.. loaded.Select(c => McpValues.ToJson(c.Value, McpValues.ListLength, list: true, out _, out _))]);
-            options = new JsonArray([.. loaded.Select(c => (JsonNode?)new JsonObject
+            if (!loaded.TryGetValue(select, out var list))
+            {
+                try
+                {
+                    list = await call.Rows.ChoicesAsync(entity, member, cancellationToken).ConfigureAwait(false);
+                }
+                catch (AdminEntityException ex)
+                {
+                    LogOptionsFailed(logger, entity.Key, member.Key, ex.TimedOut);
+                    list = null;
+                }
+
+                loaded[select] = list;
+            }
+
+            choices = list is null ? null : new JsonArray([.. list.Select(c => McpValues.ToJson(c.Value, McpValues.ListLength, list: true, out _, out _))]);
+            options = list is null ? null : new JsonArray([.. list.Select(c => (JsonNode?)new JsonObject
             {
                 ["value"] = McpValues.ToJson(c.Value, McpValues.ListLength, list: true, out _, out _),
                 ["label"] = values.Label(entity, c.Label),
@@ -335,4 +354,7 @@ internal sealed class EntityAccess(
 
     private Task<bool> Has(AdminEntity entity, string verb, CancellationToken cancellationToken) =>
         authorization.HasPermissionAsync(entity.Permission(verb), cancellationToken);
+
+    [LoggerMessage(EventId = 2517, Level = LogLevel.Warning, Message = "AdminKit MCP: describe_entity shows no options for the member '{Member}' of the entity '{Entity}': the option source failed (timed out: {TimedOut}).")]
+    private static partial void LogOptionsFailed(ILogger logger, string entity, string member, bool timedOut);
 }

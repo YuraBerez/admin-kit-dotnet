@@ -20,6 +20,8 @@ public sealed class GearRow
     public bool Active { get; set; }
 
     public int? Size { get; set; }
+
+    public ShopStatus Stage { get; set; }
 }
 
 /// <summary>The select field and the status-chip column on the list, the detail page and the form.</summary>
@@ -33,7 +35,8 @@ public sealed class EntitySelectPageTests : ShellTestContext
         gear.Column(g => g.Id);
         gear.Column(g => g.Sku).Filter();
         gear.Column(g => g.Kind).Filter().Chip(ShopStatus.Active, AdminStatusTone.Success, "Live").ChipDefault(AdminStatusTone.Warning);
-        gear.Column(g => g.Active).Filter().Chip(true, AdminStatusTone.Success, "On").Chip(false, AdminStatusTone.Error, "Off");
+        gear.Column(g => g.Active).Filter().Chip(true, AdminStatusTone.Success, "On").ChipDefault(AdminStatusTone.Error);
+        gear.Column(g => g.Stage).Filter().Chip(ShopStatus.Active, AdminStatusTone.Success, "Running");
         gear.Field(g => g.Sku).Options(SkusAsync).NoneOption("No SKU");
         gear.Field(g => g.Kind).Option(ShopStatus.Draft, "Draft").Option(ShopStatus.Active, "Live");
         gear.Field(g => g.Size).Option(1, "Small").Option(2, "Large");
@@ -60,7 +63,7 @@ public sealed class EntitySelectPageTests : ShellTestContext
         return [new("L-1", "Lamp"), new("L-2", "Desk")];
     }
 
-    private static AdminEntityRow Row(string id, string? sku, ShopStatus kind, bool active) => new(id, [int.Parse(id, System.Globalization.CultureInfo.InvariantCulture), sku, kind, active]);
+    private static AdminEntityRow Row(string id, string? sku, ShopStatus kind, bool active) => new(id, [int.Parse(id, System.Globalization.CultureInfo.InvariantCulture), sku, kind, active, kind]);
 
     private IRenderedComponent<EntityList> List()
     {
@@ -76,8 +79,8 @@ public sealed class EntitySelectPageTests : ShellTestContext
         var page = List();
 
         var rows = page.FindAll("tr.adminkit-entity-row");
-        Assert.Equal(["1", "Lamp", "Live", "On"], rows[0].QuerySelectorAll("td").Select(td => td.TextContent.Trim()));
-        Assert.Equal(["2", "L-9", "Draft", "Off"], rows[1].QuerySelectorAll("td").Select(td => td.TextContent.Trim()));
+        Assert.Equal(["1", "Lamp", "Live", "On", "Running"], rows[0].QuerySelectorAll("td").Select(td => td.TextContent.Trim()));
+        Assert.Equal(["2", "L-9", "Draft", "No", "Draft"], rows[1].QuerySelectorAll("td").Select(td => td.TextContent.Trim()));
         Assert.Equal("—", rows[2].QuerySelector("td[data-column=sku]")!.TextContent.Trim());
         Assert.Contains("adminkit-status-success", rows[0].QuerySelector("td[data-column=kind] .adminkit-entity-chip .adminkit-status-chip")!.ClassName, StringComparison.Ordinal);
         Assert.Contains("adminkit-status-warning", rows[1].QuerySelector("td[data-column=kind] .adminkit-status-chip")!.ClassName, StringComparison.Ordinal);
@@ -95,8 +98,10 @@ public sealed class EntitySelectPageTests : ShellTestContext
         Assert.Equal([string.Empty, "L-1", "L-2"], filters["sku"].Instance.Options.Select(o => o.Value));
         // The kind column shares the options of the kind field; a chip column without a select field offers its mapped values.
         Assert.Equal(["Draft", "Live"], filters["kind"].Instance.Options.Skip(1).Select(o => o.Text));
+        // A chip column of a Boolean or an enum offers every value: the chip label where it is mapped, else the usual text.
         Assert.Equal(["true", "false"], filters["active"].Instance.Options.Skip(1).Select(o => o.Value));
-        Assert.Equal(["On", "Off"], filters["active"].Instance.Options.Skip(1).Select(o => o.Text));
+        Assert.Equal(["On", "No"], filters["active"].Instance.Options.Skip(1).Select(o => o.Text));
+        Assert.Equal([("Draft", "Draft"), ("Active", "Running")], filters["stage"].Instance.Options.Skip(1).Select(o => (o.Value, o.Text)));
 
         await page.InvokeAsync(() => filters["sku"].Instance.ValueChanged.InvokeAsync("L-2"));
         Assert.Equal("L-2", Service.Queries[^1].Filters["sku"].Value);
@@ -105,6 +110,12 @@ public sealed class EntitySelectPageTests : ShellTestContext
         await page.InvokeAsync(() => filters["kind"].Instance.ValueChanged.InvokeAsync("Active"));
         Assert.Contains("f.kind=Active", Navigation.Uri, StringComparison.Ordinal);
         Assert.Equal(ShopStatus.Active, Service.Queries[^1].Filters["kind"].Value);
+
+        // An unmapped value still filters.
+        await page.InvokeAsync(() => filters["stage"].Instance.ValueChanged.InvokeAsync("Draft"));
+        Assert.Equal(ShopStatus.Draft, Service.Queries[^1].Filters["stage"].Value);
+        await page.InvokeAsync(() => filters["active"].Instance.ValueChanged.InvokeAsync("false"));
+        Assert.Equal(false, Service.Queries[^1].Filters["active"].Value);
     }
 
     [Fact]
@@ -117,6 +128,12 @@ public sealed class EntitySelectPageTests : ShellTestContext
 
         Assert.Equal("L-1", page.Find("tr.adminkit-entity-row td[data-column=sku]").TextContent.Trim());
         Assert.Equal("Live", page.Find("tr.adminkit-entity-row td[data-column=kind]").TextContent.Trim());
+
+        // A select column whose options did not load gets the filter of its kind: a text box, or the enum select.
+        var selectFilters = page.FindComponents<AdminSelect<string>>().Select(f => f.Instance.AdditionalAttributes!["data-filter"].ToString()).ToList();
+        Assert.Equal(["active", "stage"], selectFilters);
+        Assert.Contains(page.FindComponents<MudSelect<string>>(), s => s.Instance.Class?.Contains("adminkit-entity-filter", StringComparison.Ordinal) == true && s.Instance.UserAttributes["data-filter"]?.ToString() == "kind");
+        Assert.NotEmpty(page.FindAll("[data-filter=sku]"));
     }
 
     [Fact]

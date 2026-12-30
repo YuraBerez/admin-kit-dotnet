@@ -680,6 +680,29 @@ public sealed class EntityWriteToolTests
     }
 
     [Fact]
+    public async Task Describe_runs_a_shared_option_source_once_and_a_failing_source_leaves_only_its_member_without_options()
+    {
+        await using var host = await StartAsync();
+        await using var client = await host.McpClientAsync(McpHost.Endpoint);
+        var source = host.Services.GetRequiredService<SkuSource>();
+
+        var describe = await DataAsync(client, "describe_entity", new() { ["entity"] = "items" });
+        var once = source.Calls;
+        source.Fail = true;
+        var failed = await DataAsync(client, "describe_entity", new() { ["entity"] = "items" });
+
+        // The column and the field "sku" share one select: one call for each describe_entity.
+        Assert.Equal(1, once);
+        Assert.Equal(2, source.Calls);
+        var column = describe.GetProperty("columns").EnumerateArray().Single(c => c.GetProperty("key").GetString() == "sku");
+        Assert.Equal(["L-1", "L-2"], column.GetProperty("choices").EnumerateArray().Select(c => c.GetString()));
+        var fields = failed.GetProperty("fields").EnumerateArray().ToDictionary(f => f.GetProperty("key").GetString()!, f => f);
+        Assert.Equal((JsonValueKind.Null, JsonValueKind.Null), (fields["sku"].GetProperty("choices").ValueKind, fields["sku"].GetProperty("options").ValueKind));
+        Assert.Equal(["Plain"], fields["kind"].GetProperty("choices").EnumerateArray().Select(c => c.GetString()));
+        Assert.Equal(JsonValueKind.Null, failed.GetProperty("columns").EnumerateArray().Single(c => c.GetProperty("key").GetString() == "sku").GetProperty("choices").ValueKind);
+    }
+
+    [Fact]
     public async Task A_value_that_is_not_an_option_is_invalid_in_the_preview_and_the_commit_and_null_is_the_none_option()
     {
         await using var host = await StartAsync();
