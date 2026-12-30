@@ -36,8 +36,7 @@
     <EmbedUntrackedSources>true</EmbedUntrackedSources>
     <IncludeSymbols>true</IncludeSymbols>
     <SymbolPackageFormat>snupkg</SymbolPackageFormat>
-    <!-- Checks the package on pack, and against the last release for the packages that shipped in it
-         (the baseline version is in Directory.Build.targets, after the project sets AdminKitFirstRelease). -->
+    <!-- Checks the package on pack, and against the last release (the baseline version is in Directory.Build.targets). -->
     <EnablePackageValidation>true</EnablePackageValidation>
   </PropertyGroup>
 
