@@ -304,7 +304,7 @@ internal sealed class AdminMcpWrites(
     /// <summary>
     /// The keys of <paramref name="keys"/> that the base scope (<c>e.Query</c>) reads for this admin now: the scope is
     /// applied to the context of the request (no query runs) and walked. All keys when the walk cannot read it (unless
-    /// the entity trusts its handler).
+    /// the entity trusts its handler), and always when host code or a delegate in it gets the whole row.
     /// </summary>
     /// <exception cref="AdminMcpRefusal"><c>read_only_token</c>.</exception>
     public IReadOnlyList<string> ScopeReads(AdminEntity entity, IEnumerable<string> keys)
@@ -319,7 +319,8 @@ internal sealed class AdminMcpWrites(
         }
 
         var reads = McpFilterReads.Collect(entity.EntityType, [expression], view.Writes.Navigations);
-        var all = reads.Unreadable && !view.Writes.TrustsHandler;
+        // TrustHandler() waives the fallback, but not the whole row given to host code (as at start).
+        var all = (reads.Unreadable && !view.Writes.TrustsHandler) || reads.WholeRow;
         return [.. keys.Where(k => all || entity.Field(k) is not { Path: [var first, ..] } || reads.Names.Contains(first.Name))];
     }
 

@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
 
   <PropertyGroup>
-    <Description>Demo host for AdminKit, seeded in Development: a custom module, two app user types with own stores and one over ASP.NET Core Identity, Files and feature flags. Not packed.</Description>
+    <Description>Demo host for AdminKit, seeded in Development: a custom module, two app user types with own stores and one over ASP.NET Core Identity, Files, feature flags and the MCP server. Not packed.</Description>
   </PropertyGroup>
 
   <ItemGroup>
@@ -18,6 +18,7 @@
     <ProjectReference Include="..\..\src\AdminKit.StoreBilling\AdminKit.StoreBilling.csproj" />
     <ProjectReference Include="..\..\src\AdminKit.Files\AdminKit.Files.csproj" />
     <ProjectReference Include="..\..\src\AdminKit.FeatureFlags\AdminKit.FeatureFlags.csproj" />
+    <ProjectReference Include="..\..\src\AdminKit.Mcp\AdminKit.Mcp.csproj" />
   </ItemGroup>
 
 </Project>

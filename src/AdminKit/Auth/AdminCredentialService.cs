@@ -38,7 +38,8 @@ internal sealed record CodeCheckResult(CredentialOutcome Outcome, int? RecoveryC
 /// Password, TOTP and recovery code checks with the lockout. Every attempt for a known admin first
 /// reserves itself with one atomic <c>UPDATE</c> (count and lockout check together, before the
 /// verify), so a parallel burst cannot run more verifies than the lockout allows. Password, TOTP
-/// and recovery codes share one counter. Only a step that completes a sign-in resets it. The
+/// and recovery codes share one counter. Only a step that completes a sign-in, a TOTP or recovery code
+/// check outside a sign-in, or a successful password re-check by ID resets it. The
 /// checks throw <see cref="InvalidOperationException"/> inside an open unit of work.
 /// </summary>
 internal sealed partial class AdminCredentialService(
@@ -54,6 +55,9 @@ internal sealed partial class AdminCredentialService(
 {
     private const string SignInAction = "auth.sign_in";
     private const string MfaAction = "auth.mfa";
+
+    /// <summary>The audit action of a password check that confirms a signed-in admin again (not a sign-in).</summary>
+    public const string ReauthAction = "auth.reauth";
 
     /// <summary>
     /// Checks the password. The hasher runs exactly once for every outcome. A success does not
@@ -72,30 +76,75 @@ internal sealed partial class AdminCredentialService(
             return new PasswordCheckResult(CredentialOutcome.Failed);
         }
 
+        return await CheckPasswordCoreAsync(id, password, SignInAction, reauth: false, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Checks the password of a signed-in admin again, by ID (no email lookup), for one sensitive action.
+    /// It shares the attempt reservation and the counter with the sign-in, and the hasher runs exactly once for
+    /// every outcome. Two rules differ from the sign-in check: a success resets the failure counter (the action
+    /// completes here, so repeated correct proofs never lock the admin out), and an admin whose row has MFA on gets
+    /// <see cref="CredentialOutcome.Failed"/> (the password alone is not a proof for such an admin). Failures are
+    /// audited under <paramref name="auditAction"/> (<c>password</c>, <c>mfa_enabled</c>, <c>locked_out</c>, <c>inactive</c>).
+    /// </summary>
+    public Task<PasswordCheckResult> CheckPasswordAsync(Guid adminId, string password, string auditAction, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(password);
+        ArgumentException.ThrowIfNullOrEmpty(auditAction);
+        EnsureNoOpenUnit();
+        return CheckPasswordCoreAsync(adminId, password, auditAction, reauth: true, cancellationToken);
+    }
+
+    private async Task<PasswordCheckResult> CheckPasswordCoreAsync(Guid id, string password, string action, bool reauth, CancellationToken cancellationToken)
+    {
         var reserved = await ReserveAsync(id, cancellationToken).ConfigureAwait(false);
         if (reserved is null)
         {
             passwordHasher.Verify(null, password);
-            await AuditFailureAsync(SignInAction, id, "locked_out", lockedNow: false, cancellationToken).ConfigureAwait(false);
+            await AuditFailureAsync(action, id, "locked_out", lockedNow: false, cancellationToken).ConfigureAwait(false);
             return new PasswordCheckResult(CredentialOutcome.LockedOut);
         }
 
         var verification = passwordHasher.Verify(reserved.PasswordHash, password);
         if (!reserved.IsActive)
         {
-            await AuditFailureAsync(SignInAction, id, "inactive", reserved.LockedNow, cancellationToken).ConfigureAwait(false);
+            await AuditFailureAsync(action, id, "inactive", reserved.LockedNow, cancellationToken).ConfigureAwait(false);
             return new PasswordCheckResult(CredentialOutcome.Inactive);
         }
 
         if (verification == PasswordVerificationResult.Failed)
         {
-            await AuditFailureAsync(SignInAction, id, "password", reserved.LockedNow, cancellationToken).ConfigureAwait(false);
+            await AuditFailureAsync(action, id, "password", reserved.LockedNow, cancellationToken).ConfigureAwait(false);
             return new PasswordCheckResult(CredentialOutcome.Failed);
         }
 
-        if (verification == PasswordVerificationResult.SuccessRehashNeeded)
+        if (reauth && reserved.MfaEnabled)
         {
-            var hash = passwordHasher.Hash(password);
+            await AuditFailureAsync(action, id, "mfa_enabled", reserved.LockedNow, cancellationToken).ConfigureAwait(false);
+            return new PasswordCheckResult(CredentialOutcome.Failed);
+        }
+
+        var hash = verification == PasswordVerificationResult.SuccessRehashNeeded ? passwordHasher.Hash(password) : null;
+        if (reauth)
+        {
+            await unitOfWork.ExecuteAsync(
+                async ct =>
+                {
+                    await ExecuteAsync(
+                        c => hash is null
+                            ? c.Admins.Where(a => a.Id == id).ExecuteUpdateAsync(
+                                s => s.SetProperty(a => a.AccessFailedCount, 0).SetProperty(a => a.LockoutEnd, (DateTimeOffset?)null), ct)
+                            : c.Admins.Where(a => a.Id == id).ExecuteUpdateAsync(
+                                s => s.SetProperty(a => a.AccessFailedCount, 0).SetProperty(a => a.LockoutEnd, (DateTimeOffset?)null)
+                                    .SetProperty(a => a.PasswordHash, hash), ct),
+                        ct).ConfigureAwait(false);
+                    await audit.WriteAsync(Entry(action, AdminAuthAuditEntry.Succeeded, id, "password"), ct).ConfigureAwait(false);
+                    return true;
+                },
+                cancellationToken).ConfigureAwait(false);
+        }
+        else if (hash is not null)
+        {
             await unitOfWork.ExecuteAsync(
                 ct => ExecuteAsync(c => c.Admins.Where(a => a.Id == id).ExecuteUpdateAsync(s => s.SetProperty(a => a.PasswordHash, hash), ct), ct),
                 cancellationToken).ConfigureAwait(false);

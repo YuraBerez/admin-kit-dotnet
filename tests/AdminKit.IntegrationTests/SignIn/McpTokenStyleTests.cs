@@ -57,7 +57,7 @@ public sealed class McpTokenStyleTests(PostgresFixture postgres) : IClassFixture
         // The other admin has one token, which the owner then sees in the manager section.
         var otherPage = await SignInAsync(browser, host, origin, "other@example.com", otherSecret, "light", 1280);
         await OpenAsync(otherPage, origin + "/admin/profile/sessions", "[data-mcp-section=own]");
-        await CreateTokenAsync(otherPage, "ci agent");
+        await CreateTokenAsync(otherPage, host, otherSecret, "ci agent");
 
         var page = await SignInAsync(browser, host, origin, "owner@example.com", ownerSecret, "light", 1280);
         var problems = new List<string>();
@@ -81,9 +81,21 @@ public sealed class McpTokenStyleTests(PostgresFixture postgres) : IClassFixture
                 Check(await page.Locator("input[data-mcp-field=read-only]").IsCheckedAsync(), $"{where} dialog: read only is not checked by default", problems);
                 Check(await page.Locator("[data-mcp-field=lifetime]").InnerTextAsync() == "7 days", $"{where} dialog: the default lifetime is not 7 days", problems);
                 Check(await page.Locator("[data-mcp-mfa=grade]").CountAsync() == 1, $"{where} dialog: no MFA grade line", problems);
+                Check(await page.Locator("input[data-mcp-field=proof]").GetAttributeAsync("autocomplete") == "one-time-code", $"{where} dialog: the code field has no one-time-code hint", problems);
                 await CheckAsync(page, problems, where + " dialog", screenshots, $"create-dialog-{scheme}-{width}");
 
+                // A wrong code: the error shows on the field and in the alert, the field is empty again.
                 await page.FillAsync("input[data-mcp-field=name]", $"agent {scheme} {width}");
+                await page.FillAsync("input[data-mcp-field=proof]", host.Code(ownerSecret, TimeSpan.FromMinutes(5)));
+                await page.ClickAsync("[data-mcp-action=submit]");
+                await page.Locator("[data-mcp-error]").WaitForAsync();
+                Check(await page.Locator("input[data-mcp-field=proof]").InputValueAsync() == string.Empty, $"{where} dialog: the code stays in the field after a refusal", problems);
+                Check(await page.Locator("input[data-mcp-field=proof]").GetAttributeAsync("aria-invalid") == "true", $"{where} dialog: the refused field is not aria-invalid", problems);
+                await CheckAsync(page, problems, where + " dialog error", screenshots, $"create-dialog-error-{scheme}-{width}");
+
+                // Each issue needs a code of a new time step: the sign-in and the earlier issues used the older ones.
+                host.Time.Advance(TimeSpan.FromSeconds(30));
+                await page.FillAsync("input[data-mcp-field=proof]", host.Code(ownerSecret));
                 await page.ClickAsync("[data-mcp-action=submit]");
                 await page.Locator("input[data-mcp-token]").WaitForAsync();
                 var token = await page.Locator("input[data-mcp-token]").InputValueAsync();
@@ -150,10 +162,12 @@ public sealed class McpTokenStyleTests(PostgresFixture postgres) : IClassFixture
         await page.WaitForTimeoutAsync(500);
     }
 
-    private static async Task CreateTokenAsync(IPage page, string name)
+    private static async Task CreateTokenAsync(IPage page, SignInHost host, byte[] secret, string name)
     {
         await page.ClickAsync("[data-mcp-action=create]");
         await page.FillAsync("input[data-mcp-field=name]", name);
+        host.Time.Advance(TimeSpan.FromSeconds(30));
+        await page.FillAsync("input[data-mcp-field=proof]", host.Code(secret));
         await page.ClickAsync("[data-mcp-action=submit]");
         await page.Locator("input[data-mcp-token]").WaitForAsync();
         await page.ClickAsync("[data-mcp-action=done]");

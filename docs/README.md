@@ -16,7 +16,7 @@
 | [feature-flags.md](feature-flags.md) | Host guide of the feature flags module `AdminKit.FeatureFlags` |
 | [quiz.md](quiz.md) | Host guide of the quiz module `AdminKit.Quiz`: published read model, answers intake, host port, endpoints |
 | [challenges.md](challenges.md) | Host guide of the challenges module `AdminKit.Challenges`: programs, days, publish, published read model |
-| [mcp.md](mcp.md) | Host guide of the MCP server `AdminKit.Mcp`: options, start checks, endpoint, a host MCP server in the same process, SDK versions |
+| [mcp.md](mcp.md) | Host guide of the MCP server `AdminKit.Mcp`: setup, opt-ins, tokens (read only, MFA window), client configuration, tools, limits, audit, prompt-injection posture, a host MCP server in the same process, SDK versions |
 | [performance-1x.md](performance-1x.md) | Measured numbers with large data, recommended host indexes, settings for large tables |
 | [ui-kit.md](ui-kit.md) | Shared UI for module pages: buttons, confirm dialog, toast, state view |
 | [dashboard.md](dashboard.md) | The dashboard: configure the built-in widgets, add your own widget, use the stat tile and the trend chart |

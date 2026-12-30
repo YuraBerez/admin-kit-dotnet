@@ -12,7 +12,20 @@ internal enum McpTokenLifetime
     ThirtyDays = 30,
 }
 
-/// <summary>A request for a new token.</summary>
+/// <summary>The fresh proof that a token issue needs, from the admin row (not from the session).</summary>
+internal enum McpProofKind
+{
+    /// <summary>The admin has no MFA enrolled: the current password.</summary>
+    Password,
+
+    /// <summary>The admin has MFA enrolled: a current TOTP code (the password alone is not accepted).</summary>
+    Totp,
+}
+
+/// <summary>
+/// A request for a new token. It never carries the proof: the proof is a separate argument of
+/// <see cref="IMcpTokenService.IssueAsync"/>, so the text form of the request (<c>ToString</c>, a log of the object) cannot show it.
+/// </summary>
 /// <param name="Name">The label: 1 to 100 characters after trim, no control characters.</param>
 /// <param name="Lifetime">The lifetime; at most <c>MaxTokenLifetime</c>.</param>
 /// <param name="ReadOnly">True (the default): the token cannot write or reveal.</param>
@@ -51,14 +64,28 @@ internal interface IMcpTokenService
 
     /// <summary>
     /// Until when a token issued now with <paramref name="lifetime"/> is MFA-grade: null when the session of the
-    /// caller has no MFA step, else the shorter of the absolute session limit and the token lifetime.
+    /// caller has no MFA step (or no sign-in time), else the earliest of the end of that session (its sign-in time
+    /// plus the absolute session limit), the absolute session limit from now, and the expiry of the token.
     /// </summary>
     DateTimeOffset? MfaUntilFor(McpTokenLifetime lifetime);
 
-    /// <summary>Issues a token for the caller. Needs <c>adminkit_mcp.use</c>.</summary>
-    /// <exception cref="McpTokenException"><c>name_invalid</c>, <c>lifetime_not_allowed</c>, <c>session_ended</c> or <c>too_many_tokens</c>.</exception>
+    /// <summary>The proof that <see cref="IssueAsync"/> needs from the caller now (<c>admins.mfa_enabled</c> of the row).</summary>
+    /// <exception cref="AdminForbiddenException">A token principal, or no admin.</exception>
+    Task<McpProofKind> ProofKindAsync(CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Issues a token for the caller. Needs <c>adminkit_mcp.use</c> and a fresh <paramref name="proof"/>: a current
+    /// TOTP code for an admin with MFA enrolled, else the password. The proof is checked outside the unit of work, with
+    /// the attempt counter and the lockout of the sign-in; it is never stored, logged or audited. A read-write token
+    /// also needs an MFA session. The checks that count no attempt run first: the permission, the read-write rule and
+    /// the session state.
+    /// </summary>
+    /// <exception cref="McpTokenException">
+    /// <c>name_invalid</c>, <c>lifetime_not_allowed</c>, <c>mfa_required</c>, <c>session_ended</c>, <c>proof_required</c>,
+    /// <c>proof_failed</c>, <c>proof_replay</c>, <c>proof_unavailable</c>, <c>locked_out</c> or <c>too_many_tokens</c>.
+    /// </exception>
     /// <exception cref="AdminForbiddenException">A token principal, or no <c>adminkit_mcp.use</c>.</exception>
-    Task<McpTokenIssued> IssueAsync(McpTokenRequest request, CancellationToken cancellationToken);
+    Task<McpTokenIssued> IssueAsync(McpTokenRequest request, string? proof, CancellationToken cancellationToken);
 
     /// <summary>
     /// The usable tokens (not revoked, not expired, not idle, on the current token stamp) of
@@ -115,6 +142,24 @@ internal sealed class McpTokenException : Exception
     public const string TooManyTokens = "too_many_tokens";
     public const string NotFound = "not_found";
     public const string SessionEnded = "session_ended";
+
+    /// <summary>No proof was given (no attempt is counted).</summary>
+    public const string ProofRequired = "proof_required";
+
+    /// <summary>A wrong code or password, or the password of an admin with MFA enrolled.</summary>
+    public const string ProofFailed = "proof_failed";
+
+    /// <summary>A TOTP code of a time step that was already used (a sign-in, a step-up or an earlier token).</summary>
+    public const string ProofReplay = "proof_replay";
+
+    /// <summary>The TOTP secret cannot be decrypted: the admin signs in with a recovery code and enrolls again.</summary>
+    public const string ProofUnavailable = "proof_unavailable";
+
+    /// <summary>The account is locked by the sign-in lockout (the counter is shared).</summary>
+    public const string LockedOut = "locked_out";
+
+    /// <summary>A read-write token from a session without MFA (no attempt is counted).</summary>
+    public const string MfaRequired = "mfa_required";
 
     public McpTokenException()
         : this(NotFound)

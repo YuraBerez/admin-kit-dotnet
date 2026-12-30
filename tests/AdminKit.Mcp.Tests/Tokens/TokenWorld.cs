@@ -102,11 +102,11 @@ internal static class TokenWorld
     }
 
     /// <summary>A cookie principal of the admin with its current security stamp.</summary>
-    public static async Task<ClaimsPrincipal> CookieAsync(IServiceProvider services, Guid adminId, bool mfa = true, Guid? sessionId = null)
+    public static async Task<ClaimsPrincipal> CookieAsync(IServiceProvider services, Guid adminId, bool mfa = true, Guid? sessionId = null, DateTimeOffset? signedInAt = null)
     {
         var row = await RowAsync(services, adminId);
         var now = services.GetRequiredService<TimeProvider>().GetUtcNow();
-        return AdminClaims.Create(adminId, row.DisplayName, row.Email, row.SecurityStamp, now, mfa, sessionId ?? Guid.NewGuid());
+        return AdminClaims.Create(adminId, row.DisplayName, row.Email, row.SecurityStamp, signedInAt ?? now, mfa, sessionId ?? Guid.NewGuid());
     }
 
     /// <summary>A scope with <paramref name="user"/> as the admin of the scope.</summary>
@@ -121,13 +121,28 @@ internal static class TokenWorld
     public static HttpContext Http(AsyncServiceScope scope, ClaimsPrincipal user) =>
         new DefaultHttpContext { RequestServices = scope.ServiceProvider, User = user };
 
-    /// <summary>Issues a token as a cookie admin.</summary>
-    public static async Task<McpTokenIssued> IssueAsync(IServiceProvider services, Guid adminId, bool mfa = true, McpTokenLifetime lifetime = McpTokenLifetime.SevenDays, bool readOnly = true, string name = "Build agent")
+    /// <summary>Issues a token as a cookie admin, with <paramref name="proof"/> (the password of an admin without MFA by default).</summary>
+    public static async Task<McpTokenIssued> IssueAsync(IServiceProvider services, Guid adminId, bool mfa = true, McpTokenLifetime lifetime = McpTokenLifetime.SevenDays, bool readOnly = true, string name = "Build agent", string? proof = Password)
     {
         var user = await CookieAsync(services, adminId, mfa);
         await using var scope = Scope(services, user);
-        return await scope.ServiceProvider.GetRequiredService<IMcpTokenService>().IssueAsync(new McpTokenRequest(name, lifetime, readOnly), CancellationToken.None);
+        return await scope.ServiceProvider.GetRequiredService<IMcpTokenService>().IssueAsync(new McpTokenRequest(name, lifetime, readOnly), proof, CancellationToken.None);
     }
+
+    /// <summary>Enrolls a TOTP secret for the admin (MFA on) and returns the secret.</summary>
+    public static async Task<byte[]> EnableTotpAsync(IServiceProvider services, Guid adminId)
+    {
+        var secret = System.Security.Cryptography.RandomNumberGenerator.GetBytes(AdminTotp.SecretBytes);
+        var protectedSecret = services.GetRequiredService<AdminTotpSecretProtector>().Protect(secret);
+        await InUnitAsync(services, (db, ct) => db.Admins.Where(a => a.Id == adminId)
+            .ExecuteUpdateAsync(s => s.SetProperty(a => a.TotpSecret, protectedSecret).SetProperty(a => a.MfaEnabled, true), ct));
+        return secret;
+    }
+
+    /// <summary>The TOTP code of the current time step of the host clock (plus <paramref name="steps"/>).</summary>
+    public static string Code(IServiceProvider services, byte[] secret, int steps = 0) =>
+        AdminTotp.ComputeCode(secret, AdminTotp.GetTimeStep(services.GetRequiredService<TimeProvider>().GetUtcNow()) + steps)
+            .ToString("D6", System.Globalization.CultureInfo.InvariantCulture);
 
     public static Task<T> InUnitAsync<T>(IServiceProvider services, Func<AdminKitDbContext, CancellationToken, Task<T>> work) =>
         services.GetRequiredService<AdminUnitOfWork>().ExecuteAsync(async ct =>

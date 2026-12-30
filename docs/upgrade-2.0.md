@@ -100,6 +100,11 @@ services ([ADR-0024](adr/0024-mcp-server-package.md)). It is optional.
 - How to turn it on: add the package and call `AddMcp(...)` on the AdminKit builder; `MapAdminKit`
   maps the endpoint. A host MCP server in the same process must be stateless. See
   [mcp.md](mcp.md).
+- Issuing a token needs a fresh proof in the create dialog: a current TOTP code, or the password for an
+  admin without MFA. A read-write token also needs an MFA session. A stolen cookie session alone cannot
+  make a token. Failures count toward the sign-in lockout, and a TOTP code works once. Admins must have
+  MFA or a password at hand; no host code changes.
+- An entity with a handler needs `TrustHandler()` in its MCP opt-in (see [mcp.md](mcp.md)).
 - The package needs `ModelContextProtocol.AspNetCore` `[2.4.1, 3.0.0)`.
 
 ## Migrations

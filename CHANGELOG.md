@@ -11,7 +11,9 @@ All notable changes are listed here. The format follows
 AdminKit 2.0 is a major release. It cleans up the public API with four breaking renames and removals
 (each has a one-line migration, see the [upgrade guide](docs/upgrade-2.0.md)), and it adds the new
 package `AdminKit.Mcp`, which lets an AI agent read and change admin data through the admin services.
-The provider packages ship three additive migrations (`McpTokens`, `AuditVia`, `AdminTokenStamp`); apply
+Issuing a token needs a fresh proof (a current TOTP code, or the password for an admin without MFA), so a
+stolen cookie session alone cannot make one; `TrustHandler()` is the explicit opt-in for an entity with a
+handler. The provider packages ship three additive migrations (`McpTokens`, `AuditVia`, `AdminTokenStamp`); apply
 them before the new version runs. The release publishes 14 packages. From 2.0.0 the compatibility policy
 of 1.x applies to 2.x ([ADR-0025](docs/adr/0025-2.0-release-scope.md)).
 
@@ -33,6 +35,8 @@ AdminKit 2.0.0 collects these breaks ([admin-kit-dotnet#165](https://github.com/
 - `AddAdminFiles` is removed. Migration: use `AddFiles` (same signature and behavior).
 ### Added
 
+- `AdminTextField`: new `AdminTextInputKind.OneTimeCode` (numeric keyboard, `autocomplete="one-time-code"`)
+  and `FocusAsync()`.
 - New package `AdminKit.Mcp` (skeleton, ADR-0024): `AddMcp(o => ...)` adds the module `adminkit_mcp`
   with the permissions `adminkit_mcp.use` and `adminkit_mcp.tokens.manage` (sensitive), both granted
   to no built-in role, and `MapAdminKit` maps the stateless Streamable HTTP endpoint
@@ -132,8 +136,28 @@ AdminKit 2.0.0 collects these breaks ([admin-kit-dotnet#165](https://github.com/
   and the module ID `adminkit_mcp` for that package (inside the reserved prefix; the list of
   reserved IDs does not grow). No public API changes.
 
+### Security
+
+- Issuing an MCP token now needs a current TOTP code (or the password for an admin without MFA) in the
+  create dialog. Failures count toward the sign-in lockout, a TOTP code works once, and a read-write
+  token needs an MFA session. A stolen cookie session alone can no longer make a token. New refusal
+  codes: `proof_required`, `proof_failed`, `proof_replay`, `proof_unavailable`, `locked_out`,
+  `mfa_required`; a refused issue writes a failed `adminkit_mcp.token.create` audit entry.
+
 ### Changed
 
+- `AdminKit.Mcp` final security review (ADR-0024, amendment "final security review and shipped numbers"):
+  a token is MFA-grade only until the end of the MFA session that issued it (its sign-in time plus
+  `Session.AbsoluteTimeout`), not for a full `Session.AbsoluteTimeout` after the issue; a cookie without a
+  sign-in time issues a token that is not MFA-grade. The flag write tools now have `destructiveHint: true`,
+  as the entity write tools. [docs/mcp.md](docs/mcp.md) is complete for 2.0.0: quick start, opt-ins
+  (`AllowCreate`, `AllowUpdate`, `AllowActions`, `RevealSensitive`, `TrustHandler`, `ExcludeEntity`,
+  `FeatureFlags.AllowWrites`), read-only tokens, the MFA window, client configuration with the skills,
+  the prompt-injection posture (`confirm` is not a human approval), known limits, and the corrected
+  top-level `status` of `run_row_action`. Links from the docs index, the architecture (threat T20),
+  the module guide and getting started. The demo host enables the server: the read tools for every
+  entity and `update_row` for "Products", whose version is now the PostgreSQL `xmin` column, so a stale
+  version is a conflict.
 - With such a branch endpoint (only then): a host without an authentication scheme of its own gets
   `DefaultChallengeScheme = AdminKit` and no default authenticate scheme, so the admin login stays
   its challenge and the admin cookie is never authenticated before the admin branch. The start
@@ -162,6 +186,12 @@ AdminKit 2.0.0 collects these breaks ([admin-kit-dotnet#165](https://github.com/
   dependent without a cascade now gives `in_use`, not a service error (the UI too). `TrustHandler()` now waives
   the fallback for a filter that MCP cannot read: before, every field stayed refused. The members that the
   filter reads in a part that MCP can read stay refused.
+- `AdminKit.Mcp` entity write tools: with `TrustHandler()`, a member of the row that a filter or the base scope
+  gives to a delegate or a host method (`h => Check(h.TenantId)`) stays refused; before, MCP could write it. A
+  filter that gives the whole row to host code or a delegate (`h => Check(h)`) now refuses every field also with
+  `TrustHandler()` (before, the trust waived it), and the start check says why. Give the host code the members
+  that it needs. The check at the time of each write call follows the same rule: `create_row` and
+  `update_row` refuse the field as `invalid_argument`, not a `service_error`.
 
 ## [1.2.1] - 2026-12-29
 

@@ -16,8 +16,8 @@ public sealed class TokenIssueTests
         await using var scope = TokenWorld.Scope(host.Services, await TokenWorld.CookieAsync(host.Services, admin));
         var service = scope.ServiceProvider.GetRequiredService<IMcpTokenService>();
 
-        var error = await Assert.ThrowsAsync<McpTokenException>(() => service.IssueAsync(new McpTokenRequest("Agent", McpTokenLifetime.ThirtyDays), default));
-        var undefined = await Assert.ThrowsAsync<McpTokenException>(() => service.IssueAsync(new McpTokenRequest("Agent", (McpTokenLifetime)2), default));
+        var error = await Assert.ThrowsAsync<McpTokenException>(() => service.IssueAsync(new McpTokenRequest("Agent", McpTokenLifetime.ThirtyDays), TokenWorld.Password, default));
+        var undefined = await Assert.ThrowsAsync<McpTokenException>(() => service.IssueAsync(new McpTokenRequest("Agent", (McpTokenLifetime)2), TokenWorld.Password, default));
 
         Assert.Equal([McpTokenLifetime.OneDay, McpTokenLifetime.SevenDays], service.Lifetimes);
         Assert.Equal(McpTokenException.LifetimeNotAllowed, error.Code);
@@ -139,6 +139,49 @@ public sealed class TokenIssueTests
     }
 
     [Fact]
+    public async Task Mfa_until_is_never_after_the_end_of_the_MFA_session_that_issued_the_token()
+    {
+        var time = new ManualTime(TokenWorld.Start);
+        await using var host = await TokenWorld.StartAsync(time);
+        var admin = await TokenWorld.AdminAsync(host.Services, "ada@example.com", [McpPermissions.Use]);
+
+        // The session signed in 7 hours ago; its absolute limit (8 hours) ends in 1 hour.
+        var late = await TokenWorld.CookieAsync(host.Services, admin, signedInAt: TokenWorld.Start.AddHours(-7));
+        McpTokenIssued issued;
+        DateTimeOffset? shown;
+        await using (var scope = TokenWorld.Scope(host.Services, late))
+        {
+            var service = scope.ServiceProvider.GetRequiredService<IMcpTokenService>();
+            shown = service.MfaUntilFor(McpTokenLifetime.SevenDays);
+            issued = await service.IssueAsync(new McpTokenRequest("Agent", McpTokenLifetime.SevenDays), TokenWorld.Password, default);
+        }
+
+        Assert.Equal(TokenWorld.Start.AddHours(1), issued.MfaUntil);
+        Assert.Equal(issued.MfaUntil, shown);
+
+        time.Advance(TimeSpan.FromHours(1));
+        var result = await TokenWorld.AuthAsync(host, issued.Token);
+        Assert.True(result.Succeeded);
+        Assert.False(AdminClaims.IsMfa(result.Principal!));
+    }
+
+    [Fact]
+    public async Task A_cookie_without_a_sign_in_time_issues_a_token_that_is_not_MFA_grade()
+    {
+        var time = new ManualTime(TokenWorld.Start);
+        await using var host = await TokenWorld.StartAsync(time);
+        var admin = await TokenWorld.AdminAsync(host.Services, "ada@example.com", [McpPermissions.Use]);
+        var cookie = await TokenWorld.CookieAsync(host.Services, admin);
+        var identity = (System.Security.Claims.ClaimsIdentity)cookie.Identity!;
+        identity.RemoveClaim(identity.FindFirst(AdminClaims.AuthTime));
+
+        await using var scope = TokenWorld.Scope(host.Services, cookie);
+        var issued = await scope.ServiceProvider.GetRequiredService<IMcpTokenService>().IssueAsync(new McpTokenRequest("Agent", McpTokenLifetime.SevenDays), TokenWorld.Password, default);
+
+        Assert.Null(issued.MfaUntil);
+    }
+
+    [Fact]
     public async Task Mfa_until_is_never_after_the_expiry()
     {
         var time = new ManualTime(TokenWorld.Start);
@@ -182,7 +225,7 @@ public sealed class TokenIssueTests
         await using var scope = TokenWorld.Scope(host.Services, principal);
         var service = scope.ServiceProvider.GetRequiredService<IMcpTokenService>();
 
-        await Assert.ThrowsAsync<AdminForbiddenException>(() => service.IssueAsync(new McpTokenRequest("More", McpTokenLifetime.ThirtyDays), default));
+        await Assert.ThrowsAsync<AdminForbiddenException>(() => service.IssueAsync(new McpTokenRequest("More", McpTokenLifetime.ThirtyDays), TokenWorld.Password, default));
         await Assert.ThrowsAsync<AdminForbiddenException>(() => service.ListAsync(null, default));
         await Assert.ThrowsAsync<AdminForbiddenException>(() => service.RevokeAsync(issued.Id, default));
     }
@@ -198,7 +241,7 @@ public sealed class TokenIssueTests
     }
 
     [Fact]
-    public async Task A_stale_session_stamp_gets_session_ended_with_no_row_and_no_audit_entry()
+    public async Task A_stale_session_stamp_gets_session_ended_with_no_row_no_counted_attempt_and_a_failed_audit_entry()
     {
         var time = new ManualTime(TokenWorld.Start);
         await using var host = await TokenWorld.StartAsync(time);
@@ -207,12 +250,15 @@ public sealed class TokenIssueTests
         await TokenWorld.InUnitAsync(host.Services, (db, ct) => db.Admins.Where(a => a.Id == admin).ExecuteUpdateAsync(s => s.SetProperty(a => a.SecurityStamp, "after-sign-out-everywhere"), ct));
         await using var scope = TokenWorld.Scope(host.Services, stale);
 
-        var error = await Assert.ThrowsAsync<McpTokenException>(() => scope.ServiceProvider.GetRequiredService<IMcpTokenService>().IssueAsync(new McpTokenRequest("Agent", McpTokenLifetime.OneDay), default));
+        var error = await Assert.ThrowsAsync<McpTokenException>(() => scope.ServiceProvider.GetRequiredService<IMcpTokenService>().IssueAsync(new McpTokenRequest("Agent", McpTokenLifetime.OneDay), TokenWorld.Password, default));
 
         Assert.Equal(McpTokenException.SessionEnded, error.Code);
         await using var db = await host.Services.GetRequiredService<AdminKit.Data.AdminDbContextFactory>().CreateAsync();
         Assert.Equal(0, await db.McpTokens.CountAsync());
-        Assert.Empty(await TokenWorld.AuditAsync(host.Services, McpTokenService.CreateAction));
+        Assert.Equal(0, (await TokenWorld.RowAsync(host.Services, admin)).AccessFailedCount);
+        var entry = Assert.Single(await TokenWorld.AuditAsync(host.Services, McpTokenService.CreateAction));
+        Assert.Equal("failed", entry.Outcome);
+        Assert.Equal(McpTokenException.SessionEnded, entry.Reason);
     }
 
     [Fact]
@@ -226,7 +272,7 @@ public sealed class TokenIssueTests
         await using var scope = TokenWorld.Scope(host.Services, cookie);
 
         // The permission evaluator already refuses an inactive admin; the row check under the lock is the second wall.
-        await Assert.ThrowsAsync<AdminForbiddenException>(() => scope.ServiceProvider.GetRequiredService<IMcpTokenService>().IssueAsync(new McpTokenRequest("Agent", McpTokenLifetime.OneDay), default));
+        await Assert.ThrowsAsync<AdminForbiddenException>(() => scope.ServiceProvider.GetRequiredService<IMcpTokenService>().IssueAsync(new McpTokenRequest("Agent", McpTokenLifetime.OneDay), TokenWorld.Password, default));
         await using var db = await host.Services.GetRequiredService<AdminKit.Data.AdminDbContextFactory>().CreateAsync();
         Assert.Equal(0, await db.McpTokens.CountAsync());
     }

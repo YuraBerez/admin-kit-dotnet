@@ -12,6 +12,12 @@ internal static class McpTokenMessages
         McpTokenException.TooManyTokens => "McpErrorTooMany",
         McpTokenException.SessionEnded => "McpErrorSessionEnded",
         McpTokenException.NotFound => "McpErrorNotFound",
+        McpTokenException.ProofRequired => "McpErrorProofRequired",
+        McpTokenException.ProofFailed => "McpErrorProofFailed",
+        McpTokenException.ProofReplay => "McpErrorProofReplay",
+        McpTokenException.ProofUnavailable => "McpErrorProofUnavailable",
+        McpTokenException.LockedOut => "McpErrorLockedOut",
+        McpTokenException.MfaRequired => "McpErrorMfaRequired",
         _ => "McpErrorGeneric",
     }];
 }

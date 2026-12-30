@@ -275,7 +275,7 @@ internal sealed class KitHost : IAsyncDisposable
     public async Task<McpTokenIssued> IssueAsync(Guid adminId, bool readOnly = true, bool mfa = true, McpTokenLifetime lifetime = McpTokenLifetime.SevenDays)
     {
         await using var scope = Scope(await SessionAsync(adminId, mfa));
-        return await scope.ServiceProvider.GetRequiredService<IMcpTokenService>().IssueAsync(new McpTokenRequest("Build agent", lifetime, readOnly), CancellationToken.None);
+        return await scope.ServiceProvider.GetRequiredService<IMcpTokenService>().IssueAsync(new McpTokenRequest("Build agent", lifetime, readOnly), Password, CancellationToken.None);
     }
 
     /// <summary>Revokes a token as its owner on this instance.</summary>

@@ -55,6 +55,7 @@ and seeds the data. Later starts change nothing.
 | Subscriptions | the catalog and the dead-letter page (StoreBilling with an in-memory store) |
 | Feature flags | keys of four types in the group "Checkout" and "Content", and the endpoint `/remote-config` |
 | Files | the local store, served at `/uploads` |
+| MCP server | the endpoint `/admin/adminkit_mcp` for AI agents: the read tools for every entity and `update_row` for "Products" (the version is PostgreSQL `xmin`, so a stale version is a conflict). Create a token on `/admin/profile/sessions`. Guide: [mcp.md](mcp.md) |
 | Dashboard | the user widgets, the health widget and the sample widget |
 | Audit log | the demo admin entry and every change that you make |
 
@@ -78,6 +79,6 @@ setup token. See [getting-started.md](getting-started.md#4-create-the-first-supe
 
 [getting-started.md](getting-started.md) builds a small host from nothing. Then read the
 `Program.cs` of the demo host for the optional parts: user stores, Identity users, entities,
-StoreBilling, feature flags and files.
+StoreBilling, feature flags, files and the MCP server.
 
 The demo host does not use `AdminKit.Quiz`. Its guide is [quiz.md](quiz.md).

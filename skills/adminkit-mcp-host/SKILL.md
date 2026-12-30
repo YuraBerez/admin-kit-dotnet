@@ -76,13 +76,18 @@ An admin issues tokens in the browser, in the admin, not over MCP:
    **New token**.
 3. Give a name (1 to 100 characters), a lifetime (1, 7 or 30 days, up to `MaxTokenLifetime`) and
    keep **Read only** on unless the agent must write (it is on by default).
-4. **Create token**. The token (`akmcp_...`, 49 characters) shows **once**, with a copy button.
+4. Confirm that it is you: enter the current code of the authenticator app (or your password when you
+   have no two-factor authentication). The code of the sign-in is already used: wait for the next
+   one. Wrong codes count toward the sign-in lockout (5 tries, then 15 minutes). A read-write token
+   needs an MFA session.
+5. **Create token**. The token (`akmcp_...`, 49 characters) shows **once**, with a copy button.
    Store it in a secret store or an environment variable. It is never shown again, and it is not in
    logs or the audit log.
 
-A token is MFA-grade from an MFA session until the session absolute timeout after the issue (8 hours
-by default). Sensitive permissions (audit log, flag writes) work only in that window; after it the
-calls return `mfa_required` and you issue a new token. An admin has at most 10 usable tokens.
+A token is MFA-grade only when it is issued in an MFA session, and only until that session ends (its
+sign-in time plus the session absolute timeout, 8 hours by default), never after the token expires.
+Issue it early in a fresh MFA sign-in for the longest window. Sensitive permissions (audit log, flag
+writes) work only in that window; after it the calls return `mfa_required` and you issue a new token. An admin has at most 10 usable tokens.
 
 A token stops when it expires, is revoked, is idle for `TokenIdleTimeout`, the admin is deactivated,
 or the admin's token stamp changes (password change or reset, "sign out everywhere", role change,
