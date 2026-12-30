@@ -6,10 +6,14 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-30
+
+Minor release: select fields and status-chip columns in the entity builder. Additive; no change for a host that does not use them.
+
 ### Added
 
 - Entity builder: a select field. `.Option(value, label)` adds a static option and `.Options(source)` gets the options from an async source (`IServiceProvider`, `CancellationToken`; a new scope and the entity timeout each time). `.NoneOption(label)` sets the label of the "none" option of a field that can be empty. The form shows an `AdminSelect`; the list, the detail page and a column with the same key show the option label, and that column has an `AdminSelect` filter. The service checks on the server, for the form and for MCP, that a written value is one of the options: else `Invalid` with the code `not_an_option`. New public type `AdminEntityOption<TValue>` ([Host entities](docs/entities.md#select-fields)).
-- Entity builder: a status-chip column. `.Chip(value, tone, label)` maps a value to an `AdminStatusTone` and a label, and `.ChipDefault(tone)` sets the tone of the other values. The list and the detail page show an `AdminStatusChip`; the CSV export has the label as plain text; a filter of the column is a select of the mapped values ([Host entities](docs/entities.md#status-chips)).
+- Entity builder: a status-chip column. `.Chip(value, tone, label)` maps a value to an `AdminStatusTone` and a label, and `.ChipDefault(tone)` sets the tone of the other values. The list and the detail page show an `AdminStatusChip`; the CSV export has the label as plain text; a filter of the column is a select of every value of an enum or a Boolean (with the chip label where it is mapped) and of the mapped values for other kinds ([Host entities](docs/entities.md#status-chips)).
 - `AdminKit.Mcp`: `describe_entity` shows the allowed values of a select field in `choices` and the options with their labels in the new `options`. `search_rows` and `get_row` return the stored value. `create_row` and `update_row` give the error code `not_an_option` for a value that is not an option, in the preview and in the commit.
 
 ## [2.0.1] - 2026-12-30
@@ -1350,7 +1354,8 @@ for ASP.NET Core Identity. Getting started: [docs/getting-started.md](docs/getti
   navigations (GET or HEAD, `navigate`, `document`). So a same-site page on another origin, which
   gets the `SameSite=Strict` cookie, cannot use an admin session in the background.
 
-[Unreleased]: https://github.com/YuraBerez/admin-kit-dotnet/compare/v2.0.1...HEAD
+[Unreleased]: https://github.com/YuraBerez/admin-kit-dotnet/compare/v2.1.0...HEAD
+[2.1.0]: https://github.com/YuraBerez/admin-kit-dotnet/compare/v2.0.1...v2.1.0
 [2.0.1]: https://github.com/YuraBerez/admin-kit-dotnet/compare/v2.0.0...v2.0.1
 [2.0.0]: https://github.com/YuraBerez/admin-kit-dotnet/compare/v1.2.1...v2.0.0
 [1.2.1]: https://github.com/YuraBerez/admin-kit-dotnet/compare/v1.2.0...v1.2.1
