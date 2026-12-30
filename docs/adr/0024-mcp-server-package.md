@@ -1018,8 +1018,9 @@ owner delegated the decisions; where security is involved, the safest option is 
   IDs by their scope. A restore preview uses a new internal overload `InScopeAsync(entity, id,
   deleted: true)`, which needs `.delete` itself (as the list of deleted rows).
 - **Cascade start check.** The delete opt-in fails at start for a hard delete when a dependent foreign
-  key has `Cascade`, `ClientCascade` or `SetNull` (also through a join entity); ownership keys are
-  skipped. The check cannot see a cascade in the database only or a dependent in another context; the
+  key has `Cascade`, `ClientCascade` or `SetNull` (also through a join entity), or is optional with a
+  delete behavior other than `ClientNoAction` (EF nulls the foreign key of a tracked dependent with
+  `ClientSetNull`, `Restrict` and `NoAction`); ownership keys are skipped. The check cannot see a cascade in the database only or a dependent in another context; the
   guide says so.
 - **`TrustHandler()`.** New public member of `AdminMcpEntityOptions` (2.0, ADR-0025). A write opt-in
   on an entity with a handler fails at start without it. It waives only the cascade check and the

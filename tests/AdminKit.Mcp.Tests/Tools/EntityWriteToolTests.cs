@@ -506,6 +506,51 @@ public sealed class EntityWriteToolTests
     }
 
     [Fact]
+    public async Task A_dependent_that_the_base_scope_includes_is_in_use_and_keeps_its_foreign_key()
+    {
+        await using var host = await StartAsync(
+            mcp: m => m.Entity("anchors", e => e.AllowActions("entities.anchors.delete")).Entity("parents_included", e => e.AllowActions("entities.parents_included.delete")),
+            admin: AddDeleteBehaviors);
+        await using var client = await host.McpClientAsync(McpHost.Endpoint);
+
+        var anchor = await DataAsync(client, EntityWriteTools.ActionName, Action("anchors", "entities.anchors.delete", ["1"]));
+        var parent = await DataAsync(client, EntityWriteTools.ActionName, Action("parents_included", "entities.parents_included.delete", ["1"]));
+
+        Assert.Equal(("in_use", "in_use"), (anchor.GetProperty("runs")[0].GetProperty("code").GetString(), parent.GetProperty("runs")[0].GetProperty("code").GetString()));
+        Assert.NotNull(await RowAsync<Anchor>(host, 1));
+        Assert.Equal(1, (await RowAsync<Chain>(host, 1))!.AnchorId);
+        Assert.NotNull(await RowAsync<Parent>(host, 1));
+        Assert.Equal(1, (await RowAsync<Child>(host, 1))!.ParentId);
+    }
+
+    [Fact]
+    public async Task A_trusted_handler_with_a_scope_that_MCP_cannot_read_gets_its_writable_field_and_runs_the_update()
+    {
+        static void Host(AdminKitBuilder k) => k.AddEntity<WriteDb, Handled>("handled_scoped", e =>
+        {
+            e.DisplayName = "Handled scoped";
+            e.Operations = AdminEntityOperations.Read | AdminEntityOperations.Update;
+            e.Column(h => h.Name);
+            e.Field(h => h.Name);
+            e.UseHandler<HandledHandler>();
+
+            // The whole row as a value: the collector cannot read it, EF translates it.
+            e.Query(q => q.Where(h => h != null));
+        });
+
+        await using var host = await StartAsync(mcp: m => m.Entity("handled_scoped", e => e.AllowUpdate().TrustHandler()), admin: Host);
+        await using var client = await host.McpClientAsync(McpHost.Endpoint);
+        var calls = host.Services.GetRequiredService<HandlerCalls>();
+        var version = await VersionAsync(client, "handled_scoped", "1");
+
+        var update = await DataAsync(client, EntityWriteTools.UpdateName, Update("handled_scoped", "1", new() { ["name"] = "n" }, version));
+
+        Assert.True(View(host, "handled_scoped").Writes.OnUpdate.Contains("name"));
+        Assert.Equal("succeeded", update.GetProperty("status").GetString());
+        Assert.Equal(1, calls.Count);
+    }
+
+    [Fact]
     public async Task A_restore_previews_and_restores_a_deleted_row_and_a_row_that_is_not_deleted_is_not_found()
     {
         await using var host = await StartAsync();

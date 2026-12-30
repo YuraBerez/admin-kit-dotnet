@@ -137,6 +137,17 @@ AdminKit 2.0.0 collects these breaks ([admin-kit-dotnet#165](https://github.com/
   cleanup. 1.x stays at 1.2.1 and gets critical fixes only ([ADR-0025](docs/adr/0025-2.0-release-scope.md),
   [upgrade guide](docs/upgrade-2.0.md)).
 
+### Fixed
+
+- `AdminKit.Mcp` entity write tools ([#197](https://github.com/YuraBerez/admin-kit-dotnet/pull/197)): the start
+  check of the delete opt-in also fails for an optional foreign key with `ClientSetNull` (the EF default),
+  `Restrict` or `NoAction`. EF sets the foreign key of a tracked dependent (an `Include` in the base scope, an
+  `AutoInclude()` navigation) to null on the delete. Set `OnDelete(DeleteBehavior.ClientNoAction)` on an
+  optional foreign key, or make it required, to get `in_use`. A hard delete of a row with a tracked required
+  dependent without a cascade now gives `in_use`, not a service error (the UI too). `TrustHandler()` now waives
+  the fallback for a filter that MCP cannot read: before, every field stayed refused. The members that the
+  filter reads in a part that MCP can read stay refused.
+
 ## [1.2.1] - 2026-12-29
 
 This patch release fixes two bugs. Editing a row of an entity with a SQL Server `rowversion` token no longer
