@@ -382,6 +382,106 @@ public sealed class PackagedHost : IAsyncLifetime
         return dir;
     }
 
+    /// <summary>
+    /// Builds a SQLite host with <c>AdminKit.Mcp</c> from the packed packages: one entity <c>orders</c> in its own
+    /// SQLite database (setting <c>ConnectionStrings:Shop</c>), with a sensitive field, opted in for MCP updates, and
+    /// three seeded rows. The MCP SDK is the exact <paramref name="mcpSdkVersion"/> (the version of the test client).
+    /// </summary>
+    public async Task<string> BuildMcpHostAsync(string name, string mcpSdkVersion)
+    {
+        var dir = Path.Combine(_work, name);
+        Directory.CreateDirectory(dir);
+        await WriteNuGetConfigAsync(dir);
+        await File.WriteAllTextAsync(Path.Combine(dir, "Host.csproj"), $"""
+            <Project Sdk="Microsoft.NET.Sdk.Web">
+              <PropertyGroup>
+                <TargetFramework>net10.0</TargetFramework>
+                <ImplicitUsings>enable</ImplicitUsings>
+                <Nullable>enable</Nullable>
+                <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+                <RequiresAspNetWebAssets>true</RequiresAspNetWebAssets>
+              </PropertyGroup>
+              <ItemGroup>
+                <PackageReference Include="AdminKit" Version="{_version}" />
+                <PackageReference Include="AdminKit.Sqlite" Version="{_version}" />
+                <PackageReference Include="AdminKit.Mcp" Version="{_version}" />
+                <PackageReference Include="ModelContextProtocol.AspNetCore" Version="[{mcpSdkVersion}]" />
+              </ItemGroup>
+            </Project>
+            """);
+        await File.WriteAllTextAsync(Path.Combine(dir, "Program.cs"), """
+            using AdminKit;
+            using Microsoft.EntityFrameworkCore;
+
+            var builder = WebApplication.CreateBuilder(args);
+            builder.Services.AddDbContext<ShopDb>(o => o.UseSqlite(builder.Configuration.GetConnectionString("Shop")!));
+            builder.Services.AddAdminKit(o =>
+                {
+                    o.UseSqlite(builder.Configuration.GetConnectionString("AdminKit")!);
+                    o.TotpIssuer = "Example Admin";
+                    o.ApplyMigrationsOnStart = true;
+                    o.AllowUnpersistedDataProtectionKeys = true;
+                })
+                .AddEntity<ShopDb, Order>("orders", e =>
+                {
+                    e.DisplayName = "Orders";
+                    e.Operations = AdminEntityOperations.Read | AdminEntityOperations.Update;
+                    e.Title(o => o.Number);
+                    e.Column(o => o.Number).Search().Sort();
+                    e.Column(o => o.Note);
+                    e.Column(o => o.Secret);
+                    e.Sensitive(o => o.Secret);
+                    e.Field(o => o.Number).MaxLength(40).Required();
+                    e.Field(o => o.Note);
+                    e.Field(o => o.Secret);
+                })
+                .AddMcp(m => m.Entity("orders", e => e.AllowUpdate()));
+
+            var app = builder.Build();
+            if (await app.RunAdminKitCommandsAsync(args))
+            {
+                return;
+            }
+
+            using (var scope = app.Services.CreateScope())
+            {
+                var db = scope.ServiceProvider.GetRequiredService<ShopDb>();
+                await db.Database.EnsureCreatedAsync();
+                if (!await db.Orders.AnyAsync())
+                {
+                    db.Orders.AddRange(
+                        new Order { Id = 1, Number = "A-1", Note = "first", Secret = "secret-one", Version = 1 },
+                        new Order { Id = 2, Number = "A-2", Note = "second", Secret = "secret-two", Version = 1 },
+                        new Order { Id = 3, Number = "A-3", Note = "third", Secret = "secret-three", Version = 1 });
+                    await db.SaveChangesAsync();
+                }
+            }
+
+            app.MapAdminKit("/admin");
+            app.Run();
+
+            sealed class Order
+            {
+                public int Id { get; set; }
+                public string Number { get; set; } = string.Empty;
+                public string? Note { get; set; }
+                public string? Secret { get; set; }
+                public long Version { get; set; }
+            }
+
+            sealed class ShopDb(DbContextOptions<ShopDb> options) : DbContext(options)
+            {
+                public DbSet<Order> Orders => Set<Order>();
+
+                protected override void OnModelCreating(ModelBuilder modelBuilder) =>
+                    modelBuilder.Entity<Order>().Property(o => o.Version).IsConcurrencyToken();
+            }
+            """);
+        var build = await RunAsync(dir, "dotnet", ["build", "-c", "Release", "-nodeReuse:false", "--disable-build-servers"]);
+        Assert.True(build.ExitCode == 0, build.Output);
+        return dir;
+    }
+
     /// <summary>Runs <c>admin-kit &lt;args&gt;</c> on the built host and returns the exit code and the output.</summary>
     public static async Task<(int ExitCode, string Output)> RunCommandAsync(string dir, string connectionString, IReadOnlyDictionary<string, string> environment, params string[] args)
     {
@@ -420,8 +520,19 @@ public sealed class PackagedHost : IAsyncLifetime
     /// </summary>
     public static async Task<T> RunHostAsync<T>(string dir, string connectionString, IReadOnlyDictionary<string, string> settings, Func<string, Task<T>> use)
     {
-        ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(use);
+        await using var host = await StartHostAsync(dir, connectionString, settings);
+        return await use(host.Origin);
+    }
+
+    /// <summary>
+    /// Starts the built host with the extra <paramref name="settings"/> and waits until it answers. The caller
+    /// stops it with <see cref="RunningHost.StopAsync"/> (a graceful stop, so the hosted services run their stop)
+    /// or disposes it (the process is killed).
+    /// </summary>
+    public static async Task<RunningHost> StartHostAsync(string dir, string connectionString, IReadOnlyDictionary<string, string> settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
         var port = FreePort();
         var dll = Path.Combine(dir, "bin", "Release", "net10.0", "Host.dll");
         var start = new ProcessStartInfo("dotnet", ["exec", dll])
@@ -441,23 +552,23 @@ public sealed class PackagedHost : IAsyncLifetime
             start.Environment[key] = value;
         }
 
-        using var host = Process.Start(start)!;
+        var process = Process.Start(start)!;
         var log = new StringBuilder();
-        host.OutputDataReceived += (_, e) => log.AppendLine(e.Data);
-        host.ErrorDataReceived += (_, e) => log.AppendLine(e.Data);
-        host.BeginOutputReadLine();
-        host.BeginErrorReadLine();
-        var origin = $"http://127.0.0.1:{port}";
+        process.OutputDataReceived += (_, e) => log.AppendLine(e.Data);
+        process.ErrorDataReceived += (_, e) => log.AppendLine(e.Data);
+        process.BeginOutputReadLine();
+        process.BeginErrorReadLine();
+        var host = new RunningHost(process, $"http://127.0.0.1:{port}", log);
         try
         {
             using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
             var deadline = DateTime.UtcNow.AddSeconds(90);
-            while (DateTime.UtcNow < deadline && !host.HasExited)
+            while (DateTime.UtcNow < deadline && !process.HasExited)
             {
                 try
                 {
-                    using var response = await http.GetAsync(new Uri(origin + "/admin/login"));
-                    return await use(origin);
+                    using var response = await http.GetAsync(new Uri(host.Origin + "/admin/login"));
+                    return host;
                 }
                 catch (HttpRequestException)
                 {
@@ -467,10 +578,10 @@ public sealed class PackagedHost : IAsyncLifetime
 
             throw new InvalidOperationException("The host did not answer. Log:" + Environment.NewLine + log);
         }
-        finally
+        catch
         {
-            host.Kill(entireProcessTree: true);
-            await host.WaitForExitAsync();
+            await host.DisposeAsync();
+            throw;
         }
     }
 
@@ -562,5 +673,37 @@ public sealed class PackagedHost : IAsyncLifetime
         }
 
         throw new InvalidOperationException(string.Create(CultureInfo.InvariantCulture, $"AdminKit.slnx not found above {AppContext.BaseDirectory}."));
+    }
+}
+
+/// <summary>A started packed host: its origin (<c>http://127.0.0.1:port</c>) and its output.</summary>
+public sealed class RunningHost(Process process, string origin, StringBuilder log) : IAsyncDisposable
+{
+    public string Origin { get; } = origin;
+
+    public string Log => log.ToString();
+
+    /// <summary>Stops the host with SIGINT, as Ctrl+C does: the hosted services run their stop. Returns the exit code.</summary>
+    public async Task<int> StopAsync()
+    {
+        using (var signal = Process.Start(new ProcessStartInfo("kill", ["-INT", process.Id.ToString(CultureInfo.InvariantCulture)])!))
+        {
+            await signal!.WaitForExitAsync();
+        }
+
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await process.WaitForExitAsync(timeout.Token);
+        return process.ExitCode;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (!process.HasExited)
+        {
+            process.Kill(entireProcessTree: true);
+        }
+
+        await process.WaitForExitAsync();
+        process.Dispose();
     }
 }

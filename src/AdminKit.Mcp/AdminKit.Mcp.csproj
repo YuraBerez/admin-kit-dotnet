@@ -32,6 +32,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="AdminKit.Mcp.Tests" />
+    <InternalsVisibleTo Include="AdminKit.Mcp.IntegrationTests" />
     <!-- The token suite of the three providers (tests/AdminKit.Database.Shared/McpTokenSuite.cs). -->
     <InternalsVisibleTo Include="AdminKit.IntegrationTests" />
     <InternalsVisibleTo Include="AdminKit.SqlServer.IntegrationTests" />

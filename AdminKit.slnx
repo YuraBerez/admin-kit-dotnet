@@ -28,6 +28,7 @@
     <Project Path="tests/AdminKit.PackageTests/AdminKit.PackageTests.csproj" />
     <Project Path="tests/AdminKit.PerformanceTests/AdminKit.PerformanceTests.csproj" />
     <Project Path="tests/AdminKit.Challenges.Tests/AdminKit.Challenges.Tests.csproj" />
+    <Project Path="tests/AdminKit.Mcp.IntegrationTests/AdminKit.Mcp.IntegrationTests.csproj" />
     <Project Path="tests/AdminKit.Mcp.Tests/AdminKit.Mcp.Tests.csproj" />
     <Project Path="tests/AdminKit.Quiz.Tests/AdminKit.Quiz.Tests.csproj" />
     <Project Path="tests/AdminKit.Sqlite.IntegrationTests/AdminKit.Sqlite.IntegrationTests.csproj" />
