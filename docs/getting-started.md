@@ -219,6 +219,7 @@ working examples. The rules for stores are in [modules.md](modules.md#user-store
 | Files | [files.md](files.md) |
 | Feature flags and remote config | [feature-flags.md](feature-flags.md) |
 | Quizzes | [quiz.md](quiz.md) |
+| AI agents (an MCP client) that read and change admin data | [mcp.md](mcp.md) |
 
 The [demo host](demo.md) uses all of them. Read its `Program.cs` next to these guides.
 
@@ -242,6 +243,10 @@ The [demo host](demo.md) uses all of them. Read its `Program.cs` next to these g
   for local use only, and AdminKit logs a warning. See [the key check](architecture.md#data-protection-keys-persistence-check).
 - **Multi-factor.** MFA is required by default. Sensitive permissions (block, change email,
   reset password, and any permission you mark `sensitive`) need a session that passed a TOTP step.
+- **AI agents.** `AdminKit.Mcp` gives an agent the permissions of one admin through a personal
+  token. Tokens are read only by default, and each write needs an opt-in for each entity. The
+  `confirm` argument of a write tool is not an approval by a person. See
+  [mcp.md](mcp.md#prompt-injection-posture).
 - **No secrets in the repository.** Keep the connection string in user secrets or the environment
   of the host. The `docker-compose.yml`, the `appsettings.Development.json` credentials and the demo admin
   password are for the local demo host only.

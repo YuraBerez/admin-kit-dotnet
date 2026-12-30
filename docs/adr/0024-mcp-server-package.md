@@ -1,8 +1,9 @@
 # 0024. MCP server package: AI agents read and change admin data through the admin services
 
-- Status: ACCEPTED (2026-12-29). The maintainer accepted decisions D1 to D3, then D4 to D8 (the
-  defaults that the security review recommended). The rest of the design passed two security
-  reviews.
+- Status: ACCEPTED (2026-12-29). The maintainer accepted decisions D1 to D3, then confirmed D4 to D8
+  (the defaults that the security review recommended) on 2026-12-29. The rest of the design passed two
+  security reviews, and the shipped package passed a final review (see "Amendment: final security
+  review and shipped numbers"). Version 1 is complete for AdminKit 2.0.0.
 - Date: 2026-12-29
 - Amendment (2026-12-29): the maintainer decided that `AdminKit.Mcp` ships in AdminKit 2.0.0, with
   the breaking API cleanup, not in a 1.x minor release. 1.x stays at 1.2.1 (critical fixes only).
@@ -10,6 +11,8 @@
   [ADR-0025](0025-2.0-release-scope.md).
 - Amendment (2026-12-29, package skeleton): see "Amendment: package skeleton" at the end.
 - Amendment (2026-12-30, request pipeline): see "Amendment: request pipeline" at the end.
+- Amendment (2026-12-30, final security review): see "Amendment: final security review and shipped
+  numbers" at the end. It narrows the MFA window of D4.
 
 ## Context
 
@@ -179,7 +182,7 @@ that this ADR takes: it only narrows what a token can do, never widens it, so it
 - **D4. Token lifetime and MFA grade (ACCEPTED (2026-12-29)).** Default lifetime 7 days, maximum 30
   days. A token that is not used for 7 days is refused (idle limit). A token is MFA-grade only
   when it is issued in an MFA session, and only until `created_at + Session.AbsoluteTimeout` (the
-  absolute limit of a UI session). Outside that window it cannot use a sensitive permission. The
+  absolute limit of a UI session), and (final review) never after the end of the issuing session. Outside that window it cannot use a sensitive permission. The
   per-call check of `adminkit_mcp.use` does not need MFA. The `mfa` column becomes `mfa_until`.
 - **D5. Masking (ACCEPTED (2026-12-29)).** A sensitive member is always `***` over MCP. An entity can
   opt in to reveal (`RevealSensitive()`) only together with `AllowUpdate()`. Each reveal is
@@ -1038,3 +1041,55 @@ owner delegated the decisions; where security is involved, the safest option is 
   the field keys, and the old and new value of a field with `.AuditValues()` (an MCP-writable field is
   never sensitive). The call entry `adminkit_mcp.tool.call` adds the entity, the row IDs, the status and
   `preview`, and shares the correlation ID. A preview writes only the call entry.
+
+## Amendment: final security review and shipped numbers (2026-12-30)
+
+The final review read the whole MCP surface of the package as shipped: the token issue, storage and
+check, the endpoint and its authentication, the request pipeline (limits, row budget, audit flush),
+the options and their defaults, the error texts of every tool, and `docs/mcp.md` against the code.
+The owner confirmed D4 to D8 on 2026-12-29; the numbers below are the shipped values.
+
+- **MFA window ends with the issuing session (narrows D4).** `mfa_until` was `created_at +
+  Session.AbsoluteTimeout`. A token issued late in an MFA session could stay MFA-grade for almost two
+  session limits after one MFA proof. Now `mfa_until` is the earliest of the end of the issuing session
+  (the sign-in time `adminkit:auth_time` plus `Session.AbsoluteTimeout`), `created_at +
+  Session.AbsoluteTimeout`, and `expires_at`. A cookie without a sign-in time, or a session that has
+  already ended, gives null (fail closed). The issue dialog shows the same value. The core keeps the
+  sign-in time unchanged when a session steps up to MFA, so the window never outlives the absolute end
+  of the session that carried the MFA proof. An earlier end of that session (sign-out, idle timeout,
+  revocation of that one session) does not shorten `mfa_until`; "sign out everywhere" ends the token.
+- **Write tools of a tool source are marked destructive.** The registration sets `Destructive = true`
+  for every write tool (as the Tools section says), not only for the entity write tools; `create_row`
+  keeps `false`. Before, the flag write tools had no `destructiveHint`.
+- **Shipped numbers.**
+
+  | Setting | Default | Range or rule |
+  |---|---|---|
+  | Token lifetime choices | 1, 7 (default), 30 days | only up to `MaxTokenLifetime` |
+  | `MaxTokenLifetime` | 30 days | 1 to 30 days |
+  | `TokenIdleTimeout` | 7 days | 1 to 7 days |
+  | MFA window | the end of the issuing session, at most `Session.AbsoluteTimeout` (8 hours, at most 7 days) after the issue | never after `expires_at` |
+  | Usable tokens for each admin | 10 | fixed |
+  | Token cache | 10 seconds, found rows only | fixed |
+  | Last-use write | at most once a minute for each token | fixed |
+  | Ended token rows deleted | 30 days after expiry or revoke, once a day | fixed |
+  | `RateLimits.CallsPerMinute` | 120 for each token | above 0 |
+  | `RateLimits.WriteCallsPerMinute` | 20 for each token | above 0, at most `CallsPerMinute` |
+  | `RateLimits.FailedAuthenticationsPerMinute` | 10 for each address (IPv6 /64) | above 0 |
+  | `RowBudgetPerHour` | 1,000 rows for each token and entity | 50 to 10,000; none with `.export` in the MFA window |
+  | `search_rows` page size | 20 | 1 to 50 |
+  | `get_row` child tables | 20 rows for each table | fixed |
+  | `run_row_action` IDs | 1 to 20; delete and restore 1 | fixed |
+  | `search_audit` page size | 20 | 1 to 50; window 7 days by default, at most 31 days |
+  | `list_feature_flags` page | 100 | 1 to 100 |
+  | Value caps | list 200 characters, `get_row` text 16,384, flag value 1024 UTF-8 bytes | fixed |
+  | Read aggregate | one entry for each token, tool and entity per minute, at most 500 row IDs in 12 KB | flush every 5 s; reads stop 60 s after an unwritten minute |
+  | Loss bound | about one minute (at most one minute plus 5 s); two minutes when the database also fails | |
+
+- **Findings kept for later.** The review filed two items in the tracker of the maintainer, outside
+  version 1: a fresh proof of the password or the second factor before a token is issued (a stolen
+  cookie session can now make a token that outlives the session, for up to `MaxTokenLifetime`), and an
+  audit entry for a call of an unknown tool name (the call filter refuses it as a JSON-RPC protocol
+  error before it knows a tool, so no `adminkit_mcp.tool.call` entry is written; the call still uses a
+  slot of the call limit). Both are recorded in `docs/mcp.md` as known limits.
+

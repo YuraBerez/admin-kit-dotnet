@@ -102,11 +102,11 @@ internal static class TokenWorld
     }
 
     /// <summary>A cookie principal of the admin with its current security stamp.</summary>
-    public static async Task<ClaimsPrincipal> CookieAsync(IServiceProvider services, Guid adminId, bool mfa = true, Guid? sessionId = null)
+    public static async Task<ClaimsPrincipal> CookieAsync(IServiceProvider services, Guid adminId, bool mfa = true, Guid? sessionId = null, DateTimeOffset? signedInAt = null)
     {
         var row = await RowAsync(services, adminId);
         var now = services.GetRequiredService<TimeProvider>().GetUtcNow();
-        return AdminClaims.Create(adminId, row.DisplayName, row.Email, row.SecurityStamp, now, mfa, sessionId ?? Guid.NewGuid());
+        return AdminClaims.Create(adminId, row.DisplayName, row.Email, row.SecurityStamp, signedInAt ?? now, mfa, sessionId ?? Guid.NewGuid());
     }
 
     /// <summary>A scope with <paramref name="user"/> as the admin of the scope.</summary>

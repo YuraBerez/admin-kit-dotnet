@@ -80,9 +80,10 @@ An admin issues tokens in the browser, in the admin, not over MCP:
    Store it in a secret store or an environment variable. It is never shown again, and it is not in
    logs or the audit log.
 
-A token is MFA-grade from an MFA session until the session absolute timeout after the issue (8 hours
-by default). Sensitive permissions (audit log, flag writes) work only in that window; after it the
-calls return `mfa_required` and you issue a new token. An admin has at most 10 usable tokens.
+A token is MFA-grade only when it is issued in an MFA session, and only until that session ends (its
+sign-in time plus the session absolute timeout, 8 hours by default), never after the token expires.
+Issue it early in a fresh MFA sign-in for the longest window. Sensitive permissions (audit log, flag
+writes) work only in that window; after it the calls return `mfa_required` and you issue a new token. An admin has at most 10 usable tokens.
 
 A token stops when it expires, is revoked, is idle for `TokenIdleTimeout`, the admin is deactivated,
 or the admin's token stamp changes (password change or reset, "sign out everywhere", role change,
