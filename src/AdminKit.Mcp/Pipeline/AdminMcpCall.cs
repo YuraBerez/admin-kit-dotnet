@@ -106,6 +106,7 @@ internal sealed class AdminMcpCallState
     private readonly List<long> _entryIds = [];
     private readonly List<AdminAuditEntry> _reveals = [];
     private bool _started;
+    private McpWriteNote? _write;
 
     public Guid TokenId { get; private set; }
 
@@ -204,6 +205,30 @@ internal sealed class AdminMcpCallState
         }
     }
 
+    /// <summary>The write of a write tool, for its call entry: the entity, the row IDs, the status and the preview flag.</summary>
+    public void Wrote(string entity, IReadOnlyList<string> ids, string status, bool preview)
+    {
+        ArgumentNullException.ThrowIfNull(entity);
+        ArgumentNullException.ThrowIfNull(ids);
+        ArgumentNullException.ThrowIfNull(status);
+        lock (_lock)
+        {
+            _write = new McpWriteNote(entity, [.. ids], status, preview);
+        }
+    }
+
+    /// <summary>The write of the call, or null.</summary>
+    public McpWriteNote? Write
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _write;
+            }
+        }
+    }
+
     public void Reveal(AdminAuditEntry entry)
     {
         lock (_lock)
@@ -288,6 +313,9 @@ internal sealed class AdminMcpCallState
         return count;
     }
 }
+
+/// <summary>The write of one write tool call, for its <c>adminkit_mcp.tool.call</c> entry. It holds no value.</summary>
+internal sealed record McpWriteNote(string Entity, IReadOnlyList<string> Ids, string Status, bool Preview);
 
 /// <summary>
 /// The database re-check of a write or a reveal: <c>read_only_token</c> for a read-only token,

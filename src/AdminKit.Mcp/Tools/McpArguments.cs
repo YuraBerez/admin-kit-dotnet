@@ -110,6 +110,20 @@ internal sealed partial class McpArguments
             : throw Invalid(key);
     }
 
+    /// <summary>True when the key is present with a value that is not null.</summary>
+    public bool Has(string key) => _values.TryGetValue(key, out var value) && value.ValueKind != JsonValueKind.Null;
+
+    /// <summary>A JSON array, or null when absent.</summary>
+    public JsonElement? Array(string key)
+    {
+        if (!_values.TryGetValue(key, out var value) || value.ValueKind == JsonValueKind.Null)
+        {
+            return null;
+        }
+
+        return value.ValueKind == JsonValueKind.Array ? value : throw Invalid(key);
+    }
+
     /// <summary>A JSON object, or null when absent.</summary>
     public JsonElement? Object(string key)
     {

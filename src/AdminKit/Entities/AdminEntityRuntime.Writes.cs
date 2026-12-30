@@ -40,25 +40,51 @@ internal sealed partial class AdminEntity<TContext, TEntity>
                 entry,
                 async ct =>
                 {
-                    var row = Activator.CreateInstance<TEntity>();
-                    Apply(row, write.Values);
-                    if (Check(services, row) is { } invalid)
+                    var (row, invalid) = PrepareCreate(services, write);
+                    if (invalid is not null)
                     {
                         return invalid;
                     }
 
-                    context.Add(row);
+                    context.Add(row!);
                     if (await SaveAsync(services, context, delete: false, ct).ConfigureAwait(false) is { } failed)
                     {
                         return failed;
                     }
 
-                    var id = IdText(context.Entry(row).Property(key.Name).CurrentValue);
-                    return AdminEntityWriteResult.Success(id, AdminEntityAudit.Shape(this, write.Values.Keys, m => m.Read(row)));
+                    var id = IdText(context.Entry(row!).Property(key.Name).CurrentValue);
+                    return AdminEntityWriteResult.Success(id, AdminEntityAudit.Shape(this, write.Values.Keys, m => m.Read(row!)));
                 },
                 r => AdminEntityAudit.Result(this, r),
                 cancellationToken).ConfigureAwait(false);
         }
+    }
+
+    public override Task<AdminEntityWriteResult> PreviewCreateAsync(IServiceProvider services, AdminEntityWrite write, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(write);
+
+        // A handler is host code that writes: the preview never calls it.
+        if (HasHandler)
+        {
+            return Task.FromResult(AdminEntityWriteResult.Success(null));
+        }
+
+        var (_, owned) = Required(services);
+        using (owned)
+        {
+            // The same prepare step as the create; the row is never added to the context, so nothing can save it.
+            var (_, invalid) = PrepareCreate(services, write);
+            return Task.FromResult(invalid ?? AdminEntityWriteResult.Success(null));
+        }
+    }
+
+    /// <summary>The prepare step of a create (the commit and the preview): a new row with the values, then validation step 5.</summary>
+    private (TEntity? Row, AdminEntityWriteResult? Invalid) PrepareCreate(IServiceProvider services, AdminEntityWrite write)
+    {
+        var row = Activator.CreateInstance<TEntity>();
+        Apply(row, write.Values);
+        return Check(services, row) is { } invalid ? (null, invalid) : (row, null);
     }
 
     public override async Task<AdminEntityWriteResult> UpdateAsync(IServiceProvider services, AdminEntityWrite write, CancellationToken cancellationToken)
@@ -79,20 +105,9 @@ internal sealed partial class AdminEntity<TContext, TEntity>
                 entry,
                 async ct =>
                 {
-                    if (row is null)
+                    if (PrepareUpdate(services, context, row, write) is { } refused)
                     {
-                        return AdminEntityWriteResult.NotFound();
-                    }
-
-                    if (!Expect(context, row, write.Version))
-                    {
-                        return AdminEntityWriteResult.Conflict();
-                    }
-
-                    Apply(row, write.Values);
-                    if (Check(services, row) is { } invalid)
-                    {
-                        return invalid;
+                        return refused;
                     }
 
                     if (await SaveAsync(services, context, delete: false, ct).ConfigureAwait(false) is { } failed)
@@ -100,11 +115,51 @@ internal sealed partial class AdminEntity<TContext, TEntity>
                         return failed;
                     }
 
-                    return AdminEntityWriteResult.Success(write.Id, AdminEntityAudit.Shape(this, write.Values.Keys, m => m.Read(row)));
+                    return AdminEntityWriteResult.Success(write.Id, AdminEntityAudit.Shape(this, write.Values.Keys, m => m.Read(row!)));
                 },
                 r => AdminEntityAudit.Result(this, r),
                 cancellationToken).ConfigureAwait(false);
         }
+    }
+
+    public override async Task<AdminEntityWriteResult> PreviewUpdateAsync(IServiceProvider services, AdminEntityWrite write, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(write);
+        var (context, owned) = Required(services);
+        using (owned)
+        {
+            if (HasHandler)
+            {
+                // The scope guard of the handler path (untracked); the handler is never called in a preview.
+                return await GuardAsync(context, write.Id, tracked: false, cancellationToken).ConfigureAwait(false) is null
+                    ? AdminEntityWriteResult.NotFound()
+                    : AdminEntityWriteResult.Success(write.Id);
+            }
+
+            // The same guard and prepare step as the update. The context is not saved; the caller disposes its scope.
+            var row = await GuardAsync(context, write.Id, tracked: true, cancellationToken).ConfigureAwait(false);
+            return PrepareUpdate(services, context, row, write) ?? AdminEntityWriteResult.Success(write.Id);
+        }
+    }
+
+    /// <summary>
+    /// The prepare step of an update (the commit and the preview), after the scope guard: not found, the concurrency
+    /// token (<see cref="Expect"/>), the setters and validation step 5. Null when the row can be saved.
+    /// </summary>
+    private AdminEntityWriteResult? PrepareUpdate(IServiceProvider services, TContext context, TEntity? row, AdminEntityWrite write)
+    {
+        if (row is null)
+        {
+            return AdminEntityWriteResult.NotFound();
+        }
+
+        if (!Expect(context, row, write.Version))
+        {
+            return AdminEntityWriteResult.Conflict();
+        }
+
+        Apply(row, write.Values);
+        return Check(services, row);
     }
 
     public override async Task<AdminEntityWriteResult> DeleteAsync(IServiceProvider services, AdminEntityWrite write, CancellationToken cancellationToken)
@@ -298,14 +353,16 @@ internal sealed partial class AdminEntity<TContext, TEntity>
 
         var values = services.GetRequiredService<AdminEntityValues>();
         var errors = new Dictionary<string, string>(StringComparer.Ordinal);
+        var codes = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var (key, message) in validation.Errors)
         {
             var target = Field(key) is null ? string.Empty : key;
             var text = values.Message(this, message);
             errors[target] = errors.TryGetValue(target, out var earlier) ? earlier + " " + text : text;
+            codes[target] = AdminEntityErrorCodes.Rule;
         }
 
-        return AdminEntityWriteResult.Invalid(errors);
+        return AdminEntityWriteResult.Invalid(errors, codes);
     }
 
     /// <summary>
@@ -334,7 +391,9 @@ internal sealed partial class AdminEntity<TContext, TEntity>
         catch (DbUpdateException ex) when (!delete && AdminDbErrors.Classify(ex) == AdminDbError.ForeignKey)
         {
             // A create or an update that refers to a row that does not exist: an error of the row, audited as invalid.
-            return AdminEntityWriteResult.Invalid(new Dictionary<string, string>(StringComparer.Ordinal) { [string.Empty] = services.GetRequiredService<AdminEntityValues>().Message(this, "EntityReferenceMissing") });
+            return AdminEntityWriteResult.Invalid(
+                new Dictionary<string, string>(StringComparer.Ordinal) { [string.Empty] = services.GetRequiredService<AdminEntityValues>().Message(this, "EntityReferenceMissing") },
+                new Dictionary<string, string>(StringComparer.Ordinal) { [string.Empty] = AdminEntityErrorCodes.ReferenceNotFound });
         }
     }
 

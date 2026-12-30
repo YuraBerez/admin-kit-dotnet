@@ -381,3 +381,44 @@ internal static class UnitOfWorkCallbackShape
             return 1;
         });
 }
+
+/// <summary>A tool that runs an action through the runner itself, not through <c>AdminMcpWrites</c>.</summary>
+internal static class ActionRunnerShape
+{
+    public static async Task<int> RunAsync(IServiceProvider services, CancellationToken ct)
+    {
+        var runner = services.GetRequiredService<AdminKit.Modules.AdminActionRunner>();
+        var run = await runner.RunAsync("entities.products.delete", new AdminEntityRef("products", "1"), "probe", ct).ConfigureAwait(false);
+        return (int)run.Status;
+    }
+}
+
+/// <summary>Read tools that reach the previews of the writes and the scope guard of deleted rows.</summary>
+internal static class PreviewAsReadShape
+{
+    public static AdminMcpToolRegistration ThroughHelper() => AdminMcpToolRegistration.Create(
+        async (RequestContext<CallToolRequestParams> r, CancellationToken ct) =>
+        {
+            var services = r.Services!;
+            var entity = services.GetRequiredService<AdminEntityCatalog>().Find("products")!;
+            var result = await services.GetRequiredService<IAdminMcpCall>().Writes
+                .PreviewCreateAsync(entity, new Dictionary<string, object?> { ["name"] = "x" }, null, ct).ConfigureAwait(false);
+            return AdminMcpResult.Ok(result.Succeeded);
+        },
+        "zz_preview_as_read",
+        "A probe.",
+        AdminMcpToolKind.Read);
+
+    public static AdminMcpToolRegistration ThroughService() => AdminMcpToolRegistration.Create(
+        async (RequestContext<CallToolRequestParams> r, CancellationToken ct) =>
+        {
+            var services = r.Services!;
+            var entity = services.GetRequiredService<AdminEntityCatalog>().Find("products")!;
+            var service = services.GetRequiredService<IAdminEntityService>();
+            var result = await service.PreviewUpdateAsync(entity, "1", new Dictionary<string, object?> { ["name"] = "x" }, null, null, ct).ConfigureAwait(false);
+            return AdminMcpResult.Ok(result.Succeeded && await service.InScopeAsync(entity, "1", deleted: true, ct).ConfigureAwait(false));
+        },
+        "zz_service_preview_as_read",
+        "A probe.",
+        AdminMcpToolKind.Read);
+}

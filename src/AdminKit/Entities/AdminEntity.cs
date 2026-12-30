@@ -192,8 +192,37 @@ internal abstract class AdminEntity
     /// </summary>
     public abstract Task<AdminEntityWriteResult> RestoreAsync(IServiceProvider services, AdminEntityWrite write, CancellationToken cancellationToken);
 
-    /// <summary>The scope guard of an action target: true when the read pipeline base (query filters, base scope, not deleted) has the row.</summary>
-    public abstract Task<bool> ExistsAsync(IServiceProvider services, string id, CancellationToken cancellationToken);
+    /// <summary>
+    /// The scope guard of an action target: true when the read pipeline base (query filters, base scope, not deleted)
+    /// has the row. With <paramref name="deleted"/> (<see cref="CanRestore"/> only): a deleted row in the base scope.
+    /// </summary>
+    public abstract Task<bool> ExistsAsync(IServiceProvider services, string id, CancellationToken cancellationToken, bool deleted = false);
+
+    /// <summary>
+    /// The prepare step of <see cref="CreateAsync"/> without the save and the audit: the values on a new row and
+    /// validation step 5. Success (with no ID) when the row could be saved. A handler entity returns success and the
+    /// handler is not called.
+    /// </summary>
+    public abstract Task<AdminEntityWriteResult> PreviewCreateAsync(IServiceProvider services, AdminEntityWrite write, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The scope guard and the prepare step of <see cref="UpdateAsync"/> without the save and the audit. A handler
+    /// entity runs only the untracked scope guard of the handler path; the handler is not called.
+    /// </summary>
+    public abstract Task<AdminEntityWriteResult> PreviewUpdateAsync(IServiceProvider services, AdminEntityWrite write, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The facts of the EF model that a write channel outside the form needs (the field paths, the foreign keys, the
+    /// query filters, the base scope expression, the dependents of a delete), read once without a database query.
+    /// Null when the context cannot be created or does not map the entity.
+    /// </summary>
+    public abstract AdminEntityWriteModel? WriteModel(IServiceProvider services);
+
+    /// <summary>
+    /// The expression of the base scope (<c>e.Query</c>) applied to the set of the context of <paramref name="services"/>,
+    /// or null without a base scope. No query runs.
+    /// </summary>
+    public abstract System.Linq.Expressions.Expression? ScopeExpression(IServiceProvider services);
 
     /// <summary>
     /// The values of <see cref="ExportColumns"/> of at most <paramref name="take"/> rows, through the

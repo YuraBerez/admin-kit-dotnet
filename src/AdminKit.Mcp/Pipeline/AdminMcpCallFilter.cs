@@ -146,7 +146,7 @@ internal sealed partial class AdminMcpCallFilter(
 
     /// <summary>The list context of the request scope.</summary>
     private static AdminMcpListContext ListContext(IServiceProvider services, ClaimsPrincipal user) =>
-        new(services.GetRequiredService<AdminMcpOptions>(), services.GetRequiredService<AdminAuthorization>(), user);
+        new(services.GetRequiredService<AdminMcpOptions>(), services.GetRequiredService<AdminAuthorization>(), user, services.GetService<AdminKit.Modules.AdminModuleCatalog>());
 
     private static void Start(AdminMcpCallState state, ClaimsPrincipal? user, string tool, AdminMcpToolKind kind)
     {
@@ -208,7 +208,9 @@ internal sealed partial class AdminMcpCallFilter(
     }
 
     private static AdminAuditEntry CallEntry(AdminMcpCallState state, string tool, IReadOnlyList<long>? entryIds) =>
-        new(McpAuditActions.ToolCall, McpAuditActions.ToolTarget, tool, After: new McpCallAfter(state.TokenId, tool, EntryIds: entryIds));
+        state.Write is { } write
+            ? new(McpAuditActions.ToolCall, McpAuditActions.ToolTarget, tool, After: new McpCallAfter(state.TokenId, tool, write.Entity, entryIds, write.Ids, write.Status, write.Preview))
+            : new(McpAuditActions.ToolCall, McpAuditActions.ToolTarget, tool, After: new McpCallAfter(state.TokenId, tool, EntryIds: entryIds));
 
     private async Task WriteFailedAsync(IServiceProvider services, AdminMcpCallState state, string tool, string code, CancellationToken cancellationToken)
     {
@@ -275,10 +277,13 @@ internal sealed partial class AdminMcpCallFilter(
 /// What a tool's <see cref="AdminMcpToolRegistration.IsListed"/> gets: the opt-ins of the host, the token principal
 /// and <see cref="MayUseAsync"/>. The rule is the same for <c>tools/list</c> and for a call by name.
 /// </summary>
-internal sealed class AdminMcpListContext(AdminMcpOptions options, AdminAuthorization authorization, ClaimsPrincipal user)
+internal sealed class AdminMcpListContext(AdminMcpOptions options, AdminAuthorization authorization, ClaimsPrincipal user, AdminKit.Modules.AdminModuleCatalog? modules = null)
 {
     /// <summary>The MCP options (the opt-ins).</summary>
     public AdminMcpOptions Options { get; } = options;
+
+    /// <summary>The module catalog (the permission of an action), or null.</summary>
+    public AdminKit.Modules.AdminModuleCatalog? Modules { get; } = modules;
 
     /// <summary>The token principal.</summary>
     public ClaimsPrincipal User { get; } = user;
@@ -308,7 +313,7 @@ internal sealed class AdminMcpListToolsFilter(AdminMcpTools tools)
             var user = request.User ?? new ClaimsPrincipal();
             var readOnly = user.HasClaim(c => c.Type == AdminMcpClaims.ReadOnly);
             var services = request.Services ?? throw new InvalidOperationException("AdminKit MCP: the request has no services.");
-            var context = new AdminMcpListContext(services.GetRequiredService<AdminMcpOptions>(), services.GetRequiredService<AdminAuthorization>(), user);
+            var context = new AdminMcpListContext(services.GetRequiredService<AdminMcpOptions>(), services.GetRequiredService<AdminAuthorization>(), user, services.GetService<AdminKit.Modules.AdminModuleCatalog>());
             var kept = new List<Tool>(result.Tools.Count);
             foreach (var tool in result.Tools)
             {

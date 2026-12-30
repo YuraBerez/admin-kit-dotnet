@@ -65,6 +65,27 @@ public abstract class EntityConcurrencySuite(IAdminDatabase database)
         Assert.Equal("Mine", await fixture.NameAsync());
     }
 
+    [Fact]
+    public async Task The_MCP_version_text_of_the_loaded_token_decodes_to_the_token_types_and_the_preview_saves_nothing()
+    {
+        await using var fixture = await CreateAsync();
+        var loaded = (await fixture.Entity.FindAsync(fixture.Services, "1", false, CancellationToken.None))!;
+        var tokens = fixture.Entity.ConcurrencyTokenTypes(fixture.Services);
+
+        var text = AdminKit.Mcp.Tools.McpVersion.Encode(loaded.Version)!;
+        var decoded = AdminKit.Mcp.Tools.EntityWriteTools.Version(tokens, text);
+        var preview = await fixture.Entity.PreviewUpdateAsync(fixture.Services, new AdminEntityWrite("1", Values("Preview"), decoded, null), CancellationToken.None);
+        var stale = await fixture.Entity.PreviewUpdateAsync(fixture.Services, new AdminEntityWrite("1", Values("Preview"), [new byte[] { 9, 9 }], null), CancellationToken.None);
+        Assert.Equal("Original", await fixture.NameAsync());
+        var result = await fixture.Entity.UpdateAsync(fixture.Services, new AdminEntityWrite("1", Values("Mine"), decoded, null), CancellationToken.None);
+
+        Assert.NotNull(decoded);
+        Assert.Equal(AdminEntityWriteStatus.Succeeded, preview.Status);
+        Assert.Equal(AdminEntityWriteStatus.Conflict, stale.Status);
+        Assert.Equal(AdminEntityWriteStatus.Succeeded, result.Status);
+        Assert.Equal("Mine", await fixture.NameAsync());
+    }
+
     private static Dictionary<string, object?> Values(string name) => new(StringComparer.Ordinal) { ["name"] = name };
 
     private async Task<Fixture> CreateAsync()

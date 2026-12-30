@@ -130,7 +130,9 @@ public sealed class AdminMcpEntityOptions
 
     /// <summary>
     /// The row action tool can run these actions: actions of the entity (<c>e.AddAction</c>), and
-    /// <c>entities.&lt;key&gt;.delete</c> and <c>entities.&lt;key&gt;.restore</c> when the entity has them.
+    /// <c>entities.&lt;key&gt;.delete</c> and <c>entities.&lt;key&gt;.restore</c> when the entity has them. The delete
+    /// fails at start for a hard delete with a dependent that cascades (or is set to null), and for an entity whose title
+    /// crosses into another entity; the restore fails at start for such a title too.
     /// </summary>
     /// <param name="ids">The action IDs.</param>
     /// <returns>These options.</returns>
@@ -156,6 +158,23 @@ public sealed class AdminMcpEntityOptions
         CanReveal = true;
         return this;
     }
+
+    /// <summary>
+    /// The host accepts that the write handler of the entity (<c>UseHandler</c>) owns what the MCP start checks cannot
+    /// see in host code: the delete cascade, and a query filter or base scope that the check cannot read. Without it, a
+    /// write opt-in (<see cref="AllowCreate"/>, <see cref="AllowUpdate"/>, or the delete action in
+    /// <see cref="AllowActions"/>) on an entity with a handler fails at start. The other MCP field rules (no host
+    /// setter, a mapped scalar path, no sensitive field, not the soft-delete member, the foreign key and scope checks)
+    /// still apply. It needs an entity with a handler.
+    /// </summary>
+    /// <returns>These options.</returns>
+    public AdminMcpEntityOptions TrustHandler()
+    {
+        TrustsHandler = true;
+        return this;
+    }
+
+    internal bool TrustsHandler { get; private set; }
 
     internal bool CanCreate { get; private set; }
 

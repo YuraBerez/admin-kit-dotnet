@@ -117,6 +117,129 @@ internal static partial class McpValues
         return DateTime.SpecifyKind(utc, column.LocalTimestamp ? DateTimeKind.Unspecified : DateTimeKind.Utc);
     }
 
+    /// <summary>The longest text of a value of a write tool (before the field's own limit).</summary>
+    public const int WriteTextLength = 16_384;
+
+    /// <summary>The largest number of digits of a decimal that converts without rounding.</summary>
+    private const int DecimalDigits = 28;
+
+    /// <summary>
+    /// A value of a write tool for <paramref name="field"/> (the reverse of <see cref="ToJson"/>): the CLR type of the field
+    /// without rounding or a guess. Text up to <see cref="WriteTextLength"/> UTF-16 units with no lone surrogate; an
+    /// integer without a fraction or an exponent; a number that fits the type exactly; an enum by its name; a GUID in
+    /// the <c>D</c> form; a date <c>yyyy-MM-dd</c>; a time <c>HH:mm</c> or <c>HH:mm:ss</c>; a date and time in ISO 8601
+    /// with <c>Z</c> or an offset (stored as UTC; without an offset only for a <c>timestamp without time zone</c>
+    /// column); JSON as a string. JSON null is null for a field that can hold null. An object or an array is never a value.
+    /// </summary>
+    /// <exception cref="AdminMcpRefusal"><c>invalid_argument</c> with <paramref name="path"/>.</exception>
+    public static object? ToClr(AdminEntityMember field, JsonElement value, string? path)
+    {
+        ArgumentNullException.ThrowIfNull(field);
+        if (value.ValueKind == JsonValueKind.Null)
+        {
+            // A value type without Nullable cannot hold null; a required reference type gives the "required" error of the service.
+            return field.ValueType.IsValueType && Nullable.GetUnderlyingType(field.ValueType) is null ? throw McpArguments.Invalid(path) : null;
+        }
+
+        if (value.ValueKind is JsonValueKind.Object or JsonValueKind.Array)
+        {
+            throw McpArguments.Invalid(path);
+        }
+
+        var type = field.Underlying;
+        var invariant = CultureInfo.InvariantCulture;
+        string? text = null;
+        if (value.ValueKind == JsonValueKind.String)
+        {
+            text = value.GetString();
+            if (text is null || text.Length > WriteTextLength || Sources.AdminMcpArgumentValidator.HasLoneSurrogate(text))
+            {
+                throw McpArguments.Invalid(path);
+            }
+        }
+
+        object? result = field.Kind switch
+        {
+            AdminEntityKind.Text when type == typeof(string) => text,
+            AdminEntityKind.Json => text is null ? null : JsonValueOf(type, text),
+            AdminEntityKind.Number => value.ValueKind == JsonValueKind.Number ? Exact(type, value) : null,
+            AdminEntityKind.Boolean => value.ValueKind switch { JsonValueKind.True => true, JsonValueKind.False => false, _ => null },
+            AdminEntityKind.Choice => text is not null && Enum.GetNames(type).Contains(text, StringComparer.Ordinal) ? Enum.Parse(type, text, ignoreCase: false) : null,
+            AdminEntityKind.Id => text is not null && Guid.TryParseExact(text, "D", out var guid) ? guid : null,
+            AdminEntityKind.Date => text is not null && DateOnly.TryParseExact(text, "yyyy-MM-dd", invariant, DateTimeStyles.None, out var date) ? date : null,
+            AdminEntityKind.Time => text is not null && TimeOnly.TryParseExact(text, ["HH:mm", "HH:mm:ss"], invariant, DateTimeStyles.None, out var time) ? time : null,
+            AdminEntityKind.DateTime => text is null ? null : WriteMoment(field, text),
+            _ => null,
+        };
+        return result ?? throw McpArguments.Invalid(path);
+    }
+
+    private static object? JsonValueOf(Type type, string text)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(text);
+            if (type == typeof(string))
+            {
+                return text;
+            }
+
+            if (type == typeof(JsonElement))
+            {
+                return document.RootElement.Clone();
+            }
+
+            return type == typeof(JsonDocument) ? JsonDocument.Parse(text) : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    // An integer type takes no fraction and no exponent ("1.0" is refused); a decimal takes no exponent and at most 28
+    // digits; a float must be the same number as the double of the text. No rounding.
+    private static object? Exact(Type type, JsonElement value)
+    {
+        var raw = value.GetRawText();
+        var integral = type == typeof(int) || type == typeof(long) || type == typeof(short) || type == typeof(byte) || type == typeof(uint) || type == typeof(ulong);
+        if (integral && (raw.AsSpan().IndexOfAny('.', 'e', 'E') >= 0 || raw == "-0"))
+        {
+            return null;
+        }
+
+        if (type == typeof(decimal))
+        {
+            return raw.AsSpan().IndexOfAny('e', 'E') < 0 && raw.Count(char.IsAsciiDigit) <= DecimalDigits && value.TryGetDecimal(out var d) ? d : null;
+        }
+
+        if (type == typeof(float))
+        {
+            return value.TryGetSingle(out var f) && float.IsFinite(f) && value.TryGetDouble(out var x) && (double)f == x ? f : null;
+        }
+
+        return Number(type, value);
+    }
+
+    // ISO 8601 with Z or an offset, stored as UTC. Without an offset only for a timestamp without time zone.
+    private static object? WriteMoment(AdminEntityMember field, string text)
+    {
+        if (MomentRule().IsMatch(text) && DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.None, out var moment))
+        {
+            return field.Underlying == typeof(DateTimeOffset)
+                ? new DateTimeOffset(moment.UtcDateTime, TimeSpan.Zero)
+                : DateTime.SpecifyKind(moment.UtcDateTime, field.LocalTimestamp ? DateTimeKind.Unspecified : DateTimeKind.Utc);
+        }
+
+        if (field.Underlying == typeof(DateTime) && field.LocalTimestamp && LocalMomentRule().IsMatch(text)
+            && DateTime.TryParseExact(text, ["yyyy-MM-ddTHH:mm", "yyyy-MM-ddTHH:mm:ss", "yyyy-MM-ddTHH:mm:ss.FFFFFFF"], CultureInfo.InvariantCulture, DateTimeStyles.None, out var local))
+        {
+            return DateTime.SpecifyKind(local, DateTimeKind.Unspecified);
+        }
+
+        return null;
+    }
+
     /// <summary>
     /// A stored value as JSON. A masked value is <c>"***"</c> (<paramref name="masked"/>); a text over <paramref name="cap"/>
     /// characters is cut, and JSON over the cap in a list (<paramref name="list"/>) is null (<paramref name="truncated"/>).
@@ -231,4 +354,7 @@ internal static partial class McpValues
 
     [GeneratedRegex(@"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,7})?)?(Z|[+-]\d{2}:\d{2})$", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
     private static partial Regex MomentRule();
+
+    [GeneratedRegex(@"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,7})?)?$", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
+    private static partial Regex LocalMomentRule();
 }

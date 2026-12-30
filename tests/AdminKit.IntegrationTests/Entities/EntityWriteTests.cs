@@ -105,6 +105,28 @@ public sealed class EntityWriteTests(PostgresFixture postgres) : IClassFixture<P
     }
 
     [Fact]
+    public async Task The_MCP_version_text_of_xmin_decodes_to_uint_and_the_preview_saves_nothing_and_writes_no_audit_entry()
+    {
+        var db = await MigratedDatabaseAsync();
+        await using var host = Host(db);
+        await using var scope = Circuit(host, await RoleRows.AdminWithAsync(db, AllProduct));
+        var (rows, product) = Service(scope, "product");
+        var loaded = (await rows.FindAsync(product, Lamp))!;
+        var before = await Sql.ScalarAsync(db, $"SELECT xmin::text FROM app.products WHERE \"Id\" = '{Lamp}'");
+
+        var decoded = AdminKit.Mcp.Tools.EntityWriteTools.Version(product.ConcurrencyTokenTypes(host.Services), AdminKit.Mcp.Tools.McpVersion.Encode(loaded.Version)!);
+        var preview = await rows.PreviewUpdateAsync(product, Lamp, new Dictionary<string, object?> { ["name"] = "Preview" }, decoded, null);
+        Assert.Equal(before, await Sql.ScalarAsync(db, $"SELECT xmin::text FROM app.products WHERE \"Id\" = '{Lamp}'"));
+        Assert.Equal(string.Empty, await Sql.ScalarAsync(db, Pairs));
+        var result = await rows.UpdateAsync(product, Lamp, new Dictionary<string, object?> { ["name"] = "Mine" }, decoded, null);
+
+        Assert.IsType<uint>(Assert.Single(decoded!));
+        Assert.Equal(AdminEntityWriteStatus.Succeeded, preview.Status);
+        Assert.True(result.Succeeded);
+        Assert.Equal("Mine", await Sql.ScalarAsync(db, $"SELECT \"Name\" FROM app.products WHERE \"Id\" = '{Lamp}'"));
+    }
+
+    [Fact]
     public async Task A_stale_version_gives_a_conflict_and_no_write()
     {
         var db = await MigratedDatabaseAsync();

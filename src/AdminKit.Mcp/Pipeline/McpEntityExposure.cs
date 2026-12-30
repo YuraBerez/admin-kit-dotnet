@@ -17,9 +17,13 @@ internal sealed class McpEntityView(
     IReadOnlySet<string> crossingKeys,
     bool titleCrosses,
     IReadOnlySet<AdminEntityReference> hiddenReferences,
-    IReadOnlyList<McpChildView> children)
+    IReadOnlyList<McpChildView> children,
+    McpWriteView? writes = null)
 {
     public AdminEntity Entity { get; } = entity;
+
+    /// <summary>What the MCP write tools may write (ADR-0024, amendment "entity write tools").</summary>
+    public McpWriteView Writes { get; } = writes ?? McpWriteView.None;
 
     /// <summary>The column and field keys whose values are always <c>***</c> over MCP (also on a reveal).</summary>
     public IReadOnlySet<string> CrossingKeys { get; } = crossingKeys;
@@ -66,7 +70,7 @@ internal sealed record McpChildView(string Key, bool StaticallyOmitted, IReadOnl
 /// host object such as <c>ToString</c>, a host object given to framework code), a host property that EF does not map
 /// and that is not an auto-property, or an expression node that is not on the allowlist. It needs no database.
 /// </summary>
-internal sealed class McpEntityExposure
+internal sealed partial class McpEntityExposure
 {
     /// <summary>The expression nodes that the walk knows. Any other node crosses (fail closed).</summary>
     internal static readonly FrozenSet<ExpressionType> KnownNodes = new[]
@@ -112,24 +116,39 @@ internal sealed class McpEntityExposure
     }.ToFrozenSet(StringComparer.Ordinal);
 
     private readonly AdminEntityCatalog _catalog;
+    private readonly AdminMcpOptions _options;
     private readonly IReadOnlySet<string> _excluded;
     private readonly FrozenDictionary<string, McpEntityView> _views;
+    private readonly List<string> _startErrors = [];
 
-    /// <summary>The exposure of the host: the EF model of each context gives the mapped properties.</summary>
+    /// <summary>The exposure of the host: the EF model of each context gives the mapped properties and the write facts.</summary>
     public McpEntityExposure(AdminEntityCatalog catalog, AdminMcpOptions options, IServiceProvider services)
-        : this(catalog, options, Mapped(catalog, services))
+        : this(catalog, options, Mapped(catalog, services), Models(services))
     {
     }
 
-    /// <summary>The exposure with the mapped properties of each entity (null: no EF model, only auto-properties are trusted).</summary>
-    internal McpEntityExposure(AdminEntityCatalog catalog, AdminMcpOptions options, Func<AdminEntity, IReadOnlySet<MemberInfo>?> mapped)
+    /// <summary>
+    /// The exposure with the mapped properties of each entity (null: no EF model, only auto-properties are trusted) and
+    /// the write facts of its EF model (null or no function: no field is writable over MCP).
+    /// </summary>
+    internal McpEntityExposure(AdminEntityCatalog catalog, AdminMcpOptions options, Func<AdminEntity, IReadOnlySet<MemberInfo>?> mapped, Func<AdminEntity, AdminEntityWriteModel?>? models = null)
     {
         ArgumentNullException.ThrowIfNull(catalog);
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(mapped);
         _catalog = catalog;
+        _options = options;
         _excluded = options.Excluded;
-        _views = catalog.Entities.Where(e => !_excluded.Contains(e.Key)).ToFrozenDictionary(e => e.Key, e => Build(e, mapped(e)), StringComparer.Ordinal);
+        _views = catalog.Entities.Where(e => !_excluded.Contains(e.Key)).ToFrozenDictionary(e => e.Key, e => Build(e, mapped(e), models?.Invoke(e)), StringComparer.Ordinal);
+    }
+
+    /// <summary>The start errors of the write opt-ins (ADR-0024, amendment "entity write tools"); the options validator reports them.</summary>
+    public IReadOnlyList<string> StartErrors => _startErrors;
+
+    private static Func<AdminEntity, AdminEntityWriteModel?> Models(IServiceProvider services)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        return entity => entity.WriteModel(services);
     }
 
     /// <summary>The view of a registered entity that is not excluded.</summary>
@@ -165,7 +184,7 @@ internal sealed class McpEntityExposure
         };
     }
 
-    private McpEntityView Build(AdminEntity entity, IReadOnlySet<MemberInfo>? mapped)
+    private McpEntityView Build(AdminEntity entity, IReadOnlySet<MemberInfo>? mapped, AdminEntityWriteModel? model)
     {
         var crossing = new HashSet<string>(StringComparer.Ordinal);
         foreach (var member in entity.Columns.Concat(entity.Fields))
@@ -198,7 +217,7 @@ internal sealed class McpEntityExposure
             children.Add(new McpChildView(set.Key, omitted, registrations, masked));
         }
 
-        return new McpEntityView(entity, crossing, title, hidden, children);
+        return new McpEntityView(entity, crossing, title, hidden, children, BuildWrites(entity, crossing, title, model));
     }
 
     /// <summary>The registered entities whose CLR type is <paramref name="type"/>, a base type or a derived type, in any context.</summary>

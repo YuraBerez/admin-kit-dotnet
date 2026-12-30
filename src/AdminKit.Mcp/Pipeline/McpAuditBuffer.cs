@@ -48,7 +48,10 @@ internal sealed record McpCallAfter(
     [property: JsonPropertyName("tid")] Guid? Tid,
     [property: JsonPropertyName("tool")] string Tool,
     [property: JsonPropertyName("entity")] string? Entity = null,
-    [property: JsonPropertyName("entry_ids"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<long>? EntryIds = null);
+    [property: JsonPropertyName("entry_ids"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<long>? EntryIds = null,
+    [property: JsonPropertyName("ids"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? Ids = null,
+    [property: JsonPropertyName("status"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Status = null,
+    [property: JsonPropertyName("preview"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? Preview = null);
 
 /// <summary>The key of an aggregate bucket.</summary>
 internal readonly record struct McpBucketKey(DateTimeOffset Minute, Guid TokenId, string Action, string? Tool, string? Entity);

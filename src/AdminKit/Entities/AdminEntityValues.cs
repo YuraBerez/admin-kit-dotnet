@@ -400,13 +400,21 @@ internal sealed class AdminEntityValues(AdminModuleStrings text, IStringLocalize
     /// model, the DataAnnotations of the property, and the rules of the registration. Returns the
     /// message (localized), or null when the value is valid.
     /// </summary>
-    public string? Check(AdminEntity entity, AdminEntityMember member, object? value)
+    public string? Check(AdminEntity entity, AdminEntityMember member, object? value) => Check(entity, member, value, out _);
+
+    /// <summary>
+    /// As <see cref="Check(AdminEntity, AdminEntityMember, object?)"/>, with a fixed code of the failed rule in
+    /// <paramref name="code"/> (<see cref="AdminEntityErrorCodes"/>): a channel that must not show the message (it can
+    /// be host text) shows the code. Null when the value is valid.
+    /// </summary>
+    public string? Check(AdminEntity entity, AdminEntityMember member, object? value, out string? code)
     {
         ArgumentNullException.ThrowIfNull(entity);
         ArgumentNullException.ThrowIfNull(member);
+        code = null;
         if (value is null)
         {
-            return member.IsRequired ? strings["EntityFieldRequired"].Value : null;
+            return member.IsRequired ? Fail(AdminEntityErrorCodes.Required, strings["EntityFieldRequired"].Value, out code) : null;
         }
 
         if (value is string text)
@@ -414,13 +422,13 @@ internal sealed class AdminEntityValues(AdminModuleStrings text, IStringLocalize
             var max = member.MaxLength ?? (member.Kind == AdminEntityKind.Json ? MaxJsonBytes : MaxTextLength);
             if (text.Length > max)
             {
-                return strings["EntityFieldTooLong", max].Value;
+                return Fail(AdminEntityErrorCodes.TooLong, strings["EntityFieldTooLong", max].Value, out code);
             }
         }
 
         if (value is decimal number && member.ModelPrecision is { } precision && !FitsPrecision(number, precision, member.ModelScale ?? 0))
         {
-            return strings["EntityFieldPrecision", precision, member.ModelScale ?? 0].Value;
+            return Fail(AdminEntityErrorCodes.Precision, strings["EntityFieldPrecision", precision, member.ModelScale ?? 0].Value, out code);
         }
 
         if (member.Attributes.Count > 0)
@@ -429,14 +437,17 @@ internal sealed class AdminEntityValues(AdminModuleStrings text, IStringLocalize
             var context = new ValidationContext(value) { DisplayName = Label(entity, member.Label), MemberName = member.Path?[^1].Name };
             if (!Validator.TryValidateValue(value, context, results, member.Attributes))
             {
-                return results[0].ErrorMessage ?? strings["EntityFieldInvalid"].Value;
+                // The text of a validation attribute is host text.
+                return results[0].ErrorMessage is { } attributeText
+                    ? Fail(AdminEntityErrorCodes.Pattern, attributeText, out code)
+                    : Fail(AdminEntityErrorCodes.NotValid, strings["EntityFieldInvalid"].Value, out code);
             }
         }
 
         if (member.RuleMin is { } min && member.RuleMax is { } maxValue && value is IComparable comparable
             && (comparable.CompareTo(min) < 0 || comparable.CompareTo(maxValue) > 0))
         {
-            return strings["EntityFieldRange", Invariant(min) ?? string.Empty, Invariant(maxValue) ?? string.Empty].Value;
+            return Fail(AdminEntityErrorCodes.Range, strings["EntityFieldRange", Invariant(min) ?? string.Empty, Invariant(maxValue) ?? string.Empty].Value, out code);
         }
 
         if (member.RulePattern is { } pattern && value is string patternText)
@@ -445,16 +456,22 @@ internal sealed class AdminEntityValues(AdminModuleStrings text, IStringLocalize
             {
                 if (!pattern.IsMatch(patternText))
                 {
-                    return member.PatternMessage is { } message ? Label(entity, message) : strings["EntityFieldPattern"].Value;
+                    return Fail(AdminEntityErrorCodes.Pattern, member.PatternMessage is { } message ? Label(entity, message) : strings["EntityFieldPattern"].Value, out code);
                 }
             }
             catch (RegexMatchTimeoutException)
             {
-                return strings["EntityFieldPattern"].Value;
+                return Fail(AdminEntityErrorCodes.Pattern, strings["EntityFieldPattern"].Value, out code);
             }
         }
 
         return null;
+    }
+
+    private static string Fail(string code, string message, out string? codeOut)
+    {
+        codeOut = code;
+        return message;
     }
 
     /// <summary>True when the number has at most <paramref name="scale"/> digits after the point and <paramref name="precision"/> digits in all.</summary>

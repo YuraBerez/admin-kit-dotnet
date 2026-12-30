@@ -402,7 +402,7 @@ permission for it.
 | `get_row` | `entity`, `id`, `reveal_sensitive?` (false) | `IAdminEntityService.FindAsync` with `AdminSensitiveRead.Never`, or `AsUi` for a reveal (see Masking): `id`, `title`, values by field key, `version` |
 | `create_row` | `entity`, `values` (object by field key), `reason`, `confirm` | `IAdminEntityService.CreateAsync` (`.read` and `.create`). Opt-in `AllowCreate` |
 | `update_row` | `entity`, `id`, `changes` (object by field key), `version` (required, from `get_row`), `reason`, `confirm` | `IAdminEntityService.UpdateAsync` (`.read` and `.update`). Opt-in `AllowUpdate`. A changed row gives `conflict` |
-| `run_row_action` | `entity`, `action`, `ids` (1 to 20), `reason`, `confirm` | `AdminActionRunner.RunAsync` or `RunBulkAsync` (the action's permission, `.read`, scope guard). Opt-in `AllowActions(ids)`; the built-in delete and restore are the actions `entities.<key>.delete` and `entities.<key>.restore` |
+| `run_row_action` | `entity`, `action`, `ids` (1 to 20; the built-in delete and restore take 1, amendment "entity write tools"), `reason`, `confirm` | `AdminActionRunner.RunAsync` or `RunBulkAsync` (the action's permission, `.read`, scope guard). Opt-in `AllowActions(ids)`; the built-in delete and restore are the actions `entities.<key>.delete` and `entities.<key>.restore` |
 | `search_audit` | `from?`, `to?`, `actor_id?`, `module?`, `action?`, `target_type?`, `target_id?`, `outcome?`, `via?`, `correlation_id?`, `cursor?`, `page_size?` (1 to 50) | `IAdminAuditReader.ListAsync` (`audit.read`, sensitive: only an MFA-grade token inside its window) |
 | `get_audit_entry` | `id` | `IAdminAuditReader.GetAsync`: the stored, redacted `before` and `after` |
 | `list_feature_flags` | `limit?` (1 to 100), `after_key?` | `FlagsService.ListAsync` (`flags.view`): a page in key order with key, type, value, source, version, `has_override`, issue codes |
@@ -977,3 +977,63 @@ by `AdminKit.Mcp`. This amendment sets the contract that joins them.
   type, assembly and full signature): `ListAsync` and the preview-capable `SetAsync` and `ResetAsync`
   only. The page overloads, `BeforeWrite` and every other method are scanned. `FlagsService.SetAsync` and
   `ResetAsync` are also writes that a `Read` tool must not reach.
+
+## Amendment: entity write tools (2026-12-30)
+
+The entity write tools (`create_row`, `update_row`, `run_row_action`) change or add these points. The
+owner delegated the decisions; where security is involved, the safest option is kept.
+
+- **One path.** The tools write only through `AdminMcpWrites`, which calls `IAdminEntityService`
+  (`CreateAsync`, `UpdateAsync` and the new internal `PreviewCreateAsync`, `PreviewUpdateAsync`) or
+  `AdminActionRunner` (`RunAsync` for a `Row` action on one ID, else `RunBulkAsync`). The direct
+  `DeleteAsync` and `RestoreAsync` of the helper are removed: delete and restore are actions only. The
+  boundary scanner adds the preview methods to the write methods of the service, refuses the `deleted`
+  overload of `InScopeAsync` in a read tool, and refuses `AdminActionRunner` in any tool.
+- **Order of the gates.** The shape, the entity, `.read`, the opt-in (`tool_unavailable`), the
+  permission of the verb on the database path, then the values. A call outside the MFA window learns
+  nothing about the field rules.
+- **MCP-writable fields.** A field is writable over MCP only when the form can write it, it has no host
+  setter, its path is one EF-mapped scalar property of the entity or of an owned or complex type, it is
+  not sensitive on any registration and does not cross, it is not the soft-delete member, no query
+  filter (of the root type) and no base scope reads it, and a foreign key field is the only property of
+  its only foreign key, refers to the primary key, and points to exactly one registered entity of the
+  same context that is not excluded. The target comes from the EF model, not from the reference of the
+  field. A sensitive field is never writable, also with `RevealSensitive()`.
+- **Filter reads.** A separate collector (not the crossing walk) reads the root members of the row
+  parameter: a subtree that does not touch the row is a value (a captured value, a member of the
+  context, the query root), a navigation is a read of its foreign key, and `EF.Property` is a read by
+  name. A node that touches the row and that the collector does not know (host code, a delegate, a
+  whole row as a value) makes every field count as read. The base scope is a function, so each write
+  call applies it to the context of the request (no query runs) and walks the result again.
+- **Foreign key scope.** Each foreign key value that is not null needs `.read` of the target and must
+  be a row in the scope of the target (`InScopeAsync`), else `invalid` with `reference_not_found`. The
+  check runs before the service, in the preview and in the commit.
+- **Preview.** `confirm = false` runs one shared prepare step of the commit (the scope guard,
+  `Expect`, the setters and validation step 5 for an update; the setters and step 5 for a create) and
+  returns before the save and the audit entry. A handler is never called in a preview; an update
+  preview of a handler entity runs the untracked scope guard. There is no preview token: the transport
+  is stateless, and `confirm` is an agent-supplied guard, not a control (see "Prompt-injection posture").
+- **Delete with 1 ID, restore with 1 ID.** The built-in delete takes exactly 1 ID for each call, so the
+  write limit bounds deletes to 20 a minute; the restore is a `Row` action. Host actions take 1 to 20
+  IDs by their scope. A restore preview uses a new internal overload `InScopeAsync(entity, id,
+  deleted: true)`, which needs `.delete` itself (as the list of deleted rows).
+- **Cascade start check.** The delete opt-in fails at start for a hard delete when a dependent foreign
+  key has `Cascade`, `ClientCascade` or `SetNull` (also through a join entity); ownership keys are
+  skipped. The check cannot see a cascade in the database only or a dependent in another context; the
+  guide says so.
+- **`TrustHandler()`.** New public member of `AdminMcpEntityOptions` (2.0, ADR-0025). A write opt-in
+  on an entity with a handler fails at start without it. It waives only the cascade check and the
+  fallback for a filter that the collector cannot read; the other field rules still apply.
+- **Titles.** The delete and the restore opt-ins fail at start when the title crosses: both audit
+  entries store the title.
+- **Results.** Statuses and fixed codes only: the field codes `required`, `too_long`, `precision`,
+  `range`, `pattern`, `not_valid`, `reference_not_found`, `rule`, and the key `row` for an error of the
+  row or of a field that `describe_entity` does not show. The message of `rejected`, the message of a
+  handler `conflict`, and `AdminActionRun.Message` are never copied; a run of an action has a status
+  and a code from a fixed table.
+- **Versions.** `update_row` decodes `version` to the CLR types of the concurrency tokens of the
+  entity, read at start. A bad text, a wrong part count or a wrong type is the status `conflict`.
+- **Audit.** The services write the same entries as the UI with `via = mcp` and the reason. They hold
+  the field keys, and the old and new value of a field with `.AuditValues()` (an MCP-writable field is
+  never sensitive). The call entry `adminkit_mcp.tool.call` adds the entity, the row IDs, the status and
+  `preview`, and shares the correlation ID. A preview writes only the call entry.

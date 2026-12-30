@@ -46,7 +46,7 @@ An admin revokes own tokens with no permission: a revoke only removes access.
 
 | Option | Default | Range |
 |---|---|---|
-| `Entity(key, e => ...)` | every registered entity is readable | `AllowCreate()`, `AllowUpdate()`, `AllowActions(ids)`, `RevealSensitive()` |
+| `Entity(key, e => ...)` | every registered entity is readable | `AllowCreate()`, `AllowUpdate()`, `AllowActions(ids)`, `RevealSensitive()`, `TrustHandler()` |
 | `ExcludeEntity(key)` | none | the entity is not readable over MCP |
 | `FeatureFlags.AllowWrites` | `false` | needs the feature flags module |
 | `MaxTokenLifetime` | 30 days | 1 to 30 days |
@@ -70,6 +70,8 @@ exception:
   version text cannot encode. Supported: `uint` (PostgreSQL `xmin`), `byte[]` (SQL Server
   `rowversion`), `int`, `long`, `Guid`, `DateTime`, `DateTimeOffset`, also as nullable types.
 - `FeatureFlags.AllowWrites` without the feature flags module.
+- A write opt-in that the EF model of the entity does not allow: see
+  [Start errors of the write opt-ins](#start-errors-of-the-write-opt-ins).
 
 ## Endpoint
 
@@ -319,9 +321,10 @@ authenticator saw it, which can be up to 10 seconds old (the token cache).
 `describe_entity` columns have `key`, `label`, `kind` (`text`, `number`, `boolean`, `choice`,
 `datetime`, `date`, `time`, `id`, `json`, `latlng`), `sortable`, `default_sort`, `filter` (`exact`,
 `contains`, `range` or null), `sensitive`, `revealable`, `choices` and `reference { entity }`. Fields
-have `writable_on_create` and `writable_on_update`, and the rules `required`, `max_length`, `min` and
-`max` when one is true. `reference.entity` is the key of the target only when the admin can read it
-over MCP.
+have `writable_on_create` and `writable_on_update` (true only for an
+[MCP-writable field](#mcp-writable-fields)), and the rules `required`, `max_length`, `min`, `max` and
+`target_entity` (the entity that a foreign key value must be a row of) when one is true.
+`reference.entity` is the key of the target only when the admin can read it over MCP.
 
 ### Values
 
@@ -374,6 +377,136 @@ IDs of `search_rows` and `get_row`, and the child rows in `rows` only (they have
 `describe_entity` adds the entity with no row. A refused call is one failed `adminkit_mcp.tool.call`
 entry with the code as the reason (also `entity_not_found` and `row_not_found`). No entry has a search
 text or a filter value.
+
+## Entity write tools
+
+The write tools are `create_row`, `update_row` and `run_row_action`. They write only through the
+same services as the admin pages: the entity service of the form (`create_row`, `update_row`) and the
+action runner of the action bar (`run_row_action`, also the built-in delete and restore). No tool
+writes through a `DbContext`. A tool shows in `tools/list` only when the token is not read only, an
+entity has the opt-in for the verb, and the admin has the permission of the verb on one of those
+entities (also outside the MFA window: the call then gives `mfa_required`).
+
+| Tool | Arguments | Opt-in |
+|---|---|---|
+| `create_row` | `entity`, `values` (1 to 50 field keys, each a JSON scalar or null), `reason` (1 to 1000), `confirm` | `AllowCreate()` |
+| `update_row` | `entity`, `id`, `changes` (1 to 50), `version` (from `get_row`), `reason`, `confirm` | `AllowUpdate()` |
+| `run_row_action` | `entity`, `action`, `ids` (1 to 20, unique), `reason`, `confirm` | `AllowActions(ids)` |
+
+Every argument is required. The order of the checks is: the shape of the arguments, the entity,
+`entities.<key>.read`, the opt-in (`tool_unavailable`), the permission of the verb on the database path
+(`missing_permission`, `mfa_required`), then the values. So a call outside the MFA window learns
+nothing about the field rules.
+
+`confirm = false` is a preview: the call runs every check of the commit, up to and including the scope
+guard, the concurrency token, the setters and the row rules (`e.Validate`, `IValidatableObject`) on a
+tracked row, and then returns before the save and the audit entry of the service. Nothing is saved.
+For an entity with a handler the preview never calls the handler; an update preview runs only the
+scope guard of the handler path. An action preview checks the action, the opt-in, the permission and
+the scope guard of each ID, and does not call the runner. `confirm = true` runs every check again and
+writes. `confirm` is not an approval by a person, and a preview is not bound to its commit: the agent
+must ask the user before it sends `confirm = true`. Each call, a preview too, uses a slot of the write
+limit. A row rule of the host runs in a preview, so it must be free of side effects.
+
+Result `data`:
+
+- `create_row`, `update_row`: `{ status, entity, id, fields, errors }`. `status` is `succeeded`,
+  `preview`, `invalid`, `not_found`, `conflict`, `duplicate`, `in_use` or `rejected`. `id` is the key
+  of the new row after a create (null in a create preview). `fields` has the keys of the call, never a
+  value. `errors` maps a field key to a code: `required`, `too_long`, `precision`, `range`, `pattern`
+  (a validation attribute or `Pattern(...)`), `not_valid`, `reference_not_found` or `rule` (a row rule
+  or a handler error). An error of the row, or of a field that `describe_entity` does not show, is on
+  the key `row`.
+- `run_row_action`: `{ status, entity, action, runs, not_run }`. Each run is `{ id, status, code }`
+  with the status `preview`, `not_found` (preview), `succeeded`, `failed`, `refused`, `denied` or
+  `not_run`, and a fixed code (`not_found`, `in_use`, `conflict`, `invalid`, `service_error`,
+  `missing_permission`, the refusal name of the runner) or null. `status` is `succeeded` when every ID
+  succeeded, the code of the run for one ID, and `rejected` for any other case.
+
+No result has a value, a message of a host validator, a handler or an action, or the text of an
+exception. A handler message of `rejected` or `conflict` is left out.
+
+`update_row` needs the `version` of `get_row`. A version that is stale, not valid, of another part
+count or of another token type is a `conflict` status; the agent must read the row again with
+`get_row` and ask the user before it repeats the call. `create_row` and `run_row_action` have no
+version. A create is not idempotent: after `service_error` the agent must not call `create_row`
+again; it checks with `search_rows` and asks the user. A successful write returns only the `id`: the
+agent reads the new values and version with `get_row`.
+
+### MCP-writable fields
+
+A key of `values` or `changes` must be an MCP-writable field of the verb, else the call is
+`invalid_argument`. Its `argument` is the key path (`values.price`) only when `describe_entity` shows
+the key to the admin; an unknown key is never echoed. A field is MCP-writable only when all of these
+are true:
+
+1. The form can write it on that verb, and it has no host setter (`Field(key, get, set)` is never
+   MCP-writable: the setter is host code that can write any member).
+2. Its path is one EF-mapped scalar property of the entity, or of an owned or complex type of it (no
+   navigation to another entity, no child table, no computed member).
+3. It is not sensitive on any registration of its CLR type, and it does not cross into another entity.
+   This holds also with `RevealSensitive()`: an agent must not set a value that it must not read.
+4. It is not the soft-delete member (delete and restore are actions only).
+5. No query filter of the entity (read from its root type) and no base scope (`e.Query`) reads it, for
+   example a tenant ID: else an agent could move a row out of its scope. A navigation in a filter is a
+   read of its foreign key. The base scope is also applied in each call to the context of the request
+   (no query runs), because `e.Query` can give another expression for each admin.
+6. When the property is in a foreign key: it is in exactly one foreign key, that key has one property
+   and refers to the primary key of its principal, and the principal type has exactly one registered
+   entity in the same context, which is not excluded. The target comes from the EF model, so a
+   `.NoReference()` field and a target without a title are covered too.
+
+At call time, each foreign key value that is not null needs `entities.<target>.read`
+(`missing_permission`) and must be a row in the scope of the target (host query filters, base scope,
+not deleted). Another tenant's row gives `invalid` with `reference_not_found` on the key, in the
+preview and in the commit, before the service is called. A JSON object or array is never a value.
+
+Values: text up to 16,384 UTF-16 units (then the field limit) with no lone surrogate; a number that
+fits the type exactly (`1.5` or `1.0` for an integer is refused, a decimal has at most 28 digits and no
+exponent); `true` or `false`; an enum name; a GUID in the form `D`; `yyyy-MM-dd`; `HH:mm` or
+`HH:mm:ss`; ISO 8601 with `Z` or an offset for a date and time, stored as UTC (without an offset only
+for a `timestamp without time zone` column); JSON as a string. `null` only for a field that can hold
+null. A repeated key keeps its last value, which is the value that is checked and written.
+
+### Actions, delete and restore
+
+`run_row_action` picks the runner method from the scope of the action: a `Row` action takes exactly 1
+ID, a `Bulk` action 1 to 20. The built-in `entities.<key>.delete` takes exactly 1 ID for each call (a
+delete is the only call that cannot be undone), and `entities.<key>.restore` takes 1 ID. A restore
+preview checks a deleted row in scope, which needs `.delete`. A `Restrict` or `NoAction` dependent of a
+hard delete gives `in_use`, as in the UI.
+
+### Start errors of the write opt-ins
+
+The start fails with a message that names the entity and the field or action:
+
+- `AllowCreate()` when a field that create requires is not MCP-writable. Set its value in a handler or
+  a `SaveChanges` interceptor and make it not writable on create, or remove the opt-in.
+- `AllowCreate()` or `AllowUpdate()` when a query filter or the base scope has an expression that the
+  check cannot read (host code, a delegate, a whole row as a value), or when the base scope throws at
+  start.
+- `AllowActions("entities.<key>.delete")` for a hard delete when a dependent foreign key in the EF model
+  has `Cascade`, `ClientCascade` or `SetNull`, also through the join entity of a many-to-many. Owned
+  types are skipped (they are part of the row). The check cannot see a cascade that exists only in the
+  database (a trigger, or `ON DELETE CASCADE` that the EF model does not declare), or a dependent table
+  in another context: do not opt in to delete for such an entity.
+- The delete or the restore opt-in when the title crosses into another entity: the delete and restore
+  audit entries store the title.
+- Any write opt-in (create, update, or the delete action) on an entity with a handler (`UseHandler`),
+  unless the host also calls `TrustHandler()`. The handler is host code that MCP cannot check.
+  `TrustHandler()` waives only the cascade check and the fallback for a filter that the check cannot
+  read; the field rules 1 to 4 and 6, and the foreign key and scope checks, still apply.
+  `TrustHandler()` on an entity without a handler is a start error too.
+
+### Audit of the write tools
+
+The services write the same entries as the UI (`entities.<key>.create`, `.update`, the delete and
+restore entries, the entries of a host action) with `via = mcp`, the agent's `reason` and the field
+keys; a field with `.AuditValues()` stores its old and new value, as in the UI, and an MCP-writable
+field is never sensitive. The pipeline writes one `adminkit_mcp.tool.call` entry for each call with the
+tool, the entity, the row IDs, the status and `preview`; it has the correlation ID of the service
+entries. A preview writes only the call entry. A refused call writes the failed call entry with its
+code.
 
 ## Feature flag tools
 

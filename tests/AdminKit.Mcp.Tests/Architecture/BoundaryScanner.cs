@@ -38,6 +38,8 @@ internal static class BoundaryScanner
         nameof(IAdminEntityService.UpdateAsync),
         nameof(IAdminEntityService.DeleteAsync),
         nameof(IAdminEntityService.RestoreAsync),
+        nameof(IAdminEntityService.PreviewCreateAsync),
+        nameof(IAdminEntityService.PreviewUpdateAsync),
     };
 
     /// <summary>The read methods of <see cref="AdminEntity"/> and <see cref="AdminEntityChildSet"/> that a tool may not call.</summary>
@@ -109,6 +111,10 @@ internal static class BoundaryScanner
     {
         MethodBase m when m.DeclaringType == typeof(AdminKit.Mcp.Pipeline.AdminMcpWrites) => $"AdminMcpWrites.{m.Name} (a write in a tool that is not a Write tool)",
         MethodBase m when m.DeclaringType is { } t && typeof(IAdminEntityService).IsAssignableFrom(t) && ServiceWriteMethods.Contains(m.Name) => $"{t.Name}.{m.Name} (a write in a tool that is not a Write tool)",
+
+        // The scope guard of deleted rows is the restore preview of the write tools.
+        MethodBase m when m.DeclaringType is { } t && typeof(IAdminEntityService).IsAssignableFrom(t) && m.Name == nameof(IAdminEntityService.InScopeAsync)
+            && m.GetParameters().Any(p => p.ParameterType == typeof(bool)) => $"{t.Name}.{m.Name}(deleted) (a write in a tool that is not a Write tool)",
         MethodBase m when m.DeclaringType == typeof(AdminKit.FeatureFlags.FlagsService) && m.Name is "SetAsync" or "ResetAsync" => $"FlagsService.{m.Name} (a write in a tool that is not a Write tool)",
         _ => null,
     };
@@ -329,6 +335,11 @@ internal static class BoundaryScanner
                         && (DeniedEntityMethods.Contains(method.Name) || method.GetParameters().Any(p => Mentions(p.ParameterType, IsDataPath))))
                     {
                         return name + " (a direct entity read)";
+                    }
+
+                    if (type == typeof(AdminKit.Modules.AdminActionRunner))
+                    {
+                        return name + " (an action run outside AdminMcpWrites)";
                     }
 
                     if (typeof(IAdminAuditReader).IsAssignableFrom(type))
