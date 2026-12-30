@@ -23,6 +23,7 @@ internal sealed class McpModule : IAdminModule
     {
         ArgumentNullException.ThrowIfNull(builder);
         builder
+            .UseStrings<McpStrings>()
             .AddPermission(McpPermissions.Use, "Use the MCP server: issue, list and revoke own tokens, and call tools", AdminBuiltInRoles.None)
             .AddPermission(McpPermissions.ManageTokens, "List and revoke the MCP tokens of other admins", AdminBuiltInRoles.None, sensitive: true);
     }

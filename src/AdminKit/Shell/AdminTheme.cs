@@ -225,6 +225,8 @@ internal sealed class AdminTheme
             Tertiary = "#0D9488",
             Info = Light.Info,
             Success = Light.Success,
+            // White text on the light success green is 3.3:1 (a success toast fails axe color-contrast); dark text is 6.4:1.
+            SuccessContrastText = "#09090B",
             Warning = Light.Warning,
             Error = Light.Danger,
             Dark = "#27272A",

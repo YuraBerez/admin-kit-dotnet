@@ -305,6 +305,7 @@ public sealed class PackagedHost : IAsyncLifetime
                 <PackageReference Include="AdminKit.Quiz" Version="{_version}" />
                 <PackageReference Include="AdminKit.Identity" Version="{_version}" />
                 <PackageReference Include="AdminKit.Challenges" Version="{_version}" />
+                <PackageReference Include="AdminKit.Mcp" Version="{_version}" />
                 <PackageReference Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" Version="10.0.16" />
               </ItemGroup>
             </Project>
@@ -338,7 +339,8 @@ public sealed class PackagedHost : IAsyncLifetime
                 .AddIdentityUsers<IdentityUser>("member", filter: u => true, configure: o => o.Type.DisplayName = "Members")
                 .AddBilling(b => b.MapUserType("member"))
                 .AddQuiz()
-                .AddChallenges();
+                .AddChallenges()
+                .AddMcp();
 
             var app = builder.Build();
             if (await app.RunAdminKitCommandsAsync(args))

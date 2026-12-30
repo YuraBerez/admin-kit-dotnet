@@ -10,8 +10,8 @@ namespace AdminKit.IntegrationTests.SignIn;
 /// <summary>
 /// An axe accessibility scan of every admin page that the test host serves, in light and dark (the theme
 /// switch sets <c>data-theme</c>) at 1280 and 360 pixels: the sign-in pages, the shell, the identity pages, the user
-/// and entity pages, the profile pages and the pages of the Files, FeatureFlags, StoreBilling, Quiz and
-/// Challenges modules. One host and one browser serve all pages. The violations that remain are recorded in
+/// and entity pages, the profile pages and the pages of the Files, FeatureFlags, StoreBilling, Quiz, Challenges and
+/// Mcp (the token section of the sessions pages) modules. One host and one browser serve all pages. The violations that remain are recorded in
 /// <c>Baselines/axe-pages.txt</c>, one line for each page, rule and target: a new violation fails the test,
 /// and so does a line that no longer matches (a stale line). To record the current result, run the test with
 /// <c>ADMINKIT_UPDATE_BASELINE=1</c>. The full axe report goes to <c>artifacts/axe/report.txt</c>.
@@ -76,6 +76,7 @@ public sealed partial class AxeEveryPageTests(PostgresFixture postgres) : IClass
                 ["AdminKit:FeatureFlags"] = "true",
                 ["AdminKit:Quiz"] = "true",
                 ["AdminKit:Challenges"] = "true",
+                ["AdminKit:Mcp"] = "true",
                 ["AdminKit:HealthChecks"] = "true",
                 ["AdminKit:Files"] = _files,
             },

@@ -1,4 +1,6 @@
+using AdminKit.Accounts;
 using AdminKit.Mcp;
+using AdminKit.Mcp.Pages;
 using AdminKit.Mcp.Tokens;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.Extensions.DependencyInjection;
@@ -55,6 +57,9 @@ public static class AdminKitBuilderMcpExtensions
         services.TryAddScoped<IMcpTokenService, McpTokenService>();
         services.TryAddScoped<IMcpTokenCheck, McpTokenCheck>();
         services.AddSingleton<McpTokenCleanupService>();
+
+        // The token UI: a section of /profile/sessions and /admins/{id}/sessions (the sessions section seam of the core).
+        services.AddSingleton(new AdminSessionsSection(typeof(McpTokensSection), Order: 100));
         services.AddHostedService(sp => sp.GetRequiredService<McpTokenCleanupService>());
 
         services.AddAuthentication().AddScheme<AuthenticationSchemeOptions, AdminMcpBearerHandler>(AdminMcpAuthentication.Scheme, displayName: null, configureOptions: null);

@@ -40,7 +40,7 @@ namespace AdminKit.TestHost;
 /// query and <c>AdminKit:EntityTimeoutSeconds</c> sets the ledger timeout), <c>Jwt:Key</c> (base64),
 /// <c>AdminKit:HealthChecks</c> (health checks of the host, which are registered without a check by default; healthy, degraded, unhealthy with an exception that must
 /// not show, and a slow one), <c>AdminKit:NoHealthChecks</c> (no health checks at all),
-/// <c>AdminKit:Quiz</c> and <c>AdminKit:Challenges</c> (the quiz and the challenges module),
+/// <c>AdminKit:Quiz</c> and <c>AdminKit:Challenges</c> (the quiz and the challenges module), <c>AdminKit:Mcp</c> (the MCP module with its token section on the sessions pages),
 /// <c>AdminKit:FeatureFlags</c> (the feature flags module with three bool flags, one with a very long key, a
 /// public string, an integer and a public JSON key, and dynamic keys with the prefix <c>RemoteConfig</c>; the
 /// client endpoint at <c>/remote-config</c> and, without authorization, at <c>/remote-config-open</c>; the
@@ -221,6 +221,11 @@ public sealed class Program
         if (configuration.GetValue<bool>("AdminKit:Challenges"))
         {
             adminKit.AddChallenges(o => o.Locales.Add("uk"));
+        }
+
+        if (configuration.GetValue<bool>("AdminKit:Mcp"))
+        {
+            adminKit.AddMcp();
         }
 
         var filesRoot = configuration["AdminKit:Files"];
