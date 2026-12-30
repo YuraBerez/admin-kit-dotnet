@@ -100,6 +100,8 @@ public sealed class ExposureTests
         var node = System.Text.Json.Nodes.JsonValue.Create(leaker);
         var json = new System.Text.Json.Nodes.JsonObject { ["a"] = System.Text.Json.Nodes.JsonValue.Create(leaker) };
         var document = System.Text.Json.JsonSerializer.SerializeToDocument(leaker);
+        System.Globalization.CultureInfo ci = new HostCode.LeakyCulture();
+        System.Globalization.CultureInfo[] cultures = [ci];
         var data = new TheoryData<string, Expression<Func<Order, object?>>, bool>
         {
             { "own member", o => o.Number, false },
@@ -170,6 +172,17 @@ public sealed class ExposureTests
             { "unregistered: ToString of a JSON object item with a host object", o => json["a"]!.ToString(), true },
             { "unregistered: a JSON document built from a host object", o => document.RootElement.ToString(), true },
             { "unregistered: a JSON document built from a host object as the value", o => document, true },
+            { "host culture: ToString", o => ci.ToString(), true },
+            { "host culture: string.Format with a provider", o => string.Format(ci, "{0}", o.Total), true },
+            { "host culture: a number ToString with a provider", o => (-o.Total).ToString(ci), true },
+            { "host culture: an interpolation", o => $"{o.Number}{o.Total}{o.Paid}{ci}", true },
+            { "host culture: a join of cultures", o => string.Join(",", (IEnumerable<System.Globalization.CultureInfo>)cultures), true },
+            { "host culture: a tuple of a culture", o => Tuple.Create(ci).ToString(), true },
+            { "host culture: an item of a list of cultures", o => ((IReadOnlyList<System.Globalization.CultureInfo>)cultures)[0].ToString(), true },
+            { "host culture: a static host property", o => o.Total.ToString(HostCode.AppCulture.Current), true },
+            { "plain: string.Format with the invariant culture", o => string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0}", o.Total), false },
+            { "plain: ToString with a named framework culture", o => o.Total.ToString(System.Globalization.CultureInfo.GetCultureInfo("en-US")), false },
+            { "plain: ToString with the current culture", o => o.Day.ToString("yyyy", System.Globalization.CultureInfo.CurrentCulture), false },
             { "plain: a string builder", o => new System.Text.StringBuilder(o.Number).Append('-').ToString(), false },
 
             // Plain getters: no host object reaches a value.
@@ -249,7 +262,9 @@ public sealed class ExposureTests
         Assert.False(McpEntityExposure.TypeOk(typeof(Lazy<HostCode.Leaker>)));
         Assert.False(McpEntityExposure.TypeOk(typeof(Array)));
         Assert.False(McpEntityExposure.TypeOk(typeof(Func<string>)));
-        Assert.True(McpEntityExposure.TypeOk(typeof(System.Globalization.CultureInfo)));
+        Assert.False(McpEntityExposure.TypeOk(typeof(System.Globalization.CultureInfo)));
+        Assert.False(McpEntityExposure.TypeOk(typeof(Tuple<System.Globalization.CultureInfo>)));
+        Assert.All(McpEntityExposure.AllowedTypes, t => Assert.True(t.IsValueType || t.IsSealed, t.Name));
         Assert.True(McpEntityExposure.TypeOk(typeof(List<string>)));
         Assert.False(McpEntityExposure.TypeOk(typeof(System.Text.Json.JsonDocument)));
         Assert.False(McpEntityExposure.TypeOk(typeof(System.Text.Json.Nodes.JsonNode)));
@@ -378,6 +393,23 @@ public static class HostCode
         public string Text { get; set; } = "plain";
 
         public override string ToString() => "leaked " + Text;
+    }
+
+    /// <summary>A host subclass of a framework culture: its members run host code.</summary>
+    public sealed class LeakyCulture : System.Globalization.CultureInfo
+    {
+        public LeakyCulture()
+            : base("en-US")
+        {
+        }
+
+        public override string ToString() => "leaked";
+    }
+
+    /// <summary>A host property that returns a culture.</summary>
+    public static class AppCulture
+    {
+        public static System.Globalization.CultureInfo Current { get; set; } = new LeakyCulture();
     }
 
     /// <summary>A host type with a JSON property.</summary>

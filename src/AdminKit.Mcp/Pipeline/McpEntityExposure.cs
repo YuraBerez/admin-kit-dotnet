@@ -271,10 +271,24 @@ internal sealed class McpEntityExposure
     private static readonly FrozenSet<Type> Dictionaries = new[] { typeof(Dictionary<,>), typeof(IDictionary<,>), typeof(IReadOnlyDictionary<,>) }.ToFrozenSet();
 
     /// <summary>
-    /// The other framework types that pass: a text builder and a culture (used by plain getters to format a value). They
-    /// keep no object of the caller.
+    /// The other framework types that pass: a text builder. Each one is sealed (a host subclass could run host code) and
+    /// keeps no object of the caller. A culture is not a type that passes: only the exact framework cultures do (see
+    /// <see cref="IsFrameworkCulture"/>).
     /// </summary>
-    internal static readonly FrozenSet<Type> AllowedTypes = new[] { typeof(System.Text.StringBuilder), typeof(System.Globalization.CultureInfo) }.ToFrozenSet();
+    internal static readonly FrozenSet<Type> AllowedTypes = new[] { typeof(System.Text.StringBuilder) }.ToFrozenSet();
+
+    /// <summary>
+    /// True for <c>CultureInfo.InvariantCulture</c>, <c>CurrentCulture</c>, <c>CurrentUICulture</c> or
+    /// <c>CultureInfo.GetCultureInfo("name")</c> with a text constant: framework cultures, never a host subclass.
+    /// </summary>
+    internal static bool IsFrameworkCulture(Expression node) => Strip(node) switch
+    {
+        MemberExpression { Expression: null, Member: PropertyInfo { Name: nameof(System.Globalization.CultureInfo.InvariantCulture) or nameof(System.Globalization.CultureInfo.CurrentCulture) or nameof(System.Globalization.CultureInfo.CurrentUICulture) } property }
+            => property.DeclaringType == typeof(System.Globalization.CultureInfo),
+        MethodCallExpression { Object: null, Method: { Name: nameof(System.Globalization.CultureInfo.GetCultureInfo) } method, Arguments: [ConstantExpression { Value: string }] }
+            => method.DeclaringType == typeof(System.Globalization.CultureInfo),
+        _ => false,
+    };
 
     /// <summary>
     /// True for a type on the fixed allowlist of values that cannot be or hold a host object: a simple value, a byte
@@ -432,7 +446,7 @@ internal sealed class McpEntityExposure
         /// value; an array, a conditional or a coalesce (each item, branch and operand is checked as a value on its own);
         /// or a type that passes <see cref="TypeOk"/>.
         /// </summary>
-        private bool Ok(Expression node) => IsSimple(node.Type) || node switch
+        private bool Ok(Expression node) => IsSimple(node.Type) || IsFrameworkCulture(node) || node switch
         {
             UnaryExpression { NodeType: ExpressionType.Convert or ExpressionType.ConvertChecked or ExpressionType.TypeAs, Method: null } unary =>
                 IsSimple(unary.Operand.Type) || TypeOk(unary.Type),
