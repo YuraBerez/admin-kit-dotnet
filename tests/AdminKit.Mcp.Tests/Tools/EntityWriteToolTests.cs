@@ -551,6 +551,36 @@ public sealed class EntityWriteToolTests
     }
 
     [Fact]
+    public async Task A_trusted_handler_whose_scope_now_gives_the_whole_row_to_host_code_refuses_the_update_as_an_invalid_argument()
+    {
+        // The scope reads only a member at start; for this call it gives the whole row to a host method.
+        var whole = false;
+        void Host(AdminKitBuilder k) => k.AddEntity<WriteDb, Handled>("handled_switch", e =>
+        {
+            e.DisplayName = "Handled switch";
+            e.Operations = AdminEntityOperations.Read | AdminEntityOperations.Update;
+            e.Column(h => h.Name);
+            e.Field(h => h.Name);
+            e.UseHandler<HandledHandler>();
+            e.Query(q => whole ? q.Where(h => WriteRules.AllowedHandled(h)) : q.Where(h => h.Id > 0));
+        });
+
+        await using var host = await StartAsync(mcp: m => m.Entity("handled_switch", e => e.AllowUpdate().TrustHandler()), admin: Host);
+        await using var client = await host.McpClientAsync(McpHost.Endpoint);
+        var calls = host.Services.GetRequiredService<HandlerCalls>();
+        var version = await VersionAsync(client, "handled_switch", "1");
+        Assert.Contains("name", View(host, "handled_switch").Writes.OnUpdate);
+
+        whole = true;
+        var error = await ErrorAsync(client, EntityWriteTools.UpdateName, Update("handled_switch", "1", new() { ["name"] = "n" }, version));
+
+        Assert.Equal(AdminMcpErrorCodes.InvalidArgument, Code(error));
+        Assert.Equal("changes.name", Argument(error));
+        Assert.Equal(0, calls.Count);
+        Assert.Equal("h", (await RowAsync<Handled>(host, 1))!.Name);
+    }
+
+    [Fact]
     public async Task A_restore_previews_and_restores_a_deleted_row_and_a_row_that_is_not_deleted_is_not_found()
     {
         await using var host = await StartAsync();
